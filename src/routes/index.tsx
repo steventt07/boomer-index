@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ExternalLink, Flame, Loader2, Search } from "lucide-react";
 import { boomerScore, getCachedLookup, getLeaderboard, getVulnerabilityFeed, maintainFeeds } from "@/lib/boomer.functions";
+import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
 import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import type { BoomerResult, Metric } from "@/lib/scoring";
@@ -40,10 +41,6 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-// 0 → green (hue 145), 100 → red (hue 27)
-const heat = (s: number) => `oklch(0.62 0.2 ${145 - (118 * Math.max(0, Math.min(100, s))) / 100})`;
-const verdict = (s: number) =>
-  s <= 20 ? "Fresh" : s <= 40 ? "Lightly toasted" : s <= 60 ? "Medium" : s <= 80 ? "Well done" : "Fully cooked";
 const host = (u: string) => {
   try {
     return new URL(u).hostname.replace(/^www\./, "");
@@ -120,7 +117,9 @@ function Index() {
             Boomer <span className="text-ember">Index</span>
           </h1>
           <p className="mt-4 text-lg text-muted-foreground">How cooked is their stack? Public signals, real sources.</p>
-          <div className="mx-auto mt-6 h-1.5 w-48 rounded-full" style={{ background: "var(--gradient-heat)" }} />
+          <div className="mx-auto mt-8 max-w-xl">
+            <CookedScale />
+          </div>
         </header>
 
         <form onSubmit={submit} className="mx-auto mt-10 flex max-w-xl gap-2">
@@ -211,7 +210,7 @@ function ResultView({ r }: { r: BoomerResult }) {
                 className="mx-auto mt-3 inline-block rounded-full px-4 py-1 font-semibold text-primary-foreground"
                 style={{ backgroundColor: heat(r.score) }}
               >
-                {verdict(r.score)}
+                {cookedLevel(r.score).name}
               </div>
             </>
           )}
@@ -225,6 +224,9 @@ function ResultView({ r }: { r: BoomerResult }) {
               )}
             </div>
             <p className="mt-2 font-mono text-xs text-muted-foreground">0 = fresh · 100 = fully cooked</p>
+          </div>
+          <div className="mx-auto mt-6 max-w-lg">
+            <CookedScale score={r.score} />
           </div>
         </div>
 
@@ -334,7 +336,7 @@ function BoardList({ title, rows, onSelect, loading }: { title: string; rows: Le
 
 function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: (domain: string) => void; disabled: boolean }) {
   const date = new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-  const scoreLabel = row.incomplete ? "Incomplete" : `Score ${row.score}, ${verdict(row.score!)}`;
+  const scoreLabel = row.incomplete ? "Incomplete" : `Score ${row.score}, ${cookedLevel(row.score!).name}`;
   return (
     <button
       type="button"
@@ -360,7 +362,7 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
         )}
       </span>
       <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>{row.incomplete ? "Not enough public security data" : verdict(row.score!)}</span>
+        <span>{row.incomplete ? "Not enough public security data" : cookedLevel(row.score!).name}</span>
         <time dateTime={row.scoredAt}>{date}</time>
       </span>
     </button>
@@ -410,7 +412,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
         ) : (
           <span className="shrink-0 text-right">
             <span className="block font-display text-2xl font-black tabular-nums" style={{ color: heat(item.score) }}>{item.score}</span>
-            <span className="block text-xs text-muted-foreground">{verdict(item.score)}</span>
+            <span className="block text-xs text-muted-foreground">{cookedLevel(item.score).name}</span>
           </span>
         )}
       </span>
@@ -449,6 +451,42 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
   );
 }
 
+function CookedScale({ score }: { score?: number | null }) {
+  const active = typeof score === "number" ? cookedLevel(score) : null;
+  return (
+    <div>
+      <ol className="grid grid-cols-5 gap-1.5" aria-label="Cooked levels">
+        {COOKED_LEVELS.map((l) => {
+          const isActive = active?.name === l.name;
+          return (
+            <li key={l.name} className="min-w-0">
+              <div
+                className={isActive ? "h-3 rounded-full" : "h-2 rounded-full"}
+                style={{
+                  backgroundColor: heat((l.min + l.max) / 2),
+                  opacity: active && !isActive ? 0.3 : 1,
+                  outline: isActive ? "2px solid var(--color-foreground)" : "none",
+                  outlineOffset: "2px",
+                }}
+              />
+              <p
+                className={`mt-1.5 truncate text-[11px] font-semibold ${isActive ? "text-foreground" : "text-muted-foreground"}`}
+                title={l.name}
+              >
+                {l.short}
+              </p>
+              <p className="truncate font-mono text-[10px] text-muted-foreground">
+                {l.min}–{l.max}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+      {active && <p className="mt-3 text-center text-sm text-muted-foreground">{active.blurb}</p>}
+    </div>
+  );
+}
+
 function HowWeScore() {
   return (
     <details className="group mt-14 rounded-xl border border-border bg-card p-5">
@@ -458,6 +496,7 @@ function HowWeScore() {
       </summary>
       <div className="mt-4 space-y-3 text-sm text-muted-foreground">
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
+        <p>The scale: {COOKED_LEVELS.map((l) => `${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li><b className="text-foreground">Security posture — 60%.</b> Starts at 40. +15 per disclosed breach in 5 years (max +45), +5 if one was in the last 24 months. −10 each for a bug bounty/disclosure program, a trust page, and SOC 2 / ISO 27001.</li>
           <li><b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public API, 25 for OpenAPI docs, 40 for an MCP server.</li>
