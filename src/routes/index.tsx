@@ -169,6 +169,7 @@ function Index() {
           {res && res.ok && !busy && <ResultView r={res.result} />}
         </section>
 
+        <FreshestShowcase rows={board.leastCooked} onSelect={openCached} loading={cached.isPending} />
         <Leaderboard board={board} onSelect={openCached} loading={cached.isPending} />
         <Fortune500Section data={fortune500} onSelect={openCached} loading={cached.isPending} />
         <VulnerabilityFeed items={feed} onSelect={openCached} loading={cached.isPending} />
@@ -302,6 +303,48 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
         </ul>
       )}
     </article>
+  );
+}
+
+function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[]; onSelect: (domain: string) => void; loading: boolean }) {
+  return (
+    <section className="mt-14" aria-labelledby="freshest-title" aria-busy={loading}>
+      <h2 id="freshest-title" className="font-display text-3xl font-bold">Freshest 10</h2>
+      <p className="mt-2 text-sm text-muted-foreground">The lowest cooked scores so far, from lookups run here. Lower is fresher.</p>
+      {rows.length === 0 ? (
+        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          No complete scores yet. Look a company up and it might land here.
+        </div>
+      ) : (
+        <ol className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {rows.slice(0, 10).map((row, i) => {
+            const level = cookedLevel(row.score!).name;
+            return (
+              <li key={row.domain}>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onSelect(row.domain)}
+                  aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level}. Open saved breakdown.`}
+                  className="relative flex h-full w-full flex-col items-center rounded-xl border-2 border-border bg-card p-4 text-center transition hover:border-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                >
+                  <span className="absolute left-2 top-2 font-mono text-xs font-bold text-muted-foreground">#{i + 1}</span>
+                  {row.logo ? (
+                    <img src={row.logo} alt="" className="size-12 rounded-lg border border-border bg-background object-contain" />
+                  ) : (
+                    <span className="size-12 rounded-lg bg-muted" aria-hidden="true" />
+                  )}
+                  <span className="mt-2 w-full truncate font-semibold">{row.name}</span>
+                  <span className="w-full truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
+                  <span className="mt-2 font-display text-4xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+                  <span className="text-xs font-medium text-muted-foreground">{level}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }
 
