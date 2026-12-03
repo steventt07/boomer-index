@@ -46,6 +46,11 @@ export type Research = {
     sources?: Nullable<Array<Nullable<string>>>;
   }>;
 };
+export type NvdCve = { id: string; published: string; patchListed: boolean; sourceUrl: string };
+export type NvdRecords = { total: number; cves: NvdCve[]; windowDays: number };
+export type SecIncidentFiling = { form: string; filedAt: string; sourceUrl: string };
+// Official records: null/undefined = not checked or unavailable (never treated as evidence).
+export type OfficialRecords = { nvd?: NvdRecords | null; sec?: SecIncidentFiling[] | null };
 export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
 
 export const WEIGHTS: Record<MetricKey, number> = {
@@ -110,7 +115,7 @@ function metric(key: MetricKey, score: number | null, explanation: string, signa
   return { key, name: NAMES[key], baseWeight: WEIGHTS[key], usedWeight: 0, score: score === null ? null : Math.round(clamp(score)), noData: score === null, explanation, signals };
 }
 
-export function scoreSecurity(r: Research, news: NewsArticle[], now: number): Metric {
+export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec: SecIncidentFiling[] = []): Metric {
   const breaches = (r.breaches ?? []).filter((b) => b && isUrl(b.source));
   const stories = groupStories(news);
   const sp = r.security_program ?? {};
@@ -125,24 +130,29 @@ export function scoreSecurity(r: Research, news: NewsArticle[], now: number): Me
     const a = g[0]!;
     signals.push({ text: `News: ${a.title}${a.published_at ? ` (${a.published_at.slice(0, 10)})` : ""}${g.length > 1 ? ` · +${g.length - 1} similar` : ""}`, sourceUrl: a.url });
   }
+  for (const f of sec) {
+    signals.push({ text: `SEC filing ${f.form} (${f.filedAt}): Item 1.05 material cybersecurity incident${f.form === "8-K/A" ? " · amendment" : ""}`, sourceUrl: f.sourceUrl });
+  }
   if (bounty !== null) signals.push({ text: bounty ? "Has a bug bounty or vulnerability disclosure program" : "No public bug bounty or disclosure program found", sourceUrl: spSource! });
   if (trust) signals.push({ text: "Public trust / security page", sourceUrl: trust });
   if (certs.length) signals.push({ text: `Certifications: ${certs.join(", ")}`, sourceUrl: spSource! });
 
-  if (!breaches.length && !stories.length && !hasProgram) return metric("security", null, "No sourced public security signals found.", []);
+  // SEC: each original 8-K with Item 1.05 is one disclosed incident; amendments add no count.
+  const secIncidents = sec.filter((f) => f.form === "8-K");
+  if (!breaches.length && !stories.length && !hasProgram && !sec.length) return metric("security", null, "No sourced public security signals found.", []);
 
-  const count = Math.max(breaches.length, stories.length);
+  const count = Math.max(breaches.length, stories.length, secIncidents.length);
   let s = 40 + Math.min(45, 15 * count);
-  const recent = [...breaches.map((b) => parseDate(b.date)), ...news.map((a) => parseDate(a.published_at))].some((t) => t !== null && now - t <= 730 * DAY);
+  const recent = [...breaches.map((b) => parseDate(b.date)), ...news.map((a) => parseDate(a.published_at)), ...secIncidents.map((f) => parseDate(f.filedAt))].some((t) => t !== null && now - t <= 730 * DAY);
   if (recent) s += 5;
   if (bounty === true) s -= 10;
   if (trust) s -= 10;
   if (certs.some((c) => /soc\s*-?\s*2|iso\s*\/?\s*(iec\s*)?27001/i.test(c))) s -= 10;
-  const exp = `${count} disclosed incident${count === 1 ? "" : "s"} in 5 years${recent ? ", one within 24 months" : ""}. Programs like bug bounties, trust pages and SOC 2 / ISO 27001 lower the score.`;
+  const exp = `${count} disclosed incident${count === 1 ? "" : "s"} in 5 years${recent ? ", one within 24 months" : ""}${secIncidents.length ? ` (${secIncidents.length} reported to the SEC)` : ""}. Programs like bug bounties, trust pages and SOC 2 / ISO 27001 lower the score.`;
   return metric("security", s, exp, signals);
 }
 
-export function scoreVulnerabilities(r: Research, now: number): Metric {
+export function scoreVulnerabilities(r: Research, now: number, nvd: NvdRecords | null = null): Metric {
   const minYear = new Date(now).getUTCFullYear() - 3;
   const vulns = (r.vulnerabilities ?? []).filter((v) => {
     if (!v || !isUrl(v.source)) return false;
@@ -150,18 +160,31 @@ export function scoreVulnerabilities(r: Research, now: number): Metric {
     const y = m ? Number(m[1]) : null;
     return y !== null && y >= minYear;
   });
-  const known = vulns.filter((v) => typeof v.patched === "boolean");
-  const signals = vulns.map((v) => ({
+  type Known = { patched: boolean; days_to_fix?: number | null | undefined };
+  const known: Known[] = vulns.filter((v) => typeof v.patched === "boolean") as Known[];
+  const signals: Signal[] = vulns.map((v) => ({
     text: `${v.id}: ${v.patched === true ? "patched" : v.patched === false ? "not patched" : "patch status unknown"}${typeof v.days_to_fix === "number" ? ` · ${v.days_to_fix} days to fix` : ""}`,
     sourceUrl: v.source!,
   }));
-  if (!known.length) return metric("vulnerabilities", null, "No recent CVEs with a known patch status.", signals);
+
+  // NVD: vendor-issued CVEs. A Patch / Vendor Advisory reference counts as patched; no such
+  // reference means unknown (never "not patched"). A web-research patch status for the same CVE wins.
+  const webIds = new Set(vulns.filter((v) => typeof v.patched === "boolean").map((v) => (v.id ?? "").toUpperCase()));
+  const nvdNew = (nvd?.cves ?? []).filter((c) => !webIds.has(c.id) && Number(c.id.slice(4, 8)) >= minYear);
+  const nvdPatched = nvdNew.filter((c) => c.patchListed);
+  for (const c of nvdPatched) known.push({ patched: true });
+  for (const c of nvdNew.slice(0, 8)) {
+    signals.push({ text: `NVD ${c.id} (${c.published.slice(0, 10)}): ${c.patchListed ? "patch or vendor advisory listed" : "no patch reference listed yet"}`, sourceUrl: c.sourceUrl });
+  }
+  const nvdNote = nvd && nvdNew.length ? ` NVD: ${nvdPatched.length} of ${nvdNew.length} vendor-issued CVEs read (last ${nvd.windowDays} days, ${nvd.total} total) list a patch.` : "";
+
+  if (!known.length) return metric("vulnerabilities", null, `No recent CVEs with a known patch status.${nvdNote}`, signals);
   const unpatched = known.filter((v) => v.patched === false).length;
   let s = (100 * unpatched) / known.length;
   const days = known.map((v) => v.days_to_fix).filter((d): d is number => typeof d === "number" && d >= 0);
   const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : null;
   if (avg !== null && avg > 90) s += 20;
-  return metric("vulnerabilities", s, `${unpatched} of ${known.length} recent CVEs unpatched${avg !== null ? `, avg ${Math.round(avg)} days to fix` : ""}.`, signals);
+  return metric("vulnerabilities", s, `${unpatched} of ${known.length} recent CVEs unpatched${avg !== null ? `, avg ${Math.round(avg)} days to fix` : ""}.${nvdNote}`, signals);
 }
 
 export function scoreReliability(r: Research, now: number): Metric {
@@ -228,7 +251,13 @@ export function combine(metrics: Metric[]): { score: number | null; incomplete: 
   return { score: Math.round(clamp(total)), incomplete: false, missingMetrics };
 }
 
-export function buildScore(r: Research, news: NewsArticle[], now: number) {
-  const metrics = [scoreSecurity(r, news, now), scoreAgentic(r), scoreDeployment(r), scoreVulnerabilities(r, now), scoreReliability(r, now)];
+export function buildScore(r: Research, news: NewsArticle[], now: number, official: OfficialRecords = {}) {
+  const metrics = [
+    scoreSecurity(r, news, now, official.sec ?? []),
+    scoreAgentic(r),
+    scoreDeployment(r),
+    scoreVulnerabilities(r, now, official.nvd ?? null),
+    scoreReliability(r, now),
+  ];
   return { metrics, ...combine(metrics) };
 }

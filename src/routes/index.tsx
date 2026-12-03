@@ -720,14 +720,14 @@ function HowWeScore() {
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
         <p>The scale: {COOKED_LEVELS.map((l) => `${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li><b className="text-foreground">Security posture — 60%.</b> Starts at 40. +15 per disclosed breach in 5 years (max +45), +5 if one was in the last 24 months. −10 each for a bug bounty/disclosure program, a trust page, and SOC 2 / ISO 27001.</li>
+          <li><b className="text-foreground">Security posture — 60%.</b> Starts at 40. +15 per disclosed breach in 5 years (max +45), +5 if one was in the last 24 months. Breaches are counted from research, news, or official SEC filings (each original 8-K Item 1.05 "material cybersecurity incident" counts once; amendments don't), whichever source shows the most — never added together. −10 each for a bug bounty/disclosure program, a trust page, and SOC 2 / ISO 27001.</li>
           <li><b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public API, 25 for OpenAPI docs, 40 for an MCP server.</li>
           <li><b className="text-foreground">Time to deployment — 10%.</b> Release cadence: daily 10, weekly 20, biweekly 30, monthly 40, quarterly 65, annual 85.</li>
-          <li><b className="text-foreground">Vulnerabilities fixed — 10%.</b> Share of CVEs from the last 3 years left unpatched; +20 if fixes average over 90 days.</li>
+          <li><b className="text-foreground">Vulnerabilities fixed — 10%.</b> Share of CVEs from the last 3 years left unpatched; +20 if fixes average over 90 days. For a few big vendors we also read their own CVE records from the US National Vulnerability Database (last 120 days): a listed patch or vendor advisory counts as patched; a missing one counts as unknown, never as unpatched.</li>
           <li><b className="text-foreground">Reliability — 10%.</b> Starts at 30. +15 per notable outage in 2 years (max +60), −15 for a public status page.</li>
         </ul>
         <p>Weights are fixed. If a non-security metric has no public data, its weight is split evenly across the other available non-security metrics — security always stays at 60%. If every non-security metric is missing, the score is the security score. No security data means no score at all.</p>
-        <p>Results are cached for 7 days.</p>
+        <p>Results are cached for 7 days. Scores saved before a rule change keep the old rules until they're re-researched.</p>
       </div>
     </details>
   );

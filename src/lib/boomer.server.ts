@@ -1,3 +1,4 @@
+import { fetchOfficialRecords } from "./official-records.server";
 import { buildScore, filterNews, type BoomerResult, type NewsArticle, type Research } from "./scoring";
 
 const API = "https://api.context.dev/v1";
@@ -112,6 +113,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
 
     // 2 + 3 in parallel
     const now = Date.now();
+    const officialPromise = fetchOfficialRecords(domain, now);
     const [answers, news] = await Promise.allSettled([
       earlyAnswers ?? post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
@@ -128,7 +130,8 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       if (articles.length === 0) return { ok: false, code: "research_failed", message: "Research didn't come back in time. Please try again in a minute." };
     }
 
-    const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now);
+    const official = await officialPromise;
+    const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official);
     const result: BoomerResult = { company: { name: title, domain, logo }, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
     await supabaseAdmin.from("lookups").upsert({
       domain,
