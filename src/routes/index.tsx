@@ -1,12 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ExternalLink, Flame, Loader2, Search } from "lucide-react";
-import { boomerScore } from "@/lib/boomer.functions";
+import { boomerScore, getCachedLookup, getLeaderboard } from "@/lib/boomer.functions";
+import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import type { BoomerResult, Metric } from "@/lib/scoring";
 
+const leaderboardQueryOptions = () =>
+  queryOptions({
+    queryKey: ["leaderboard"],
+    queryFn: () => getLeaderboard(),
+  });
+
 export const Route = createFileRoute("/")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(leaderboardQueryOptions()),
   head: () => ({
     meta: [
       { title: "Boomer Index — how cooked is their stack?" },
@@ -35,15 +43,43 @@ const fmtW = (w: number) => `${Number.isInteger(w) ? w : w.toFixed(1)}%`;
 
 function Index() {
   const [query, setQuery] = useState("");
+  const queryClient = useQueryClient();
+  const resultRef = useRef<HTMLElement>(null);
+  const { data: board } = useSuspenseQuery(leaderboardQueryOptions());
   const lookup = useServerFn(boomerScore);
-  const m = useMutation({ mutationFn: (q: string) => lookup({ data: { query: q } }) });
+  const cachedLookup = useServerFn(getCachedLookup);
+  const refreshBoard = () => queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+  const m = useMutation({
+    mutationFn: (q: string) => lookup({ data: { query: q } }),
+    onSuccess: (data) => {
+      if (data.ok) void refreshBoard();
+    },
+  });
+  const cached = useMutation({
+    mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
+    onSuccess: (data) => {
+      if (!data.ok) return;
+      void refreshBoard();
+      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    },
+  });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (query.trim().length >= 2 && !m.isPending) m.mutate(query.trim());
+    if (query.trim().length >= 2 && !m.isPending && !cached.isPending) {
+      cached.reset();
+      m.mutate(query.trim());
+    }
   };
 
-  const res = m.data;
+  const openCached = (domain: string) => {
+    if (cached.isPending) return;
+    m.reset();
+    cached.mutate(domain);
+  };
+
+  const res = cached.data ?? m.data;
+  const busy = m.isPending || cached.isPending;
   return (
     <div className="min-h-screen flex flex-col">
       <main className="flex-1 mx-auto w-full max-w-4xl px-5 pt-16 pb-20">
@@ -80,19 +116,22 @@ function Index() {
           </button>
         </form>
 
-        <section className="mt-12" aria-live="polite">
-          {m.isPending && (
+        <section ref={resultRef} className="mt-12 scroll-mt-6" aria-live="polite">
+          {busy && (
             <div className="mx-auto max-w-xl rounded-xl border border-border bg-card p-6 text-center">
               <Loader2 className="mx-auto size-6 animate-spin text-ember" />
-              <p className="mt-3 font-medium">Reading the public record…</p>
-              <p className="mt-1 text-sm text-muted-foreground">Research takes about 20–40 seconds. Grab a coffee.</p>
+              <p className="mt-3 font-medium">{cached.isPending ? "Opening the saved breakdown…" : "Reading the public record…"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {cached.isPending ? "No fresh research needed." : "Research takes about 20–40 seconds. Grab a coffee."}
+              </p>
             </div>
           )}
-          {m.isError && <ErrorBox message="Something went wrong reaching the server. Please try again." />}
-          {res && !res.ok && !m.isPending && <ErrorBox message={res.message} />}
-          {res && res.ok && !m.isPending && <ResultView r={res.result} />}
+          {(m.isError || cached.isError) && <ErrorBox message="Something went wrong reaching the server. Please try again." />}
+          {res && !res.ok && !busy && <ErrorBox message={res.message} />}
+          {res && res.ok && !busy && <ResultView r={res.result} />}
         </section>
 
+        <Leaderboard board={board} onSelect={openCached} loading={cached.isPending} />
         <HowWeScore />
       </main>
       <footer className="border-t border-border py-6 text-center text-sm text-muted-foreground px-5">
@@ -220,6 +259,81 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
         </ul>
       )}
     </article>
+  );
+}
+
+function Leaderboard({ board, onSelect, loading }: { board: LeaderboardData; onSelect: (domain: string) => void; loading: boolean }) {
+  const empty = board.recent.length === 0;
+  return (
+    <section className="mt-14" aria-labelledby="board-title" aria-busy={loading}>
+      <h2 id="board-title" className="font-display text-3xl font-bold">The board</h2>
+      <p className="mt-2 text-sm text-muted-foreground">Based on public signals from lookups people ran here.</p>
+      {empty ? (
+        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          Nobody's been scored yet. Look a company up and it'll land here.
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-4 lg:grid-cols-3">
+          <BoardList title="Least cooked" rows={board.leastCooked} onSelect={onSelect} loading={loading} />
+          <BoardList title="Most cooked" rows={board.mostCooked} onSelect={onSelect} loading={loading} />
+          <BoardList title="Recently scored" rows={board.recent} onSelect={onSelect} loading={loading} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function BoardList({ title, rows, onSelect, loading }: { title: string; rows: LeaderboardRow[]; onSelect: (domain: string) => void; loading: boolean }) {
+  return (
+    <section className="rounded-xl border border-border bg-card p-4" aria-label={title}>
+      <h3 className="font-display text-xl font-bold">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">No complete scores yet. Look a company up and it'll land here.</p>
+      ) : (
+        <ol className="mt-3 space-y-2">
+          {rows.map((row) => (
+            <li key={row.domain}>
+              <BoardRow row={row} onSelect={onSelect} disabled={loading} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: (domain: string) => void; disabled: boolean }) {
+  const date = new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const scoreLabel = row.incomplete ? "Incomplete" : `Score ${row.score}, ${verdict(row.score!)}`;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onSelect(row.domain)}
+      aria-label={`${row.name}, ${scoreLabel}, scored ${date}. Open saved breakdown.`}
+      className="w-full rounded-lg border border-border bg-background p-3 text-left transition hover:border-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+    >
+      <span className="flex items-center gap-3">
+        {row.logo ? (
+          <img src={row.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-card object-contain" />
+        ) : (
+          <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{row.name}</span>
+          <span className="block truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
+        </span>
+        {row.incomplete ? (
+          <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Incomplete</span>
+        ) : (
+          <span className="font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+        )}
+      </span>
+      <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span>{row.incomplete ? "Not enough public security data" : verdict(row.score!)}</span>
+        <time dateTime={row.scoredAt}>{date}</time>
+      </span>
+    </button>
   );
 }
 

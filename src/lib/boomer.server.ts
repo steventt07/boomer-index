@@ -109,7 +109,16 @@ export async function runLookup(rawInput: string, ip: string): Promise<LookupRes
 
     const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now);
     const result: BoomerResult = { company: { name: title, domain, logo }, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
-    await supabaseAdmin.from("lookups").upsert({ domain, result: result as never, created_at: result.researchedAt });
+    await supabaseAdmin.from("lookups").upsert({
+      domain,
+      result: result as never,
+      created_at: result.researchedAt,
+      name: title,
+      logo,
+      score: result.score,
+      incomplete: result.incomplete,
+      scored_at: result.researchedAt,
+    });
     return { ok: true, result };
   } catch (e) {
     console.error("lookup failed", e);

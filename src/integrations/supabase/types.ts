@@ -56,18 +56,33 @@ export type Database = {
         Row: {
           created_at: string
           domain: string
+          incomplete: boolean | null
+          logo: string | null
+          name: string | null
           result: NonNullable<Json>
+          score: number | null
+          scored_at: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
           domain: string
+          incomplete?: boolean | null
+          logo?: string | null
+          name?: string | null
           result: NonNullable<Json>
+          score?: number | null
+          scored_at?: string | null
         }
         Update: {
           created_at?: string
           domain?: string
+          incomplete?: boolean | null
+          logo?: string | null
+          name?: string | null
           result?: NonNullable<Json>
+          score?: number | null
+          scored_at?: string | null
         }
         Relationships: []
       }
