@@ -22,6 +22,13 @@
       "when": 1796328125396,
       "tag": "0002_create_public_feeds_and_score_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796339074869,
+      "tag": "0003_create_ai_summaries",
+      "breakpoints": true
     }
   ]
 }

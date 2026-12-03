@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ExternalLink, Flame, Loader2, Search } from "lucide-react";
-import { boomerScore, getCachedLookup, getFortune500, getLeaderboard, getVulnerabilityFeed, maintainFeeds } from "@/lib/boomer.functions";
+import { ChevronDown, ExternalLink, Flame, Loader2, Search, Sparkles } from "lucide-react";
+import { boomerScore, getCachedLookup, getFortune500, getLeaderboard, getSecuritySummary, getVulnerabilityFeed, maintainFeeds, refreshSecuritySummary } from "@/lib/boomer.functions";
 import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
 import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
@@ -541,6 +541,86 @@ function CookedScale({ score }: { score?: number | null }) {
   );
 }
 
+function SecuritySummaryCard() {
+  const qc = useQueryClient();
+  const fetchSummary = useServerFn(getSecuritySummary);
+  const refresh = useServerFn(refreshSecuritySummary);
+  const { data, isPending, isError } = useQuery({ queryKey: ["security-summary"], queryFn: () => fetchSummary() });
+  const m = useMutation({
+    mutationFn: () => refresh(),
+    onSuccess: (res) => {
+      if (res.ok) qc.setQueryData(["security-summary"], res.state);
+    },
+  });
+  const summary = data?.summary ?? null;
+  const date = summary ? new Date(summary.generatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null;
+
+  return (
+    <section className="mt-4 rounded-xl border-2 border-foreground bg-card p-5" aria-labelledby="f500-summary-title" aria-busy={m.isPending}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0">
+          <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-bold">
+            <Sparkles className="size-4 shrink-0 text-ember" aria-hidden="true" /> What the security signals say
+          </h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            AI summary of the sourced security signals across scored Fortune 500 companies. Every point links its sources.
+          </p>
+        </div>
+        {data && data.companyCount > 0 && (data.stale || !summary) && (
+          <button
+            type="button"
+            onClick={() => m.mutate()}
+            disabled={m.isPending}
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+          >
+            {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+            {summary ? "Update summary" : "Summarize"}
+          </button>
+        )}
+      </div>
+
+      {isPending && <p className="mt-4 text-sm text-muted-foreground">Loading…</p>}
+      {isError && <p className="mt-4 text-sm text-muted-foreground">The summary isn't available right now.</p>}
+      {m.isPending && <p className="mt-4 text-sm text-muted-foreground">Reading every sourced signal… this takes up to a minute.</p>}
+      {m.data && !m.data.ok && <p className="mt-4 text-sm text-destructive">{m.data.message}</p>}
+      {m.isError && <p className="mt-4 text-sm text-destructive">Something went wrong reaching the server. Please try again.</p>}
+      {data && data.companyCount === 0 && (
+        <p className="mt-4 text-sm text-muted-foreground">No scored Fortune 500 company has sourced security signals yet. Check back as scores land.</p>
+      )}
+      {data && data.companyCount > 0 && !summary && !m.isPending && (
+        <p className="mt-4 text-sm text-muted-foreground">No summary yet for the {data.companyCount} scored companies.</p>
+      )}
+
+      {summary && (
+        <div className="mt-4">
+          <p className="font-medium">{summary.headline}</p>
+          <ul className="mt-3 space-y-3">
+            {summary.themes.map((theme) => (
+              <li key={theme.title} className="rounded-lg border border-border bg-background p-3">
+                <p className="font-semibold">{theme.title}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{theme.summary}</p>
+                <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                  {theme.sources.map((url) => (
+                    <li key={url}>
+                      <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline">
+                        {host(url)} <ExternalLink className="size-3" aria-hidden="true" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Covers {summary.companyCount} companies and {summary.signalCount} sourced signals · written {date}
+            {data?.stale ? " · newer scores have landed since" : ""}. AI-written; check the sources.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Fortune500Section({ data, onSelect, loading }: { data: Fortune500Data; onSelect: (domain: string) => void; loading: boolean }) {
   const { coverage } = data;
   const scored = data.rows.filter((row) => row.status === "scored" || row.status === "incomplete");
@@ -571,6 +651,8 @@ function Fortune500Section({ data, onSelect, loading }: { data: Fortune500Data; 
         </div>
         {notes.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{notes.join(" · ")}.</p>}
       </div>
+
+      <SecuritySummaryCard />
 
       {scored.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">

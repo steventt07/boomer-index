@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_summaries: {
+        Row: {
+          created_at: string
+          fingerprint: string
+          id: string
+          summary: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          fingerprint: string
+          id: string
+          summary: NonNullable<Json>
+        }
+        Update: {
+          created_at?: string
+          fingerprint?: string
+          id?: string
+          summary?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       auto_score_daily: {
         Row: {
           day: string
