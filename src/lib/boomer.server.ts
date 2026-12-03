@@ -1,0 +1,118 @@
+import { buildScore, filterNews, type BoomerResult, type NewsArticle, type Research } from "./scoring";
+
+const API = "https://api.context.dev/v1";
+const CACHE_MS = 7 * 86_400_000;
+const PER_IP_HOUR = 5;
+const GLOBAL_DAY = 200;
+
+export type LookupResponse = { ok: true; result: BoomerResult } | { ok: false; code: string; message: string };
+
+export function normalizeInput(raw: string): { kind: "domain" | "name"; value: string } {
+  let v = raw.trim().toLowerCase();
+  if (v.includes(".")) {
+    v = v.replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0] ?? v;
+    return { kind: "domain", value: v };
+  }
+  return { kind: "name", value: raw.trim() };
+}
+
+const JSON_FORMAT = {
+  breaches: [{ date: "", summary: "", source: "" }],
+  security_program: { bug_bounty_or_vdp: true, trust_page_url: "", certifications: [""], sources: [""] },
+  vulnerabilities: [{ id: "", summary: "", patched: true, days_to_fix: 0, source: "" }],
+  reliability: { status_page_url: "", notable_outages: [{ date: "", summary: "", source: "" }] },
+  deployment: { changelog_url: "", release_cadence: "", source: "" },
+  agentic: { public_api: true, openapi_docs: true, mcp_server: true, notes: "", sources: [""] },
+};
+
+async function post(path: string, key: string, body: unknown, ms: number) {
+  const res = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(ms),
+  });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* non-JSON */
+  }
+  return { status: res.status, ok: res.ok, json: json as Record<string, unknown> | null };
+}
+
+export async function runLookup(rawInput: string, ip: string): Promise<LookupResponse> {
+  const key = process.env["CONTEXT_DEV_API_KEY"];
+  if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const input = normalizeInput(rawInput);
+  if (input.kind === "name" && (input.value.length < 3 || input.value.length > 30))
+    return { ok: false, code: "bad_input", message: "Company names need 3–30 characters. Or try a domain like okta.com." };
+
+  const freshSince = new Date(Date.now() - CACHE_MS).toISOString();
+  const aliasKey = `${input.kind}:${input.value.toLowerCase()}`;
+
+  // Cache: exact input alias → domain → result
+  let cachedDomain: string | null = input.kind === "domain" ? input.value : null;
+  if (!cachedDomain) {
+    const { data } = await supabaseAdmin.from("lookup_aliases").select("domain").eq("input", aliasKey).maybeSingle();
+    cachedDomain = data?.domain ?? null;
+  }
+  if (cachedDomain) {
+    const { data } = await supabaseAdmin.from("lookups").select("result, created_at").eq("domain", cachedDomain).gte("created_at", freshSince).maybeSingle();
+    if (data) return { ok: true, result: { ...(data.result as unknown as BoomerResult), cached: true } };
+  }
+
+  // Rate limits (fresh lookups only)
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+  const [ipCount, dayCount] = await Promise.all([
+    supabaseAdmin.from("lookup_log").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", hourAgo),
+    supabaseAdmin.from("lookup_log").select("id", { count: "exact", head: true }).gte("created_at", dayAgo),
+  ]);
+  if ((ipCount.count ?? 0) >= PER_IP_HOUR)
+    return { ok: false, code: "rate_limited", message: "Easy, chef — 5 fresh lookups per hour. Cached companies still load instantly." };
+  if ((dayCount.count ?? 0) >= GLOBAL_DAY)
+    return { ok: false, code: "rate_limited", message: "We've hit today's research budget. Try again tomorrow — cached results still work." };
+  await supabaseAdmin.from("lookup_log").insert({ ip });
+
+  try {
+    // 1. Resolve company
+    const brandBody = input.kind === "domain" ? { type: "by_domain", domain: input.value, maxSpeed: true } : { type: "by_name", name: input.value, maxSpeed: true };
+    const brandRes = await post("/brand/retrieve", key, brandBody, 20_000);
+    const brand = (brandRes.json?.["brand"] ?? null) as { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }> } | null;
+    if (!brandRes.ok || !brand?.domain) return { ok: false, code: "not_found", message: "Couldn't find that company. Try its domain, like okta.com." };
+    const domain = brand.domain.toLowerCase().replace(/^www\./, "");
+    const title = brand.title?.trim() || domain;
+    const logo = brand.logos?.find((l) => (l.type === "icon" || l.type === "logo") && l.url)?.url ?? null;
+    await supabaseAdmin.from("lookup_aliases").upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
+
+    // Cache may exist under the resolved domain
+    const { data: hit } = await supabaseAdmin.from("lookups").select("result").eq("domain", domain).gte("created_at", freshSince).maybeSingle();
+    if (hit) return { ok: true, result: { ...(hit.result as unknown as BoomerResult), cached: true } };
+
+    // 2 + 3 in parallel
+    const now = Date.now();
+    const task = `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server. Use null when unknown. Every signal must cite a source URL.`;
+    const [answers, news] = await Promise.allSettled([
+      post("/web/answers", key, { mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT }, 85_000),
+      post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
+    ]);
+    const research = (answers.status === "fulfilled" && answers.value.ok ? (answers.value.json?.["json_content"] ?? {}) : {}) as Research;
+    const articles = (news.status === "fulfilled" && news.value.ok ? (news.value.json?.["data"] ?? []) : []) as NewsArticle[];
+    if (answers.status === "rejected" || (answers.status === "fulfilled" && !answers.value.ok)) {
+      console.error("web/answers failed", answers.status === "fulfilled" ? answers.value.status : answers.reason);
+      if (articles.length === 0) return { ok: false, code: "research_failed", message: "Research didn't come back in time. Please try again in a minute." };
+    }
+
+    const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now);
+    const result: BoomerResult = { company: { name: title, domain, logo }, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
+    await supabaseAdmin.from("lookups").upsert({ domain, result: result as never, created_at: result.researchedAt });
+    return { ok: true, result };
+  } catch (e) {
+    console.error("lookup failed", e);
+    return { ok: false, code: "upstream_error", message: "Our research source had a hiccup. Please try again." };
+  }
+}

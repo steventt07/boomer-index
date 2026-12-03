@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Boomer Index scoring lives in pure `src/lib/scoring.ts` with tests in `src/test/scoring.test.ts`; why: weights/rules are fixed business logic and must stay deterministic.
+- context.dev calls run only in `src/lib/boomer.server.ts` via the `boomerScore` server function (not a Supabase edge function — this stack uses createServerFn); why: keeps `CONTEXT_DEV_API_KEY` server-side.
+- Cache (`lookups`, `lookup_aliases`) and rate limits (`lookup_log`) are checked before any paid API call; tables are service-role only; why: every fresh lookup costs credits.

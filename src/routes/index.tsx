@@ -1,23 +1,247 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState, type FormEvent } from "react";
+import { ChevronDown, ExternalLink, Flame, Loader2, Search } from "lucide-react";
+import { boomerScore } from "@/lib/boomer.functions";
+import type { BoomerResult, Metric } from "@/lib/scoring";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Boomer Index — how cooked is their stack?" },
+      { name: "description", content: "Type a company, get a sourced 0–100 score of how cooked its software stack is. Public signals only." },
+      { property: "og:title", content: "Boomer Index" },
+      { property: "og:description", content: "How cooked is their stack? Public signals, real sources." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+// 0 → green (hue 145), 100 → red (hue 27)
+const heat = (s: number) => `oklch(0.62 0.2 ${145 - (118 * Math.max(0, Math.min(100, s))) / 100})`;
+const verdict = (s: number) =>
+  s <= 20 ? "Fresh" : s <= 40 ? "Lightly toasted" : s <= 60 ? "Medium" : s <= 80 ? "Well done" : "Fully cooked";
+const host = (u: string) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, "");
+  } catch {
+    return u;
+  }
+};
+const fmtW = (w: number) => `${Number.isInteger(w) ? w : w.toFixed(1)}%`;
+
 function Index() {
+  const [query, setQuery] = useState("");
+  const lookup = useServerFn(boomerScore);
+  const m = useMutation({ mutationFn: (q: string) => lookup({ data: { query: q } }) });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (query.trim().length >= 2 && !m.isPending) m.mutate(query.trim());
+  };
+
+  const res = m.data;
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="min-h-screen flex flex-col">
+      <main className="flex-1 mx-auto w-full max-w-4xl px-5 pt-16 pb-20">
+        <header className="text-center">
+          <p className="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">
+            In an era of mass breaches
+          </p>
+          <h1 className="mt-4 font-display text-6xl sm:text-8xl font-black tracking-tight text-foreground">
+            Boomer <span className="text-ember">Index</span>
+          </h1>
+          <p className="mt-4 text-lg text-muted-foreground">How cooked is their stack? Public signals, real sources.</p>
+          <div className="mx-auto mt-6 h-1.5 w-48 rounded-full" style={{ background: "var(--gradient-heat)" }} />
+        </header>
+
+        <form onSubmit={submit} className="mx-auto mt-10 flex max-w-xl gap-2">
+          <label htmlFor="q" className="sr-only">Company name or domain</label>
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              id="q"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder='e.g. "okta.com" or "Okta"'
+              className="h-12 w-full rounded-lg border-2 border-foreground bg-card pl-9 pr-3 text-base outline-hidden focus:ring-3 focus:ring-ember/40"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={m.isPending || query.trim().length < 2}
+            className="inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-5 font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+          >
+            {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Flame className="size-4" />}
+            Check
+          </button>
+        </form>
+
+        <section className="mt-12" aria-live="polite">
+          {m.isPending && (
+            <div className="mx-auto max-w-xl rounded-xl border border-border bg-card p-6 text-center">
+              <Loader2 className="mx-auto size-6 animate-spin text-ember" />
+              <p className="mt-3 font-medium">Reading the public record…</p>
+              <p className="mt-1 text-sm text-muted-foreground">Research takes about 20–40 seconds. Grab a coffee.</p>
+            </div>
+          )}
+          {m.isError && <ErrorBox message="Something went wrong reaching the server. Please try again." />}
+          {res && !res.ok && !m.isPending && <ErrorBox message={res.message} />}
+          {res && res.ok && !m.isPending && <ResultView r={res.result} />}
+        </section>
+
+        <HowWeScore />
+      </main>
+      <footer className="border-t border-border py-6 text-center text-sm text-muted-foreground px-5">
+        Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.
+      </footer>
     </div>
+  );
+}
+
+function ErrorBox({ message }: { message: string }) {
+  return (
+    <div role="alert" className="mx-auto max-w-xl rounded-xl border-2 border-cooked/40 bg-card p-5 text-center text-foreground">
+      {message}
+    </div>
+  );
+}
+
+function ResultView({ r }: { r: BoomerResult }) {
+  const missingOthers = r.metrics.filter((m) => m.key !== "security" && m.noData);
+  const allOthersMissing = missingOthers.length === 4;
+  return (
+    <div>
+      <div className="rounded-2xl border-2 border-foreground bg-card p-6 sm:p-8">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
+          {r.company.logo ? (
+            <img src={r.company.logo} alt="" className="size-14 rounded-lg border border-border bg-background object-contain" />
+          ) : (
+            <div className="size-14 rounded-lg bg-muted" />
+          )}
+          <div className="min-w-0">
+            <h2 className="truncate font-display text-3xl font-bold">{r.company.name}</h2>
+            <p className="truncate font-mono text-sm text-muted-foreground">{r.company.domain}</p>
+          </div>
+        </div>
+
+        <div className="mt-8 text-center">
+          {r.incomplete || r.score === null ? (
+            <p className="mx-auto max-w-md font-display text-2xl font-bold">
+              Incomplete — not enough public security data to score
+            </p>
+          ) : (
+            <>
+              <div className="font-display text-[8rem] leading-none font-black tabular-nums" style={{ color: heat(r.score) }}>
+                {r.score}
+              </div>
+              <div
+                className="mx-auto mt-3 inline-block rounded-full px-4 py-1 font-semibold text-primary-foreground"
+                style={{ backgroundColor: heat(r.score) }}
+              >
+                {verdict(r.score)}
+              </div>
+            </>
+          )}
+          <div className="mx-auto mt-5 max-w-sm">
+            <div className="relative h-2 rounded-full" style={{ background: "var(--gradient-heat)" }}>
+              {r.score !== null && (
+                <span
+                  className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-foreground"
+                  style={{ left: `${r.score}%` }}
+                />
+              )}
+            </div>
+            <p className="mt-2 font-mono text-xs text-muted-foreground">0 = fresh · 100 = fully cooked</p>
+          </div>
+        </div>
+
+        <p className="mt-6 text-center text-xs text-muted-foreground">
+          Last researched {new Date(r.researchedAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+          {r.cached && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
+        </p>
+      </div>
+
+      {missingOthers.length > 0 && (
+        <p className="mt-4 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
+          {allOthersMissing
+            ? `No public data for ${missingOthers.map((m) => m.name).join(", ")} — the score is the security score alone.`
+            : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their 10% weights were redistributed across the other available non-security metrics. Security stays at 60%.`}
+        </p>
+      )}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        {r.metrics.map((m) => (
+          <MetricCard key={m.key} m={m} wide={m.key === "security"} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
+  return (
+    <article className={`rounded-xl border border-border bg-card p-5 ${wide ? "sm:col-span-2" : ""}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-xl font-bold">{m.name}</h3>
+          <p className="font-mono text-xs text-muted-foreground">
+            weight {fmtW(m.usedWeight)}
+            {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}
+          </p>
+        </div>
+        {m.noData || m.score === null ? (
+          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">No data</span>
+        ) : (
+          <span className="font-display text-3xl font-black tabular-nums" style={{ color: heat(m.score) }}>
+            {m.score}
+          </span>
+        )}
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">{m.explanation}</p>
+      {m.signals.length > 0 && (
+        <ul className="mt-3 space-y-2 border-t border-border pt-3">
+          {m.signals.map((s, i) => (
+            <li key={i} className="text-sm">
+              <span>{s.text}</span>{" "}
+              <a
+                href={s.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+              >
+                {host(s.sourceUrl)} <ExternalLink className="size-3" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+function HowWeScore() {
+  return (
+    <details className="group mt-14 rounded-xl border border-border bg-card p-5">
+      <summary className="flex cursor-pointer list-none items-center justify-between font-display text-xl font-bold">
+        How we score
+        <ChevronDown className="size-5 transition group-open:rotate-180" />
+      </summary>
+      <div className="mt-4 space-y-3 text-sm text-muted-foreground">
+        <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><b className="text-foreground">Security posture — 60%.</b> Starts at 40. +15 per disclosed breach in 5 years (max +45), +5 if one was in the last 24 months. −10 each for a bug bounty/disclosure program, a trust page, and SOC 2 / ISO 27001.</li>
+          <li><b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public API, 25 for OpenAPI docs, 40 for an MCP server.</li>
+          <li><b className="text-foreground">Time to deployment — 10%.</b> Release cadence: daily 10, weekly 20, biweekly 30, monthly 40, quarterly 65, annual 85.</li>
+          <li><b className="text-foreground">Vulnerabilities fixed — 10%.</b> Share of CVEs from the last 3 years left unpatched; +20 if fixes average over 90 days.</li>
+          <li><b className="text-foreground">Reliability — 10%.</b> Starts at 30. +15 per notable outage in 2 years (max +60), −15 for a public status page.</li>
+        </ul>
+        <p>Weights are fixed. If a non-security metric has no public data, its weight is split evenly across the other available non-security metrics — security always stays at 60%. If every non-security metric is missing, the score is the security score. No security data means no score at all.</p>
+        <p>Results are cached for 7 days.</p>
+      </div>
+    </details>
   );
 }
