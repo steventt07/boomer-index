@@ -118,21 +118,21 @@ function Index() {
   const busy = m.isPending || cached.isPending;
   return (
     <div className="min-h-screen flex flex-col">
-      <main className="flex-1 mx-auto w-full max-w-4xl px-5 pt-16 pb-20">
+      <main className="flex-1 mx-auto w-full max-w-4xl px-4 pt-10 pb-16 sm:px-5 sm:pt-16 sm:pb-20">
         <header className="text-center">
           <p className="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">
             In an era of mass breaches
           </p>
-          <h1 className="mt-4 font-display text-6xl sm:text-8xl font-black tracking-tight text-foreground">
+          <h1 className="mt-4 font-display text-5xl sm:text-8xl font-black tracking-tight text-foreground">
             Boomer <span className="text-ember">Index</span>
           </h1>
-          <p className="mt-4 text-lg text-muted-foreground">How cooked is their stack? Public signals, real sources.</p>
+          <p className="mt-4 text-base sm:text-lg text-muted-foreground">How cooked is their stack? Public signals, real sources.</p>
           <div className="mx-auto mt-8 max-w-xl">
             <CookedScale />
           </div>
         </header>
 
-        <form onSubmit={submit} className="mx-auto mt-10 flex max-w-xl gap-2">
+        <form onSubmit={submit} className="mx-auto mt-8 flex max-w-xl flex-col gap-2 sm:mt-10 sm:flex-row">
           <label htmlFor="q" className="sr-only">Company name or domain</label>
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -147,7 +147,7 @@ function Index() {
           <button
             type="submit"
             disabled={m.isPending || query.trim().length < 2}
-            className="inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-5 font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
           >
             {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Flame className="size-4" />}
             Check
@@ -195,15 +195,15 @@ function ResultView({ r }: { r: BoomerResult }) {
   const allOthersMissing = missingOthers.length === 4;
   return (
     <div>
-      <div className="rounded-2xl border-2 border-foreground bg-card p-6 sm:p-8">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
+      <div className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
           {r.company.logo ? (
-            <img src={r.company.logo} alt="" className="size-14 rounded-lg border border-border bg-background object-contain" />
+            <img src={r.company.logo} alt="" className="size-12 sm:size-14 shrink-0 rounded-lg border border-border bg-background object-contain" />
           ) : (
             <div className="size-14 rounded-lg bg-muted" />
           )}
           <div className="min-w-0">
-            <h2 className="truncate font-display text-3xl font-bold">{r.company.name}</h2>
+            <h2 className="truncate font-display text-2xl sm:text-3xl font-bold">{r.company.name}</h2>
             <p className="truncate font-mono text-sm text-muted-foreground">{r.company.domain}</p>
           </div>
         </div>
@@ -215,7 +215,7 @@ function ResultView({ r }: { r: BoomerResult }) {
             </p>
           ) : (
             <>
-              <div className="font-display text-[8rem] leading-none font-black tabular-nums" style={{ color: heat(r.score) }}>
+              <div className="font-display text-[6rem] sm:text-[8rem] leading-none font-black tabular-nums" style={{ color: heat(r.score) }}>
                 {r.score}
               </div>
               <div
@@ -435,7 +435,7 @@ function VulnerabilityFeed({ items, onSelect, loading }: { items: PublicFeedRow[
           Nothing mappable in the latest public feeds yet.
         </div>
       ) : (
-        <div className="mt-5 grid gap-3 md:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
           {items.map((item) => (
             <FeedItem key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`} item={item} onSelect={onSelect} loading={loading} />
           ))}
@@ -470,7 +470,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
           </span>
         )}
       </span>
-      <span className="mt-3 block text-sm font-medium leading-snug">{item.headline}</span>
+      <span className="mt-3 block break-words text-sm font-medium leading-snug">{item.headline}</span>
       <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <time dateTime={item.date}>{date}</time>
         {item.moreCount > 0 && <span>{item.moreCount} more in the last 90 days</span>}
@@ -479,7 +479,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
   );
 
   return (
-    <article className="rounded-xl border border-border bg-card p-4">
+    <article className="min-w-0 rounded-xl border border-border bg-card p-4">
       {item.score === null ? (
         <div>{content}</div>
       ) : (
@@ -524,7 +524,7 @@ function CookedScale({ score }: { score?: number | null }) {
                 }}
               />
               <p
-                className={`mt-1.5 truncate text-[11px] font-semibold ${isActive ? "text-foreground" : "text-muted-foreground"}`}
+                className={`mt-1.5 truncate text-[10px] sm:text-[11px] font-semibold ${isActive ? "text-foreground" : "text-muted-foreground"}`}
                 title={l.name}
               >
                 {l.short}
@@ -557,7 +557,7 @@ function SecuritySummaryCard() {
 
   return (
     <section className="mt-4 rounded-xl border-2 border-foreground bg-card p-5" aria-labelledby="f500-summary-title" aria-busy={m.isPending}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-bold">
             <Sparkles className="size-4 shrink-0 text-ember" aria-hidden="true" /> What the security signals say
@@ -571,7 +571,7 @@ function SecuritySummaryCard() {
             type="button"
             onClick={() => m.mutate()}
             disabled={m.isPending}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 sm:py-2 text-sm font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
           >
             {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {summary ? "Update summary" : "Summarize"}
