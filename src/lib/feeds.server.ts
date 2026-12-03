@@ -8,6 +8,7 @@ import {
   type PublicFeedRow,
   type StoredFeedItem,
 } from "./feeds";
+import { queueFortune500 } from "./fortune500.server";
 
 const CISA_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
 const DAY_MS = 86_400_000;
@@ -217,6 +218,11 @@ export async function ingestPublicFeeds(): Promise<IngestSummary | null> {
       if (news.quotaStopped) await stopAutoScoreForDay(supabase, "context.dev returned 402 or 429 during news ingest");
       const allRows = [...cisa.rows, ...news.rows];
       await queueFeedCompanies(supabase, allRows, now);
+      try {
+        await queueFortune500();
+      } catch (error) {
+        console.error("Fortune 500 queueing failed", error);
+      }
       const companies = new Set(allRows.map((row) => row.domain ?? row.company_name.toLowerCase())).size;
       const summary = { items: allRows.length, companies, skipped: cisa.skipped, newsItems: news.rows.length };
       const { error: stateError } = await supabase.from("feed_state").upsert(
@@ -333,6 +339,11 @@ export async function maintainPublicFeeds(): Promise<{ ok: boolean; ingested: bo
     if (Date.now() - lastIngest >= 6 * 3_600_000) {
       const summary = await ingestPublicFeeds();
       ingested = summary !== null;
+    }
+    try {
+      await queueFortune500();
+    } catch (error) {
+      console.error("Fortune 500 queueing failed", error);
     }
     const drained = await drainScoreQueue(1);
     return { ok: true, ingested, drained: drained?.drained ?? 0 };

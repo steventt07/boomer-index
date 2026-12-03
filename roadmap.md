@@ -6,3 +6,11 @@
 - [x] Add the deduplicated “Recently breached / vulnerable” feed beside the existing board and reuse cached breakdowns.
 - [x] Add focused rule tests; verify the live CISA-only flow with no key and no fake companies.
 - [x] Verify a real lookup and reopen its saved breakdown from a populated score row.
+
+# Fortune 500 coverage
+
+- [x] Add the public Fortune 500 reference list (rank, company, domain) as code, no scores in it.
+- [x] Add service-role coverage reads and rank-ordered queueing that reuses the existing capped drain.
+- [x] Add the Fortune 500 section to the page with coverage, scored rows, and cached-breakdown clicks.
+- [x] Add rule tests for status classification, coverage counts, and queue selection.
+- [ ] Verify the live section after real Fortune 500 lookups land (blocked: scoring starts a few a day).

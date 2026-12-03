@@ -3,10 +3,11 @@ import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@ta
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ExternalLink, Flame, Loader2, Search } from "lucide-react";
-import { boomerScore, getCachedLookup, getLeaderboard, getVulnerabilityFeed, maintainFeeds } from "@/lib/boomer.functions";
+import { boomerScore, getCachedLookup, getFortune500, getLeaderboard, getVulnerabilityFeed, maintainFeeds } from "@/lib/boomer.functions";
 import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
 import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
+import type { Fortune500Data, Fortune500Row } from "@/lib/fortune500";
 import type { BoomerResult, Metric } from "@/lib/scoring";
 
 const leaderboardQueryOptions = () =>
@@ -21,11 +22,18 @@ const vulnerabilityFeedQueryOptions = () =>
     queryFn: () => getVulnerabilityFeed(),
   });
 
+const fortune500QueryOptions = () =>
+  queryOptions({
+    queryKey: ["fortune500"],
+    queryFn: () => getFortune500(),
+  });
+
 export const Route = createFileRoute("/")({
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(leaderboardQueryOptions()),
       context.queryClient.ensureQueryData(vulnerabilityFeedQueryOptions()),
+      context.queryClient.ensureQueryData(fortune500QueryOptions()),
     ]);
   },
   head: () => ({
@@ -56,12 +64,14 @@ function Index() {
   const resultRef = useRef<HTMLElement>(null);
   const { data: board } = useSuspenseQuery(leaderboardQueryOptions());
   const { data: feed } = useSuspenseQuery(vulnerabilityFeedQueryOptions());
+  const { data: fortune500 } = useSuspenseQuery(fortune500QueryOptions());
   const lookup = useServerFn(boomerScore);
   const cachedLookup = useServerFn(getCachedLookup);
   const maintain = useServerFn(maintainFeeds);
   const refreshBoard = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
     void queryClient.invalidateQueries({ queryKey: ["vulnerability-feed"] });
+    void queryClient.invalidateQueries({ queryKey: ["fortune500"] });
   }, [queryClient]);
 
   useEffect(() => {
@@ -160,6 +170,7 @@ function Index() {
         </section>
 
         <Leaderboard board={board} onSelect={openCached} loading={cached.isPending} />
+        <Fortune500Section data={fortune500} onSelect={openCached} loading={cached.isPending} />
         <VulnerabilityFeed items={feed} onSelect={openCached} loading={cached.isPending} />
         <HowWeScore />
       </main>
@@ -484,6 +495,92 @@ function CookedScale({ score }: { score?: number | null }) {
       </ol>
       {active && <p className="mt-3 text-center text-sm text-muted-foreground">{active.blurb}</p>}
     </div>
+  );
+}
+
+function Fortune500Section({ data, onSelect, loading }: { data: Fortune500Data; onSelect: (domain: string) => void; loading: boolean }) {
+  const { coverage } = data;
+  const scored = data.rows.filter((row) => row.status === "scored" || row.status === "incomplete");
+  const pct = coverage.total > 0 ? Math.round((coverage.scored / coverage.total) * 100) : 0;
+  const notes = [
+    coverage.queued > 0 ? `${coverage.queued} lined up for scoring` : null,
+    coverage.incomplete > 0 ? `${coverage.incomplete} without enough public security data` : null,
+    coverage.failed > 0 ? `${coverage.failed} we couldn't score` : null,
+    coverage.pending > 0 ? `${coverage.pending} still to go` : null,
+  ].filter((note): note is string => note !== null);
+
+  return (
+    <section className="mt-14" aria-labelledby="f500-title">
+      <h2 id="f500-title" className="font-display text-3xl font-bold">Fortune 500</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        The 500 biggest US companies by revenue, scored with the same public signals and the same rules.
+      </p>
+
+      <div className="mt-4 rounded-xl border border-border bg-card p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-display text-xl font-bold tabular-nums">
+            {coverage.scored} of {coverage.total} scored
+          </p>
+          <p className="font-mono text-xs text-muted-foreground tabular-nums">{pct}%</p>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--gradient-heat)" }} />
+        </div>
+        {notes.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{notes.join(" · ")}.</p>}
+      </div>
+
+      {scored.length === 0 ? (
+        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          None of the Fortune 500 has been scored here yet. They get scored a few a day — or look one up yourself.
+        </div>
+      ) : (
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+          {scored.map((row) => (
+            <Fortune500RowItem key={row.domain} row={row} onSelect={onSelect} loading={loading} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Fortune500RowItem({ row, onSelect, loading }: { row: Fortune500Row; onSelect: (domain: string) => void; loading: boolean }) {
+  const date = row.scoredAt
+    ? new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    : null;
+  const label = row.status === "scored" ? `Score ${row.score}, ${cookedLevel(row.score!).name}` : "Incomplete";
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={() => onSelect(row.domain)}
+        aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. Open saved breakdown.`}
+        className="w-full rounded-lg border border-border bg-background p-3 text-left transition hover:border-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+      >
+        <span className="flex items-center gap-3">
+          <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">#{row.rank}</span>
+          {row.logo ? (
+            <img src={row.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-card object-contain" />
+          ) : (
+            <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{row.name}</span>
+            <span className="block truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
+          </span>
+          {row.status === "scored" ? (
+            <span className="font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+          ) : (
+            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Incomplete</span>
+          )}
+        </span>
+        <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>{row.status === "scored" ? cookedLevel(row.score!).name : "Not enough public security data"}</span>
+          {date && <time dateTime={row.scoredAt!}>{date}</time>}
+        </span>
+      </button>
+    </li>
   );
 }
 
