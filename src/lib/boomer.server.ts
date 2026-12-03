@@ -42,6 +42,10 @@ async function post(path: string, key: string, body: unknown, ms: number) {
   return { status: res.status, ok: res.ok, json: json as Record<string, unknown> | null };
 }
 
+const researchTask = (title: string, domain: string) =>
+  `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server. Use null when unknown. Every signal must cite a source URL.`;
+const answersBody = (task: string) => ({ mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT });
+
 export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean; queueJob?: boolean } = {}): Promise<LookupResponse> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
@@ -59,6 +63,10 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
   if (!cachedDomain) {
     const { data } = await supabaseAdmin.from("lookup_aliases").select("domain").eq("input", aliasKey).maybeSingle();
     cachedDomain = data?.domain ?? null;
+  }
+  if (!options.forceFresh && !cachedDomain && input.kind === "name") {
+    const { data } = await supabaseAdmin.from("lookups").select("result").ilike("name", input.value.replace(/[%_\\]/g, "")).gte("created_at", freshSince).limit(1).maybeSingle();
+    if (data) return { ok: true, result: { ...(data.result as unknown as BoomerResult), cached: true } };
   }
   if (!options.forceFresh && cachedDomain) {
     const { data } = await supabaseAdmin.from("lookups").select("result, created_at").eq("domain", cachedDomain).gte("created_at", freshSince).maybeSingle();
@@ -83,6 +91,9 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
   try {
     // 1. Resolve company
     const brandBody = input.kind === "domain" ? { type: "by_domain", domain: input.value, maxSpeed: true } : { type: "by_name", name: input.value, maxSpeed: true };
+    // A domain is enough to start the slow research step right away, alongside the company lookup.
+    const earlyAnswers = input.kind === "domain" ? post("/web/answers", key, answersBody(researchTask(input.value, input.value)), 85_000) : null;
+    earlyAnswers?.catch(() => undefined);
     const brandRes = await post("/brand/retrieve", key, brandBody, 20_000);
     const brand = (brandRes.json?.["brand"] ?? null) as { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }> } | null;
     if (brandRes.status === 402 || brandRes.status === 429)
@@ -101,9 +112,8 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
 
     // 2 + 3 in parallel
     const now = Date.now();
-    const task = `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server. Use null when unknown. Every signal must cite a source URL.`;
     const [answers, news] = await Promise.allSettled([
-      post("/web/answers", key, { mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT }, 85_000),
+      earlyAnswers ?? post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
     ]);
     const providerQuota = [answers, news].some(
