@@ -15,6 +15,13 @@
       "when": 1796327699825,
       "tag": "0001_add_leaderboard_fields_to_lookups",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796328125396,
+      "tag": "0002_create_public_feeds_and_score_queue",
+      "breakpoints": true
     }
   ]
 }

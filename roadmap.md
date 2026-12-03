@@ -1,7 +1,8 @@
-# Boomer Index leaderboard
+# Boomer Index feeds and auto-score queue
 
-- [x] Add saved-result summary fields to `lookups`, backfilled only from existing rows.
-- [x] Add service-role server functions for the three board lists and cached result retrieval.
-- [x] Add the accessible board below results and above “How we score”; wire row clicks, scrolling, and refreshes.
-- [x] Add focused tests and verify the live empty state without creating sample companies.
-- [ ] Try a populated row click after the first real lookup exists; blocked by zero saved rows and no research key, with no paid test call made.
+- [x] Add service-role storage for live feed items, queue state, leases, and the persisted daily cap.
+- [x] Implement conservative CISA ingest and optional low-cost news ingest without changing visitor search or scoring.
+- [x] Implement capped queue draining through the existing lookup pipeline, scheduled jobs, and a stale on-visit hook.
+- [x] Add the deduplicated “Recently breached / vulnerable” feed beside the existing board and reuse cached breakdowns.
+- [x] Add focused rule tests; verify the live CISA-only flow with no key and no fake companies.
+- [ ] Try a populated score-row click after a real lookup exists; blocked by zero saved scores and no research key.

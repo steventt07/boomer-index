@@ -14,6 +14,130 @@ export type Database = {
   }
   public: {
     Tables: {
+      auto_score_daily: {
+        Row: {
+          day: string
+          scored_count: number
+          stop_reason: string | null
+          stopped_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          scored_count?: number
+          stop_reason?: string | null
+          stopped_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          day?: string
+          scored_count?: number
+          stop_reason?: string | null
+          stopped_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      feed_items: {
+        Row: {
+          company_name: string
+          created_at: string
+          cve_id: string | null
+          domain: string | null
+          headline: string
+          id: string
+          product: string | null
+          published_on: string
+          source: string
+          source_url: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_name: string
+          created_at?: string
+          cve_id?: string | null
+          domain?: string | null
+          headline: string
+          id?: string
+          product?: string | null
+          published_on: string
+          source: string
+          source_url: string
+          updated_at?: string
+        }
+        Update: {
+          company_name?: string
+          created_at?: string
+          cve_id?: string | null
+          domain?: string | null
+          headline?: string
+          id?: string
+          product?: string | null
+          published_on?: string
+          source?: string
+          source_url?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      feed_state: {
+        Row: {
+          id: string
+          last_company_count: number | null
+          last_error: string | null
+          last_ingest_at: string | null
+          last_item_count: number | null
+          last_skipped_count: number | null
+          last_success_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          last_company_count?: number | null
+          last_error?: string | null
+          last_ingest_at?: string | null
+          last_item_count?: number | null
+          last_skipped_count?: number | null
+          last_success_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          last_company_count?: number | null
+          last_error?: string | null
+          last_ingest_at?: string | null
+          last_item_count?: number | null
+          last_skipped_count?: number | null
+          last_success_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      job_leases: {
+        Row: {
+          lease_until: string
+          name: string
+          owner: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          lease_until: string
+          name: string
+          owner: string
+          updated_at?: string
+        }
+        Update: {
+          lease_until?: string
+          name?: string
+          owner?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       lookup_aliases: {
         Row: {
           created_at: string
@@ -86,12 +210,54 @@ export type Database = {
         }
         Relationships: []
       }
+      score_queue: {
+        Row: {
+          attempts: number
+          company_name: string
+          created_at: string
+          domain: string
+          last_error: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          company_name: string
+          created_at?: string
+          domain: string
+          last_error?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          company_name?: string
+          created_at?: string
+          domain?: string
+          last_error?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      acquire_job_lease: {
+        Args: { p_name: string; p_owner: string; p_seconds: number }
+        Returns: boolean
+      }
+      claim_auto_score_slot: {
+        Args: { p_cap: number; p_day: string }
+        Returns: boolean
+      }
+      release_job_lease: {
+        Args: { p_name: string; p_owner: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

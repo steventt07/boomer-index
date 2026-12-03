@@ -42,7 +42,7 @@ async function post(path: string, key: string, body: unknown, ms: number) {
   return { status: res.status, ok: res.ok, json: json as Record<string, unknown> | null };
 }
 
-export async function runLookup(rawInput: string, ip: string): Promise<LookupResponse> {
+export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean } = {}): Promise<LookupResponse> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
 
@@ -60,7 +60,7 @@ export async function runLookup(rawInput: string, ip: string): Promise<LookupRes
     const { data } = await supabaseAdmin.from("lookup_aliases").select("domain").eq("input", aliasKey).maybeSingle();
     cachedDomain = data?.domain ?? null;
   }
-  if (cachedDomain) {
+  if (!options.forceFresh && cachedDomain) {
     const { data } = await supabaseAdmin.from("lookups").select("result, created_at").eq("domain", cachedDomain).gte("created_at", freshSince).maybeSingle();
     if (data) return { ok: true, result: { ...(data.result as unknown as BoomerResult), cached: true } };
   }
@@ -83,6 +83,8 @@ export async function runLookup(rawInput: string, ip: string): Promise<LookupRes
     const brandBody = input.kind === "domain" ? { type: "by_domain", domain: input.value, maxSpeed: true } : { type: "by_name", name: input.value, maxSpeed: true };
     const brandRes = await post("/brand/retrieve", key, brandBody, 20_000);
     const brand = (brandRes.json?.["brand"] ?? null) as { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }> } | null;
+    if (brandRes.status === 402 || brandRes.status === 429)
+      return { ok: false, code: "provider_quota", message: "Our research provider is at its limit. Please try again tomorrow." };
     if (!brandRes.ok || !brand?.domain) return { ok: false, code: "not_found", message: "Couldn't find that company. Try its domain, like okta.com." };
     const domain = brand.domain.toLowerCase().replace(/^www\./, "");
     const title = brand.title?.trim() || domain;
@@ -90,8 +92,10 @@ export async function runLookup(rawInput: string, ip: string): Promise<LookupRes
     await supabaseAdmin.from("lookup_aliases").upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
 
     // Cache may exist under the resolved domain
-    const { data: hit } = await supabaseAdmin.from("lookups").select("result").eq("domain", domain).gte("created_at", freshSince).maybeSingle();
-    if (hit) return { ok: true, result: { ...(hit.result as unknown as BoomerResult), cached: true } };
+    if (!options.forceFresh) {
+      const { data: hit } = await supabaseAdmin.from("lookups").select("result").eq("domain", domain).gte("created_at", freshSince).maybeSingle();
+      if (hit) return { ok: true, result: { ...(hit.result as unknown as BoomerResult), cached: true } };
+    }
 
     // 2 + 3 in parallel
     const now = Date.now();
@@ -100,6 +104,11 @@ export async function runLookup(rawInput: string, ip: string): Promise<LookupRes
       post("/web/answers", key, { mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT }, 85_000),
       post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
     ]);
+    const providerQuota = [answers, news].some(
+      (response) => response.status === "fulfilled" && (response.value.status === 402 || response.value.status === 429),
+    );
+    if (providerQuota)
+      return { ok: false, code: "provider_quota", message: "Our research provider is at its limit. Please try again tomorrow." };
     const research = (answers.status === "fulfilled" && answers.value.ok ? (answers.value.json?.["json_content"] ?? {}) : {}) as Research;
     const articles = (news.status === "fulfilled" && news.value.ok ? (news.value.json?.["data"] ?? []) : []) as NewsArticle[];
     if (answers.status === "rejected" || (answers.status === "fulfilled" && !answers.value.ok)) {
@@ -123,5 +132,23 @@ export async function runLookup(rawInput: string, ip: string): Promise<LookupRes
   } catch (e) {
     console.error("lookup failed", e);
     return { ok: false, code: "upstream_error", message: "Our research source had a hiccup. Please try again." };
+  }
+}
+
+export async function searchPublicNews(query: string, from: number, to: number, limit = 10): Promise<{ status: number; articles: NewsArticle[] }> {
+  const key = process.env["CONTEXT_DEV_API_KEY"];
+  if (!key) return { status: 0, articles: [] };
+  try {
+    const response = await post(
+      "/news/search",
+      key,
+      { searchBy: { type: "natural_language", query }, filterBy: { date: { from, to } }, limit },
+      40_000,
+    );
+    const articles = response.ok ? ((response.json?.["data"] ?? []) as NewsArticle[]) : [];
+    return { status: response.status, articles: Array.isArray(articles) ? articles : [] };
+  } catch (error) {
+    console.error("public news search failed", error);
+    return { status: 0, articles: [] };
   }
 }

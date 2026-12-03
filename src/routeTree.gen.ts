@@ -10,33 +10,61 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
+import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicJobsDrainScoreQueueRoute =
+  ApiPublicJobsDrainScoreQueueRouteImport.update({
+    id: '/api/public/jobs/drain-score-queue',
+    path: '/api/public/jobs/drain-score-queue',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicJobsIngestFeedsRoute =
+  ApiPublicJobsIngestFeedsRouteImport.update({
+    id: '/api/public/jobs/ingest-feeds',
+    path: '/api/public/jobs/ingest-feeds',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
+  '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
+  '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
+  '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    '/' | '/api/public/jobs/drain-score-queue' | '/api/public/jobs/ingest-feeds'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    '/' | '/api/public/jobs/drain-score-queue' | '/api/public/jobs/ingest-feeds'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/public/jobs/drain-score-queue'
+    | '/api/public/jobs/ingest-feeds'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
+  ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +76,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/drain-score-queue': {
+      id: '/api/public/jobs/drain-score-queue'
+      path: '/api/public/jobs/drain-score-queue'
+      fullPath: '/api/public/jobs/drain-score-queue'
+      preLoaderRoute: typeof ApiPublicJobsDrainScoreQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/jobs/ingest-feeds': {
+      id: '/api/public/jobs/ingest-feeds'
+      path: '/api/public/jobs/ingest-feeds'
+      fullPath: '/api/public/jobs/ingest-feeds'
+      preLoaderRoute: typeof ApiPublicJobsIngestFeedsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
+  ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

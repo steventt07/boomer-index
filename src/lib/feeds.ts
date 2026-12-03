@@ -1,0 +1,151 @@
+export type PublicFeedRow = {
+  companyName: string;
+  domain: string | null;
+  logo: string | null;
+  headline: string;
+  cveId: string | null;
+  date: string;
+  sourceUrl: string;
+  moreCount: number;
+  score: number | null;
+};
+
+export type StoredFeedItem = {
+  company_name: string;
+  domain: string | null;
+  headline: string;
+  cve_id: string | null;
+  published_on: string;
+  source_url: string;
+};
+
+export type VendorResolution = {
+  companyName: string;
+  domain: string | null;
+  skipped: boolean;
+};
+
+const SKIPPED_VENDORS = new Set(
+  [
+    "Linux",
+    "Apache",
+    "PHP Group",
+    "WordPress",
+    "Drupal",
+    "OSGeo",
+    "ISC",
+    "OpenBSD",
+    "ProFTPD",
+    "UnrealIRCd",
+    "Project MONAI",
+    "TYPO3",
+    "Idunno",
+    "GPUStack",
+  ].map((name) => name.toLowerCase()),
+);
+
+// Exact vendor names only: an unknown name is never guessed into a domain.
+const VENDOR_DOMAINS: Record<string, string> = {
+  acronis: "acronis.com",
+  adobe: "adobe.com",
+  ahsay: "ahsay.com",
+  apple: "apple.com",
+  arista: "arista.com",
+  atlassian: "atlassian.com",
+  "barracuda networks": "barracuda.com",
+  berriai: "berri.ai",
+  beyondtrust: "beyondtrust.com",
+  broadcom: "broadcom.com",
+  "check point": "checkpoint.com",
+  cisco: "cisco.com",
+  citrix: "citrix.com",
+  collabora: "collabora.com",
+  connectwise: "connectwise.com",
+  danfoss: "danfoss.com",
+  f5: "f5.com",
+  fortinet: "fortinet.com",
+  gitlab: "gitlab.com",
+  google: "google.com",
+  "hewlett packard enterprise (hpe)": "hpe.com",
+  ibm: "ibm.com",
+  ivanti: "ivanti.com",
+  jfrog: "jfrog.com",
+  microsoft: "microsoft.com",
+  mikrotik: "mikrotik.com",
+  mitel: "mitel.com",
+  "n-able": "n-able.com",
+  onlyoffice: "onlyoffice.com",
+  optimizely: "optimizely.com",
+  "palo alto networks": "paloaltonetworks.com",
+  perforce: "perforce.com",
+  plex: "plex.tv",
+  sap: "sap.com",
+  siemens: "siemens.com",
+  signalwire: "signalwire.com",
+  sonicwall: "sonicwall.com",
+  synology: "synology.com",
+  vates: "vates.fr",
+  wso2: "wso2.com",
+  "zammad gmbh": "zammad.com",
+  zyxel: "zyxel.com",
+};
+
+const NEWS_ALIASES: Record<string, string> = {
+  hpe: "Hewlett Packard Enterprise (HPE)",
+  barracuda: "Barracuda Networks",
+  zammad: "Zammad GmbH",
+};
+
+const SECURITY_NEWS_WORDS = /\b(breach(?:ed|es)?|hack(?:ed|ing|s)?|leak(?:ed|s)?|ransomware|compromis(?:e|ed|es)|stolen|exposed|cyberattack(?:s)?|vulnerabilit(?:y|ies))\b/i;
+
+export function resolveVendor(vendor: string): VendorResolution {
+  const companyName = vendor.trim();
+  const key = companyName.toLowerCase();
+  const skipped = SKIPPED_VENDORS.has(key) || /\bfoundation\b|\bkernel\b|^project\s/i.test(companyName);
+  return { companyName, domain: skipped ? null : (VENDOR_DOMAINS[key] ?? null), skipped };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function titleNames(title: string, name: string): boolean {
+  return new RegExp(`(^|[^a-z0-9])${escapeRegExp(name)}($|[^a-z0-9])`, "i").test(title);
+}
+
+export function resolveNewsCompany(title: string, recentVendors: string[]): VendorResolution | null {
+  if (!SECURITY_NEWS_WORDS.test(title)) return null;
+  const candidates = new Map<string, string>();
+  for (const vendor of recentVendors) candidates.set(vendor.toLowerCase(), vendor);
+  for (const key of Object.keys(VENDOR_DOMAINS)) candidates.set(key, key);
+  for (const [alias, vendor] of Object.entries(NEWS_ALIASES)) candidates.set(alias, vendor);
+
+  const match = [...candidates.entries()]
+    .sort((a, b) => b[0].length - a[0].length)
+    .find(([alias]) => titleNames(title, alias));
+  if (!match) return null;
+  const resolution = resolveVendor(match[1]);
+  return resolution.skipped ? null : resolution;
+}
+
+export function autoScoreDailyCap(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === "") return 50;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 ? value : 50;
+}
+
+export function dedupeFeedItems<T extends StoredFeedItem>(items: T[]): Array<T & { moreCount: number }> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = item.domain ?? `name:${item.company_name.trim().toLowerCase()}`;
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .map((group) => {
+      const sorted = [...group].sort((a, b) => b.published_on.localeCompare(a.published_on));
+      return { ...sorted[0]!, moreCount: sorted.length - 1 };
+    })
+    .sort((a, b) => b.published_on.localeCompare(a.published_on));
+}

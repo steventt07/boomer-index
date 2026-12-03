@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ExternalLink, Flame, Loader2, Search } from "lucide-react";
-import { boomerScore, getCachedLookup, getLeaderboard } from "@/lib/boomer.functions";
+import { boomerScore, getCachedLookup, getLeaderboard, getVulnerabilityFeed, maintainFeeds } from "@/lib/boomer.functions";
+import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import type { BoomerResult, Metric } from "@/lib/scoring";
 
@@ -13,8 +14,19 @@ const leaderboardQueryOptions = () =>
     queryFn: () => getLeaderboard(),
   });
 
+const vulnerabilityFeedQueryOptions = () =>
+  queryOptions({
+    queryKey: ["vulnerability-feed"],
+    queryFn: () => getVulnerabilityFeed(),
+  });
+
 export const Route = createFileRoute("/")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(leaderboardQueryOptions()),
+  loader: async ({ context }) => {
+    await Promise.all([
+      context.queryClient.ensureQueryData(leaderboardQueryOptions()),
+      context.queryClient.ensureQueryData(vulnerabilityFeedQueryOptions()),
+    ]);
+  },
   head: () => ({
     meta: [
       { title: "Boomer Index — how cooked is their stack?" },
@@ -46,9 +58,26 @@ function Index() {
   const queryClient = useQueryClient();
   const resultRef = useRef<HTMLElement>(null);
   const { data: board } = useSuspenseQuery(leaderboardQueryOptions());
+  const { data: feed } = useSuspenseQuery(vulnerabilityFeedQueryOptions());
   const lookup = useServerFn(boomerScore);
   const cachedLookup = useServerFn(getCachedLookup);
-  const refreshBoard = () => queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+  const maintain = useServerFn(maintainFeeds);
+  const refreshBoard = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["vulnerability-feed"] });
+  }, [queryClient]);
+
+  useEffect(() => {
+    let active = true;
+    maintain()
+      .then((result) => {
+        if (active && result.ok && (result.ingested || result.drained > 0)) refreshBoard();
+      })
+      .catch((error: unknown) => console.error("Feed refresh failed", error));
+    return () => {
+      active = false;
+    };
+  }, [maintain, queryClient, refreshBoard]);
   const m = useMutation({
     mutationFn: (q: string) => lookup({ data: { query: q } }),
     onSuccess: (data) => {
@@ -132,6 +161,7 @@ function Index() {
         </section>
 
         <Leaderboard board={board} onSelect={openCached} loading={cached.isPending} />
+        <VulnerabilityFeed items={feed} onSelect={openCached} loading={cached.isPending} />
         <HowWeScore />
       </main>
       <footer className="border-t border-border py-6 text-center text-sm text-muted-foreground px-5">
@@ -334,6 +364,88 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
         <time dateTime={row.scoredAt}>{date}</time>
       </span>
     </button>
+  );
+}
+
+function VulnerabilityFeed({ items, onSelect, loading }: { items: PublicFeedRow[]; onSelect: (domain: string) => void; loading: boolean }) {
+  return (
+    <section className="mt-14" aria-labelledby="feed-title">
+      <h2 id="feed-title" className="font-display text-3xl font-bold">Recently breached / vulnerable</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        From CISA’s Known Exploited Vulnerabilities catalog and public news. Based on lookups and public feeds, not a complete list.
+      </p>
+      {items.length === 0 ? (
+        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          Nothing mappable in the latest public feeds yet.
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          {items.map((item) => (
+            <FeedItem key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`} item={item} onSelect={onSelect} loading={loading} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: (domain: string) => void; loading: boolean }) {
+  const date = new Date(`${item.date}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const content = (
+    <>
+      <span className="flex items-center gap-3">
+        {item.logo ? (
+          <img src={item.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-card object-contain" />
+        ) : (
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted font-display text-sm font-bold" aria-hidden="true">
+            {item.companyName.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{item.companyName}</span>
+          <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{item.cveId ?? "Public news"}</span>
+        </span>
+        {item.score === null ? (
+          <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Not scored yet</span>
+        ) : (
+          <span className="shrink-0 text-right">
+            <span className="block font-display text-2xl font-black tabular-nums" style={{ color: heat(item.score) }}>{item.score}</span>
+            <span className="block text-xs text-muted-foreground">{verdict(item.score)}</span>
+          </span>
+        )}
+      </span>
+      <span className="mt-3 block text-sm font-medium leading-snug">{item.headline}</span>
+      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <time dateTime={item.date}>{date}</time>
+        {item.moreCount > 0 && <span>{item.moreCount} more in the last 90 days</span>}
+      </span>
+    </>
+  );
+
+  return (
+    <article className="rounded-xl border border-border bg-card p-4">
+      {item.score === null ? (
+        <div>{content}</div>
+      ) : (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => onSelect(item.domain!)}
+          aria-label={`${item.companyName}, score ${item.score}. Open saved breakdown.`}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+        >
+          {content}
+        </button>
+      )}
+      <a
+        href={item.sourceUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-3 inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+      >
+        {item.cveId ? "NVD" : host(item.sourceUrl)} <ExternalLink className="size-3" />
+      </a>
+    </article>
   );
 }
 
