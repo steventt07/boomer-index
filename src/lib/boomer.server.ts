@@ -1,5 +1,5 @@
 import { fetchOfficialRecords } from "./official-records.server";
-import { buildScore, filterNews, type BoomerResult, type NewsArticle, type Research } from "./scoring";
+import { buildScore, filterNews, type BoomerResult, type ChangelogPage, type NewsArticle, type Research } from "./scoring";
 
 const API = "https://api.context.dev/v1";
 const CACHE_MS = 7 * 86_400_000;
@@ -46,6 +46,17 @@ async function post(path: string, key: string, body: unknown, ms: number) {
 const researchTask = (title: string, domain: string) =>
   `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server. Use null when unknown. Every signal must cite a source URL.`;
 const answersBody = (task: string) => ({ mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT });
+
+async function readChangelog(url: string, key: string): Promise<ChangelogPage | null> {
+  try {
+    const res = await post("/web/scrape", key, { url, formats: { markdown: true } }, 25_000);
+    const md = (res.json?.["markdown"] as { success?: boolean; data?: unknown } | undefined) ?? null;
+    if (!res.ok || !md?.success || typeof md.data !== "string") return null;
+    return { url, markdown: md.data.slice(0, 400_000) };
+  } catch {
+    return null;
+  }
+}
 
 export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean; queueJob?: boolean } = {}): Promise<LookupResponse> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
@@ -130,7 +141,10 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       if (articles.length === 0) return { ok: false, code: "research_failed", message: "Research didn't come back in time. Please try again in a minute." };
     }
 
-    const official = await officialPromise;
+    // Read the changelog page itself (1 credit) so cadence is measured, not described.
+    const changelogUrl = typeof research.deployment?.changelog_url === "string" && /^https?:\/\//i.test(research.deployment.changelog_url) ? research.deployment.changelog_url : null;
+    const [official, changelog] = await Promise.all([officialPromise, changelogUrl ? readChangelog(changelogUrl, key) : Promise.resolve(null)]);
+    official.changelog = changelog;
     const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official);
     const result: BoomerResult = { company: { name: title, domain, logo }, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
     await supabaseAdmin.from("lookups").upsert({

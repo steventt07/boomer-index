@@ -50,7 +50,8 @@ export type NvdCve = { id: string; published: string; patchListed: boolean; sour
 export type NvdRecords = { total: number; cves: NvdCve[]; windowDays: number };
 export type SecIncidentFiling = { form: string; filedAt: string; sourceUrl: string };
 // Official records: null/undefined = not checked or unavailable (never treated as evidence).
-export type OfficialRecords = { nvd?: NvdRecords | null; sec?: SecIncidentFiling[] | null };
+export type ChangelogPage = { url: string; markdown: string };
+export type OfficialRecords = { nvd?: NvdRecords | null; sec?: SecIncidentFiling[] | null; changelog?: ChangelogPage | null };
 export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
 
 export const WEIGHTS: Record<MetricKey, number> = {
@@ -214,13 +215,64 @@ export function cadenceScore(c: string): number | null {
   return null;
 }
 
-export function scoreDeployment(r: Research): Metric {
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+export const CHANGELOG_WINDOW_DAYS = 180;
+export const CHANGELOG_MIN_DATES = 3;
+
+// Pulls distinct release dates (UTC days) out of a changelog page's text.
+export function changelogDates(text: string, now: number): number[] {
+  const found = new Set<number>();
+  const add = (y: number, m: number, d: number) => {
+    if (m < 0 || m > 11 || d < 1 || d > 31 || y < 2000) return;
+    const t = Date.UTC(y, m, d);
+    if (new Date(t).getUTCDate() !== d) return;
+    if (t > now + DAY || now - t > CHANGELOG_WINDOW_DAYS * DAY) return;
+    found.add(t);
+  };
+  for (const m of text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) add(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+  for (const m of text.matchAll(new RegExp(`\\b${mon}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, "gi")))
+    add(Number(m[3]), MONTHS.indexOf(m[1]!.toLowerCase()), Number(m[2]));
+  for (const m of text.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${mon},?\\s+(20\\d{2})\\b`, "gi")))
+    add(Number(m[3]), MONTHS.indexOf(m[2]!.toLowerCase()), Number(m[1]));
+  return [...found].sort((a, b) => a - b);
+}
+
+// Median days between consecutive dated entries → same buckets as the cadence text rule.
+export function measuredCadence(dates: number[]): { score: number; label: string; medianGap: number } | null {
+  if (dates.length < CHANGELOG_MIN_DATES) return null;
+  const gaps = dates.slice(1).map((t, i) => (t - dates[i]!) / DAY).sort((a, b) => a - b);
+  const mid = Math.floor(gaps.length / 2);
+  const medianGap = gaps.length % 2 ? gaps[mid]! : (gaps[mid - 1]! + gaps[mid]!) / 2;
+  if (medianGap <= 3) return { score: 10, label: "multiple times a week", medianGap };
+  if (medianGap <= 10) return { score: 20, label: "about weekly", medianGap };
+  if (medianGap <= 21) return { score: 30, label: "about every two weeks", medianGap };
+  if (medianGap <= 45) return { score: 40, label: "about monthly", medianGap };
+  if (medianGap <= 120) return { score: 65, label: "about quarterly", medianGap };
+  return { score: 85, label: "rarely", medianGap };
+}
+
+export function scoreDeployment(r: Research, page: ChangelogPage | null = null, now = Date.now()): Metric {
   const d = r.deployment ?? {};
   const changelog = isUrl(d.changelog_url) ? d.changelog_url : null;
   const src = isUrl(d.source) ? d.source : changelog;
   const cadence = str(d.release_cadence);
   const signals: Signal[] = [];
   if (changelog) signals.push({ text: "Public changelog / release notes", sourceUrl: changelog });
+
+  // Measured from the changelog itself: wins over a described cadence.
+  if (page && isUrl(page.url)) {
+    const dates = changelogDates(page.markdown, now);
+    const measured = measuredCadence(dates);
+    if (measured) {
+      signals.push({
+        text: `Changelog: ${dates.length} dated releases in the last ${CHANGELOG_WINDOW_DAYS} days, median ${Math.round(measured.medianGap)} days apart (latest ${new Date(dates[dates.length - 1]!).toISOString().slice(0, 10)})`,
+        sourceUrl: page.url,
+      });
+      return metric("deployment", measured.score, `Measured from the public changelog: ships ${measured.label}. Faster shipping = fresher.`, signals);
+    }
+  }
+
   if (cadence && src) signals.push({ text: `Release cadence: ${cadence}`, sourceUrl: src });
   const s = cadence && src ? cadenceScore(cadence) : null;
   if (s === null) return metric("deployment", null, cadence ? `Release cadence "${cadence}" couldn't be mapped to a score.` : "No public release cadence found.", signals);
@@ -255,7 +307,7 @@ export function buildScore(r: Research, news: NewsArticle[], now: number, offici
   const metrics = [
     scoreSecurity(r, news, now, official.sec ?? []),
     scoreAgentic(r),
-    scoreDeployment(r),
+    scoreDeployment(r, official.changelog ?? null, now),
     scoreVulnerabilities(r, now, official.nvd ?? null),
     scoreReliability(r, now),
   ];

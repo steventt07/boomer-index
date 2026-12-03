@@ -86,3 +86,36 @@ describe("Boomer Index scoring", () => {
     expect(kept.map((a) => a.url)).toEqual(["https://n.example.com/1"]);
   });
 });
+
+import { changelogDates, measuredCadence, scoreDeployment } from "@/lib/scoring";
+
+describe("changelog-measured time to deployment", () => {
+  const NOW = Date.parse("2026-12-03T00:00:00Z");
+  const page = (markdown: string) => ({ url: "https://example.com/changelog", markdown });
+
+  it("reads ISO and written dates, ignores ones older than 180 days or in the future", () => {
+    const d = changelogDates("2026-11-20 · Nov 13, 2026 · 6 November 2026 · 2025-01-01 · 2027-05-05", NOW);
+    expect(d.map((t) => new Date(t).toISOString().slice(0, 10))).toEqual(["2026-11-06", "2026-11-13", "2026-11-20"]);
+  });
+
+  it("maps the median gap to the fixed buckets", () => {
+    const days = (...ds: string[]) => ds.map((s) => Date.parse(s));
+    expect(measuredCadence(days("2026-11-01", "2026-11-03", "2026-11-05"))!.score).toBe(10);
+    expect(measuredCadence(days("2026-10-01", "2026-10-08", "2026-10-15"))!.score).toBe(20);
+    expect(measuredCadence(days("2026-08-01", "2026-09-01", "2026-10-01"))!.score).toBe(40);
+    expect(measuredCadence(days("2026-06-10", "2026-08-10", "2026-11-10"))!.score).toBe(65);
+    expect(measuredCadence(days("2026-11-01", "2026-11-08"))).toBeNull();
+  });
+
+  it("a measured changelog wins over the described cadence", () => {
+    const r = { deployment: { changelog_url: "https://example.com/changelog", release_cadence: "quarterly", source: "https://example.com/about" } };
+    const m = scoreDeployment(r, page("2026-11-20\n2026-11-13\n2026-11-06\n2026-10-30"), NOW);
+    expect(m.score).toBe(20);
+    expect(m.signals.some((s) => s.text.startsWith("Changelog: 4 dated releases"))).toBe(true);
+  });
+
+  it("falls back to the described cadence when too few dates are found", () => {
+    const r = { deployment: { changelog_url: "https://example.com/changelog", release_cadence: "quarterly", source: "https://example.com/about" } };
+    expect(scoreDeployment(r, page("Released 2026-11-20"), NOW).score).toBe(65);
+  });
+});
