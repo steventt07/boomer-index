@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
         const authFailure = await authenticateCronRequest(request);
         if (authFailure) return authFailure;
         try {
-          const summary = await drainScoreQueue(2);
+          const summary = await drainScoreQueue(5);
           return Response.json({ ok: true, summary });
         } catch {
           return Response.json({ ok: false, message: "Score queue drain failed" }, { status: 500 });

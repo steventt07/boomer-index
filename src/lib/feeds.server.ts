@@ -307,7 +307,7 @@ export async function drainScoreQueue(limit = 2): Promise<DrainSummary | null> {
         .eq("domain", item.domain);
       if (runningError) throw runningError;
 
-      const result = await runLookup(item.domain, AUTO_SCORE_ACTOR, { forceFresh: true });
+      const result = await runLookup(item.domain, AUTO_SCORE_ACTOR, { forceFresh: true, queueJob: true });
       if (result.ok) {
         drained += 1;
         reason = "drained";

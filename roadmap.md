@@ -13,4 +13,4 @@
 - [x] Add service-role coverage reads and rank-ordered queueing that reuses the existing capped drain.
 - [x] Add the Fortune 500 section to the page with coverage, scored rows, and cached-breakdown clicks.
 - [x] Add rule tests for status classification, coverage counts, and queue selection.
-- [ ] Verify the live section after real Fortune 500 lookups land (blocked: scoring starts a few a day).
+- [ ] Verify the live section after the full Fortune 500 run lands (running every 5 min, ~8 hours).

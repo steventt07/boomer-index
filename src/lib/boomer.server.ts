@@ -42,7 +42,7 @@ async function post(path: string, key: string, body: unknown, ms: number) {
   return { status: res.status, ok: res.ok, json: json as Record<string, unknown> | null };
 }
 
-export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean } = {}): Promise<LookupResponse> {
+export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean; queueJob?: boolean } = {}): Promise<LookupResponse> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
 
@@ -65,7 +65,8 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     if (data) return { ok: true, result: { ...(data.result as unknown as BoomerResult), cached: true } };
   }
 
-  // Rate limits (fresh lookups only)
+  // Rate limits (fresh visitor lookups only; queue jobs have their own daily cap)
+  if (!options.queueJob) {
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
   const [ipCount, dayCount] = await Promise.all([
@@ -77,6 +78,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
   if ((dayCount.count ?? 0) >= GLOBAL_DAY)
     return { ok: false, code: "rate_limited", message: "We've hit today's research budget. Try again tomorrow — cached results still work." };
   await supabaseAdmin.from("lookup_log").insert({ ip });
+  }
 
   try {
     // 1. Resolve company

@@ -34,3 +34,4 @@ use the editor.
 - context.dev calls run only in `src/lib/boomer.server.ts`; visitor searches use `boomerScore`, while feed jobs use its server helpers (not Supabase edge functions — this stack uses createServerFn and authenticated server routes); why: keeps `CONTEXT_DEV_API_KEY` server-side.
 - Public feed persistence and queue orchestration live in `src/lib/feeds.server.ts`, with conservative vendor mapping and feed-only types in `src/lib/feeds.ts`; why: scheduled and on-visit jobs share one capped, idempotent pipeline without changing visitor search.
 - Cache (`lookups`, `lookup_aliases`) and rate limits (`lookup_log`) are checked before any paid API call; tables are service-role only; why: every fresh lookup costs credits.
+- Queue jobs call `runLookup` with `queueJob: true`, skipping visitor rate limits and `lookup_log`; only `AUTO_SCORE_DAILY_CAP` bounds them; why: auto-scoring must not eat visitor budget nor be throttled by it.
