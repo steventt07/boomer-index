@@ -15,3 +15,4 @@
 - [x] Add rule tests for status classification, coverage counts, and queue selection.
 - [ ] Verify the live section after the full Fortune 500 run lands (running every 5 min, ~8 hours).
 - [x] Logo + favicon
+- [x] OpenSea-style data display (lists/cards)

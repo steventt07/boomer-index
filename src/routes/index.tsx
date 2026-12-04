@@ -125,7 +125,7 @@ function Index() {
           <p className="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">
             In an era of mass breaches
           </p>
-          <h1 className="mt-4 font-display text-5xl sm:text-8xl font-black tracking-tight text-foreground">
+          <h1 className="mt-4 font-display text-5xl sm:text-7xl font-bold tracking-tight text-foreground">
             Boomer <span className="text-ember">Index</span>
           </h1>
           <p className="mt-4 text-base sm:text-lg text-muted-foreground">How cooked is their stack? Public signals, real sources.</p>
@@ -201,7 +201,7 @@ function ResultView({ r }: { r: BoomerResult }) {
       <div className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
           {r.company.logo ? (
-            <img src={r.company.logo} alt="" className="size-12 sm:size-14 shrink-0 rounded-lg border border-border bg-background object-contain" />
+            <img src={r.company.logo} alt="" className="size-12 sm:size-14 shrink-0 rounded-lg bg-logo-tile object-contain p-1" />
           ) : (
             <div className="size-14 rounded-lg bg-muted" />
           )}
@@ -218,7 +218,7 @@ function ResultView({ r }: { r: BoomerResult }) {
             </p>
           ) : (
             <>
-              <div className="font-display text-[6rem] sm:text-[8rem] leading-none font-black tabular-nums" style={{ color: heat(r.score) }}>
+              <div className="font-display text-[6rem] sm:text-[8rem] leading-none font-bold tabular-nums" style={{ color: heat(r.score) }}>
                 {r.score}
               </div>
               <div
@@ -282,7 +282,7 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
         {m.noData || m.score === null ? (
           <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">No data</span>
         ) : (
-          <span className="font-display text-3xl font-black tabular-nums" style={{ color: heat(m.score) }}>
+          <span className="font-mono text-2xl font-semibold tabular-nums" style={{ color: heat(m.score) }}>
             {m.score}
           </span>
         )}
@@ -340,7 +340,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
           No complete scores yet. Look a company up and it might land here.
         </div>
       ) : view === "list" ? (
-        <ol className="mt-5 divide-y divide-border overflow-hidden rounded-xl border-2 border-border bg-card">
+        <ol className="mt-5 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
           {rows.slice(0, 10).map((row, i) => {
             const level = cookedLevel(row.score!);
             return (
@@ -354,7 +354,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
                 >
                   <span className="w-6 font-mono text-xs font-bold text-muted-foreground">#{i + 1}</span>
                   {row.logo ? (
-                    <img src={row.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-background object-contain" />
+                    <img src={row.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
                   ) : (
                     <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
                   )}
@@ -364,7 +364,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
                     <time dateTime={row.scoredAt} className="block font-mono text-[10px] text-muted-foreground">{fmt(row.scoredAt)}</time>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="block font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+                    <span className="block font-mono text-lg font-semibold tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
                     <span className="block text-xs text-muted-foreground"><LevelLabel level={level} /></span>
                   </span>
                 </button>
@@ -373,7 +373,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
           })}
         </ol>
       ) : (
-        <ol className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <ol className="mt-5 grid gap-3 sm:grid-cols-2">
           {rows.slice(0, 10).map((row, i) => {
             const level = cookedLevel(row.score!);
             return (
@@ -383,21 +383,21 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
                   disabled={loading}
                   onClick={() => onSelect(row.domain)}
                   aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level}. Open saved breakdown.`}
-                  className="relative flex h-full w-full flex-col items-center rounded-xl border-2 border-border bg-card p-4 text-center transition hover:border-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60"
                 >
-                  <span className="absolute left-2 top-2 font-mono text-xs font-bold text-muted-foreground">#{i + 1}</span>
                   {row.logo ? (
-                    <img src={row.logo} alt="" className="size-12 rounded-lg border border-border bg-background object-contain" />
+                    <img src={row.logo} alt="" className="size-12 rounded-full bg-logo-tile object-contain p-1.5" />
                   ) : (
-                    <span className="size-12 rounded-lg bg-muted" aria-hidden="true" />
+                    <span className="size-12 rounded-full bg-muted" aria-hidden="true" />
                   )}
-                  <span className="mt-2 w-full break-words sm:truncate font-semibold leading-tight">{row.name}</span>
-                  <span className="w-full break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
-                  <span className="mt-2 font-display text-4xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
-                  <span className="text-xs font-medium text-muted-foreground"><LevelLabel level={level} /></span>
-                  <time dateTime={row.scoredAt} className="mt-1 font-mono text-[10px] text-muted-foreground">
-                    {new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                  </time>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold leading-tight">{row.name}</span>
+                    <span className="mt-1 flex items-baseline gap-2 font-mono text-sm">
+                      <span className="font-semibold tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+                      <span className="truncate text-xs text-muted-foreground"><LevelLabel level={level} /></span>
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[10px] uppercase text-muted-foreground">#{i + 1} · {fmt(row.scoredAt)}</span>
+                  </span>
                 </button>
               </li>
             );
@@ -432,11 +432,12 @@ function Leaderboard({ board, onSelect, loading }: { board: LeaderboardData; onS
 function BoardList({ title, rows, onSelect, loading }: { title: string; rows: LeaderboardRow[]; onSelect: (domain: string) => void; loading: boolean }) {
   return (
     <section className="rounded-xl border border-border bg-card p-4" aria-label={title}>
-      <h3 className="font-display text-xl font-bold">{title}</h3>
+      <h3 className="font-display text-lg font-semibold">{title}</h3>
+      <div className="mt-3 flex justify-between font-mono text-[11px] uppercase tracking-wider text-muted-foreground"><span>Company</span><span>Score</span></div>
       {rows.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">No complete scores yet. Look a company up and it'll land here.</p>
       ) : (
-        <ol className="mt-3 space-y-2">
+        <ol className="mt-1 -mx-2">
           {rows.map((row) => (
             <li key={row.domain}>
               <BoardRow row={row} onSelect={onSelect} disabled={loading} />
@@ -457,11 +458,11 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
       disabled={disabled}
       onClick={() => onSelect(row.domain)}
       aria-label={`${row.name}, ${scoreLabel}, scored ${date}. Open saved breakdown.`}
-      className="w-full rounded-lg border border-border bg-background p-3 text-left transition hover:border-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+      className="w-full rounded-lg px-2 py-2.5 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
     >
       <span className="flex items-center gap-3">
         {row.logo ? (
-          <img src={row.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-card object-contain" />
+          <img src={row.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
         ) : (
           <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
         )}
@@ -472,13 +473,13 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
         {row.incomplete ? (
           <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Incomplete</span>
         ) : (
-          <span className="font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+          <span className="shrink-0 text-right font-mono">
+            <span className="block text-base font-semibold tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+            <span className="block text-[11px] text-muted-foreground"><LevelLabel level={cookedLevel(row.score!)} /></span>
+          </span>
         )}
       </span>
-      <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>{row.incomplete ? "Not enough public security data" : <LevelLabel level={cookedLevel(row.score!)} />}</span>
-        <time dateTime={row.scoredAt}>{date}</time>
-      </span>
+      <time dateTime={row.scoredAt} className="mt-1 block pl-12 font-mono text-[10px] text-muted-foreground">{date}</time>
     </button>
   );
 }
@@ -511,7 +512,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
     <>
       <span className="flex items-center gap-3">
         {item.logo ? (
-          <img src={item.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-card object-contain" />
+          <img src={item.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
         ) : (
           <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted font-display text-sm font-bold" aria-hidden="true">
             {item.companyName.slice(0, 1).toUpperCase()}
@@ -525,7 +526,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
           <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Not scored yet</span>
         ) : (
           <span className="shrink-0 text-right">
-            <span className="block font-display text-2xl font-black tabular-nums" style={{ color: heat(item.score) }}>{item.score}</span>
+            <span className="block font-mono text-lg font-semibold tabular-nums" style={{ color: heat(item.score) }}>{item.score}</span>
             <span className="block text-xs text-muted-foreground"><LevelLabel level={cookedLevel(item.score)} /></span>
           </span>
         )}
@@ -751,12 +752,12 @@ function Fortune500RowItem({ row, onSelect, loading }: { row: Fortune500Row; onS
         disabled={loading}
         onClick={() => onSelect(row.domain)}
         aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. Open saved breakdown.`}
-        className="w-full rounded-lg border border-border bg-background p-3 text-left transition hover:border-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+        className="w-full rounded-lg px-2 py-2.5 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">#{row.rank}</span>
           {row.logo ? (
-            <img src={row.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-card object-contain" />
+            <img src={row.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
           ) : (
             <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
           )}
@@ -765,7 +766,7 @@ function Fortune500RowItem({ row, onSelect, loading }: { row: Fortune500Row; onS
             <span className="block break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
           </span>
           {row.status === "scored" ? (
-            <span className="font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+            <span className="font-mono text-lg font-semibold tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
           ) : (
             <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Incomplete</span>
           )}
