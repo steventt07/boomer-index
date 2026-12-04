@@ -25,7 +25,8 @@ export const Route = createFileRoute("/api/public/feedback")({
         const parsed = z.object({ id: z.string().uuid(), status: z.enum(STATUSES), bot_note: z.string().max(2000).optional() }).safeParse(await request.json().catch(() => null));
         if (!parsed.success) return Response.json({ ok: false, message: "Bad body" }, { status: 400 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { id, ...rest } = parsed.data;
+        const { id, status, bot_note } = parsed.data;
+        const rest = { status, ...(bot_note !== undefined ? { bot_note } : {}) };
         const { error } = await supabaseAdmin.from("feedback").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id);
         return error ? Response.json({ ok: false }, { status: 500 }) : Response.json({ ok: true });
       },

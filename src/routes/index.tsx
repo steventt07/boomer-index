@@ -121,6 +121,7 @@ function Index() {
     <div className="min-h-screen flex flex-col">
       <main className="flex-1 mx-auto w-full max-w-4xl px-4 pt-10 pb-16 sm:px-5 sm:pt-16 sm:pb-20">
         <header className="text-center">
+          <img src="/favicon.svg" alt="" width={56} height={56} className="mx-auto mb-4 h-12 w-12 sm:h-14 sm:w-14" />
           <p className="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">
             In an era of mass breaches
           </p>

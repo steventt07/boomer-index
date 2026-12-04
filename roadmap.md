@@ -14,3 +14,4 @@
 - [x] Add the Fortune 500 section to the page with coverage, scored rows, and cached-breakdown clicks.
 - [x] Add rule tests for status classification, coverage counts, and queue selection.
 - [ ] Verify the live section after the full Fortune 500 run lands (running every 5 min, ~8 hours).
+- [x] Logo + favicon
