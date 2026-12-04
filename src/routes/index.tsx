@@ -203,8 +203,8 @@ function ResultView({ r }: { r: BoomerResult }) {
             <div className="size-14 rounded-lg bg-muted" />
           )}
           <div className="min-w-0">
-            <h2 className="truncate font-display text-2xl sm:text-3xl font-bold">{r.company.name}</h2>
-            <p className="truncate font-mono text-sm text-muted-foreground">{r.company.domain}</p>
+            <h2 className="break-words sm:truncate font-display text-2xl sm:text-3xl font-bold">{r.company.name}</h2>
+            <p className="break-all sm:truncate font-mono text-sm text-muted-foreground">{r.company.domain}</p>
           </div>
         </div>
 
@@ -334,8 +334,8 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
                   ) : (
                     <span className="size-12 rounded-lg bg-muted" aria-hidden="true" />
                   )}
-                  <span className="mt-2 w-full truncate font-semibold">{row.name}</span>
-                  <span className="w-full truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
+                  <span className="mt-2 w-full break-words sm:truncate font-semibold leading-tight">{row.name}</span>
+                  <span className="w-full break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
                   <span className="mt-2 font-display text-4xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
                   <span className="text-xs font-medium text-muted-foreground">{level}</span>
                 </button>
@@ -406,8 +406,8 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
           <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
         )}
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{row.name}</span>
-          <span className="block truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
+          <span className="block break-words sm:truncate font-semibold leading-tight">{row.name}</span>
+          <span className="block break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
         </span>
         {row.incomplete ? (
           <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Incomplete</span>
@@ -458,7 +458,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
           </span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{item.companyName}</span>
+          <span className="block break-words sm:truncate font-semibold leading-tight">{item.companyName}</span>
           <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{item.cveId ?? "Public news"}</span>
         </span>
         {item.score === null ? (
@@ -691,8 +691,8 @@ function Fortune500RowItem({ row, onSelect, loading }: { row: Fortune500Row; onS
             <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
           )}
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-semibold">{row.name}</span>
-            <span className="block truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
+            <span className="block break-words sm:truncate font-semibold leading-tight">{row.name}</span>
+            <span className="block break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
           </span>
           {row.status === "scored" ? (
             <span className="font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
