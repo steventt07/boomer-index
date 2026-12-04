@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, LayoutGrid, List, ExternalLink, Flame, Loader2, Search, Sparkles } from "lucide-react";
 import { boomerScore, getCachedLookup, getFortune500, getLeaderboard, getSecuritySummary, getVulnerabilityFeed, maintainFeeds, refreshSecuritySummary } from "@/lib/boomer.functions";
-import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
+import { COOKED_LEVELS, cookedLevel, heat, type CookedLevel } from "@/lib/levels";
 import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import type { Fortune500Data, Fortune500Row } from "@/lib/fortune500";
@@ -222,7 +222,7 @@ function ResultView({ r }: { r: BoomerResult }) {
                 className="mx-auto mt-3 inline-block rounded-full px-4 py-1 font-semibold text-primary-foreground"
                 style={{ backgroundColor: heat(r.score) }}
               >
-                {cookedLevel(r.score).name}
+                <LevelLabel level={cookedLevel(r.score)} />
               </div>
             </>
           )}
@@ -339,7 +339,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
       ) : view === "list" ? (
         <ol className="mt-5 divide-y divide-border overflow-hidden rounded-xl border-2 border-border bg-card">
           {rows.slice(0, 10).map((row, i) => {
-            const level = cookedLevel(row.score!).name;
+            const level = cookedLevel(row.score!);
             return (
               <li key={row.domain}>
                 <button
@@ -362,7 +362,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
-                    <span className="block text-xs text-muted-foreground">{level}</span>
+                    <span className="block text-xs text-muted-foreground"><LevelLabel level={level} /></span>
                   </span>
                 </button>
               </li>
@@ -372,7 +372,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
       ) : (
         <ol className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {rows.slice(0, 10).map((row, i) => {
-            const level = cookedLevel(row.score!).name;
+            const level = cookedLevel(row.score!);
             return (
               <li key={row.domain}>
                 <button
@@ -391,7 +391,7 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
                   <span className="mt-2 w-full break-words sm:truncate font-semibold leading-tight">{row.name}</span>
                   <span className="w-full break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
                   <span className="mt-2 font-display text-4xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
-                  <span className="text-xs font-medium text-muted-foreground">{level}</span>
+                  <span className="text-xs font-medium text-muted-foreground"><LevelLabel level={level} /></span>
                   <time dateTime={row.scoredAt} className="mt-1 font-mono text-[10px] text-muted-foreground">
                     {new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
                   </time>
@@ -473,7 +473,7 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
         )}
       </span>
       <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>{row.incomplete ? "Not enough public security data" : cookedLevel(row.score!).name}</span>
+        <span>{row.incomplete ? "Not enough public security data" : <LevelLabel level={cookedLevel(row.score!)} />}</span>
         <time dateTime={row.scoredAt}>{date}</time>
       </span>
     </button>
@@ -523,7 +523,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
         ) : (
           <span className="shrink-0 text-right">
             <span className="block font-display text-2xl font-black tabular-nums" style={{ color: heat(item.score) }}>{item.score}</span>
-            <span className="block text-xs text-muted-foreground">{cookedLevel(item.score).name}</span>
+            <span className="block text-xs text-muted-foreground"><LevelLabel level={cookedLevel(item.score)} /></span>
           </span>
         )}
       </span>
@@ -562,6 +562,15 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
   );
 }
 
+function LevelLabel({ level }: { level: CookedLevel }) {
+  return (
+    <>
+      <span aria-hidden="true" className="mr-1">{level.emoji}</span>
+      {level.name}
+    </>
+  );
+}
+
 function CookedScale({ score }: { score?: number | null }) {
   const active = typeof score === "number" ? cookedLevel(score) : null;
   return (
@@ -571,6 +580,7 @@ function CookedScale({ score }: { score?: number | null }) {
           const isActive = active?.name === l.name;
           return (
             <li key={l.name} className="min-w-0">
+              <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">{l.emoji}</span>
               <div
                 className={isActive ? "h-3 rounded-full" : "h-2 rounded-full"}
                 style={{
@@ -758,7 +768,7 @@ function Fortune500RowItem({ row, onSelect, loading }: { row: Fortune500Row; onS
           )}
         </span>
         <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>{row.status === "scored" ? cookedLevel(row.score!).name : "Not enough public security data"}</span>
+          <span>{row.status === "scored" ? <LevelLabel level={cookedLevel(row.score!)} /> : "Not enough public security data"}</span>
           {date && <time dateTime={row.scoredAt!}>{date}</time>}
         </span>
       </button>
@@ -775,7 +785,7 @@ function HowWeScore() {
       </summary>
       <div className="mt-4 space-y-3 text-sm text-muted-foreground">
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
-        <p>The scale: {COOKED_LEVELS.map((l) => `${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
+        <p>The scale: {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li><b className="text-foreground">Security posture — 60%.</b> Starts at 40. +15 per disclosed breach in 5 years (max +45), +5 if one was in the last 24 months. Breaches are counted from research, news, or official SEC filings (each original 8-K Item 1.05 "material cybersecurity incident" counts once; amendments don't), whichever source shows the most — never added together. −10 each for a bug bounty/disclosure program, a trust page, and SOC 2 / ISO 27001.</li>
           <li><b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public API, 25 for OpenAPI docs, 40 for an MCP server.</li>

@@ -30,4 +30,11 @@ describe("cooked levels", () => {
       expect(cookedLevel(s).min <= s && s <= cookedLevel(s).max).toBe(true);
     }
   });
+
+  it("gives every level its own emoji", () => {
+    const emojis = COOKED_LEVELS.map((l) => l.emoji);
+    expect(emojis).toEqual(["🥬", "🍞", "🍲", "🥩", "🔥"]);
+    expect(new Set(emojis).size).toBe(COOKED_LEVELS.length);
+    expect(cookedLevel(42).emoji).toBe("🍲");
+  });
 });
