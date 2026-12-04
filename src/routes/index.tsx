@@ -338,6 +338,9 @@ function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[];
                   <span className="w-full break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
                   <span className="mt-2 font-display text-4xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
                   <span className="text-xs font-medium text-muted-foreground">{level}</span>
+                  <time dateTime={row.scoredAt} className="mt-1 font-mono text-[10px] text-muted-foreground">
+                    {new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                  </time>
                 </button>
               </li>
             );
@@ -524,10 +527,10 @@ function CookedScale({ score }: { score?: number | null }) {
                 }}
               />
               <p
-                className={`mt-1.5 truncate text-[10px] sm:text-[11px] font-semibold ${isActive ? "text-foreground" : "text-muted-foreground"}`}
+                className={`mt-1.5 break-words leading-tight text-[10px] sm:text-[11px] font-semibold ${isActive ? "text-foreground" : "text-muted-foreground"}`}
                 title={l.name}
               >
-                {l.short}
+                {l.name}
               </p>
               <p className="truncate font-mono text-[10px] text-muted-foreground">
                 {l.min}–{l.max}
