@@ -1,0 +1,34 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { checkBotToken } from "@/lib/feedback.server";
+
+// Bot endpoint. GET ?status=new lists feedback; PATCH {id,status,bot_note} updates one. Bearer FEEDBACK_BOT_TOKEN required.
+const STATUSES = ["new", "in_progress", "done", "rejected"] as const;
+
+export const Route = createFileRoute("/api/public/feedback")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const denied = await checkBotToken(request);
+        if (denied) return denied;
+        const status = new URL(request.url).searchParams.get("status") ?? "new";
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        let q = supabaseAdmin.from("feedback").select("id, message, email, status, bot_note, created_at").order("created_at").limit(100);
+        if (status !== "all") q = q.eq("status", status);
+        const { data, error } = await q;
+        if (error) return Response.json({ ok: false }, { status: 500 });
+        return Response.json({ ok: true, items: data });
+      },
+      PATCH: async ({ request }) => {
+        const denied = await checkBotToken(request);
+        if (denied) return denied;
+        const parsed = z.object({ id: z.string().uuid(), status: z.enum(STATUSES), bot_note: z.string().max(2000).optional() }).safeParse(await request.json().catch(() => null));
+        if (!parsed.success) return Response.json({ ok: false, message: "Bad body" }, { status: 400 });
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { id, ...rest } = parsed.data;
+        const { error } = await supabaseAdmin.from("feedback").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id);
+        return error ? Response.json({ ok: false }, { status: 500 }) : Response.json({ ok: true });
+      },
+    },
+  },
+});

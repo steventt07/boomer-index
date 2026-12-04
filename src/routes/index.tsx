@@ -9,6 +9,7 @@ import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import type { Fortune500Data, Fortune500Row } from "@/lib/fortune500";
 import type { BoomerResult, Metric } from "@/lib/scoring";
+import { sendFeedback } from "@/lib/feedback.functions";
 
 const leaderboardQueryOptions = () =>
   queryOptions({
@@ -174,6 +175,7 @@ function Index() {
         <Fortune500Section data={fortune500} onSelect={openCached} loading={cached.isPending} />
         <VulnerabilityFeed items={feed} onSelect={openCached} loading={cached.isPending} />
         <HowWeScore />
+        <FeedbackForm />
       </main>
       <footer className="border-t border-border py-6 text-center text-sm text-muted-foreground px-5">
         Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.
@@ -797,5 +799,35 @@ function HowWeScore() {
         <p>Results are cached for 7 days. Scores saved before a rule change keep the old rules until they're re-researched.</p>
       </div>
     </details>
+  );
+}
+
+function FeedbackForm() {
+  const send = useServerFn(sendFeedback);
+  const [message, setMessage] = useState("");
+  const [email, setEmail] = useState("");
+  const m = useMutation({ mutationFn: send, onSuccess: (r) => { if (r.ok) { setMessage(""); setEmail(""); } } });
+  const submit = (e: FormEvent) => { e.preventDefault(); m.mutate({ data: { message, email } }); };
+  return (
+    <section aria-labelledby="feedback-title" className="mx-auto mt-12 max-w-xl rounded-2xl border border-border bg-card p-5">
+      <h2 id="feedback-title" className="font-display text-2xl font-bold">Got feedback?</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Ideas, bugs, wrong data — tell us and we'll cook up a fix.</p>
+      <form onSubmit={submit} className="mt-4 space-y-3">
+        <label className="block text-sm font-medium">Your feedback
+          <textarea required minLength={5} maxLength={2000} rows={4} value={message} onChange={(e) => setMessage(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-sm" />
+        </label>
+        <label className="block text-sm font-medium">Email (optional)
+          <input type="email" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-sm" />
+        </label>
+        <button type="submit" disabled={m.isPending} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60">
+          {m.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Send feedback
+        </button>
+        {m.data?.ok && <p role="status" className="text-sm">Thanks — got it! 🙌</p>}
+        {m.data && !m.data.ok && <p role="alert" className="text-sm text-cooked">{m.data.message}</p>}
+        {m.isError && <p role="alert" className="text-sm text-cooked">Couldn't send that. Please try again.</p>}
+      </form>
+    </section>
   );
 }

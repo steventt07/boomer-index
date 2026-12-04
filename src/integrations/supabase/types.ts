@@ -157,6 +157,40 @@ export type Database = {
         }
         Relationships: []
       }
+      feedback: {
+        Row: {
+          bot_note: string | null
+          created_at: string
+          email: string | null
+          id: string
+          ip: string | null
+          message: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bot_note?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          ip?: string | null
+          message: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          bot_note?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          ip?: string | null
+          message?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       job_leases: {
         Row: {
           lease_until: string
