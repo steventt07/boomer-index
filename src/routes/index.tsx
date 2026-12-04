@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ExternalLink, Flame, Loader2, Search, Sparkles } from "lucide-react";
+import { ChevronDown, LayoutGrid, List, ExternalLink, Flame, Loader2, Search, Sparkles } from "lucide-react";
 import { boomerScore, getCachedLookup, getFortune500, getLeaderboard, getSecuritySummary, getVulnerabilityFeed, maintainFeeds, refreshSecuritySummary } from "@/lib/boomer.functions";
 import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
 import type { PublicFeedRow } from "@/lib/feeds";
@@ -307,14 +307,68 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
 }
 
 function FreshestShowcase({ rows, onSelect, loading }: { rows: LeaderboardRow[]; onSelect: (domain: string) => void; loading: boolean }) {
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const fmt = (d: string) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const toggle = (v: "grid" | "list", label: string, Icon: typeof List) => (
+    <button
+      type="button"
+      onClick={() => setView(v)}
+      aria-pressed={view === v}
+      aria-label={label}
+      className={`inline-flex size-9 items-center justify-center rounded-md transition ${view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+    >
+      <Icon className="size-4" />
+    </button>
+  );
   return (
     <section className="mt-14" aria-labelledby="freshest-title" aria-busy={loading}>
-      <h2 id="freshest-title" className="font-display text-3xl font-bold">Freshest 10</h2>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <h2 id="freshest-title" className="font-display text-3xl font-bold">Freshest 10</h2>
+        {rows.length > 0 && (
+          <div className="flex shrink-0 gap-1 rounded-lg border border-border bg-card p-1">
+            {toggle("grid", "Grid view", LayoutGrid)}
+            {toggle("list", "List view", List)}
+          </div>
+        )}
+      </div>
       <p className="mt-2 text-sm text-muted-foreground">The lowest cooked scores so far, from lookups run here. Lower is fresher.</p>
       {rows.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
           No complete scores yet. Look a company up and it might land here.
         </div>
+      ) : view === "list" ? (
+        <ol className="mt-5 divide-y divide-border overflow-hidden rounded-xl border-2 border-border bg-card">
+          {rows.slice(0, 10).map((row, i) => {
+            const level = cookedLevel(row.score!).name;
+            return (
+              <li key={row.domain}>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onSelect(row.domain)}
+                  aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level}. Open saved breakdown.`}
+                  className="grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-3 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                >
+                  <span className="w-6 font-mono text-xs font-bold text-muted-foreground">#{i + 1}</span>
+                  {row.logo ? (
+                    <img src={row.logo} alt="" className="size-9 shrink-0 rounded-md border border-border bg-background object-contain" />
+                  ) : (
+                    <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block break-words sm:truncate font-semibold leading-tight">{row.name}</span>
+                    <span className="block break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
+                    <time dateTime={row.scoredAt} className="block font-mono text-[10px] text-muted-foreground">{fmt(row.scoredAt)}</time>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block font-display text-2xl font-black tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
+                    <span className="block text-xs text-muted-foreground">{level}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
       ) : (
         <ol className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {rows.slice(0, 10).map((row, i) => {
