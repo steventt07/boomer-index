@@ -181,3 +181,17 @@ export async function searchPublicNews(query: string, from: number, to: number, 
     return { status: 0, articles: [] };
   }
 }
+
+// Logo-only brand lookup by exact domain (one context.dev credit). Never scores anything.
+export async function fetchBrandLogo(domain: string): Promise<{ status: number; logo: string | null }> {
+  const key = process.env["CONTEXT_DEV_API_KEY"];
+  if (!key) return { status: 503, logo: null };
+  try {
+    const res = await post("/brand/retrieve", key, { type: "by_domain", domain, maxSpeed: true }, 15_000);
+    const brand = (res.json?.["brand"] ?? null) as { logos?: Array<{ type?: string; url?: string }> } | null;
+    const logo = brand?.logos?.find((l) => (l.type === "icon" || l.type === "logo") && l.url?.startsWith("https://"))?.url ?? null;
+    return { status: res.status, logo };
+  } catch {
+    return { status: 0, logo: null };
+  }
+}

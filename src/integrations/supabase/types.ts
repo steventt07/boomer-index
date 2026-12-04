@@ -61,6 +61,25 @@ export type Database = {
         }
         Relationships: []
       }
+      brand_logos: {
+        Row: {
+          domain: string
+          fetched_at: string
+          logo: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          domain: string
+          fetched_at?: string
+          logo?: string | null
+        }
+        Update: {
+          domain?: string
+          fetched_at?: string
+          logo?: string | null
+        }
+        Relationships: []
+      }
       feed_items: {
         Row: {
           company_name: string

@@ -1,3 +1,4 @@
+import { fillMissingLogos, readBrandLogos } from "./logos.server";
 import { runLookup, searchPublicNews } from "./boomer.server";
 import { isUrl } from "./scoring";
 import {
@@ -346,6 +347,11 @@ export async function maintainPublicFeeds(): Promise<{ ok: boolean; ingested: bo
       console.error("Fortune 500 queueing failed", error);
     }
     const drained = await drainScoreQueue(1);
+    try {
+      await fillMissingLogos(10);
+    } catch (error) {
+      console.error("Logo fill failed", error);
+    }
     return { ok: true, ingested, drained: drained?.drained ?? 0 };
   } catch (error) {
     console.error("On-visit feed maintenance failed", error);
@@ -376,13 +382,14 @@ export async function readVulnerabilityFeed(): Promise<PublicFeedRow[]> {
     for (const row of cached ?? []) cachedByDomain.set(row.domain, row);
   }
 
+  const brandLogos = await readBrandLogos(domains);
   return items.map((item) => {
     const cached = item.domain ? cachedByDomain.get(item.domain) : undefined;
     const complete = cached?.incomplete === false && typeof cached.score === "number";
     return {
       companyName: item.company_name,
       domain: item.domain,
-      logo: cached?.logo ?? null,
+      logo: cached?.logo ?? (item.domain ? brandLogos.get(item.domain) : undefined) ?? null,
       headline: item.headline,
       cveId: item.cve_id,
       date: item.published_on,
