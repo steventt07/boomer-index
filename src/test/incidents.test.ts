@@ -3,6 +3,11 @@ import { classifyIncident, isIncidentSubject } from "@/lib/incidents";
 import { buildScore } from "@/lib/scoring";
 
 const reject: Array<[string, string]> = [
+  ["Apple", "Apple cyber team probes Tata Electronics data breach incident, may recommend security changes"],
+  ["GitHub", "SAP confirms security incident after reported GitHub breach"],
+  ["GitHub", "SAP confirms hackers breached GitHub, stealing source code"],
+  ["GitHub", "Breaking news about GitHub's systems breach"],
+  ["Apple", "Apple Security Team probes Tata Electronics data breach"],
   ["Apple", "Foxconn hit by ransomware attack, hackers claim theft of 8TB data linked to Apple, Nvidia- Moneycontrol.com"],
   ["Apple", "How is Apple affected by a data breach at Tata Electronics?"],
   ["Apple", "Apple supplier Tata Electronics tightens internal controls after data breach"],
@@ -21,6 +26,9 @@ const reject: Array<[string, string]> = [
   ["IBM", "Missouri warns that health info was stolen in IBM MOVEit data breach"],
 ];
 const accept: Array<[string, string]> = [
+  ["GitHub", "Hackers breach GitHub, steal source code"],
+  ["GitHub", "Hackers reportedly breach GitHub, steal source code"],
+  ["Apple", "Apple Security breach exposes customer data"],
   ["Cloudflare", "Cloudflare Falls Victim to Okta Breach, Atlassian Systems Cracked"],
   ["Okta", "Okta says hackers breached its support system and viewed customer files"],
   ["Okta", "Okta Says 366 Customers Impacted via Third-Party Breach"],
@@ -35,6 +43,12 @@ const accept: Array<[string, string]> = [
 describe("isIncidentSubject", () => {
   it.each(reject)("rejects %s in: %s", (name, title) => expect(isIncidentSubject(title, name)).toBe(false));
   it.each(accept)("accepts %s in: %s", (name, title) => expect(isIncidentSubject(title, name)).toBe(true));
+  it.each(["probes", "investigates", "examines", "reviews", "audits", "pauses", "suspends", "halts", "drops", "ends", "blocks", "sues", "blames", "responds to", "reacts to"])("rejects action on another party: %s", (action) => {
+    expect(isIncidentSubject(`Apple ${action} Tata Electronics after data breach`, "Apple")).toBe(false);
+  });
+  it.each(["team", "researchers", "chief", "executive", "feature", "update", "patch"])("rejects non-company subject: %s", (word) => {
+    expect(isIncidentSubject(`Apple ${word} reports data breach`, "Apple")).toBe(false);
+  });
 });
 
 describe("classifyIncident", () => {
