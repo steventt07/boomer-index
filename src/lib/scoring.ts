@@ -1,6 +1,6 @@
 // Deterministic Boomer Index scoring. Pure: no network, no I/O.
 import { classifyIncident, isIncidentSubject } from "./incidents";
-export type Signal = { text: string; sourceUrl: string };
+export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string };
 export type MetricKey = "security" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
 export type Metric = {
   key: MetricKey;
@@ -49,12 +49,32 @@ export type Research = {
 };
 export type NvdCve = { id: string; published: string; patchListed: boolean; sourceUrl: string };
 export type NvdRecords = { total: number; cves: NvdCve[]; windowDays: number };
+export type KevCve = { id: string; dateAdded: string };
+export type KevRecords = { vendor: string; total: number; recent: number; cves: KevCve[]; windowDays: number };
+export type CveFixSource = "timeline" | "github-commit" | "github-pr" | "github-release" | "advisory-date";
+export type CveOfficialRecord = {
+  id: string;
+  published: string;
+  sourceUrl: string;
+  kev: boolean;
+  fixDate: string | null;
+  daysToFix: number | null;
+  fixSource: CveFixSource | null;
+  fixSourceUrl: string | null;
+};
 export type SecIncidentFiling = { form: string; filedAt: string; sourceUrl: string };
 // Official records: null/undefined = not checked or unavailable (never treated as evidence).
 export type ChangelogPage = { url: string; markdown: string };
 export type GithubReleaseRepo = { name: string; url: string; releaseCount: number; latest: string };
 export type GithubReleaseRecords = { org: string; orgUrl: string; repos: GithubReleaseRepo[]; dates: string[]; windowDays: number };
-export type OfficialRecords = { nvd?: NvdRecords | null; sec?: SecIncidentFiling[] | null; changelog?: ChangelogPage | null; github?: GithubReleaseRecords | null };
+export type OfficialRecords = {
+  nvd?: NvdRecords | null;
+  sec?: SecIncidentFiling[] | null;
+  changelog?: ChangelogPage | null;
+  github?: GithubReleaseRecords | null;
+  kev?: KevRecords | null;
+  cves?: CveOfficialRecord[] | null;
+};
 export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
 
 export const WEIGHTS: Record<MetricKey, number> = {
@@ -158,7 +178,13 @@ export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec
   return metric("security", s, exp, signals);
 }
 
-export function scoreVulnerabilities(r: Research, now: number, nvd: NvdRecords | null = null): Metric {
+export function scoreVulnerabilities(
+  r: Research,
+  now: number,
+  nvd: NvdRecords | null = null,
+  officialCves: CveOfficialRecord[] = [],
+  kev: KevRecords | null = null,
+): Metric {
   const minYear = new Date(now).getUTCFullYear() - 3;
   const vulns = (r.vulnerabilities ?? []).filter((v) => {
     if (!v || !isUrl(v.source)) return false;
@@ -173,24 +199,78 @@ export function scoreVulnerabilities(r: Research, now: number, nvd: NvdRecords |
     sourceUrl: v.source!,
   }));
 
-  // NVD: vendor-issued CVEs. A Patch / Vendor Advisory reference counts as patched; no such
-  // reference means unknown (never "not patched"). A web-research patch status for the same CVE wins.
-  const webIds = new Set(vulns.filter((v) => typeof v.patched === "boolean").map((v) => (v.id ?? "").toUpperCase()));
-  const nvdNew = (nvd?.cves ?? []).filter((c) => !webIds.has(c.id) && Number(c.id.slice(4, 8)) >= minYear);
-  const nvdPatched = nvdNew.filter((c) => c.patchListed);
-  for (const c of nvdPatched) known.push({ patched: true });
-  for (const c of nvdNew.slice(0, 8)) {
-    signals.push({ text: `NVD ${c.id} (${c.published.slice(0, 10)}): ${c.patchListed ? "patch or vendor advisory listed" : "no patch reference listed yet"}`, sourceUrl: c.sourceUrl });
+  if (kev) {
+    signals.push({
+      text: `CISA KEV lists ${kev.total} ${kev.vendor} CVEs added in the last 3 years (${kev.recent} in the last 12 months)`,
+      sourceUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+    });
   }
-  const nvdNote = nvd && nvdNew.length ? ` NVD: ${nvdPatched.length} of ${nvdNew.length} vendor-issued CVEs read (last ${nvd.windowDays} days, ${nvd.total} total) list a patch.` : "";
+  if (nvd) {
+    signals.push({
+      text: `NVD sample: ${nvd.cves.length} vendor-issued CVEs from the last ${nvd.windowDays} days (API date-range cap; ${nvd.total} total)`,
+      sourceUrl: "https://nvd.nist.gov/vuln/search",
+    });
+  }
 
-  if (!known.length) return metric("vulnerabilities", null, `No recent CVEs with a known patch status.${nvdNote}`, signals);
+  const webIds = new Set(vulns.filter((v) => typeof v.patched === "boolean").map((v) => (v.id ?? "").toUpperCase()));
+  const dated = officialCves.filter((cve) => cve.fixDate && cve.fixSource && cve.fixSourceUrl && typeof cve.daysToFix === "number");
+  const officialForScore = dated.filter((cve) => !webIds.has(cve.id));
+  // Official-only scoring needs three dated fixes; a Patch tag without a date never counts.
+  if (officialForScore.length >= 3) {
+    for (const cve of officialForScore) known.push({ patched: true, days_to_fix: cve.daysToFix });
+  }
+
+  const sourceLabels: Record<Exclude<CveFixSource, never>, string> = {
+    timeline: "CVE.org timeline",
+    "github-commit": "GitHub commit",
+    "github-pr": "GitHub pull request",
+    "github-release": "GitHub release",
+    "advisory-date": "advisory date",
+  };
+  for (const cve of dated.slice(0, 5)) {
+    const label = sourceLabels[cve.fixSource!];
+    signals.push({
+      text: `${cve.id}: fixed in ${cve.daysToFix} days (fix date from ${label})`,
+      sourceUrl: cve.sourceUrl,
+      evidenceUrl: cve.fixSourceUrl!,
+      evidenceLabel: label,
+    });
+  }
+  for (const cve of officialCves.filter((record) => !record.fixDate).slice(0, 12)) {
+    signals.push({ text: `${cve.id}: no dated fix record found`, sourceUrl: `https://cveawg.mitre.org/api/cve/${cve.id}` });
+  }
+
+  const officialDays = officialForScore.map((cve) => cve.daysToFix!).sort((a, b) => a - b);
+  const within30 = officialDays.filter((days) => days <= 30).length;
+  const middle = Math.floor(officialDays.length / 2);
+  const median = officialDays.length
+    ? officialDays.length % 2
+      ? officialDays[middle]!
+      : (officialDays[middle - 1]! + officialDays[middle]!) / 2
+    : null;
+  const officialNote = officialCves.length
+    ? ` Official dated fixes: fixed within 30 days: ${within30} of ${officialDays.length}${median !== null ? `; median ${median} days` : ""}.`
+    : "";
+
+  if (!known.length) {
+    return metric(
+      "vulnerabilities",
+      null,
+      `No dated fix record found with enough evidence to score. Official-only scoring needs at least 3 dated fixes; found ${officialForScore.length}.${officialNote}`,
+      signals,
+    );
+  }
   const unpatched = known.filter((v) => v.patched === false).length;
   let s = (100 * unpatched) / known.length;
   const days = known.map((v) => v.days_to_fix).filter((d): d is number => typeof d === "number" && d >= 0);
   const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : null;
   if (avg !== null && avg > 90) s += 20;
-  return metric("vulnerabilities", s, `${unpatched} of ${known.length} recent CVEs unpatched${avg !== null ? `, avg ${Math.round(avg)} days to fix` : ""}.${nvdNote}`, signals);
+  return metric(
+    "vulnerabilities",
+    s,
+    `${unpatched} of ${known.length} recent CVEs unpatched${avg !== null ? `, avg ${Math.round(avg)} days to fix` : ""}.${officialNote}`,
+    signals,
+  );
 }
 
 // Availability items (outages, delays, availability reports) leave Security and become
@@ -371,7 +451,7 @@ export function buildScore(r: Research, news: NewsArticle[], now: number, offici
     scoreSecurity(r, news, now, official.sec ?? []),
     scoreAgentic(r),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
-    scoreVulnerabilities(r, now, official.nvd ?? null),
+    scoreVulnerabilities(r, now, official.nvd ?? null, official.cves ?? [], official.kev ?? null),
     scoreReliability(r, now),
   ];
   return { metrics, ...combine(metrics) };

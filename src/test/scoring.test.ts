@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { buildScore, cadenceScore, filterNews, scoreAgentic, scoreSecurity, scoreVulnerabilities } from "@/lib/scoring";
+import { buildScore, cadenceScore, filterNews, scoreAgentic, scoreSecurity, scoreVulnerabilities, type CveOfficialRecord } from "@/lib/scoring";
 
 const NOW = Date.UTC(2026, 11, 3);
 const src = "https://example.com/a";
+const officialCve = (id: string, days: number | null): CveOfficialRecord => ({
+  id,
+  published: "2026-01-01T00:00:00.000Z",
+  sourceUrl: `https://nvd.nist.gov/vuln/detail/${id}`,
+  kev: false,
+  fixDate: days === null ? null : new Date(Date.UTC(2026, 0, 1 + days)).toISOString(),
+  daysToFix: days,
+  fixSource: days === null ? null : "timeline",
+  fixSourceUrl: days === null ? null : `https://cveawg.mitre.org/api/cve/${id}`,
+});
 
 describe("Boomer Index scoring", () => {
   it("security without data makes the result incomplete", () => {
@@ -61,6 +71,34 @@ describe("Boomer Index scoring", () => {
       NOW,
     );
     expect(m.score).toBe(70);
+  });
+
+  it("official records need at least three dated fixes to score alone", () => {
+    const m = scoreVulnerabilities({}, NOW, null, [officialCve("CVE-2026-1", 10), officialCve("CVE-2026-2", 20)]);
+    expect(m.noData).toBe(true);
+    expect(m.explanation).toContain("found 2");
+    expect(m.signals.filter((s) => s.text.includes("fixed in"))).toHaveLength(2);
+  });
+
+  it("scores three dated official fixes and reports 30-day and median statistics", () => {
+    const m = scoreVulnerabilities({}, NOW, null, [officialCve("CVE-2026-1", 10), officialCve("CVE-2026-2", 20), officialCve("CVE-2026-3", 40)]);
+    expect(m.score).toBe(0);
+    expect(m.explanation).toContain("fixed within 30 days: 2 of 3");
+    expect(m.explanation).toContain("median 20 days");
+  });
+
+  it("merges official dated fixes with existing research without dropping its signals", () => {
+    const r = { vulnerabilities: [{ id: "CVE-2026-0", patched: false, source: src }] };
+    const official = [officialCve("CVE-2026-1", 10), officialCve("CVE-2026-2", 20), officialCve("CVE-2026-3", 30)];
+    const m = scoreVulnerabilities(r, NOW, null, official);
+    expect(m.score).toBe(25);
+    expect(m.signals.some((s) => s.text === "CVE-2026-0: not patched" && s.sourceUrl === src)).toBe(true);
+  });
+
+  it("excludes a CVE with only a Patch tag and no dated fix", () => {
+    const m = scoreVulnerabilities({}, NOW, null, [officialCve("CVE-2026-1", null)]);
+    expect(m.noData).toBe(true);
+    expect(m.signals.some((s) => s.text === "CVE-2026-1: no dated fix record found")).toBe(true);
   });
 
   it("agentic formula counts only true claims with a matching source", () => {

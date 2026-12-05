@@ -22,3 +22,9 @@
 - [x] Parse and verify GitHub organizations, repositories, and releases conservatively.
 - [x] Merge GitHub release dates with changelog evidence without changing deployment rules or weights.
 - [x] Add focused tests and verify the public GitHub fetch and app build.
+
+# Dated vulnerability fix evidence
+
+- [x] Add exact-match CISA KEV records with a shared six-hour public-catalog cache.
+- [x] Parse CVE.org and GitHub fix dates conservatively and merge them into vulnerability scoring.
+- [x] Add source links, page copy, focused tests, and live public-source verification.

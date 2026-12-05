@@ -1,6 +1,15 @@
 // Official public records used as extra sourced signals: NVD (vendor-issued CVEs)
 // and SEC 8-K Item 1.05 (material cybersecurity incident) filings. Pure, browser-safe.
-import { CHANGELOG_WINDOW_DAYS, type GithubReleaseRecords, type NvdCve, type NvdRecords, type SecIncidentFiling } from "./scoring";
+import {
+  CHANGELOG_WINDOW_DAYS,
+  type CveFixSource,
+  type CveOfficialRecord,
+  type GithubReleaseRecords,
+  type KevRecords,
+  type NvdCve,
+  type NvdRecords,
+  type SecIncidentFiling,
+} from "./scoring";
 import { SEC_CIKS } from "./sec-ciks";
 
 // Domain → the vendor's own CVE-issuing identities in NVD. Only CVEs the company itself
@@ -60,6 +69,206 @@ export function mergeNvd(parts: Array<{ total: number; cves: NvdCve[] }>): NvdRe
   const seen = new Map<string, NvdCve>();
   for (const p of parts) for (const c of p.cves) seen.set(c.id, c);
   return { total: parts.reduce((n, p) => n + p.total, 0), cves: [...seen.values()].sort((a, b) => b.published.localeCompare(a.published)), windowDays: NVD_WINDOW_DAYS };
+}
+
+export const KEV_WINDOW_DAYS = 1095;
+export const CVE_FIX_LIMIT = 12;
+
+export type CisaKevItem = {
+  cveID: string;
+  vendorProject: string;
+  product: string;
+  vulnerabilityName: string;
+  dateAdded: string;
+};
+
+// Exact CISA vendorProject values. Google/Android, HP/HPE and generic projects stay unmapped.
+export const KEV_VENDORS: Record<string, string[]> = {
+  "acronis.com": ["Acronis"],
+  "adobe.com": ["Adobe"],
+  "apple.com": ["Apple"],
+  "arista.com": ["Arista"],
+  "atlassian.com": ["Atlassian"],
+  "barracuda.com": ["Barracuda Networks"],
+  "broadcom.com": ["Broadcom"],
+  "checkpoint.com": ["Check Point"],
+  "cisco.com": ["Cisco"],
+  "citrix.com": ["Citrix"],
+  "dell.com": ["Dell"],
+  "f5.com": ["F5"],
+  "fortinet.com": ["Fortinet"],
+  "gitlab.com": ["GitLab"],
+  "hpe.com": ["Hewlett Packard Enterprise (HPE)"],
+  "ibm.com": ["IBM"],
+  "intel.com": ["Intel"],
+  "ivanti.com": ["Ivanti"],
+  "jfrog.com": ["JFrog"],
+  "microsoft.com": ["Microsoft"],
+  "mitel.com": ["Mitel"],
+  "oracle.com": ["Oracle"],
+  "paloaltonetworks.com": ["Palo Alto Networks"],
+  "qualcomm.com": ["Qualcomm"],
+  "sap.com": ["SAP"],
+  "sonicwall.com": ["SonicWall"],
+  "synology.com": ["Synology"],
+  "vmware.com": ["VMware"],
+  "zyxel.com": ["Zyxel"],
+};
+
+export const kevVendors = (domain: string): string[] => KEV_VENDORS[domain] ?? [];
+
+export function parseKevForDomain(items: CisaKevItem[], domain: string, now: number): KevRecords | null {
+  const vendors = kevVendors(domain);
+  if (!vendors.length) return null;
+  const seen = new Set<string>();
+  const cves = items
+    .filter((item) => {
+      if (!vendors.includes(item.vendorProject) || !/^CVE-\d{4}-\d+$/.test(item.cveID) || seen.has(item.cveID)) return false;
+      const added = Date.parse(item.dateAdded);
+      if (!Number.isFinite(added) || added > now || now - added > KEV_WINDOW_DAYS * 86_400_000) return false;
+      seen.add(item.cveID);
+      return true;
+    })
+    .map((item) => ({ id: item.cveID, dateAdded: item.dateAdded }))
+    .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
+  if (!cves.length) return null;
+  const recent = cves.filter((cve) => now - Date.parse(cve.dateAdded) <= 365 * 86_400_000).length;
+  return { vendor: vendors.join(" / "), total: cves.length, recent, cves, windowDays: KEV_WINDOW_DAYS };
+}
+
+export type OfficialCveCandidate = { id: string; published: string | null; kev: boolean };
+
+export function selectOfficialCveCandidates(kev: KevRecords | null, nvd: NvdRecords | null): OfficialCveCandidate[] {
+  const nvdById = new Map((nvd?.cves ?? []).map((cve) => [cve.id, cve]));
+  const selected: OfficialCveCandidate[] = [];
+  const seen = new Set<string>();
+  for (const cve of kev?.cves ?? []) {
+    if (selected.length >= CVE_FIX_LIMIT) break;
+    seen.add(cve.id);
+    selected.push({ id: cve.id, published: nvdById.get(cve.id)?.published ?? null, kev: true });
+  }
+  for (const cve of nvd?.cves ?? []) {
+    if (selected.length >= CVE_FIX_LIMIT) break;
+    if (seen.has(cve.id)) continue;
+    seen.add(cve.id);
+    selected.push({ id: cve.id, published: cve.published, kev: false });
+  }
+  return selected;
+}
+
+export type GithubFixReference = {
+  kind: "github-commit" | "github-pr" | "github-release";
+  url: string;
+  apiUrl: string;
+};
+export type CveFixEvidence = { date: string; source: CveFixSource; sourceUrl: string };
+export type ParsedCveOrg = {
+  id: string;
+  published: string;
+  timelineFix: CveFixEvidence | null;
+  advisoryFix: CveFixEvidence | null;
+  githubReferences: GithubFixReference[];
+};
+export type CveOrgJson = {
+  cveMetadata?: { cveId?: string; state?: string; datePublished?: string };
+  containers?: {
+    cna?: {
+      datePublic?: string;
+      timeline?: Array<{ time?: string; value?: string }>;
+      references?: Array<{ url?: string; tags?: string[] }>;
+      solutions?: Array<{ value?: string }>;
+    };
+  };
+};
+
+const validIsoDate = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+};
+
+export function githubFixReference(url: string): GithubFixReference | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || (parsed.hostname !== "github.com" && parsed.hostname !== "www.github.com")) return null;
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    const owner = parts[0];
+    const repo = parts[1];
+    const kind = parts[2];
+    if (!owner || !repo) return null;
+    const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    if (kind === "commit" && parts[3] && /^[a-f\d]{7,40}$/i.test(parts[3])) {
+      return { kind: "github-commit", url, apiUrl: `${base}/commits/${encodeURIComponent(parts[3])}` };
+    }
+    if (kind === "pull" && parts[3] && /^\d+$/.test(parts[3])) {
+      return { kind: "github-pr", url, apiUrl: `${base}/pulls/${encodeURIComponent(parts[3])}` };
+    }
+    if (kind === "releases" && parts[3] === "tag" && parts[4]) {
+      const tag = decodeURIComponent(parts[4]);
+      return { kind: "github-release", url, apiUrl: `${base}/releases/tags/${encodeURIComponent(tag)}` };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseCveOrg(json: CveOrgJson, expectedId: string, fallbackPublished: string | null = null): ParsedCveOrg | null {
+  const metadata = json.cveMetadata;
+  const cna = json.containers?.cna;
+  if (!metadata || !cna || metadata.state !== "PUBLISHED" || metadata.cveId?.toUpperCase() !== expectedId.toUpperCase()) return null;
+  const published = validIsoDate(metadata.datePublished) ?? validIsoDate(fallbackPublished);
+  if (!published) return null;
+  const recordUrl = `https://cveawg.mitre.org/api/cve/${expectedId}`;
+  let timelineFix: CveFixEvidence | null = null;
+  for (const entry of cna.timeline ?? []) {
+    if (!entry.value || !/fix|patch|resolved|remediat|released|update/i.test(entry.value)) continue;
+    const date = validIsoDate(entry.time);
+    if (date) {
+      timelineFix = { date, source: "timeline", sourceUrl: recordUrl };
+      break;
+    }
+  }
+  const hasSolution = (cna.solutions ?? []).some((solution) => typeof solution.value === "string" && solution.value.trim().length > 0);
+  const advisoryDate = hasSolution ? validIsoDate(cna.datePublic) : null;
+  const advisoryFix = advisoryDate ? { date: advisoryDate, source: "advisory-date" as const, sourceUrl: recordUrl } : null;
+  const githubReferences = (cna.references ?? [])
+    .filter((reference) => (reference.tags ?? []).some((tag) => ["patch", "vendor-advisory", "release-notes"].includes(tag.toLowerCase())))
+    .map((reference) => (reference.url ? githubFixReference(reference.url) : null))
+    .filter((reference): reference is GithubFixReference => reference !== null);
+  return { id: expectedId, published, timelineFix, advisoryFix, githubReferences };
+}
+
+export function daysToFix(published: string, fixDate: string): number | null {
+  const start = Date.parse(published);
+  const end = Date.parse(fixDate);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return Math.max(0, Math.floor((end - start) / 86_400_000));
+}
+
+export function makeCveOfficialRecord(parsed: ParsedCveOrg, fix: CveFixEvidence | null, kev: boolean): CveOfficialRecord {
+  return {
+    id: parsed.id,
+    published: parsed.published,
+    sourceUrl: `https://nvd.nist.gov/vuln/detail/${parsed.id}`,
+    kev,
+    fixDate: fix?.date ?? null,
+    daysToFix: fix ? daysToFix(parsed.published, fix.date) : null,
+    fixSource: fix?.source ?? null,
+    fixSourceUrl: fix?.sourceUrl ?? null,
+  };
+}
+
+export function parseGithubFixDate(kind: GithubFixReference["kind"], json: unknown): string | null {
+  if (!json || typeof json !== "object") return null;
+  const value = json as Record<string, unknown>;
+  if (kind === "github-pr") return validIsoDate(value["merged_at"]);
+  if (kind === "github-release") return validIsoDate(value["published_at"]);
+  const commit = value["commit"];
+  if (!commit || typeof commit !== "object") return null;
+  const committer = (commit as Record<string, unknown>)["committer"];
+  if (!committer || typeof committer !== "object") return null;
+  return validIsoDate((committer as Record<string, unknown>)["date"]);
 }
 
 type SecJson = {

@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { acceptsGithubOrg, githubOrgCandidates, parseGithubReleases, parseNvd, parseSecIncidents, secCik, nvdSources, selectGithubRepos, type GithubRepoJson } from "@/lib/official-records";
-import { scoreSecurity, scoreVulnerabilities, type NvdRecords, type Research } from "@/lib/scoring";
+import {
+  acceptsGithubOrg,
+  daysToFix,
+  githubFixReference,
+  githubOrgCandidates,
+  makeCveOfficialRecord,
+  parseCveOrg,
+  parseGithubFixDate,
+  parseGithubReleases,
+  parseKevForDomain,
+  parseNvd,
+  parseSecIncidents,
+  secCik,
+  nvdSources,
+  selectGithubRepos,
+  selectOfficialCveCandidates,
+  type CisaKevItem,
+  type GithubRepoJson,
+} from "@/lib/official-records";
+import { scoreSecurity, scoreVulnerabilities, type CveOfficialRecord, type NvdRecords, type Research } from "@/lib/scoring";
 
 const NOW = Date.parse("2026-12-03T00:00:00Z");
 const nvd = (cves: Array<[string, boolean]>): NvdRecords => ({
@@ -58,19 +76,10 @@ describe("SEC filings in security posture", () => {
 });
 
 describe("NVD in vulnerabilities fixed", () => {
-  it("counts a CVE with a patch reference as patched", () => {
+  it("never treats a Patch reference without a dated fix as scoreable", () => {
     const m = scoreVulnerabilities({}, NOW, nvd([["CVE-2026-1", true], ["CVE-2026-2", true]]));
-    expect(m.score).toBe(0);
-  });
-  it("never treats a missing patch reference as unpatched", () => {
-    const m = scoreVulnerabilities({}, NOW, nvd([["CVE-2026-1", false]]));
     expect(m.noData).toBe(true);
-    expect(m.signals).toHaveLength(1);
-  });
-  it("lets the web-research patch status win for the same CVE", () => {
-    const r: Research = { vulnerabilities: [{ id: "CVE-2026-1", patched: false, source: "https://vendor.example.com/1" }] };
-    const m = scoreVulnerabilities(r, NOW, nvd([["CVE-2026-1", true], ["CVE-2026-2", true]]));
-    expect(m.score).toBe(50);
+    expect(m.signals[0]?.text).toContain("last 120 days (API date-range cap");
   });
 });
 
@@ -82,6 +91,103 @@ describe("parseNvd", () => {
     ] });
     expect(out.total).toBe(9);
     expect(out.cves.map((c) => c.patchListed)).toEqual([true, false]);
+  });
+});
+
+describe("CISA KEV matching", () => {
+  const item = (cveID: string, vendorProject: string, dateAdded: string): CisaKevItem => ({
+    cveID,
+    vendorProject,
+    product: "Product",
+    vulnerabilityName: "Vulnerability",
+    dateAdded,
+  });
+
+  it("uses exact vendor strings and skips ambiguous vendors", () => {
+    const items = [item("CVE-2026-1", "Cisco", "2026-01-01"), item("CVE-2026-2", "Cisco Systems", "2026-01-02"), item("CVE-2026-3", "Google", "2026-01-03")];
+    expect(parseKevForDomain(items, "cisco.com", NOW)?.cves.map((cve) => cve.id)).toEqual(["CVE-2026-1"]);
+    expect(parseKevForDomain(items, "google.com", NOW)).toBeNull();
+  });
+
+  it("keeps only CVEs added within 1095 days and reports the last-12-month count", () => {
+    const items = [
+      item("CVE-2026-1", "Cisco", "2026-01-01"),
+      item("CVE-2025-1", "Cisco", "2025-01-01"),
+      item("CVE-2023-1", "Cisco", "2023-12-02"),
+      item("CVE-2027-1", "Cisco", "2027-01-01"),
+    ];
+    const result = parseKevForDomain(items, "cisco.com", NOW);
+    expect(result?.cves.map((cve) => cve.id)).toEqual(["CVE-2026-1", "CVE-2025-1"]);
+    expect(result?.total).toBe(2);
+    expect(result?.recent).toBe(1);
+  });
+
+  it("checks KEV CVEs newest first, then NVD, capped at 12", () => {
+    const kev = parseKevForDomain([item("CVE-2026-1", "Cisco", "2026-01-01"), item("CVE-2026-2", "Cisco", "2026-02-01")], "cisco.com", NOW);
+    const manyNvd = nvd(Array.from({ length: 13 }, (_, index) => [`CVE-2026-${index + 10}`, false]));
+    const selected = selectOfficialCveCandidates(kev, manyNvd);
+    expect(selected).toHaveLength(12);
+    expect(selected.slice(0, 2).map((cve) => cve.id)).toEqual(["CVE-2026-2", "CVE-2026-1"]);
+    expect(selected.slice(0, 2).every((cve) => cve.kev)).toBe(true);
+    expect(selected[2]?.id).toBe("CVE-2026-10");
+  });
+});
+
+describe("CVE.org dated fix evidence", () => {
+  const metadata = { cveId: "CVE-2026-1", state: "PUBLISHED", datePublished: "2026-01-10T00:00:00Z" };
+
+  it("uses a matching CNA timeline entry and its time", () => {
+    const parsed = parseCveOrg({
+      cveMetadata: metadata,
+      containers: { cna: { timeline: [{ time: "2026-01-20T00:00:00Z", value: "Patch released" }] } },
+    }, "CVE-2026-1")!;
+    const record = makeCveOfficialRecord(parsed, parsed.timelineFix, false);
+    expect(record.daysToFix).toBe(10);
+    expect(record.fixSource).toBe("timeline");
+    expect(record.fixSourceUrl).toBe("https://cveawg.mitre.org/api/cve/CVE-2026-1");
+  });
+
+  it("recognizes a tagged GitHub commit and uses its committer date", () => {
+    const url = "https://github.com/example/product/commit/abcdef1234567890";
+    const parsed = parseCveOrg({
+      cveMetadata: metadata,
+      containers: { cna: { references: [{ url, tags: ["Patch"] }] } },
+    }, "CVE-2026-1")!;
+    expect(parsed.githubReferences).toHaveLength(1);
+    const reference = parsed.githubReferences[0]!;
+    const date = parseGithubFixDate(reference.kind, { commit: { committer: { date: "2026-01-15T00:00:00Z" } } });
+    const record = makeCveOfficialRecord(parsed, date ? { date, source: reference.kind, sourceUrl: reference.url } : null, false);
+    expect(record.daysToFix).toBe(5);
+    expect(record.fixSource).toBe("github-commit");
+    expect(record.fixSourceUrl).toBe(url);
+  });
+
+  it("supports merged pull requests and published releases", () => {
+    expect(githubFixReference("https://github.com/example/product/pull/42")?.kind).toBe("github-pr");
+    expect(githubFixReference("https://github.com/example/product/releases/tag/v1.2.3")?.kind).toBe("github-release");
+    expect(parseGithubFixDate("github-pr", { merged_at: "2026-01-15T00:00:00Z" })).toBe("2026-01-15T00:00:00.000Z");
+    expect(parseGithubFixDate("github-release", { published_at: "2026-01-16T00:00:00Z" })).toBe("2026-01-16T00:00:00.000Z");
+  });
+
+  it("uses a solution with datePublic and clamps negative days to zero", () => {
+    const parsed = parseCveOrg({
+      cveMetadata: metadata,
+      containers: { cna: { datePublic: "2026-01-01T00:00:00Z", solutions: [{ value: "Upgrade to the fixed version." }] } },
+    }, "CVE-2026-1")!;
+    const record = makeCveOfficialRecord(parsed, parsed.advisoryFix, true);
+    expect(record.daysToFix).toBe(0);
+    expect(record.fixSource).toBe("advisory-date");
+    expect(daysToFix("2026-01-10T00:00:00Z", "2026-01-01T00:00:00Z")).toBe(0);
+  });
+
+  it("leaves a Patch-tagged non-GitHub reference without a fix date", () => {
+    const parsed = parseCveOrg({
+      cveMetadata: metadata,
+      containers: { cna: { references: [{ url: "https://vendor.example/patch", tags: ["Patch"] }] } },
+    }, "CVE-2026-1")!;
+    const record = makeCveOfficialRecord(parsed, null, false);
+    expect(record.daysToFix).toBeNull();
+    expect(record.fixDate).toBeNull();
   });
 });
 

@@ -5,18 +5,25 @@ import {
   acceptsGithubOrg,
   emptyGithubRecords,
   githubOrgCandidates,
+  makeCveOfficialRecord,
   mergeNvd,
   nvdSources,
+  parseCveOrg,
+  parseGithubFixDate,
   parseGithubReleases,
+  parseKevForDomain,
   parseNvd,
   parseSecIncidents,
   secCik,
   selectGithubRepos,
+  selectOfficialCveCandidates,
   type GithubOrgJson,
+  type OfficialCveCandidate,
   type GithubReleaseJson,
   type GithubRepoJson,
 } from "./official-records";
-import type { GithubReleaseRecords, OfficialRecords } from "./scoring";
+import type { CveOfficialRecord, GithubReleaseRecords, OfficialRecords } from "./scoring";
+import { loadCisaCatalog } from "./cisa.server";
 
 const SEC_UA = "BoomerIndex admin@boomer-index.lovable.app";
 
@@ -44,17 +51,64 @@ async function fetchNvdSource(source: string, now: number) {
   return page ? parseNvd(page as Parameters<typeof parseNvd>[0]) : null;
 }
 
+async function fetchCveOfficialRecord(
+  candidate: OfficialCveCandidate,
+  githubHeaders: Record<string, string>,
+  githubBudget: { calls: number },
+): Promise<CveOfficialRecord | null> {
+  const json = await getJson(`https://cveawg.mitre.org/api/cve/${encodeURIComponent(candidate.id)}`, {}, 6_000);
+  if (!json) return null;
+  const parsed = parseCveOrg(json as Parameters<typeof parseCveOrg>[0], candidate.id, candidate.published);
+  if (!parsed) return null;
+  let fix = parsed.timelineFix;
+  if (!fix) {
+    for (const reference of parsed.githubReferences) {
+      if (githubBudget.calls >= 5) break;
+      githubBudget.calls += 1;
+      const githubJson = await getJson(reference.apiUrl, githubHeaders, 6_000);
+      const date = githubJson ? parseGithubFixDate(reference.kind, githubJson) : null;
+      if (date) {
+        fix = { date, source: reference.kind, sourceUrl: reference.url };
+        break;
+      }
+    }
+  }
+  if (!fix) fix = parsed.advisoryFix;
+  return makeCveOfficialRecord(parsed, fix, candidate.kev);
+}
+
 export async function fetchOfficialRecords(domain: string, now: number): Promise<OfficialRecords> {
   const sources = nvdSources(domain);
   const cik = secCik(domain);
-  const [nvdParts, secJson] = await Promise.all([
+  const [nvdParts, secJson, cisaItems] = await Promise.all([
     Promise.all(sources.map((s) => fetchNvdSource(s, now))),
     cik ? getJson(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`, { "User-Agent": SEC_UA }) : Promise.resolve(null),
+    loadCisaCatalog(),
   ]);
   const ok = nvdParts.filter((p): p is NonNullable<typeof p> => p !== null);
+  const nvd = sources.length && ok.length === sources.length ? mergeNvd(ok) : null;
+  const kev = cisaItems ? parseKevForDomain(cisaItems, domain, now) : null;
+  const candidates = selectOfficialCveCandidates(kev, nvd);
+  const token = process.env["GITHUB_TOKEN"];
+  const githubHeaders: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": SEC_UA,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const githubBudget = { calls: 0 };
+  const cves: CveOfficialRecord[] = [];
+  for (let start = 0; start < candidates.length; start += 4) {
+    const records = await Promise.all(
+      candidates.slice(start, start + 4).map((candidate) => fetchCveOfficialRecord(candidate, githubHeaders, githubBudget)),
+    );
+    for (const record of records) if (record) cves.push(record);
+  }
   return {
-    nvd: sources.length && ok.length === sources.length ? mergeNvd(ok) : null,
+    nvd,
     sec: cik && secJson ? parseSecIncidents(secJson as Parameters<typeof parseSecIncidents>[0], cik, now) : null,
+    kev,
+    cves,
   };
 }
 

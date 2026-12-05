@@ -12,8 +12,7 @@ import {
   type StoredFeedItem,
 } from "./feeds";
 import { queueFortune500 } from "./fortune500.server";
-
-const CISA_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
+import { loadCisaCatalog } from "./cisa.server";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
 const FEED_STATE_ID = "public_feeds";
@@ -71,10 +70,8 @@ async function stopAutoScoreForDay(supabase: AdminClient, reason: string): Promi
 }
 
 async function ingestCisa(supabase: AdminClient, now: Date): Promise<{ rows: FeedInsert[]; skipped: number; vendors: string[] }> {
-  const response = await fetch(CISA_URL, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`CISA catalog returned ${response.status}`);
-  const payload = (await response.json()) as { vulnerabilities?: unknown };
-  if (!Array.isArray(payload.vulnerabilities)) throw new Error("CISA catalog had no vulnerability list");
+  const payload = await loadCisaCatalog();
+  if (!payload) throw new Error("CISA catalog was unavailable");
 
   const cutoff = utcDay(new Date(now.getTime() - 90 * DAY_MS));
   const today = utcDay(now);
@@ -83,14 +80,12 @@ async function ingestCisa(supabase: AdminClient, now: Date): Promise<{ rows: Fee
   const skippedVendors = new Set<string>();
   let skipped = 0;
 
-  for (const raw of payload.vulnerabilities) {
-    if (!raw || typeof raw !== "object") continue;
-    const value = raw as Record<string, unknown>;
-    const cveId = text(value["cveID"]);
-    const vendor = text(value["vendorProject"]);
-    const product = text(value["product"]);
-    const vulnerabilityName = text(value["vulnerabilityName"]);
-    const dateAdded = text(value["dateAdded"]);
+  for (const value of payload) {
+    const cveId = text(value.cveID);
+    const vendor = text(value.vendorProject);
+    const product = text(value.product);
+    const vulnerabilityName = text(value.vulnerabilityName);
+    const dateAdded = text(value.dateAdded);
     if (!cveId || !vendor || !vulnerabilityName || !dateAdded || dateAdded < cutoff || dateAdded > today) continue;
 
     vendors.add(vendor);

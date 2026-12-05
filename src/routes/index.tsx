@@ -301,7 +301,17 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                 className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
               >
                 {host(s.sourceUrl)} <ExternalLink className="size-3" />
-              </a>
+              </a>{" "}
+              {s.evidenceUrl && (
+                <a
+                  href={s.evidenceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+                >
+                  {s.evidenceLabel ?? "Fix evidence"} <ExternalLink className="size-3" />
+                </a>
+              )}
             </li>
           ))}
         </ul>
@@ -795,9 +805,10 @@ function HowWeScore() {
           <li><b className="text-foreground">Security posture — 60%.</b> Starts at 40. +15 per disclosed breach in 5 years (max +45), +5 if one was in the last 24 months. Breaches are counted from research, news, or official SEC filings (each original 8-K Item 1.05 "material cybersecurity incident" counts once; amendments don't), whichever source shows the most — never added together. −10 each for a bug bounty/disclosure program, a trust page, and SOC 2 / ISO 27001.</li>
           <li><b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public API, 25 for OpenAPI docs, 40 for an MCP server.</li>
           <li><b className="text-foreground">Time to deployment — 10%.</b> Release cadence: daily 10, weekly 20, biweekly 30, monthly 40, quarterly 65, annual 85. When we can read the company's public changelog, we measure it instead: the median gap between dated releases in the last 180 days (at least 3 needed) — up to 3 days 10, 10 days 20, 21 days 30, 45 days 40, 120 days 65, longer 85.</li>
-          <li><b className="text-foreground">Vulnerabilities fixed — 10%.</b> Share of CVEs from the last 3 years left unpatched; +20 if fixes average over 90 days. For a few big vendors we also read their own CVE records from the US National Vulnerability Database (last 120 days): a listed patch or vendor advisory counts as patched; a missing one counts as unknown, never as unpatched.</li>
+          <li><b className="text-foreground">Vulnerabilities fixed — 10%.</b> Share of CVEs from the last 3 years left unpatched; +20 if fixes average over 90 days. Official records need at least 3 CVEs with dated fixes from a CVE.org timeline, GitHub commit/PR/release, or advisory date. CISA KEV membership is context, not a penalty. NVD's sample covers the last 120 days because its API caps date ranges.</li>
           <li><b className="text-foreground">Reliability — 10%.</b> Starts at 30. +15 per notable outage in 2 years (max +60), −15 for a public status page.</li>
         </ul>
+        <p>For Vulnerabilities fixed, “No data” means no dated fix record was found in the sources checked; official-only scoring needs at least 3.</p>
         <p>Weights are fixed. If a non-security metric has no public data, its weight is split evenly across the other available non-security metrics — security always stays at 60%. If every non-security metric is missing, the score is the security score. No security data means no score at all.</p>
         <p>Results are cached for 7 days. Scores saved before a rule change keep the old rules until they're re-researched.</p>
       </div>
