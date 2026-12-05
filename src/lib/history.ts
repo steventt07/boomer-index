@@ -1,6 +1,15 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const CURRENT_METHOD_VERSION = "v3-csaf";
+export function snapshotMethod(
+  prev: { score: number | null; methodVersion: string } | null,
+  currentScore: number | null,
+): { methodVersion: string; restated: boolean } {
+  return prev && prev.score === currentScore
+    ? { methodVersion: prev.methodVersion, restated: false }
+    : { methodVersion: CURRENT_METHOD_VERSION, restated: prev !== null };
+}
+
 type HistorySource = "scored" | "snapshot" | "seed";
 export type HistoryRow = {
   domain: string;

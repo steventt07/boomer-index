@@ -84,3 +84,9 @@
 - [x] Add private daily history and methodology annotation tables with service-role-only access.
 - [x] Add pure snapshot, change, methodology, composite, and mover helpers without research calls.
 - [x] Run all 282 tests and verify service-only access; commit without publishing, with recording jobs and UI deferred to later slices.
+
+# Score history — slice 2
+
+- [x] Add non-blocking fresh-score recording and DB-only daily snapshots in the existing scheduled job, without reseeding.
+- [x] Add paginated public history reads and method carry/restatement logic.
+- [x] All 300 tests pass, including recording failures, daily guards, pagination and database-only behavior; real public reads verified against 88 seed rows and four annotations; commit without publishing.

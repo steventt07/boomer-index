@@ -1,9 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { CURRENT_METHOD_VERSION, biggestMovers, compositeSeries, computeChanges, historyRowFromResult, methodShift, type Annotation, type HistoryPoint } from "@/lib/history";
+import { CURRENT_METHOD_VERSION, biggestMovers, compositeSeries, computeChanges, historyRowFromResult, methodShift, snapshotMethod, type Annotation, type HistoryPoint } from "@/lib/history";
 import type { BoomerResult, MetricKey } from "@/lib/scoring";
 
 const point = (date: string, score: number | null, methodVersion = CURRENT_METHOD_VERSION, restated = false): HistoryPoint => ({ date, score, methodVersion, restated });
 const annotation: Annotation = { key: CURRENT_METHOD_VERSION, effectiveAt: "2026-12-05T00:00:00Z", title: "CSAF", description: "Dated vendor evidence", impacts: [] };
+
+describe("snapshotMethod", () => {
+  it("defaults an unrecorded score to the current method without restatement", () => {
+    expect(snapshotMethod(null, 40)).toEqual({ methodVersion: "v3-csaf", restated: false });
+    expect(snapshotMethod(null, null)).toEqual({ methodVersion: "v3-csaf", restated: false });
+  });
+  it("carries the previous method when scores match, including null", () => {
+    expect(snapshotMethod({ score: 0, methodVersion: "v0-initial" }, 0)).toEqual({ methodVersion: "v0-initial", restated: false });
+    expect(snapshotMethod({ score: null, methodVersion: "v2-dedupe" }, null)).toEqual({ methodVersion: "v2-dedupe", restated: false });
+  });
+  it("marks changed or newly incomplete scores as restated under the current method", () => {
+    for (const [before, after] of [[40, 50], [40, null], [null, 40]]) {
+      expect(snapshotMethod({ score: before ?? null, methodVersion: "v2-dedupe" }, after ?? null)).toEqual({ methodVersion: "v3-csaf", restated: true });
+    }
+  });
+});
 
 describe("historyRowFromResult", () => {
   const keys: MetricKey[] = ["security", "agentic", "deployment", "vulnerabilities", "reliability"];

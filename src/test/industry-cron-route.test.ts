@@ -8,11 +8,13 @@ const jobs = vi.hoisted(() => ({
     await afterDrain(); return { drained: 0, reason: "queue_empty" };
   }),
   logos: vi.fn(async (_limit: number) => 0),
+  snapshot: vi.fn(async () => ({ inserted: 0, skipped: 0, ran: false })),
 }));
 vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (config: unknown) => config }));
 vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: jobs.auth }));
 vi.mock("@/lib/feeds.server", () => ({ drainScoreQueue: jobs.drain }));
 vi.mock("@/lib/logos.server", () => ({ fillMissingLogos: jobs.logos }));
+vi.mock("@/lib/history.server", () => ({ runDailyHistorySnapshot: jobs.snapshot }));
 vi.mock("@/lib/industry-backfill.server", () => ({
   backfillIndustries: jobs.backfill,
   emptyIndustryCounts: () => ({ checked: 0, categorized: 0, uncategorized: 0, failed: 0 }),
@@ -27,6 +29,8 @@ describe("industry backfill scheduled callback", () => {
     expect(await response.json()).toEqual({ ok: true, summary: { drained: 0, reason: "queue_empty" }, logos: 0, checked: 25, categorized: 22, uncategorized: 2, failed: 1 });
     expect(jobs.drain).toHaveBeenCalledWith(5, expect.any(Function));
     expect(jobs.backfill).toHaveBeenCalledWith(25);
+    expect(jobs.snapshot).toHaveBeenCalledOnce();
+    expect(jobs.snapshot.mock.invocationCallOrder[0]).toBeGreaterThan(jobs.logos.mock.invocationCallOrder[0] ?? 0);
   });
   it("rejects untrusted callers before any paid work", async () => {
     jobs.auth.mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
@@ -34,5 +38,14 @@ describe("industry backfill scheduled callback", () => {
     expect(response.status).toBe(401);
     expect(jobs.drain).not.toHaveBeenCalled();
     expect(jobs.backfill).not.toHaveBeenCalled();
+    expect(jobs.snapshot).not.toHaveBeenCalled();
+  });
+  it("keeps auto-scoring successful when history snapshot fails and never logs the raw error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    jobs.snapshot.mockRejectedValueOnce(new Error("private database details"));
+    const response = await handler({ request: new Request("http://localhost/api/public/jobs/drain-score-queue", { method: "POST" }) });
+    expect(response.status).toBe(200);
+    expect(log).toHaveBeenCalledWith("Daily score history snapshot failed; auto-scoring is unaffected.");
+    log.mockRestore();
   });
 });

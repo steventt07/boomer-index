@@ -1,5 +1,6 @@
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { industryStorage } from "./industry";
+import { recordScoreHistoryInBackground } from "./history.server";
 import { buildScore, filterNews, type BoomerResult, type ChangelogPage, type NewsArticle, type Research } from "./scoring";
 
 const API = "https://api.context.dev/v1";
@@ -174,7 +175,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     official.github = github;
     const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official, title);
     const result: BoomerResult = { company: { name: title, domain, logo }, industry, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
-    await supabaseAdmin.from("lookups").upsert({
+    const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,
       result: result as never,
       created_at: result.researchedAt,
@@ -185,6 +186,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       scored_at: result.researchedAt,
       ...industryFields,
     });
+    if (!savedLookup.error) recordScoreHistoryInBackground(result);
     return { ok: true, result };
   } catch (e) {
     console.error("lookup failed", e);

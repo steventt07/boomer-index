@@ -12,6 +12,7 @@ const { upsert, maybeSingle, from } = vi.hoisted(() => {
   return { upsert, maybeSingle, from: vi.fn(() => chain) };
 });
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from } }));
+vi.mock("@/lib/history.server", () => ({ recordScoreHistoryInBackground: vi.fn() }));
 vi.mock("@/lib/official-records.server", () => ({
   fetchOfficialRecords: vi.fn(async () => ({})),
   fetchGithubReleases: vi.fn(async () => null),
