@@ -1,20 +1,22 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ALL_INDUSTRIES, industryFilterSchema, type IndustryAverage, type IndustryFilter } from "@/lib/industry-stats";
+import { Loader2 } from "lucide-react";
 
-export function IndustryFilterControl({ value, options, onChange, label }: {
-  value: IndustryFilter; options: string[]; onChange: (value: IndustryFilter) => void; label: string;
+export function IndustryFilterControl({ value, options, onChange, label, pending = false }: {
+  value: IndustryFilter; options: string[]; onChange: (value: IndustryFilter) => void; label: string; pending?: boolean;
 }) {
   return (
-    <Select value={value} onValueChange={(industry) => {
+    <Select value={value} disabled={pending} onValueChange={(industry) => {
       const parsed = industryFilterSchema.safeParse({ industry });
       if (parsed.success) onChange(parsed.data.industry);
     }}>
-      <SelectTrigger aria-label={label} className="w-full bg-card sm:w-64">
-        <SelectValue />
+      <SelectTrigger aria-label={label} aria-busy={pending} className="h-11 w-full gap-2 bg-card sm:w-72">
+        <div className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 text-muted-foreground">Industry:</span><SelectValue className="truncate" /></div>
+        {pending && <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />}
       </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL_INDUSTRIES}>All industries</SelectItem>
-        {options.map((industry) => <SelectItem key={industry} value={industry}>{industry}</SelectItem>)}
+      <SelectContent className="motion-reduce:animate-none">
+        <SelectItem className="min-h-11" value={ALL_INDUSTRIES}>All industries</SelectItem>
+        {options.map((industry) => <SelectItem className="min-h-11" key={industry} value={industry}>{industry}</SelectItem>)}
       </SelectContent>
     </Select>
   );

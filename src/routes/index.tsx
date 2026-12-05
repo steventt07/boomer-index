@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { startTransition, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ChevronDown, LayoutGrid, List, ExternalLink, Flame, Loader2, Search, Sparkles } from "lucide-react";
 import { boomerScore, getCachedLookup, getFortune500, getLeaderboard, getSecuritySummary, getVulnerabilityFeed, maintainFeeds, refreshSecuritySummary } from "@/lib/boomer.functions";
 import { COOKED_LEVELS, cookedLevel, heat, type CookedLevel } from "@/lib/levels";
@@ -13,23 +13,27 @@ import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { sendFeedback } from "@/lib/feedback.functions";
 import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/industry-stats";
 import { IndustryAverages, IndustryFilterControl } from "@/components/industry-controls";
+import { displayDate } from "@/lib/display-date";
 
 const leaderboardQueryOptions = (industry: IndustryFilter = ALL_INDUSTRIES) =>
   queryOptions({
     queryKey: ["leaderboard", industry],
     queryFn: () => getLeaderboard({ data: { industry } }),
+    staleTime: 60_000,
   });
 
 const vulnerabilityFeedQueryOptions = (industry: IndustryFilter = ALL_INDUSTRIES) =>
   queryOptions({
     queryKey: ["vulnerability-feed", industry],
     queryFn: () => getVulnerabilityFeed({ data: { industry } }),
+    staleTime: 60_000,
   });
 
 const fortune500QueryOptions = () =>
   queryOptions({
     queryKey: ["fortune500"],
     queryFn: () => getFortune500(),
+    staleTime: 60_000,
   });
 
 export const Route = createFileRoute("/")({
@@ -67,10 +71,14 @@ function Index() {
   const [query, setQuery] = useState("");
   const [boardIndustry, setBoardIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedIndustry, setFeedIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
+  const [boardSelection, setBoardSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
+  const [feedSelection, setFeedSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
+  const [boardPending, transitionBoard] = useTransition();
+  const [feedPending, transitionFeed] = useTransition();
   const queryClient = useQueryClient();
   const resultRef = useRef<HTMLElement>(null);
-  const { data: board, isFetching: boardFetching } = useSuspenseQuery(leaderboardQueryOptions(boardIndustry));
-  const { data: feed, isFetching: feedFetching } = useSuspenseQuery(vulnerabilityFeedQueryOptions(feedIndustry));
+  const { data: board } = useSuspenseQuery(leaderboardQueryOptions(boardIndustry));
+  const { data: feed } = useSuspenseQuery(vulnerabilityFeedQueryOptions(feedIndustry));
   const { data: fortune500 } = useSuspenseQuery(fortune500QueryOptions());
   const lookup = useServerFn(boomerScore);
   const cachedLookup = useServerFn(getCachedLookup);
@@ -178,12 +186,18 @@ function Index() {
         </section>
 
         <div className="mt-14 flex justify-end">
-          <IndustryFilterControl label="Leaderboard industry" value={boardIndustry} options={board.industries} onChange={(value) => startTransition(() => setBoardIndustry(value))} />
+          <IndustryFilterControl label="Leaderboard industry" value={boardSelection} options={board.industries} pending={boardPending} onChange={(value) => {
+            setBoardSelection(value);
+            transitionBoard(() => setBoardIndustry(value));
+          }} />
         </div>
-        <FreshestShowcase rows={board.leastCooked} onSelect={openCached} loading={cached.isPending || boardFetching} filtered={boardIndustry !== ALL_INDUSTRIES} />
-        <Leaderboard board={board} onSelect={openCached} loading={cached.isPending || boardFetching} filtered={boardIndustry !== ALL_INDUSTRIES} />
+        <FreshestShowcase rows={board.leastCooked} onSelect={openCached} loading={cached.isPending || boardPending} filtered={boardIndustry !== ALL_INDUSTRIES} />
+        <Leaderboard board={board} onSelect={openCached} loading={cached.isPending || boardPending} filtered={boardIndustry !== ALL_INDUSTRIES} />
         <Fortune500Section data={fortune500} onSelect={openCached} loading={cached.isPending} />
-        <VulnerabilityFeed items={feed.items} onSelect={openCached} loading={cached.isPending || feedFetching} industry={feedIndustry} industries={availableIndustries([...board.industries, ...feed.industries])} onIndustryChange={(value) => startTransition(() => setFeedIndustry(value))} />
+        <VulnerabilityFeed items={feed.items} onSelect={openCached} loading={cached.isPending || feedPending} industry={feedSelection} filterPending={feedPending} industries={availableIndustries([...board.industries, ...feed.industries])} onIndustryChange={(value) => {
+          setFeedSelection(value);
+          transitionFeed(() => setFeedIndustry(value));
+        }} />
         <HowWeScore />
         <FeedbackForm />
       </main>
@@ -258,7 +272,7 @@ function ResultView({ r }: { r: BoomerResult }) {
         </div>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          Last researched {new Date(r.researchedAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+          Last researched {displayDate(r.researchedAt)}
           {r.cached && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
         </p>
       </div>
@@ -333,7 +347,7 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
 
 function FreshestShowcase({ rows, onSelect, loading, filtered }: { rows: LeaderboardRow[]; onSelect: (domain: string) => void; loading: boolean; filtered: boolean }) {
   const [view, setView] = useState<"grid" | "list">("grid");
-  const fmt = (d: string) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const fmt = displayDate;
   const toggle = (v: "grid" | "list", label: string, Icon: typeof List) => (
     <button
       type="button"
@@ -371,7 +385,7 @@ function FreshestShowcase({ rows, onSelect, loading, filtered }: { rows: Leaderb
                   type="button"
                   disabled={loading}
                   onClick={() => onSelect(row.domain)}
-                  aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level}. Open saved breakdown.`}
+                  aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level.name}. Open saved breakdown.`}
                   className="grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-3 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <span className="w-6 font-mono text-xs font-bold text-muted-foreground">#{i + 1}</span>
@@ -405,7 +419,7 @@ function FreshestShowcase({ rows, onSelect, loading, filtered }: { rows: Leaderb
                   type="button"
                   disabled={loading}
                   onClick={() => onSelect(row.domain)}
-                  aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level}. Open saved breakdown.`}
+                  aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level.name}. Open saved breakdown.`}
                   className="relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60"
                 >
                   {row.logo ? (
@@ -475,7 +489,7 @@ function BoardList({ title, rows, onSelect, loading }: { title: string; rows: Le
 }
 
 function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: (domain: string) => void; disabled: boolean }) {
-  const date = new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const date = displayDate(row.scoredAt);
   const scoreLabel = row.incomplete ? "Incomplete" : `Score ${row.score}, ${cookedLevel(row.score!).name}`;
   return (
     <button
@@ -510,7 +524,7 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
   );
 }
 
-function VulnerabilityFeed({ items, onSelect, loading, industry, industries, onIndustryChange }: { items: PublicFeedRow[]; onSelect: (domain: string) => void; loading: boolean; industry: IndustryFilter; industries: string[]; onIndustryChange: (value: IndustryFilter) => void }) {
+function VulnerabilityFeed({ items, onSelect, loading, industry, industries, onIndustryChange, filterPending }: { items: PublicFeedRow[]; onSelect: (domain: string) => void; loading: boolean; industry: IndustryFilter; industries: string[]; onIndustryChange: (value: IndustryFilter) => void; filterPending: boolean }) {
   return (
     <section className="mt-14" aria-labelledby="feed-title">
       <h2 id="feed-title" className="font-display text-3xl font-bold">Recently breached / vulnerable</h2>
@@ -518,7 +532,7 @@ function VulnerabilityFeed({ items, onSelect, loading, industry, industries, onI
         From CISA’s Known Exploited Vulnerabilities catalog and public news. Based on lookups and public feeds, not a complete list.
       </p>
       <div className="mt-4 flex justify-end">
-        <IndustryFilterControl label="Feed industry" value={industry} options={industries} onChange={onIndustryChange} />
+        <IndustryFilterControl label="Feed industry" value={industry} options={industries} onChange={onIndustryChange} pending={filterPending} />
       </div>
       {items.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
@@ -536,7 +550,7 @@ function VulnerabilityFeed({ items, onSelect, loading, industry, industries, onI
 }
 
 function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: (domain: string) => void; loading: boolean }) {
-  const date = new Date(`${item.date}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const date = displayDate(item.date);
   const content = (
     <>
       <span className="flex items-center gap-3">
@@ -654,7 +668,7 @@ function SecuritySummaryCard() {
     },
   });
   const summary = data?.summary ?? null;
-  const date = summary ? new Date(summary.generatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null;
+  const date = summary ? displayDate(summary.generatedAt) : null;
 
   return (
     <section className="mt-4 rounded-xl border-2 border-foreground bg-card p-5" aria-labelledby="f500-summary-title" aria-busy={m.isPending}>
@@ -772,7 +786,7 @@ function Fortune500Section({ data, onSelect, loading }: { data: Fortune500Data; 
 
 function Fortune500RowItem({ row, onSelect, loading }: { row: Fortune500Row; onSelect: (domain: string) => void; loading: boolean }) {
   const date = row.scoredAt
-    ? new Date(row.scoredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    ? displayDate(row.scoredAt)
     : null;
   const label = row.status === "scored" ? `Score ${row.score}, ${cookedLevel(row.score!).name}` : "Incomplete";
   return (

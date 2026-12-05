@@ -51,3 +51,9 @@
 - [x] Add server-side leaderboard/feed industry filters and tiny row labels.
 - [x] Show complete-company industry averages and counts without hiding categories.
 - [x] Test grouping and input validation, verify populated desktop/mobile flows, and commit.
+
+# Industry filter review
+
+- [x] Review desktop/mobile menus, delayed selection, reset, empty states, and saved rows.
+- [x] Fix tap targets, selection feedback, accessible labels, and time-zone hydration.
+- [x] Run regression tests, recheck screenshots and browser errors, and commit.

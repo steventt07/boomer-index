@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Render research dates with `display-date.ts` in UTC and track filter transitions separately from background refreshes; why: hydration must match across time zones and selected filters must give immediate feedback.
 - Industry filters and averages reuse saved lookups in server reads and pure `industry-stats.ts` helpers; why: complete-only comparisons and unscored feed fallback must never trigger paid research or change scoring.
 - Company industry normalization lives in browser-safe `src/lib/industry.ts` and uses only the first brand EIC entry, stored alongside fresh lookup results; why: industry display must not guess, add provider calls, or affect scores.
 - Industry backfill lives in `src/lib/industry-backfill.server.ts`, reuses brand retrieval/storage, and atomically patches cached JSON through a service-only RPC under backfill and scheduled drain leases; why: retry-safe capped batches must not overwrite scores or overlap paid calls.
