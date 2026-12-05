@@ -23,6 +23,7 @@ import {
 } from "./official-records";
 import type { CveOfficialRecord, GithubReleaseRecords, OfficialRecords } from "./scoring";
 import { loadCisaCatalog } from "./cisa.server";
+import { fetchCsaf } from "./csaf.server";
 
 const SEC_UA = "BoomerIndex admin@boomer-index.lovable.app";
 const GITHUB_CACHE_MS = 6 * 60 * 60 * 1000;
@@ -83,6 +84,7 @@ async function fetchCveOfficialRecord(
 }
 
 export async function fetchOfficialRecords(domain: string, now: number): Promise<OfficialRecords> {
+  const csafPromise = fetchCsaf(domain, now).catch(() => null);
   const sources = nvdSources(domain);
   const cik = secCik(domain);
   const [nvdParts, secJson, cisaItems] = await Promise.all([
@@ -109,11 +111,19 @@ export async function fetchOfficialRecords(domain: string, now: number): Promise
     );
     for (const record of records) if (record) cves.push(record);
   }
+  const csaf = await csafPromise;
+  if (csaf) {
+    const datedIds = new Set(cves.filter((record) => record.fixDate !== null).map((record) => record.id));
+    for (const fix of csaf.fixes) {
+      if (!datedIds.has(fix.id)) cves.push(fix);
+    }
+  }
   return {
     nvd,
     sec: cik && secJson ? parseSecIncidents(secJson as Parameters<typeof parseSecIncidents>[0], cik, now) : null,
     kev,
     cves,
+    ...(csaf ? { csaf: csaf.summary } : {}),
   };
 }
 

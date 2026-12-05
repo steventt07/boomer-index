@@ -73,3 +73,8 @@
 - [x] Add pure provider, index, advisory, and dated-fix helpers with unit tests.
 - [x] Add the optional vulnerability summary hook without changing weights or formulas.
 - [x] All 262 tests and preview checks pass; commit without publishing, with network integration deferred to part 2.
+
+# Vendor CSAF evidence — part 2
+
+- [x] Add the supplied capped, cached reader and wire parallel official records with dated-evidence precedence.
+- [x] All 268 tests and preview checks pass; Siemens public feed verified (25 advisories, 16 dated fixes); commit without publishing.
