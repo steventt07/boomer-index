@@ -402,6 +402,46 @@ export type Database = {
         }
         Relationships: []
       }
+      subprocessor_lists: {
+        Row: {
+          attempts: number
+          credits: number
+          domain: string
+          error: string | null
+          fetched_at: string
+          method: string | null
+          source_url: string | null
+          status: string
+          vendor_count: number
+          vendors: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          credits?: number
+          domain: string
+          error?: string | null
+          fetched_at?: string
+          method?: string | null
+          source_url?: string | null
+          status: string
+          vendor_count?: number
+          vendors?: NonNullable<Json>
+        }
+        Update: {
+          attempts?: number
+          credits?: number
+          domain?: string
+          error?: string | null
+          fetched_at?: string
+          method?: string | null
+          source_url?: string | null
+          status?: string
+          vendor_count?: number
+          vendors?: NonNullable<Json>
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

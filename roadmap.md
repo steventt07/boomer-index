@@ -95,3 +95,8 @@
 
 - [x] Add domain-keyed company history badges, inline chart, UTC started note and methodology markers using existing tokens.
 - [x] All 308 tests pass; real saved history verified on desktop/mobile, empty/error reads hide quietly, and fresh-result presentation checked with research blocked; commit without publishing.
+
+# Sub-processors — slice 1
+
+- [x] Add private list storage, with no changes to scoring or history.
+- [x] Add pure vendor normalization, list parsing, URL filtering, summaries and saved-result flags; all 368 tests and preview build checks pass; commit without publishing.
