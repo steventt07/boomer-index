@@ -90,3 +90,8 @@
 - [x] Add non-blocking fresh-score recording and DB-only daily snapshots in the existing scheduled job, without reseeding.
 - [x] Add paginated public history reads and method carry/restatement logic.
 - [x] All 300 tests pass, including recording failures, daily guards, pagination and database-only behavior; real public reads verified against 88 seed rows and four annotations; commit without publishing.
+
+# Score history — slice 3a
+
+- [x] Add domain-keyed company history badges, inline chart, UTC started note and methodology markers using existing tokens.
+- [x] All 308 tests pass; real saved history verified on desktop/mobile, empty/error reads hide quietly, and fresh-result presentation checked with research blocked; commit without publishing.

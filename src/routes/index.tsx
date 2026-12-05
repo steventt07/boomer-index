@@ -14,6 +14,7 @@ import { sendFeedback } from "@/lib/feedback.functions";
 import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/industry-stats";
 import { IndustryAverages, IndustryFilterControl } from "@/components/industry-controls";
 import { displayDate } from "@/lib/display-date";
+import { ScoreHistory } from "@/components/score-history";
 
 const leaderboardQueryOptions = (industry: IndustryFilter = ALL_INDUSTRIES) =>
   queryOptions({
@@ -276,6 +277,8 @@ function ResultView({ r }: { r: BoomerResult }) {
           {r.cached && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
         </p>
       </div>
+
+      <ScoreHistory key={r.company.domain} domain={r.company.domain} />
 
       {missingOthers.length > 0 && (
         <p className="mt-4 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
