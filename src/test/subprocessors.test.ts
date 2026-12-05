@@ -150,8 +150,8 @@ describe("discovered sub-processor URL filtering", () => {
   it.each([
     "https://linear.app/legal/subprocessors", "https://trust.linear.app/sub-processors",
     "https://subprocessor-list.linear.app/", "https://linear.app/legal/data-processors",
-    "https://linear.safebase.io/subprocessors", "https://linear.trust.vendor.com/sub-processor-list",
-    "https://trustcenter.vendor.com/subprocessors", "https://app.drata.com/trust/linear?section=subprocessors",
+    "https://linear.safebase.io/subprocessors", "https://safebase.io/subprocessor-list",
+    "https://app.drata.com/trust/linear/subprocessors", "http://linear.app/subprocessor-list",
     "https://linear.app/legal/sub%2Dprocessors", "https://LINEAR.APP/subprocessors",
   ])("accepts an explicit list URL on an allowed host: %s", (url) => {
     expect(looksLikeSubprocessorUrl(url, "linear.app")).toBe(true);
@@ -163,6 +163,9 @@ describe("discovered sub-processor URL filtering", () => {
     "https://app.drata.com/other?section=subprocessors", "https://linear.app/#subprocessors",
     "https://linear.app@evil.com/subprocessors", "javascript:subprocessors", "not a url",
     "https://linear.app/legal/%ZZsubprocessors", "https://linear.app/subprocessorship",
+    "https://linear.trust.vendor.com/sub-processor-list", "https://trustcenter.vendor.com/subprocessors",
+    "https://app.drata.com/trust/linear?section=subprocessors", "https://linear.app/legal?section=subprocessors",
+    "https://linear.safebase.io.evil.com/subprocessors", "https://fakesafebase.io/subprocessors",
   ])("rejects missing keywords or unrelated hosts: %s", (url) => {
     expect(looksLikeSubprocessorUrl(url, "linear.app")).toBe(false);
   });
@@ -174,15 +177,23 @@ describe("display-only summaries", () => {
     expect(summarizeSubprocessors(vendors)).toBe("Relies on 34 sub-processors; 3 had breaches in the last 24 months; average vendor score 41 (across 12 scored vendors)");
   });
   it("uses singular sub-processor and distinguishes a checked zero from unknown", () => {
-    expect(summarizeSubprocessors([{ name: "AWS", score: 0, recentBreach: false, kev: false }])).toBe("Relies on 1 sub-processor; 0 had breaches in the last 24 months; average vendor score 0 (across 1 scored vendors)");
+    expect(summarizeSubprocessors([{ name: "AWS", score: 0, recentBreach: false, kev: false }])).toBe("Relies on 1 sub-processor; none of the 1 scored vendor had breaches in the last 24 months; average vendor score 0 (across 1 scored vendors)");
     expect(summarizeSubprocessors([{ name: "Unknown", score: null, recentBreach: false, kev: false }])).toBe("Relies on 1 sub-processor");
     expect(summarizeSubprocessors([])).toBe("Relies on 0 sub-processors");
   });
-  it("omits the average without scores but keeps known breaches/KEV evidence", () => {
+  it("omits the average without scores and never treats KEV alone as checked breach history", () => {
     expect(summarizeSubprocessors([{ name: "Vendor", score: null, recentBreach: true, kev: false }])).toBe("Relies on 1 sub-processor; 1 had breaches in the last 24 months");
-    expect(summarizeSubprocessors([{ name: "Vendor", score: null, recentBreach: false, kev: true }])).toBe("Relies on 1 sub-processor; 0 had breaches in the last 24 months");
+    expect(summarizeSubprocessors([{ name: "Vendor", score: null, recentBreach: false, kev: true }])).toBe("Relies on 1 sub-processor");
     expect(summarizeSubprocessors([{ name: "Vendor", score: NaN, recentBreach: false, kev: false }])).toBe("Relies on 1 sub-processor");
     expect(summarizeSubprocessors([{ name: "Vendor", score: Infinity, recentBreach: false, kev: false }])).not.toContain("NaN");
+  });
+  it("limits a zero-breach statement to scored vendors and averages only those scores", () => {
+    expect(summarizeSubprocessors([
+      { name: "Scored A", score: 40, recentBreach: false, kev: false },
+      { name: "Unknown", score: null, recentBreach: false, kev: false },
+      { name: "Scored B", score: 43, recentBreach: false, kev: false },
+      { name: "KEV only", score: null, recentBreach: false, kev: true },
+    ])).toBe("Relies on 4 sub-processors; none of the 2 scored vendors had breaches in the last 24 months; average vendor score 42 (across 2 scored vendors)");
   });
 });
 

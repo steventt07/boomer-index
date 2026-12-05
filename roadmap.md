@@ -100,3 +100,4 @@
 
 - [x] Add private list storage, with no changes to scoring or history.
 - [x] Add pure vendor normalization, list parsing, URL filtering, summaries and saved-result flags; all 368 tests and preview build checks pass; commit without publishing.
+- [x] Apply revised path/host-only URL filtering and scored-vendor-only zero-breach wording; all 375 tests and preview build checks pass; commit without publishing or touching history.

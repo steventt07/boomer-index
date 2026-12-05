@@ -209,25 +209,25 @@ export function looksLikeSubprocessorUrl(url: string, companyDomain: string): bo
     const company = companyDomain.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
     if (!/^[a-z\d](?:[a-z\d.-]*[a-z\d])?\.[a-z]{2,}$/.test(company) || company.includes("..")) return false;
     const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
-    // The keyword may be in a trust URL's query, but a fragment alone is not a discovered list URL.
-    const location = decodeURIComponent(`${host}${parsed.pathname}${parsed.search}`);
+    // A query or fragment mentioning sub-processors does not identify a list page.
+    const location = decodeURIComponent(`${host}${parsed.pathname}`);
     if (!/(?:^|[^a-z])(?:sub-?processors?(?:-list)?|data-processors)(?:[^a-z]|$)/i.test(location)) return false;
     if (host === company || host.endsWith(`.${company}`)) return true;
     if (host === "safebase.io" || host.endsWith(".safebase.io")) return true;
     if (host === "app.drata.com") return /^\/trust(?:\/|$)/i.test(parsed.pathname);
-    // Vendor-hosted trust.<vendor> pages still need an identifiable company tenant.
-    const tenant = company.split(".")[0];
-    if (!tenant) return false;
-    return host.startsWith(`${tenant}.trust.`) || host.startsWith(`${tenant}.trustcenter.`)
-      || host.startsWith("trustcenter.");
+    // A trust-like hostname alone does not establish a known provider.
+    return false;
   } catch { return false; }
 }
 
 export function summarizeSubprocessors(vendors: Array<{ name: string; score: number | null; recentBreach: boolean; kev: boolean }>): string {
   const scored = vendors.filter((vendor) => typeof vendor.score === "number" && Number.isFinite(vendor.score));
-  const known = vendors.filter((vendor) => (typeof vendor.score === "number" && Number.isFinite(vendor.score)) || vendor.recentBreach || vendor.kev);
+  // A positive breach flag comes from a saved lookup even if that score was incomplete.
+  // KEV membership alone is not evidence that a vendor's breach history was checked.
+  const breaches = vendors.filter((vendor) => vendor.recentBreach).length;
   const parts = [`Relies on ${vendors.length} sub-processor${vendors.length === 1 ? "" : "s"}`];
-  if (known.length) parts.push(`${vendors.filter((vendor) => vendor.recentBreach).length} had breaches in the last 24 months`);
+  if (breaches) parts.push(`${breaches} had breaches in the last 24 months`);
+  else if (scored.length) parts.push(`none of the ${scored.length} scored vendor${scored.length === 1 ? "" : "s"} had breaches in the last 24 months`);
   if (scored.length) {
     const average = Math.round(scored.reduce((sum, vendor) => sum + (vendor.score ?? 0) / scored.length, 0));
     parts.push(`average vendor score ${average} (across ${scored.length} scored vendors)`);
