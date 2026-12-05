@@ -107,3 +107,10 @@
 - [x] Add global composite, real-only movers and stored methodology changelog with shared chart presentation.
 - [x] All 382 tests and preview build checks pass; real global reads verified on desktop/mobile, delayed/error reads stay quiet, and industry filters leave global views unchanged; commit without publishing.
 - Mover navigation verified with a test-only fixture from saved company details and recorded impacts; real movers correctly stay empty until seven-day baselines exist.
+
+# Sub-processors — slice 2
+
+- [x] Extend legal-suffix normalization and the Elasticsearch identity alias.
+- [x] Add capped discovery, HTTPS reading/scrape fallback, safe persistence and retry/lease orchestration.
+- [x] Add idempotent major-vendor queueing and public database-only reads; wire maintenance without changing history.
+- [x] All 432 tests and preview build checks pass; private access verified, no paid live validation or seed data added; commit without publishing.

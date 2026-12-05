@@ -36,7 +36,7 @@ describe("vendor normalization and conservative links", () => {
     expect(VENDOR_DOMAINS[normalizeVendor("Amazon Web Services, Inc.")]).toBe("amazon.com");
     expect(VENDOR_DOMAINS[normalizeVendor("AWS")]).toBe("amazon.com");
   });
-  it.each(["inc", "llc", "ltd", "limited", "gmbh", "corp", "corporation", "co", "plc", "sa", "ag", "pty", "bv", "lp", "inc."])("strips the legal suffix %s", (suffix) => {
+  it.each(["inc", "llc", "ltd", "limited", "gmbh", "corp", "corporation", "co", "plc", "sa", "ag", "pty", "bv", "lp", "inc.", "pbc", "pte", "srl", "spa", "nv", "kk", "oy", "ab"])("strips the legal suffix %s", (suffix) => {
     expect(normalizeVendor(`Vendor, ${suffix}`)).toBe("vendor");
   });
   it("removes nested notes, DBA tails, punctuation and stacked suffixes", () => {
@@ -51,6 +51,8 @@ describe("vendor normalization and conservative links", () => {
     expect(VENDOR_DOMAINS["google cloud platform"]).toBe("google.com");
     expect(VENDOR_DOMAINS["gcp"]).toBe("google.com");
     expect(VENDOR_DOMAINS["microsoft azure"]).toBe("microsoft.com");
+    expect(normalizeVendor("Anthropic PBC")).toBe("anthropic");
+    expect(VENDOR_DOMAINS[normalizeVendor("Elasticsearch N.V.")]).toBe("elastic.co");
     expect(VENDOR_DOMAINS["sendgrid"]).toBeUndefined();
     expect(VENDOR_DOMAINS["segment"]).toBeUndefined();
     expect(VENDOR_DOMAINS["unknown vendor"]).toBeUndefined();

@@ -13,7 +13,7 @@ export const VENDOR_DOMAINS: Record<string, string> = {
   datadog: "datadoghq.com", mongodb: "mongodb.com", atlassian: "atlassian.com",
   github: "github.com", stripe: "stripe.com", zendesk: "zendesk.com", hubspot: "hubspot.com",
   salesforce: "salesforce.com", okta: "okta.com", pagerduty: "pagerduty.com", sentry: "sentry.io",
-  fastly: "fastly.com", akamai: "akamai.com", elastic: "elastic.co", databricks: "databricks.com",
+  fastly: "fastly.com", akamai: "akamai.com", elastic: "elastic.co", elasticsearch: "elastic.co", databricks: "databricks.com",
   openai: "openai.com", anthropic: "anthropic.com", slack: "slack.com", zoom: "zoom.us",
   docusign: "docusign.com", workday: "workday.com", servicenow: "servicenow.com",
   confluent: "confluent.io", "new relic": "newrelic.com", splunk: "splunk.com", mailchimp: "mailchimp.com",
@@ -62,7 +62,7 @@ export function normalizeVendor(name: string): string {
   while (/\([^()]*\)/.test(key)) key = key.replace(/\([^()]*\)/g, " ");
   key = key.replace(/\b(?:dba|d[./]?\s*b[./]?\s*a)\b.*$/i, "")
     .replace(/\./g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
-  const legal = /(?:^|\s)(?:inc|llc|ltd|limited|gmbh|corp|corporation|co|plc|sa|ag|pty|bv|lp)$/;
+  const legal = /(?:^|\s)(?:inc|llc|ltd|limited|gmbh|corp|corporation|co|plc|sa|ag|pty|bv|lp|pbc|pte|srl|spa|nv|kk|oy|ab)$/;
   while (legal.test(key)) key = key.replace(legal, "").trim();
   return key;
 }
@@ -202,21 +202,28 @@ export function parseSubprocessorMarkdown(md: string): ParsedList {
   return finish(map);
 }
 
-export function looksLikeSubprocessorUrl(url: string, companyDomain: string): boolean {
+// Redirects may canonicalize the path, but must stay on the same approved hosts.
+export function isAllowedSubprocessorHost(url: string, companyDomain: string): boolean {
   try {
     const parsed = new URL(url);
     if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return false;
     const company = companyDomain.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
     if (!/^[a-z\d](?:[a-z\d.-]*[a-z\d])?\.[a-z]{2,}$/.test(company) || company.includes("..")) return false;
     const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
-    // A query or fragment mentioning sub-processors does not identify a list page.
-    const location = decodeURIComponent(`${host}${parsed.pathname}`);
-    if (!/(?:^|[^a-z])(?:sub-?processors?(?:-list)?|data-processors)(?:[^a-z]|$)/i.test(location)) return false;
     if (host === company || host.endsWith(`.${company}`)) return true;
     if (host === "safebase.io" || host.endsWith(".safebase.io")) return true;
     if (host === "app.drata.com") return /^\/trust(?:\/|$)/i.test(parsed.pathname);
     // A trust-like hostname alone does not establish a known provider.
     return false;
+  } catch { return false; }
+}
+
+export function looksLikeSubprocessorUrl(url: string, companyDomain: string): boolean {
+  if (!isAllowedSubprocessorHost(url, companyDomain)) return false;
+  try {
+    const parsed = new URL(url);
+    // A query or fragment mentioning sub-processors does not identify a list page.
+    return /(?:^|[^a-z])(?:sub-?processors?(?:-list)?|data-processors)(?:[^a-z]|$)/i.test(decodeURIComponent(`${parsed.hostname}${parsed.pathname}`));
   } catch { return false; }
 }
 

@@ -16,6 +16,7 @@ import { loadCisaCatalog } from "./cisa.server";
 import { ALL_INDUSTRIES, availableIndustries, feedIndustry, matchesIndustry, type IndustryFilter } from "./industry-stats";
 import { UNCATEGORIZED_LABEL } from "./industry";
 import type { PublicFeedData } from "./feeds";
+import { drainSubprocessors, queueMajorVendors } from "./subprocessors.server";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
 const FEED_STATE_ID = "public_feeds";
@@ -41,7 +42,7 @@ async function admin(): Promise<AdminClient> {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 }
 
-async function withLease<T>(name: string, seconds: number, work: (supabase: AdminClient) => Promise<T>): Promise<T | null> {
+export async function withLease<T>(name: string, seconds: number, work: (supabase: AdminClient) => Promise<T>): Promise<T | null> {
   const supabase = await admin();
   const owner = crypto.randomUUID();
   const { data: acquired, error } = await supabase.rpc("acquire_job_lease", { p_name: name, p_owner: owner, p_seconds: seconds });
@@ -63,7 +64,7 @@ function utcDay(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
-async function stopAutoScoreForDay(supabase: AdminClient, reason: string): Promise<void> {
+export async function stopAutoScoreForDay(supabase: AdminClient, reason: string): Promise<void> {
   const now = new Date().toISOString();
   const { error } = await supabase.from("auto_score_daily").upsert(
     { day: utcDay(), stopped_at: now, stop_reason: reason, updated_at: now },
@@ -373,6 +374,12 @@ export async function maintainPublicFeeds(): Promise<{ ok: boolean; ingested: bo
       console.error("Fortune 500 queueing failed", error);
     }
     const drained = await drainScoreQueue(1);
+    try {
+      await drainSubprocessors();
+      await queueMajorVendors(supabase);
+    } catch {
+      console.error("Sub-processor maintenance failed.");
+    }
     try {
       await fillMissingLogos(10);
     } catch (error) {

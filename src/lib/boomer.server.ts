@@ -28,7 +28,7 @@ const JSON_FORMAT = {
   agentic: { public_api: true, openapi_docs: true, mcp_server: true, notes: "", sources: [""] },
 };
 
-async function post(path: string, key: string, body: unknown, ms: number) {
+export async function post(path: string, key: string, body: unknown, ms: number) {
   const res = await fetch(`${API}${path}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
