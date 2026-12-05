@@ -15,6 +15,7 @@ import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/
 import { IndustryAverages, IndustryFilterControl } from "@/components/industry-controls";
 import { displayDate } from "@/lib/display-date";
 import { ScoreHistory } from "@/components/score-history";
+import { BiggestMovers, CompositeHistory, MethodologyChangelog } from "@/components/leaderboard-history";
 
 const leaderboardQueryOptions = (industry: IndustryFilter = ALL_INDUSTRIES) =>
   queryOptions({
@@ -88,6 +89,8 @@ function Index() {
     void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
     void queryClient.invalidateQueries({ queryKey: ["vulnerability-feed"] });
     void queryClient.invalidateQueries({ queryKey: ["fortune500"] });
+    void queryClient.invalidateQueries({ queryKey: ["history-composite"] });
+    void queryClient.invalidateQueries({ queryKey: ["history-movers"] });
   }, [queryClient]);
 
   useEffect(() => {
@@ -186,7 +189,9 @@ function Index() {
           {res && res.ok && !busy && <ResultView r={res.result} />}
         </section>
 
-        <div className="mt-14 flex justify-end">
+        <CompositeHistory />
+        <BiggestMovers onSelect={openCached} loading={cached.isPending} />
+        <div className="mt-8 flex justify-end">
           <IndustryFilterControl label="Leaderboard industry" value={boardSelection} options={board.industries} pending={boardPending} onChange={(value) => {
             setBoardSelection(value);
             transitionBoard(() => setBoardIndustry(value));
@@ -199,6 +204,7 @@ function Index() {
           setFeedSelection(value);
           transitionFeed(() => setFeedIndustry(value));
         }} />
+        <MethodologyChangelog />
         <HowWeScore />
         <FeedbackForm />
       </main>

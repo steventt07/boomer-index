@@ -101,3 +101,9 @@
 - [x] Add private list storage, with no changes to scoring or history.
 - [x] Add pure vendor normalization, list parsing, URL filtering, summaries and saved-result flags; all 368 tests and preview build checks pass; commit without publishing.
 - [x] Apply revised path/host-only URL filtering and scored-vendor-only zero-breach wording; all 375 tests and preview build checks pass; commit without publishing or touching history.
+
+# Score history — slice 3b
+
+- [x] Add global composite, real-only movers and stored methodology changelog with shared chart presentation.
+- [x] All 382 tests and preview build checks pass; real global reads verified on desktop/mobile, delayed/error reads stay quiet, and industry filters leave global views unchanged; commit without publishing.
+- Mover navigation verified with a test-only fixture from saved company details and recorded impacts; real movers correctly stay empty until seven-day baselines exist.
