@@ -52,7 +52,9 @@ export type NvdRecords = { total: number; cves: NvdCve[]; windowDays: number };
 export type SecIncidentFiling = { form: string; filedAt: string; sourceUrl: string };
 // Official records: null/undefined = not checked or unavailable (never treated as evidence).
 export type ChangelogPage = { url: string; markdown: string };
-export type OfficialRecords = { nvd?: NvdRecords | null; sec?: SecIncidentFiling[] | null; changelog?: ChangelogPage | null };
+export type GithubReleaseRepo = { name: string; url: string; releaseCount: number; latest: string };
+export type GithubReleaseRecords = { org: string; orgUrl: string; repos: GithubReleaseRepo[]; dates: string[]; windowDays: number };
+export type OfficialRecords = { nvd?: NvdRecords | null; sec?: SecIncidentFiling[] | null; changelog?: ChangelogPage | null; github?: GithubReleaseRecords | null };
 export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
 
 export const WEIGHTS: Record<MetricKey, number> = {
@@ -280,7 +282,7 @@ export function measuredCadence(dates: number[]): { score: number; label: string
   return { score: 85, label: "rarely", medianGap };
 }
 
-export function scoreDeployment(r: Research, page: ChangelogPage | null = null, now = Date.now()): Metric {
+export function scoreDeployment(r: Research, page: ChangelogPage | null = null, now = Date.now(), github: GithubReleaseRecords | null = null): Metric {
   const d = r.deployment ?? {};
   const changelog = isUrl(d.changelog_url) ? d.changelog_url : null;
   const src = isUrl(d.source) ? d.source : changelog;
@@ -288,17 +290,35 @@ export function scoreDeployment(r: Research, page: ChangelogPage | null = null, 
   const signals: Signal[] = [];
   if (changelog) signals.push({ text: "Public changelog / release notes", sourceUrl: changelog });
 
-  // Measured from the changelog itself: wins over a described cadence.
-  if (page && isUrl(page.url)) {
-    const dates = changelogDates(page.markdown, now);
-    const measured = measuredCadence(dates);
-    if (measured) {
-      signals.push({
-        text: `Changelog: ${dates.length} dated releases in the last ${CHANGELOG_WINDOW_DAYS} days, median ${Math.round(measured.medianGap)} days apart (latest ${new Date(dates[dates.length - 1]!).toISOString().slice(0, 10)})`,
-        sourceUrl: page.url,
-      });
-      return metric("deployment", measured.score, `Measured from the public changelog: ships ${measured.label}. Faster shipping = fresher.`, signals);
+  const changelogDatesFound = page && isUrl(page.url) ? changelogDates(page.markdown, now) : [];
+  const changelogMeasured = measuredCadence(changelogDatesFound);
+  if (page && isUrl(page.url) && changelogMeasured) {
+    signals.push({
+      text: `Changelog: ${changelogDatesFound.length} dated releases in the last ${CHANGELOG_WINDOW_DAYS} days, median ${Math.round(changelogMeasured.medianGap)} days apart (latest ${new Date(changelogDatesFound[changelogDatesFound.length - 1]!).toISOString().slice(0, 10)})`,
+      sourceUrl: page.url,
+    });
+  }
+
+  const githubDates = (github?.dates ?? [])
+    .map((date) => Date.parse(date))
+    .filter((date) => Number.isFinite(date) && date <= now && now - date <= CHANGELOG_WINDOW_DAYS * DAY);
+  if (github && githubDates.length) {
+    const latest = new Date(Math.max(...githubDates)).toISOString().slice(0, 10);
+    signals.push({
+      text: `GitHub org ${github.org}: ${githubDates.length} releases across ${github.repos.length} repos in the last ${github.windowDays} days (latest ${latest})`,
+      sourceUrl: github.orgUrl,
+    });
+    for (const repo of github.repos.slice(0, 3)) {
+      signals.push({ text: `${repo.name}: ${repo.releaseCount} releases, latest ${repo.latest.slice(0, 10)}`, sourceUrl: repo.url });
     }
+  }
+
+  // Keep every distinct GitHub release, even when two ship on one calendar day.
+  const allDates = [...changelogDatesFound, ...githubDates].sort((a, b) => a - b);
+  const measured = measuredCadence(allDates);
+  if (measured) {
+    const sources = changelogDatesFound.length && githubDates.length ? "the public changelog and GitHub releases" : githubDates.length ? "public GitHub releases" : "the public changelog";
+    return metric("deployment", measured.score, `Measured from ${sources}: ships ${measured.label}. Faster shipping = fresher.`, signals);
   }
 
   if (cadence && src) signals.push({ text: `Release cadence: ${cadence}`, sourceUrl: src });
@@ -350,7 +370,7 @@ export function buildScore(r: Research, news: NewsArticle[], now: number, offici
   const metrics = [
     scoreSecurity(r, news, now, official.sec ?? []),
     scoreAgentic(r),
-    scoreDeployment(r, official.changelog ?? null, now),
+    scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreVulnerabilities(r, now, official.nvd ?? null),
     scoreReliability(r, now),
   ];

@@ -16,3 +16,9 @@
 - [ ] Verify the live section after the full Fortune 500 run lands (running every 5 min, ~8 hours).
 - [x] Logo + favicon
 - [x] OpenSea-style data display (lists/cards)
+
+# GitHub release evidence
+
+- [x] Parse and verify GitHub organizations, repositories, and releases conservatively.
+- [x] Merge GitHub release dates with changelog evidence without changing deployment rules or weights.
+- [x] Add focused tests and verify the public GitHub fetch and app build.

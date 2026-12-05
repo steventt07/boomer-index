@@ -1,6 +1,22 @@
 // Fetches NVD and SEC records for a domain. Failures return null (no data), never a penalty.
-import { NVD_SAMPLE, NVD_WINDOW_DAYS, mergeNvd, nvdSources, parseNvd, parseSecIncidents, secCik } from "./official-records";
-import type { OfficialRecords } from "./scoring";
+import {
+  NVD_SAMPLE,
+  NVD_WINDOW_DAYS,
+  acceptsGithubOrg,
+  emptyGithubRecords,
+  githubOrgCandidates,
+  mergeNvd,
+  nvdSources,
+  parseGithubReleases,
+  parseNvd,
+  parseSecIncidents,
+  secCik,
+  selectGithubRepos,
+  type GithubOrgJson,
+  type GithubReleaseJson,
+  type GithubRepoJson,
+} from "./official-records";
+import type { GithubReleaseRecords, OfficialRecords } from "./scoring";
 
 const SEC_UA = "BoomerIndex admin@boomer-index.lovable.app";
 
@@ -40,4 +56,74 @@ export async function fetchOfficialRecords(domain: string, now: number): Promise
     nvd: sources.length && ok.length === sources.length ? mergeNvd(ok) : null,
     sec: cik && secJson ? parseSecIncidents(secJson as Parameters<typeof parseSecIncidents>[0], cik, now) : null,
   };
+}
+
+async function getGithubJson(url: string, headers: Record<string, string>, signal: AbortSignal): Promise<{ status: number; json: unknown | null }> {
+  const response = await fetch(url, { headers, signal, redirect: "manual" });
+  if (response.headers.get("x-ratelimit-remaining") === "0") return { status: 429, json: null };
+  if (!response.ok) return { status: response.status, json: null };
+  try {
+    return { status: response.status, json: await response.json() };
+  } catch {
+    return { status: response.status, json: null };
+  }
+}
+
+// Public GitHub metadata only. One 8-second budget covers every candidate and repo request.
+export async function fetchGithubReleases(domain: string, name: string, now: number): Promise<GithubReleaseRecords | null> {
+  const token = process.env["GITHUB_TOKEN"];
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": SEC_UA,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const signal = AbortSignal.timeout(8_000);
+  try {
+    let acceptedOrg: (GithubOrgJson & { login: string }) | null = null;
+    for (const slug of githubOrgCandidates(domain, name)) {
+      const response = await getGithubJson(`https://api.github.com/orgs/${encodeURIComponent(slug)}`, headers, signal);
+      if (response.status === 404) continue;
+      if (response.status !== 200 || !response.json) return null;
+      const org = response.json as GithubOrgJson;
+      if (org.login && acceptsGithubOrg(org, domain)) {
+        acceptedOrg = { ...org, login: org.login };
+        break;
+      }
+    }
+    if (!acceptedOrg) return null;
+
+    const org = acceptedOrg.login;
+    const repoResponse = await getGithubJson(`https://api.github.com/orgs/${encodeURIComponent(org)}/repos?type=public&sort=pushed&per_page=30`, headers, signal);
+    if (repoResponse.status !== 200 || !Array.isArray(repoResponse.json)) return null;
+    const repoNames = selectGithubRepos(repoResponse.json as GithubRepoJson[], now);
+    const result = emptyGithubRecords(org);
+    if (!repoNames.length) return result;
+
+    // Stay below the runtime's outbound-connection limit while reading eight repos.
+    for (let start = 0; start < repoNames.length; start += 4) {
+      const chunk = repoNames.slice(start, start + 4);
+      const releaseResponses = await Promise.all(
+        chunk.map((repo) => getGithubJson(`https://api.github.com/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases?per_page=100`, headers, signal)),
+      );
+      for (let i = 0; i < chunk.length; i += 1) {
+        const response = releaseResponses[i]!;
+        if (response.status !== 200 || !Array.isArray(response.json)) return null;
+        const releases = parseGithubReleases(response.json as GithubReleaseJson[], now);
+        if (!releases.length) continue; // No tag fallback: tag dates would require more requests.
+        const repo = chunk[i]!;
+        result.repos.push({
+          name: repo,
+          url: `https://github.com/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases`,
+          releaseCount: releases.length,
+          latest: releases[releases.length - 1]!.publishedAt,
+        });
+        result.dates.push(...releases.map((release) => release.publishedAt));
+      }
+    }
+    result.dates.sort((a, b) => a.localeCompare(b));
+    return result;
+  } catch {
+    return null;
+  }
 }

@@ -1,4 +1,4 @@
-import { fetchOfficialRecords } from "./official-records.server";
+import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { buildScore, filterNews, type BoomerResult, type ChangelogPage, type NewsArticle, type Research } from "./scoring";
 
 const API = "https://api.context.dev/v1";
@@ -125,6 +125,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     // 2 + 3 in parallel
     const now = Date.now();
     const officialPromise = fetchOfficialRecords(domain, now);
+    const githubPromise = fetchGithubReleases(domain, title, now);
     const [answers, news] = await Promise.allSettled([
       earlyAnswers ?? post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
@@ -143,8 +144,9 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
 
     // Read the changelog page itself (1 credit) so cadence is measured, not described.
     const changelogUrl = typeof research.deployment?.changelog_url === "string" && /^https?:\/\//i.test(research.deployment.changelog_url) ? research.deployment.changelog_url : null;
-    const [official, changelog] = await Promise.all([officialPromise, changelogUrl ? readChangelog(changelogUrl, key) : Promise.resolve(null)]);
+    const [official, changelog, github] = await Promise.all([officialPromise, changelogUrl ? readChangelog(changelogUrl, key) : Promise.resolve(null), githubPromise]);
     official.changelog = changelog;
+    official.github = github;
     const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official);
     const result: BoomerResult = { company: { name: title, domain, logo }, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
     await supabaseAdmin.from("lookups").upsert({

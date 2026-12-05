@@ -162,4 +162,37 @@ describe("changelog-measured time to deployment", () => {
     const r = { deployment: { changelog_url: "https://example.com/changelog", release_cadence: "quarterly", source: "https://example.com/about" } };
     expect(scoreDeployment(r, page("Released 2026-11-20"), NOW).score).toBe(65);
   });
+
+  it("unions GitHub releases with changelog dates to reach the measured threshold", () => {
+    const github = {
+      org: "example",
+      orgUrl: "https://github.com/example",
+      repos: [{ name: "app", url: "https://github.com/example/app/releases", releaseCount: 2, latest: "2026-11-15T00:00:00.000Z" }],
+      dates: ["2026-11-08T00:00:00.000Z", "2026-11-15T00:00:00.000Z"],
+      windowDays: 180,
+    };
+    const m = scoreDeployment({}, page("Released 2026-11-01"), NOW, github);
+    expect(m.score).toBe(20);
+    expect(m.noData).toBe(false);
+    expect(m.signals.some((s) => s.text === "GitHub org example: 2 releases across 1 repos in the last 180 days (latest 2026-11-15)")).toBe(true);
+    expect(m.signals.some((s) => s.sourceUrl === "https://github.com/example/app/releases")).toBe(true);
+  });
+
+  it("keeps distinct same-day GitHub releases when measuring cadence", () => {
+    const github = {
+      org: "example",
+      orgUrl: "https://github.com/example",
+      repos: [{ name: "app", url: "https://github.com/example/app/releases", releaseCount: 3, latest: "2026-11-01T12:00:00.000Z" }],
+      dates: ["2026-11-01T10:00:00.000Z", "2026-11-01T11:00:00.000Z", "2026-11-01T12:00:00.000Z"],
+      windowDays: 180,
+    };
+    expect(scoreDeployment({}, null, NOW, github).score).toBe(10);
+  });
+
+  it("leaves deployment behavior unchanged when GitHub data is null", () => {
+    const withoutGithub = scoreDeployment({}, null, NOW, null);
+    expect(withoutGithub.noData).toBe(true);
+    expect(withoutGithub.signals).toEqual([]);
+    expect(withoutGithub.explanation).toBe("No public release cadence found.");
+  });
 });

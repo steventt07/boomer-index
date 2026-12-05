@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseNvd, parseSecIncidents, secCik, nvdSources } from "@/lib/official-records";
+import { acceptsGithubOrg, githubOrgCandidates, parseGithubReleases, parseNvd, parseSecIncidents, secCik, nvdSources, selectGithubRepos, type GithubRepoJson } from "@/lib/official-records";
 import { scoreSecurity, scoreVulnerabilities, type NvdRecords, type Research } from "@/lib/scoring";
 
 const NOW = Date.parse("2026-12-03T00:00:00Z");
@@ -82,5 +82,48 @@ describe("parseNvd", () => {
     ] });
     expect(out.total).toBe(9);
     expect(out.cves.map((c) => c.patchListed)).toEqual([true, false]);
+  });
+});
+
+describe("GitHub organization matching", () => {
+  it("builds at most two candidates from the domain and compact company name", () => {
+    expect(githubOrgCandidates("linear.app", "Linear Software")).toEqual(["linear", "linearsoftware"]);
+    expect(githubOrgCandidates("abc.xyz", "ABC")).toEqual(["abc"]);
+  });
+
+  it("accepts an organization whose blog host is the domain or its subdomain", () => {
+    expect(acceptsGithubOrg({ type: "Organization", blog: "https://www.linear.app/about" }, "linear.app")).toBe(true);
+    expect(acceptsGithubOrg({ type: "Organization", blog: "developers.linear.app" }, "linear.app")).toBe(true);
+  });
+
+  it("accepts an exact email domain match", () => {
+    expect(acceptsGithubOrg({ type: "Organization", blog: "https://unrelated.example", email: "team@okta.com" }, "okta.com")).toBe(true);
+  });
+
+  it("rejects a mismatched blog and personal accounts even with a matching blog", () => {
+    expect(acceptsGithubOrg({ type: "Organization", blog: "https://linear.app.evil.example", is_verified: true }, "linear.app")).toBe(false);
+    expect(acceptsGithubOrg({ type: "User", blog: "https://linear.app", is_verified: true }, "linear.app")).toBe(false);
+  });
+});
+
+describe("GitHub repository and release selection", () => {
+  it("keeps only active recently pushed repositories and selects the eight most recent", () => {
+    const repos: GithubRepoJson[] = Array.from({ length: 10 }, (_, i) => ({ name: `repo-${i}`, pushed_at: new Date(NOW - i * 86_400_000).toISOString() }));
+    repos.push({ name: "fork", fork: true, pushed_at: new Date(NOW).toISOString() });
+    repos.push({ name: "archived", archived: true, pushed_at: new Date(NOW).toISOString() });
+    repos.push({ name: "old", pushed_at: "2026-01-01T00:00:00Z" });
+    expect(selectGithubRepos(repos, NOW)).toEqual(Array.from({ length: 8 }, (_, i) => `repo-${i}`));
+  });
+
+  it("excludes drafts and releases outside 180 days, keeping distinct same-day releases", () => {
+    const releases = parseGithubReleases([
+      { tag_name: "v1", published_at: "2026-11-01T10:00:00Z" },
+      { tag_name: "v2", published_at: "2026-11-01T12:00:00Z" },
+      { tag_name: "v2", published_at: "2026-11-01T12:00:00Z" },
+      { tag_name: "draft", draft: true, published_at: "2026-11-02T00:00:00Z" },
+      { tag_name: "old", published_at: "2026-01-01T00:00:00Z" },
+      { tag_name: "future", published_at: "2027-01-01T00:00:00Z" },
+    ], NOW);
+    expect(releases.map((release) => release.tag)).toEqual(["v1", "v2"]);
   });
 });
