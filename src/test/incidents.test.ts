@@ -111,10 +111,10 @@ describe("groupIncidents", () => {
     expect(groupIncidents([repositoryIncident("2026-05-20"), repositoryNews("2026-06-20")], "GitHub")).toHaveLength(2);
   });
 
-  it.each([null, "2026", "2026-05", "May 2026", "invalid"])("requires 0.5 similarity with a partial or missing date: %s", (date) => {
-    // The requested example shares two words but has Jaccard 2/6, below 0.5.
-    expect(groupIncidents([repositoryIncident(date), repositoryNews("2026-05-20")], "GitHub")).toHaveLength(2);
-    expect(groupIncidents([repositoryIncident(date), { ...repositoryIncident("2026-12-01"), url: "https://example.com/second" }], "GitHub")).toHaveLength(1);
+  it.each([null, "2026", "2026-05", "May 2026", "invalid"])("handles partial or missing dates conservatively: %s", (date) => {
+    // Shared words with Jaccard 2/6 now qualify even without a date range.
+    expect(groupIncidents([repositoryIncident(date), repositoryNews("2026-05-20")], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([repositoryIncident(date), { ...repositoryIncident("2026-12-01"), url: "https://example.com/second" }], "GitHub")).toHaveLength(date === "2026-05" ? 2 : 1);
   });
 
   it("accepts parseable full dates and places the earliest dated item first", () => {
@@ -129,7 +129,7 @@ describe("groupIncidents", () => {
     const a = repositoryIncident("2026-05-20");
     const b = repositoryNews("2026-06-10");
     const c = repositoryIncident("2026-07-01", "https://example.com/third");
-    const other = { ...repositoryIncident("2026-05-20"), title: "GitHub customer payment records stolen" };
+    const other = { ...repositoryIncident("2025-01-01"), title: "GitHub customer payment records stolen" };
     expect(groupIncidents([a, other, c, b], "GitHub")).toEqual([[a, c, b], [other]]);
   });
 
@@ -142,8 +142,47 @@ describe("groupIncidents", () => {
 
   it("uses the 0.25 dated Jaccard threshold even with only one shared word", () => {
     const first = { ...repositoryIncident("2026-05-20"), title: "GitHub breach repositories tokens" };
-    const second = { ...repositoryNews("2026-05-20"), title: "GitHub breach repositories source" };
+    const second = { ...repositoryNews("2026-05-25"), title: "GitHub breach repositories source" };
     expect(groupIncidents([first, second], "GitHub")).toHaveLength(1);
+  });
+
+  it("groups news on April 19 and April 21 without shared content words", () => {
+    const first = { ...repositoryNews("2026-04-19"), title: "GitHub breach payment records" };
+    const second = { ...repositoryNews("2026-04-21"), title: "GitHub hackers stole source tokens", url: "https://example.com/tokens" };
+    expect(groupIncidents([first, second], "GitHub")).toEqual([[first, second]]);
+    expect(groupIncidents([first, { ...second, date: "2026-04-22" }], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([first, { ...second, date: "2026-04-23" }], "GitHub")).toHaveLength(2);
+  });
+
+  it.each(["2022-10", "2022-10-??"])("groups a breach dated %s with matching October 20 news", (date) => {
+    expect(groupIncidents([repositoryIncident(date), repositoryNews("2022-10-20")], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([repositoryIncident(date), repositoryNews("2022-12-01")], "GitHub")).toHaveLength(2);
+  });
+
+  it("uses whole-year ranges and calendar month ends, including leap years", () => {
+    expect(groupIncidents([repositoryIncident("2022"), repositoryNews("2022-12-31")], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([repositoryIncident("2022"), repositoryNews("2023-01-30")], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([repositoryIncident("2022"), repositoryNews("2023-01-31")], "GitHub")).toHaveLength(2);
+    expect(groupIncidents([repositoryIncident("2024-02-??"), repositoryNews("2024-03-30")], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([repositoryIncident("2024-02-??"), repositoryNews("2024-03-31")], "GitHub")).toHaveLength(2);
+  });
+
+  it("uses the first date of an explicit date span as a single day", () => {
+    expect(groupIncidents([repositoryIncident("2023-09-28 to 2023-10-17"), repositoryNews("2023-09-29")], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([repositoryIncident("2023-09-28 to 2023-10-17"), repositoryNews("2023-10-29")], "GitHub")).toHaveLength(2);
+  });
+
+  it("does not give partial dates the no-word-match three-day shortcut", () => {
+    const first = { ...repositoryIncident("2026-04-??"), title: "GitHub payment records breach" };
+    const second = { ...repositoryNews("2026-04-21"), title: "GitHub source tokens stolen" };
+    expect(groupIncidents([first, second], "GitHub")).toHaveLength(2);
+  });
+
+  it("requires shared words plus 0.25 Jaccard, or 0.5 Jaccard, for unknown ranges", () => {
+    const first = { ...repositoryIncident(null), title: "GitHub breach tokens repositories alpha bravo charlie delta echo" };
+    const second = { ...repositoryNews("2026-05-20"), title: "GitHub breach tokens repositories foxtrot golf hotel india juliet" };
+    expect(groupIncidents([first, second], "GitHub")).toHaveLength(2);
+    expect(groupIncidents([{ ...first, title: "GitHub breach tokens" }, { ...second, title: "GitHub breach tokens repositories" }], "GitHub")).toHaveLength(1);
   });
 });
 
@@ -189,11 +228,27 @@ describe("security incident grouping integration", () => {
 
   it("passes the company name through buildScore and leaves other metrics identical", () => {
     const research = { breaches: [{ date: "2026-05-20", summary: "GitHub breach repositories tokens", source: "https://example.com/one" }] };
-    const news = [{ title: "GitHub breach tokens payments invoices balances", url: "https://example.com/two", published_at: "2026-05-20" }];
+    const news = [{ title: "GitHub breach tokens payments invoices balances", url: "https://example.com/two", published_at: "2026-05-25" }];
     const withName = buildScore(research, news, Date.UTC(2026, 11, 5), {}, "GitHub");
     const withoutName = buildScore(research, news, Date.UTC(2026, 11, 5));
-    expect(withName.metrics.find((metric) => metric.key === "security")?.score).toBe(75);
+    expect(withName.metrics.find((metric) => metric.key === "security")?.score).toBe(60);
     expect(withoutName.metrics.find((metric) => metric.key === "security")?.score).toBe(60);
+    expect(withName.metrics.find((metric) => metric.key === "security")?.signals).toHaveLength(2);
+    expect(withoutName.metrics.find((metric) => metric.key === "security")?.signals).toHaveLength(1);
     expect(withName.metrics.filter((metric) => metric.key !== "security")).toEqual(withoutName.metrics.filter((metric) => metric.key !== "security"));
+  });
+
+  it("counts one breach-only group and one unrelated news-only group as one, not two", () => {
+    const breach = repositoryIncident("2026-01-10");
+    const news = { ...repositoryNews("2026-08-01"), title: "GitHub hackers stole payment credentials" };
+    const result = scoreSecurity(
+      { breaches: [{ date: breach.date, summary: breach.title, source: breach.url }] },
+      [{ title: news.title, published_at: news.date, url: news.url }],
+      Date.UTC(2026, 11, 5), [], "GitHub",
+    );
+    expect(result.score).toBe(60);
+    expect(result.explanation).toContain("1 disclosed incident in 5 years");
+    expect(result.signals).toHaveLength(2);
+    expect(result.signals.map((signal) => signal.sourceUrl)).toEqual([breach.url, news.url]);
   });
 });

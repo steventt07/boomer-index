@@ -62,3 +62,8 @@
 
 - [x] Group incident coverage by dates and content without changing weights or other metrics.
 - [x] Show additional source links and verify real saved evidence locally on desktop/mobile; all 242 tests pass. Save without publishing.
+
+# Incident deduplication follow-up
+
+- [x] Handle exact dates, date-span starts, whole-month/year ranges, and unknown ranges.
+- [x] Use conservative per-kind group counts; all 250 tests pass. Save without publishing.

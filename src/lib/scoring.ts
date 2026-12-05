@@ -177,7 +177,9 @@ export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec
   const secIncidents = sec.filter((f) => f.form === "8-K");
   if (!breaches.length && !incidents.length && !hasProgram && !sec.length) return metric("security", null, "No sourced public security signals found.", []);
 
-  const count = Math.max(incidents.length, secIncidents.length);
+  const breachGroups = incidents.filter((group) => group.some((item) => item.kind === "breach")).length;
+  const newsGroups = incidents.filter((group) => group.some((item) => item.kind === "news")).length;
+  const count = Math.max(breachGroups, newsGroups, secIncidents.length);
   let s = 40 + Math.min(45, 15 * count);
   const recent = [...breaches.map((b) => parseDate(b.date)), ...news.map((a) => parseDate(a.published_at)), ...secIncidents.map((f) => parseDate(f.filedAt))].some((t) => t !== null && now - t <= 730 * DAY);
   if (recent) s += 5;

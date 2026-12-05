@@ -74,21 +74,41 @@ export type IncidentItem = { kind: "breach" | "news"; date: string | null; title
 const INCIDENT_STOPWORDS = new Set("says said data breach breached breaches hack hacked hackers hacker hacking security incident cyber cyberattack attack attackers leak leaked stolen stole exposed compromise compromised ransomware report reports confirms the and for from with after over into its their has have was were new million thousands users customers".split(" "));
 const contentWords = (title: string) => title.toLowerCase().replace(/[^a-z0-9]/g, " ").split(/\s+/).filter((word) => word.length > 2);
 
-// Partial dates must not silently become January 1 or the first day of a month.
-function incidentDay(value: string | null): number | null {
+type IncidentRange = readonly [number, number];
+const DAY_MS = 86_400_000;
+
+// Preserve partial-date uncertainty; an explicit date span uses its first date.
+function incidentRange(value: string | null): IncidentRange | null {
   if (!value) return null;
-  const date = value.trim();
+  const date = value.trim().split(/\s+to\s+/i)[0] ?? "";
+  if (/^\d{4}$/.test(date)) {
+    const start = Date.parse(`${date}-01-01T00:00:00Z`) / DAY_MS;
+    const end = Date.parse(`${date}-12-31T00:00:00Z`) / DAY_MS;
+    return [start, end];
+  }
+  const month = /^(\d{4})-(\d{2})(?:-\?\?)?$/.exec(date);
+  if (month) {
+    const year = month[1];
+    const number = Number(month[2]);
+    if (!year || number < 1 || number > 12) return null;
+    const start = Date.parse(`${year}-${month[2]}-01T00:00:00Z`) / DAY_MS;
+    const nextYear = number === 12 ? Number(year) + 1 : Number(year);
+    const nextMonth = number === 12 ? 1 : number + 1;
+    const end = Date.parse(`${String(nextYear).padStart(4, "0")}-${String(nextMonth).padStart(2, "0")}-01T00:00:00Z`) / DAY_MS - 1;
+    return [start, end];
+  }
   const hasDay = /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}(?=T|\b)|\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b|\b[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}\s+[A-Za-z]{3,9}\b/.test(date);
   if (!hasDay) return null;
   const time = Date.parse(date);
-  return Number.isFinite(time) ? Math.floor(time / 86_400_000) : null;
+  const day = Math.floor(time / DAY_MS);
+  return Number.isFinite(day) ? [day, day] : null;
 }
 
 /** Date-aware, transitive grouping; source items are never mutated or discarded. */
 export function groupIncidents(items: IncidentItem[], companyName: string): IncidentItem[][] {
   const excluded = new Set([...INCIDENT_STOPWORDS, ...contentWords(companyName)]);
   const words = items.map((item) => new Set(contentWords(item.title).filter((word) => !excluded.has(word))));
-  const days = items.map((item) => incidentDay(item.date));
+  const ranges = items.map((item) => incidentRange(item.date));
   const parents = items.map((_, index) => index);
   const root = (index: number): number => {
     const parent = parents[index];
@@ -105,11 +125,16 @@ export function groupIncidents(items: IncidentItem[], companyName: string): Inci
       const shared = [...left].filter((word) => right.has(word)).length;
       const union = left.size + right.size - shared;
       const similarity = union ? shared / union : 0;
-      const leftDay = days[i];
-      const rightDay = days[j];
-      const same = leftDay != null && rightDay != null
-        ? Math.abs(leftDay - rightDay) <= 30 && (shared >= 2 || similarity >= 0.25)
-        : similarity >= 0.5;
+      const leftRange = ranges[i];
+      const rightRange = ranges[j];
+      let same: boolean;
+      if (leftRange && rightRange) {
+        const gap = Math.max(0, leftRange[0] - rightRange[1], rightRange[0] - leftRange[1]);
+        const exactDays = leftRange[0] === leftRange[1] && rightRange[0] === rightRange[1];
+        same = (exactDays && gap <= 3) || (gap <= 30 && (shared >= 2 || similarity >= 0.25));
+      } else {
+        same = (shared >= 2 && similarity >= 0.25) || similarity >= 0.5;
+      }
       if (same) parents[root(j)] = root(i);
     }
   }
@@ -124,10 +149,10 @@ export function groupIncidents(items: IncidentItem[], companyName: string): Inci
     let earliest = 0;
     let earliestDay = Infinity;
     group.forEach((item, index) => {
-      const day = incidentDay(item.date);
-      if (day !== null && day < earliestDay) {
+      const range = incidentRange(item.date);
+      if (range && range[0] < earliestDay) {
         earliest = index;
-        earliestDay = day;
+        earliestDay = range[0];
       }
     });
     return [...group.slice(earliest, earliest + 1), ...group.slice(0, earliest), ...group.slice(earliest + 1)];
