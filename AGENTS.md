@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Industry filters and averages reuse saved lookups in server reads and pure `industry-stats.ts` helpers; why: complete-only comparisons and unscored feed fallback must never trigger paid research or change scoring.
 - Company industry normalization lives in browser-safe `src/lib/industry.ts` and uses only the first brand EIC entry, stored alongside fresh lookup results; why: industry display must not guess, add provider calls, or affect scores.
 - Industry backfill lives in `src/lib/industry-backfill.server.ts`, reuses brand retrieval/storage, and atomically patches cached JSON through a service-only RPC under backfill and scheduled drain leases; why: retry-safe capped batches must not overwrite scores or overlap paid calls.
 - Boomer Index scoring lives in pure `src/lib/scoring.ts` with tests in `src/test/scoring.test.ts`; why: weights/rules are fixed business logic and must stay deterministic.

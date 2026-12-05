@@ -13,6 +13,9 @@ import {
 } from "./feeds";
 import { queueFortune500 } from "./fortune500.server";
 import { loadCisaCatalog } from "./cisa.server";
+import { ALL_INDUSTRIES, availableIndustries, feedIndustry, matchesIndustry, type IndustryFilter } from "./industry-stats";
+import { UNCATEGORIZED_LABEL } from "./industry";
+import type { PublicFeedData } from "./feeds";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
 const FEED_STATE_ID = "public_feeds";
@@ -382,7 +385,7 @@ export async function maintainPublicFeeds(): Promise<{ ok: boolean; ingested: bo
   }
 }
 
-export async function readVulnerabilityFeed(): Promise<PublicFeedRow[]> {
+export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUSTRIES): Promise<PublicFeedData> {
   const supabase = await admin();
   const cutoff = utcDay(new Date(Date.now() - 90 * DAY_MS));
   const { data, error } = await supabase
@@ -395,18 +398,18 @@ export async function readVulnerabilityFeed(): Promise<PublicFeedRow[]> {
 
   const items = dedupeFeedItems((data ?? []) as StoredFeedItem[]);
   const domains = [...new Set(items.map((item) => item.domain).filter((domain): domain is string => domain !== null))];
-  const cachedByDomain = new Map<string, { logo: string | null; score: number | null; incomplete: boolean | null }>();
+  const cachedByDomain = new Map<string, { logo: string | null; score: number | null; incomplete: boolean | null; industry: string | null }>();
   if (domains.length) {
     const { data: cached, error: cachedError } = await supabase
       .from("lookups")
-      .select("domain, logo, score, incomplete")
+      .select("domain, logo, score, incomplete, industry")
       .in("domain", domains);
     if (cachedError) throw cachedError;
     for (const row of cached ?? []) cachedByDomain.set(row.domain, row);
   }
 
   const brandLogos = await readBrandLogos(domains);
-  return items.map((item) => {
+  const rows: PublicFeedRow[] = items.map((item) => {
     const cached = item.domain ? cachedByDomain.get(item.domain) : undefined;
     const complete = cached?.incomplete === false && typeof cached.score === "number";
     return {
@@ -419,6 +422,11 @@ export async function readVulnerabilityFeed(): Promise<PublicFeedRow[]> {
       sourceUrl: item.source_url,
       moreCount: item.moreCount,
       score: complete ? cached.score : null,
+      industry: feedIndustry(cached),
     };
   });
+  return {
+    items: rows.filter((row) => matchesIndustry(row.industry, industry)),
+    industries: availableIndustries(rows.map((row) => row.industry ?? UNCATEGORIZED_LABEL)),
+  };
 }

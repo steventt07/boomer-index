@@ -1,3 +1,5 @@
+import type { IndustryAverage } from "./industry-stats";
+
 export type LeaderboardRow = {
   name: string;
   domain: string;
@@ -5,12 +7,15 @@ export type LeaderboardRow = {
   score: number | null;
   incomplete: boolean;
   scoredAt: string;
+  industry?: string | null;
 };
 
 export type LeaderboardData = {
   leastCooked: LeaderboardRow[];
   mostCooked: LeaderboardRow[];
   recent: LeaderboardRow[];
+  industries: string[];
+  industryAverages: IndustryAverage[];
 };
 
 export type StoredLeaderboardRow = {
@@ -20,6 +25,7 @@ export type StoredLeaderboardRow = {
   score: number | null;
   incomplete: boolean | null;
   scored_at: string | null;
+  industry?: string | null;
 };
 
 export function toLeaderboardRow(row: StoredLeaderboardRow): LeaderboardRow {
@@ -31,6 +37,7 @@ export function toLeaderboardRow(row: StoredLeaderboardRow): LeaderboardRow {
     score: complete ? row.score : null,
     incomplete: !complete,
     scoredAt: row.scored_at ?? "",
+    industry: row.industry ?? null,
   };
 }
 

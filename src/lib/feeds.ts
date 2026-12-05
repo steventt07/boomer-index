@@ -9,7 +9,10 @@ export type PublicFeedRow = {
   sourceUrl: string;
   moreCount: number;
   score: number | null;
+  industry: string | null;
 };
+
+export type PublicFeedData = { items: PublicFeedRow[]; industries: string[] };
 
 export type StoredFeedItem = {
   company_name: string;

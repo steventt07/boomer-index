@@ -13,7 +13,7 @@
 - [x] Add service-role coverage reads and rank-ordered queueing that reuses the existing capped drain.
 - [x] Add the Fortune 500 section to the page with coverage, scored rows, and cached-breakdown clicks.
 - [x] Add rule tests for status classification, coverage counts, and queue selection.
-- [ ] Verify the live section after the full Fortune 500 run lands (running every 5 min, ~8 hours).
+- [ ] Verify the live section after the full Fortune 500 run lands; blocked on full queue completion (31 of 500 scored at the latest check).
 - [x] Logo + favicon
 - [x] OpenSea-style data display (lists/cards)
 
@@ -45,3 +45,9 @@
 - [x] Patch cached industry atomically and run after scheduled draining under leases.
 - [x] Test backfill and callback behavior and verify one real saved result.
 - Industry UI filters are outside this step.
+
+# Company industry — step 3
+
+- [x] Add server-side leaderboard/feed industry filters and tiny row labels.
+- [x] Show complete-company industry averages and counts without hiding categories.
+- [x] Test grouping and input validation, verify populated desktop/mobile flows, and commit.
