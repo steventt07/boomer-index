@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedback'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
@@ -17,6 +18,11 @@ import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/publi
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicFeedbackRoute = ApiPublicFeedbackRouteImport.update({
@@ -39,12 +45,14 @@ const ApiPublicJobsIngestFeedsRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
@@ -52,6 +60,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
@@ -60,18 +69,21 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/sitemap.xml'
     | '/api/public/feedback'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/sitemap.xml'
     | '/api/public/feedback'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
   id:
     | '__root__'
     | '/'
+    | '/sitemap.xml'
     | '/api/public/feedback'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
@@ -79,6 +91,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiPublicFeedbackRoute: typeof ApiPublicFeedbackRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
@@ -91,6 +104,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/feedback': {
@@ -119,6 +139,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiPublicFeedbackRoute: ApiPublicFeedbackRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,

@@ -3,6 +3,7 @@ import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 import { ingestPublicFeeds } from "@/lib/feeds.server";
 
 export const Route = createFileRoute("/api/public/jobs/ingest-feeds")({
+  staticData: { sitemap: false },
   server: {
     handlers: {
       POST: async ({ request }) => {

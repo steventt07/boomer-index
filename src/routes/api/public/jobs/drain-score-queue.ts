@@ -4,6 +4,7 @@ import { drainScoreQueue } from "@/lib/feeds.server";
 import { fillMissingLogos } from "@/lib/logos.server";
 
 export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
+  staticData: { sitemap: false },
   server: {
     handlers: {
       POST: async ({ request }) => {

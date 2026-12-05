@@ -6,6 +6,7 @@ import { checkBotToken } from "@/lib/feedback.server";
 const STATUSES = ["new", "in_progress", "done", "rejected"] as const;
 
 export const Route = createFileRoute("/api/public/feedback")({
+  staticData: { sitemap: false },
   server: {
     handlers: {
       GET: async ({ request }) => {

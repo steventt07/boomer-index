@@ -30,6 +30,7 @@ const fortune500QueryOptions = () =>
   });
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(leaderboardQueryOptions()),
