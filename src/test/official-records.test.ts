@@ -7,7 +7,7 @@ import {
   makeCveOfficialRecord,
   parseCveOrg,
   parseGithubFixDate,
-  parseGithubReleases,
+  parseGithubReleaseAtom,
   parseKevForDomain,
   parseNvd,
   parseSecIncidents,
@@ -212,24 +212,36 @@ describe("GitHub organization matching", () => {
   });
 });
 
-describe("GitHub repository and release selection", () => {
-  it("keeps only active recently pushed repositories and selects the eight most recent", () => {
+describe("GitHub repository and Atom release selection", () => {
+  it("keeps only active recently pushed repositories and selects the five most recent", () => {
     const repos: GithubRepoJson[] = Array.from({ length: 10 }, (_, i) => ({ name: `repo-${i}`, pushed_at: new Date(NOW - i * 86_400_000).toISOString() }));
     repos.push({ name: "fork", fork: true, pushed_at: new Date(NOW).toISOString() });
     repos.push({ name: "archived", archived: true, pushed_at: new Date(NOW).toISOString() });
     repos.push({ name: "old", pushed_at: "2026-01-01T00:00:00Z" });
-    expect(selectGithubRepos(repos, NOW)).toEqual(Array.from({ length: 8 }, (_, i) => `repo-${i}`));
+    expect(selectGithubRepos(repos, NOW)).toEqual(Array.from({ length: 5 }, (_, i) => `repo-${i}`));
   });
 
-  it("excludes drafts and releases outside 180 days, keeping distinct same-day releases", () => {
-    const releases = parseGithubReleases([
-      { tag_name: "v1", published_at: "2026-11-01T10:00:00Z" },
-      { tag_name: "v2", published_at: "2026-11-01T12:00:00Z" },
-      { tag_name: "v2", published_at: "2026-11-01T12:00:00Z" },
-      { tag_name: "draft", draft: true, published_at: "2026-11-02T00:00:00Z" },
-      { tag_name: "old", published_at: "2026-01-01T00:00:00Z" },
-      { tag_name: "future", published_at: "2027-01-01T00:00:00Z" },
-    ], NOW);
-    expect(releases.map((release) => release.tag)).toEqual(["v1", "v2"]);
+  it("parses Atom titles and links, filters the 180-day window, and dedupes by link", () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom">
+      <entry><updated>2026-11-01T10:00:00Z</updated><link href="https://github.com/example/app/releases/tag/v1" /><title>v1 &amp; fixes</title></entry>
+      <entry><updated>2026-11-01T12:00:00Z</updated><link href="https://github.com/example/app/releases/tag/v2" /><title>v2</title></entry>
+      <entry><updated>2026-11-01T12:00:00Z</updated><link href="https://github.com/example/app/releases/tag/v2" /><title>duplicate</title></entry>
+      <entry><updated>2026-01-01T00:00:00Z</updated><link href="https://github.com/example/app/releases/tag/old" /><title>old</title></entry>
+      <entry><updated>2027-01-01T00:00:00Z</updated><link href="https://github.com/example/app/releases/tag/future" /><title>future</title></entry>
+    </feed>`;
+    const releases = parseGithubReleaseAtom(xml, NOW);
+    expect(releases.map((release) => release.tag)).toEqual(["v1 & fixes", "v2"]);
+    expect(releases[1]?.url).toBe("https://github.com/example/app/releases/tag/v2");
+  });
+
+  it("returns ten distinct in-window entries so the UI can mark the count 10+", () => {
+    const entries = Array.from({ length: 10 }, (_, index) => `<entry><updated>2026-11-${String(index + 1).padStart(2, "0")}T00:00:00Z</updated><link href="https://github.com/example/app/releases/tag/v${index}" /><title>v${index}</title></entry>`).join("");
+    const releases = parseGithubReleaseAtom(`<feed>${entries}</feed>`, NOW);
+    expect(releases).toHaveLength(10);
+  });
+
+  it("skips malformed Atom XML", () => {
+    expect(parseGithubReleaseAtom("<feed><entry><updated>2026-11-01T00:00:00Z</updated>", NOW)).toEqual([]);
+    expect(parseGithubReleaseAtom("not XML", NOW)).toEqual([]);
   });
 });

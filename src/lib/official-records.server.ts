@@ -10,7 +10,7 @@ import {
   nvdSources,
   parseCveOrg,
   parseGithubFixDate,
-  parseGithubReleases,
+  parseGithubReleaseAtom,
   parseKevForDomain,
   parseNvd,
   parseSecIncidents,
@@ -19,13 +19,18 @@ import {
   selectOfficialCveCandidates,
   type GithubOrgJson,
   type OfficialCveCandidate,
-  type GithubReleaseJson,
   type GithubRepoJson,
 } from "./official-records";
 import type { CveOfficialRecord, GithubReleaseRecords, OfficialRecords } from "./scoring";
 import { loadCisaCatalog } from "./cisa.server";
 
 const SEC_UA = "BoomerIndex admin@boomer-index.lovable.app";
+const GITHUB_CACHE_MS = 6 * 60 * 60 * 1000;
+type GithubOrgCacheEntry = { org: string | null; cachedAt: number };
+type GithubReleaseCacheEntry = { records: GithubReleaseRecords; cachedAt: number };
+const githubOrgCache = new Map<string, GithubOrgCacheEntry>();
+const githubReleaseCache = new Map<string, GithubReleaseCacheEntry>();
+const cacheFresh = (cachedAt: number, now: number) => now >= cachedAt && now - cachedAt < GITHUB_CACHE_MS;
 
 async function getJson(url: string, headers: Record<string, string>, ms = 15_000): Promise<unknown | null> {
   try {
@@ -123,7 +128,21 @@ async function getGithubJson(url: string, headers: Record<string, string>, signa
   }
 }
 
-// Public GitHub metadata only. One 8-second budget covers every candidate and repo request.
+async function getGithubAtom(org: string, repo: string, signal: AbortSignal): Promise<string | null> {
+  const response = await fetch(`https://github.com/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases.atom`, {
+    headers: { Accept: "application/atom+xml", "User-Agent": SEC_UA },
+    signal,
+    redirect: "manual",
+  });
+  if (response.status !== 200) return null;
+  try {
+    return await response.text();
+  } catch {
+    return null;
+  }
+}
+
+// Public GitHub metadata only. One 8-second budget covers org, repo, and Atom requests.
 export async function fetchGithubReleases(domain: string, name: string, now: number): Promise<GithubReleaseRecords | null> {
   const token = process.env["GITHUB_TOKEN"];
   const headers: Record<string, string> = {
@@ -132,39 +151,52 @@ export async function fetchGithubReleases(domain: string, name: string, now: num
     "User-Agent": SEC_UA,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
+  const domainKey = domain.trim().toLowerCase().replace(/\.$/, "");
+  const cachedAcceptance = githubOrgCache.get(domainKey);
+  const knownOrg = cachedAcceptance?.org ?? null;
+  const knownRecords = knownOrg ? githubReleaseCache.get(knownOrg.toLowerCase()) : undefined;
+  if (knownRecords && cacheFresh(knownRecords.cachedAt, now)) return knownRecords.records;
+  if (cachedAcceptance && cacheFresh(cachedAcceptance.cachedAt, now) && !cachedAcceptance.org) return null;
+
   const signal = AbortSignal.timeout(8_000);
   try {
-    let acceptedOrg: (GithubOrgJson & { login: string }) | null = null;
-    for (const slug of githubOrgCandidates(domain, name)) {
-      const response = await getGithubJson(`https://api.github.com/orgs/${encodeURIComponent(slug)}`, headers, signal);
-      if (response.status === 404) continue;
-      if (response.status !== 200 || !response.json) return null;
-      const org = response.json as GithubOrgJson;
-      if (org.login && acceptsGithubOrg(org, domain)) {
-        acceptedOrg = { ...org, login: org.login };
-        break;
+    let org = cachedAcceptance && cacheFresh(cachedAcceptance.cachedAt, now) ? cachedAcceptance.org : null;
+    if (!org) {
+      for (const slug of githubOrgCandidates(domain, name)) {
+        const response = await getGithubJson(`https://api.github.com/orgs/${encodeURIComponent(slug)}`, headers, signal);
+        if (response.status === 404) continue;
+        if (response.status === 403 || response.status === 429) return knownRecords?.records ?? null;
+        if (response.status !== 200 || !response.json) return null;
+        const candidate = response.json as GithubOrgJson;
+        if (candidate.login && acceptsGithubOrg(candidate, domain)) {
+          org = candidate.login;
+          githubOrgCache.set(domainKey, { org, cachedAt: now });
+          break;
+        }
+      }
+      if (!org) {
+        githubOrgCache.set(domainKey, { org: null, cachedAt: now });
+        return null;
       }
     }
-    if (!acceptedOrg) return null;
 
-    const org = acceptedOrg.login;
+    const cachedRecords = githubReleaseCache.get(org.toLowerCase());
+    if (cachedRecords && cacheFresh(cachedRecords.cachedAt, now)) return cachedRecords.records;
     const repoResponse = await getGithubJson(`https://api.github.com/orgs/${encodeURIComponent(org)}/repos?type=public&sort=pushed&per_page=30`, headers, signal);
+    if (repoResponse.status === 403 || repoResponse.status === 429) return cachedRecords?.records ?? knownRecords?.records ?? null;
     if (repoResponse.status !== 200 || !Array.isArray(repoResponse.json)) return null;
     const repoNames = selectGithubRepos(repoResponse.json as GithubRepoJson[], now);
     const result = emptyGithubRecords(org);
-    if (!repoNames.length) return result;
 
-    // Stay below the runtime's outbound-connection limit while reading eight repos.
-    for (let start = 0; start < repoNames.length; start += 4) {
-      const chunk = repoNames.slice(start, start + 4);
-      const releaseResponses = await Promise.all(
-        chunk.map((repo) => getGithubJson(`https://api.github.com/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases?per_page=100`, headers, signal)),
-      );
+    // Atom is a web endpoint, not part of GitHub's REST allowance. Read five repos, three at a time.
+    for (let start = 0; start < repoNames.length; start += 3) {
+      const chunk = repoNames.slice(start, start + 3);
+      const feeds = await Promise.all(chunk.map((repo) => getGithubAtom(org, repo, signal)));
       for (let i = 0; i < chunk.length; i += 1) {
-        const response = releaseResponses[i]!;
-        if (response.status !== 200 || !Array.isArray(response.json)) return null;
-        const releases = parseGithubReleases(response.json as GithubReleaseJson[], now);
-        if (!releases.length) continue; // No tag fallback: tag dates would require more requests.
+        const xml = feeds[i];
+        if (!xml) continue; // Missing, redirected, malformed, and failed feeds contribute no data.
+        const releases = parseGithubReleaseAtom(xml, now);
+        if (!releases.length) continue;
         const repo = chunk[i]!;
         result.repos.push({
           name: repo,
@@ -176,6 +208,7 @@ export async function fetchGithubReleases(domain: string, name: string, now: num
       }
     }
     result.dates.sort((a, b) => a.localeCompare(b));
+    githubReleaseCache.set(org.toLowerCase(), { records: result, cachedAt: now });
     return result;
   } catch {
     return null;

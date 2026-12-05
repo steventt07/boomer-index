@@ -384,12 +384,14 @@ export function scoreDeployment(r: Research, page: ChangelogPage | null = null, 
     .filter((date) => Number.isFinite(date) && date <= now && now - date <= CHANGELOG_WINDOW_DAYS * DAY);
   if (github && githubDates.length) {
     const latest = new Date(Math.max(...githubDates)).toISOString().slice(0, 10);
+    const atLeast = github.repos.some((repo) => repo.releaseCount === 10) ? "at least " : "";
     signals.push({
-      text: `GitHub org ${github.org}: ${githubDates.length} releases across ${github.repos.length} repos in the last ${github.windowDays} days (latest ${latest})`,
+      text: `GitHub org ${github.org}: ${atLeast}${githubDates.length} releases across ${github.repos.length} repos in the last ${github.windowDays} days (latest ${latest})`,
       sourceUrl: github.orgUrl,
     });
     for (const repo of github.repos.slice(0, 3)) {
-      signals.push({ text: `${repo.name}: ${repo.releaseCount} releases, latest ${repo.latest.slice(0, 10)}`, sourceUrl: repo.url });
+      const count = repo.releaseCount === 10 ? "10+" : String(repo.releaseCount);
+      signals.push({ text: `${repo.name}: ${count} releases, latest ${repo.latest.slice(0, 10)}`, sourceUrl: repo.url });
     }
   }
 

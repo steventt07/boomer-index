@@ -227,6 +227,19 @@ describe("changelog-measured time to deployment", () => {
     expect(scoreDeployment({}, null, NOW, github).score).toBe(10);
   });
 
+  it("marks a full ten-entry Atom feed as 10+ and the total as at least", () => {
+    const github = {
+      org: "example",
+      orgUrl: "https://github.com/example",
+      repos: [{ name: "app", url: "https://github.com/example/app/releases", releaseCount: 10, latest: "2026-11-10T00:00:00.000Z" }],
+      dates: Array.from({ length: 10 }, (_, index) => `2026-11-${String(index + 1).padStart(2, "0")}T00:00:00.000Z`),
+      windowDays: 180,
+    };
+    const signals = scoreDeployment({}, null, NOW, github).signals;
+    expect(signals[0]?.text).toContain("at least 10 releases");
+    expect(signals[1]?.text).toContain("app: 10+ releases");
+  });
+
   it("leaves deployment behavior unchanged when GitHub data is null", () => {
     const withoutGithub = scoreDeployment({}, null, NOW, null);
     expect(withoutGithub.noData).toBe(true);

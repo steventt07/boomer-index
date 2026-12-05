@@ -19,6 +19,7 @@
 
 # GitHub release evidence
 
+- [x] Replace per-repo REST release calls with cached public Atom feeds and rate-limit fallback.
 - [x] Parse and verify GitHub organizations, repositories, and releases conservatively.
 - [x] Merge GitHub release dates with changelog evidence without changing deployment rules or weights.
 - [x] Add focused tests and verify the public GitHub fetch and app build.

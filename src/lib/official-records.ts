@@ -305,8 +305,7 @@ export type GithubOrgJson = {
   html_url?: string;
 };
 export type GithubRepoJson = { name?: string; fork?: boolean; archived?: boolean; pushed_at?: string };
-export type GithubReleaseJson = { tag_name?: string; draft?: boolean; published_at?: string };
-export type ParsedGithubRelease = { tag: string; publishedAt: string };
+export type ParsedGithubRelease = { tag: string; publishedAt: string; url: string };
 
 export function githubOrgCandidates(domain: string, name: string): string[] {
   const firstLabel = domain.trim().toLowerCase().split(".")[0] ?? "";
@@ -344,21 +343,48 @@ export function selectGithubRepos(json: GithubRepoJson[], now: number): string[]
       return Number.isFinite(pushed) && pushed <= now && now - pushed <= CHANGELOG_WINDOW_DAYS * 86_400_000;
     })
     .sort((a, b) => Date.parse(b.pushed_at!) - Date.parse(a.pushed_at!))
-    .slice(0, 8)
+    .slice(0, 5)
     .map((repo) => repo.name!);
 }
 
-// Dedupe a repo by tag, not by day: two distinct releases may ship on the same day.
-export function parseGithubReleases(json: GithubReleaseJson[], now: number): ParsedGithubRelease[] {
-  const seenTags = new Set<string>();
+function decodeXml(value: string): string {
+  return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code: string) => {
+    if (code === "amp") return "&";
+    if (code === "lt") return "<";
+    if (code === "gt") return ">";
+    if (code === "quot") return '"';
+    if (code === "apos") return "'";
+    const radix = code.startsWith("#x") ? 16 : 10;
+    const point = Number.parseInt(code.slice(radix === 16 ? 2 : 1), radix);
+    return Number.isFinite(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+  });
+}
+
+// GitHub's public Atom feed is not REST-rate-limited. Drafts are absent from the feed;
+// links, not tags or days, identify distinct releases. Ten valid entries means "10+".
+export function parseGithubReleaseAtom(xml: string, now: number): ParsedGithubRelease[] {
+  if (!/<feed(?:\s|>)/i.test(xml) || !/<\/feed\s*>/i.test(xml)) return [];
+  const entries = [...xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry\s*>/gi)].slice(0, 10);
+  const seenLinks = new Set<string>();
   const releases: ParsedGithubRelease[] = [];
-  for (const release of json) {
-    const tag = release.tag_name?.trim();
-    if (!tag || release.draft || !release.published_at || seenTags.has(tag)) continue;
-    const published = Date.parse(release.published_at);
+  for (const entry of entries) {
+    const body = entry[1]!;
+    const updated = body.match(/<updated\b[^>]*>([\s\S]*?)<\/updated\s*>/i)?.[1]?.trim();
+    const title = body.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1]?.trim();
+    const href = body.match(/<link\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>/i)?.[1]?.trim();
+    if (!updated || !title || !href) continue;
+    const url = decodeXml(href);
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      continue;
+    }
+    if (parsedUrl.protocol !== "https:" || (parsedUrl.hostname !== "github.com" && parsedUrl.hostname !== "www.github.com") || seenLinks.has(url)) continue;
+    seenLinks.add(url);
+    const published = Date.parse(updated);
     if (!Number.isFinite(published) || published > now || now - published > CHANGELOG_WINDOW_DAYS * 86_400_000) continue;
-    seenTags.add(tag);
-    releases.push({ tag, publishedAt: new Date(published).toISOString() });
+    releases.push({ tag: decodeXml(title), publishedAt: new Date(published).toISOString(), url });
   }
   return releases.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
 }
