@@ -68,3 +68,68 @@ export function classifyIncident(text: string): IncidentKind {
   if (SECURITY_EVENT.test(statements)) return "security";
   return AVAILABILITY.test(text ?? "") ? "availability" : "security";
 }
+
+export type IncidentItem = { kind: "breach" | "news"; date: string | null; title: string; url: string };
+
+const INCIDENT_STOPWORDS = new Set("says said data breach breached breaches hack hacked hackers hacker hacking security incident cyber cyberattack attack attackers leak leaked stolen stole exposed compromise compromised ransomware report reports confirms the and for from with after over into its their has have was were new million thousands users customers".split(" "));
+const contentWords = (title: string) => title.toLowerCase().replace(/[^a-z0-9]/g, " ").split(/\s+/).filter((word) => word.length > 2);
+
+// Partial dates must not silently become January 1 or the first day of a month.
+function incidentDay(value: string | null): number | null {
+  if (!value) return null;
+  const date = value.trim();
+  const hasDay = /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}(?=T|\b)|\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b|\b[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}\s+[A-Za-z]{3,9}\b/.test(date);
+  if (!hasDay) return null;
+  const time = Date.parse(date);
+  return Number.isFinite(time) ? Math.floor(time / 86_400_000) : null;
+}
+
+/** Date-aware, transitive grouping; source items are never mutated or discarded. */
+export function groupIncidents(items: IncidentItem[], companyName: string): IncidentItem[][] {
+  const excluded = new Set([...INCIDENT_STOPWORDS, ...contentWords(companyName)]);
+  const words = items.map((item) => new Set(contentWords(item.title).filter((word) => !excluded.has(word))));
+  const days = items.map((item) => incidentDay(item.date));
+  const parents = items.map((_, index) => index);
+  const root = (index: number): number => {
+    const parent = parents[index];
+    if (parent === undefined || parent === index) return index;
+    const found = root(parent);
+    parents[index] = found;
+    return found;
+  };
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const left = words[i];
+      const right = words[j];
+      if (!left || !right) continue;
+      const shared = [...left].filter((word) => right.has(word)).length;
+      const union = left.size + right.size - shared;
+      const similarity = union ? shared / union : 0;
+      const leftDay = days[i];
+      const rightDay = days[j];
+      const same = leftDay != null && rightDay != null
+        ? Math.abs(leftDay - rightDay) <= 30 && (shared >= 2 || similarity >= 0.25)
+        : similarity >= 0.5;
+      if (same) parents[root(j)] = root(i);
+    }
+  }
+  const groups = new Map<number, IncidentItem[]>();
+  items.forEach((item, index) => {
+    const id = root(index);
+    const group = groups.get(id) ?? [];
+    group.push(item);
+    groups.set(id, group);
+  });
+  return [...groups.values()].map((group) => {
+    let earliest = 0;
+    let earliestDay = Infinity;
+    group.forEach((item, index) => {
+      const day = incidentDay(item.date);
+      if (day !== null && day < earliestDay) {
+        earliest = index;
+        earliestDay = day;
+      }
+    });
+    return [...group.slice(earliest, earliest + 1), ...group.slice(0, earliest), ...group.slice(earliest + 1)];
+  });
+}

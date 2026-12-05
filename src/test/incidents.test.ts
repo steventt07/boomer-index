@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { classifyIncident, isIncidentSubject } from "@/lib/incidents";
-import { buildScore } from "@/lib/scoring";
+import { classifyIncident, groupIncidents, isIncidentSubject, type IncidentItem } from "@/lib/incidents";
+import { buildScore, filterNews, scoreSecurity } from "@/lib/scoring";
 
 const reject: Array<[string, string]> = [
   ["Apple", "Apple cyber team probes Tata Electronics data breach incident, may recommend security changes"],
@@ -80,5 +80,120 @@ describe("classifyIncident", () => {
     expect(rel.signals.filter((s) => s.sourceUrl === recent)).toHaveLength(1);
     // 2023 outage is older than 24 months: does not change the score (30 + 15 - 15).
     expect(rel.score).toBe(30);
+  });
+});
+
+const repositoryIncident = (date: string | null, url = "https://theverge.com/breach"): IncidentItem => ({
+  kind: "breach", date, title: "GitHub says a data breach impacted 3,800 internal repositories", url,
+});
+const repositoryNews = (date: string | null): IncidentItem => ({
+  kind: "news", date, title: "GitHub says hackers stole data from thousands of internal repositories | TechCrunch", url: "https://techcrunch.com/breach",
+});
+
+describe("groupIncidents", () => {
+  it("groups the two May 20 GitHub repository headlines and keeps both URLs", () => {
+    const groups = groupIncidents([repositoryIncident("2026-05-20"), repositoryNews("2026-05-20")], "GitHub");
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.map((item) => item.url)).toEqual(["https://theverge.com/breach", "https://techcrunch.com/breach"]);
+  });
+
+  it("keeps different GitHub incidents 200 days apart separate", () => {
+    const later = { ...repositoryNews("2026-12-06"), title: "GitHub hackers stole customer access tokens" };
+    expect(groupIncidents([repositoryIncident("2026-05-20"), later], "GitHub")).toHaveLength(2);
+  });
+
+  it("keeps same-topic titles 60 days apart separate", () => {
+    expect(groupIncidents([repositoryIncident("2026-05-20"), repositoryNews("2026-07-19")], "GitHub")).toHaveLength(2);
+  });
+
+  it("includes the 30-day boundary but excludes day 31", () => {
+    expect(groupIncidents([repositoryIncident("2026-05-20"), repositoryNews("2026-06-19")], "GitHub")).toHaveLength(1);
+    expect(groupIncidents([repositoryIncident("2026-05-20"), repositoryNews("2026-06-20")], "GitHub")).toHaveLength(2);
+  });
+
+  it.each([null, "2026", "2026-05", "May 2026", "invalid"])("requires 0.5 similarity with a partial or missing date: %s", (date) => {
+    // The requested example shares two words but has Jaccard 2/6, below 0.5.
+    expect(groupIncidents([repositoryIncident(date), repositoryNews("2026-05-20")], "GitHub")).toHaveLength(2);
+    expect(groupIncidents([repositoryIncident(date), { ...repositoryIncident("2026-12-01"), url: "https://example.com/second" }], "GitHub")).toHaveLength(1);
+  });
+
+  it("accepts parseable full dates and places the earliest dated item first", () => {
+    const later = repositoryNews("2026-05-21T12:30:00Z");
+    const earlier = repositoryIncident("May 20, 2026");
+    const items = [later, earlier];
+    expect(groupIncidents(items, "GitHub")).toEqual([[earlier, later]]);
+    expect(items).toEqual([later, earlier]);
+  });
+
+  it("groups transitively while preserving group and remaining item order", () => {
+    const a = repositoryIncident("2026-05-20");
+    const b = repositoryNews("2026-06-10");
+    const c = repositoryIncident("2026-07-01", "https://example.com/third");
+    const other = { ...repositoryIncident("2026-05-20"), title: "GitHub customer payment records stolen" };
+    expect(groupIncidents([a, other, c, b], "GitHub")).toEqual([[a, c, b], [other]]);
+  });
+
+  it("does not group on company-name and generic words alone", () => {
+    const first = { ...repositoryIncident(null), title: "GitHub says data breach" };
+    const second = { ...repositoryNews(null), title: "GitHub confirms security incident" };
+    expect(groupIncidents([first, second], "GitHub")).toHaveLength(2);
+    expect(groupIncidents([], "GitHub")).toEqual([]);
+  });
+
+  it("uses the 0.25 dated Jaccard threshold even with only one shared word", () => {
+    const first = { ...repositoryIncident("2026-05-20"), title: "GitHub breach repositories tokens" };
+    const second = { ...repositoryNews("2026-05-20"), title: "GitHub breach repositories source" };
+    expect(groupIncidents([first, second], "GitHub")).toHaveLength(1);
+  });
+});
+
+describe("security incident grouping integration", () => {
+  it("counts research and filtered news about one event once with deduplicated extra URLs", () => {
+    const breach = repositoryIncident("2026-05-20");
+    const news = repositoryNews("2026-05-20");
+    const result = scoreSecurity(
+      { breaches: [{ date: breach.date, summary: breach.title, source: breach.url }] },
+      filterNews([
+        { title: news.title, url: news.url, published_at: news.date },
+        { title: news.title, url: breach.url, published_at: news.date },
+      ], "GitHub"),
+      Date.UTC(2026, 11, 5), [], "GitHub",
+    );
+    expect(result.score).toBe(60);
+    expect(result.explanation).toContain("1 disclosed incident in 5 years");
+    expect(result.signals).toEqual([{
+      text: `Disclosed incident (2026-05-20): ${breach.title} · 3 sources`,
+      sourceUrl: breach.url, moreSources: [news.url],
+    }]);
+  });
+
+  it("uses the earliest news source when it predates research and keeps SEC originals as a floor", () => {
+    const breach = repositoryIncident("2026-05-21");
+    const news = repositoryNews("2026-05-20");
+    const result = scoreSecurity(
+      { breaches: [{ date: breach.date, summary: breach.title, source: breach.url }] },
+      [{ title: news.title, url: news.url, published_at: news.date }],
+      Date.UTC(2026, 11, 5),
+      [
+        { form: "8-K", filedAt: "2026-05-20", sourceUrl: "https://sec.gov/first" },
+        { form: "8-K", filedAt: "2026-08-01", sourceUrl: "https://sec.gov/second" },
+        { form: "8-K/A", filedAt: "2026-08-02", sourceUrl: "https://sec.gov/amendment" },
+      ], "GitHub",
+    );
+    expect(result.score).toBe(75);
+    expect(result.explanation).toContain("2 disclosed incidents");
+    expect(result.signals[0]).toEqual({
+      text: `News: ${news.title} (2026-05-20) · 2 sources`, sourceUrl: news.url, moreSources: [breach.url],
+    });
+  });
+
+  it("passes the company name through buildScore and leaves other metrics identical", () => {
+    const research = { breaches: [{ date: "2026-05-20", summary: "GitHub breach repositories tokens", source: "https://example.com/one" }] };
+    const news = [{ title: "GitHub breach tokens payments invoices balances", url: "https://example.com/two", published_at: "2026-05-20" }];
+    const withName = buildScore(research, news, Date.UTC(2026, 11, 5), {}, "GitHub");
+    const withoutName = buildScore(research, news, Date.UTC(2026, 11, 5));
+    expect(withName.metrics.find((metric) => metric.key === "security")?.score).toBe(75);
+    expect(withoutName.metrics.find((metric) => metric.key === "security")?.score).toBe(60);
+    expect(withName.metrics.filter((metric) => metric.key !== "security")).toEqual(withoutName.metrics.filter((metric) => metric.key !== "security"));
   });
 });

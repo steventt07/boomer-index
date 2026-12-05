@@ -57,3 +57,8 @@
 - [x] Review desktop/mobile menus, delayed selection, reset, empty states, and saved rows.
 - [x] Fix tap targets, selection feedback, accessible labels, and time-zone hydration.
 - [x] Run regression tests, recheck screenshots and browser errors, and commit.
+
+# Security incident deduplication
+
+- [x] Group incident coverage by dates and content without changing weights or other metrics.
+- [x] Show additional source links and verify real saved evidence locally on desktop/mobile; all 242 tests pass. Save without publishing.

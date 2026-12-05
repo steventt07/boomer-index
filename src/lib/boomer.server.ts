@@ -172,7 +172,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const [official, changelog, github] = await Promise.all([officialPromise, changelogUrl ? readChangelog(changelogUrl, key) : Promise.resolve(null), githubPromise]);
     official.changelog = changelog;
     official.github = github;
-    const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official);
+    const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official, title);
     const result: BoomerResult = { company: { name: title, domain, logo }, industry, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
     await supabaseAdmin.from("lookups").upsert({
       domain,

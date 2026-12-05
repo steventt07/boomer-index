@@ -327,6 +327,17 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
               >
                 {host(s.sourceUrl)} <ExternalLink className="size-3" />
               </a>{" "}
+              {s.moreSources?.map((url) => (
+                <a
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mr-1 inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+                >
+                  {host(url)} <ExternalLink className="size-3" />
+                </a>
+              ))}
               {s.evidenceUrl && (
                 <a
                   href={s.evidenceUrl}

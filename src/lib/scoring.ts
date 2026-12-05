@@ -1,6 +1,6 @@
 // Deterministic Boomer Index scoring. Pure: no network, no I/O.
-import { classifyIncident, isIncidentSubject } from "./incidents";
-export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string };
+import { classifyIncident, groupIncidents, isIncidentSubject, type IncidentItem } from "./incidents";
+export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string; moreSources?: string[] };
 export type MetricKey = "security" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
 export type Metric = {
   key: MetricKey;
@@ -139,12 +139,17 @@ function metric(key: MetricKey, score: number | null, explanation: string, signa
   return { key, name: NAMES[key], baseWeight: WEIGHTS[key], usedWeight: 0, score: score === null ? null : Math.round(clamp(score)), noData: score === null, explanation, signals };
 }
 
-export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec: SecIncidentFiling[] = []): Metric {
+export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec: SecIncidentFiling[] = [], companyName = ""): Metric {
   const split = splitIncidents(r, news);
   r = split.research;
   news = split.news;
   const breaches = (r.breaches ?? []).filter((b) => b && isUrl(b.source));
-  const stories = groupStories(news);
+  const items: IncidentItem[] = [];
+  for (const b of breaches) {
+    if (isUrl(b.source)) items.push({ kind: "breach", date: b.date ?? null, title: str(b.summary) ?? "security incident", url: b.source });
+  }
+  for (const a of news) items.push({ kind: "news", date: a.published_at ?? null, title: a.title, url: a.url });
+  const incidents = groupIncidents(items, companyName);
   const sp = r.security_program ?? {};
   const spSource = firstUrl(sp.sources);
   const trust = isUrl(sp.trust_page_url) ? sp.trust_page_url : null;
@@ -152,10 +157,14 @@ export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec
   const certs = spSource ? (sp.certifications ?? []).map(str).filter((c): c is string => !!c) : [];
   const hasProgram = trust !== null || bounty !== null || certs.length > 0;
   const signals: Signal[] = [];
-  for (const b of breaches) signals.push({ text: `Disclosed incident${b.date ? ` (${b.date})` : ""}: ${str(b.summary) ?? "security incident"}`, sourceUrl: b.source! });
-  for (const g of stories) {
-    const a = g[0]!;
-    signals.push({ text: `News: ${a.title}${a.published_at ? ` (${a.published_at.slice(0, 10)})` : ""}${g.length > 1 ? ` · +${g.length - 1} similar` : ""}`, sourceUrl: a.url });
+  for (const group of incidents) {
+    const first = group[0];
+    if (!first) continue;
+    const text = first.kind === "breach"
+      ? `Disclosed incident${first.date ? ` (${first.date})` : ""}: ${first.title}`
+      : `News: ${first.title}${first.date ? ` (${first.date.slice(0, 10)})` : ""}`;
+    const moreSources = [...new Set(group.map((item) => item.url))].filter((url) => url !== first.url);
+    signals.push({ text: `${text}${group.length > 1 ? ` · ${group.length} sources` : ""}`, sourceUrl: first.url, ...(moreSources.length ? { moreSources } : {}) });
   }
   for (const f of sec) {
     signals.push({ text: `SEC filing ${f.form} (${f.filedAt}): Item 1.05 material cybersecurity incident${f.form === "8-K/A" ? " · amendment" : ""}`, sourceUrl: f.sourceUrl });
@@ -166,9 +175,9 @@ export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec
 
   // SEC: each original 8-K with Item 1.05 is one disclosed incident; amendments add no count.
   const secIncidents = sec.filter((f) => f.form === "8-K");
-  if (!breaches.length && !stories.length && !hasProgram && !sec.length) return metric("security", null, "No sourced public security signals found.", []);
+  if (!breaches.length && !incidents.length && !hasProgram && !sec.length) return metric("security", null, "No sourced public security signals found.", []);
 
-  const count = Math.max(breaches.length, stories.length, secIncidents.length);
+  const count = Math.max(incidents.length, secIncidents.length);
   let s = 40 + Math.min(45, 15 * count);
   const recent = [...breaches.map((b) => parseDate(b.date)), ...news.map((a) => parseDate(a.published_at)), ...secIncidents.map((f) => parseDate(f.filedAt))].some((t) => t !== null && now - t <= 730 * DAY);
   if (recent) s += 5;
@@ -448,10 +457,10 @@ export function combine(metrics: Metric[]): { score: number | null; incomplete: 
   return { score: Math.round(clamp(total)), incomplete: false, missingMetrics };
 }
 
-export function buildScore(r: Research, news: NewsArticle[], now: number, official: OfficialRecords = {}) {
+export function buildScore(r: Research, news: NewsArticle[], now: number, official: OfficialRecords = {}, companyName = "") {
   ({ research: r, news } = splitIncidents(r, news));
   const metrics = [
-    scoreSecurity(r, news, now, official.sec ?? []),
+    scoreSecurity(r, news, now, official.sec ?? [], companyName),
     scoreAgentic(r),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreVulnerabilities(r, now, official.nvd ?? null, official.cves ?? [], official.kev ?? null),
