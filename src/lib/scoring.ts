@@ -1,5 +1,6 @@
 // Deterministic Boomer Index scoring. Pure: no network, no I/O.
 import { classifyIncident, groupIncidents, isIncidentSubject, type IncidentItem } from "./incidents";
+import { csafSummaryText, type CsafSummary } from "./csaf";
 export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string; moreSources?: string[] };
 export type MetricKey = "security" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
 export type Metric = {
@@ -52,7 +53,7 @@ export type NvdCve = { id: string; published: string; patchListed: boolean; sour
 export type NvdRecords = { total: number; cves: NvdCve[]; windowDays: number };
 export type KevCve = { id: string; dateAdded: string };
 export type KevRecords = { vendor: string; total: number; recent: number; cves: KevCve[]; windowDays: number };
-export type CveFixSource = "timeline" | "github-commit" | "github-pr" | "github-release" | "advisory-date";
+export type CveFixSource = "timeline" | "github-commit" | "github-pr" | "github-release" | "advisory-date" | "csaf-advisory";
 export type CveOfficialRecord = {
   id: string;
   published: string;
@@ -75,6 +76,7 @@ export type OfficialRecords = {
   github?: GithubReleaseRecords | null;
   kev?: KevRecords | null;
   cves?: CveOfficialRecord[] | null;
+  csaf?: CsafSummary | null;
 };
 export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
 
@@ -196,6 +198,7 @@ export function scoreVulnerabilities(
   nvd: NvdRecords | null = null,
   officialCves: CveOfficialRecord[] = [],
   kev: KevRecords | null = null,
+  csaf: CsafSummary | null = null,
 ): Metric {
   const minYear = new Date(now).getUTCFullYear() - 3;
   const vulns = (r.vulnerabilities ?? []).filter((v) => {
@@ -223,6 +226,13 @@ export function scoreVulnerabilities(
       sourceUrl: "https://nvd.nist.gov/vuln/search",
     });
   }
+  if (csaf && officialCves.some((cve) => cve.fixSource === "csaf-advisory")) {
+    signals.push({
+      text: csafSummaryText(csaf, officialCves),
+      sourceUrl: csaf.providerUrl,
+      ...(csaf.advisoryUrls.length ? { moreSources: csaf.advisoryUrls } : {}),
+    });
+  }
 
   const webIds = new Set(vulns.filter((v) => typeof v.patched === "boolean").map((v) => (v.id ?? "").toUpperCase()));
   const dated = officialCves.filter((cve) => cve.fixDate && cve.fixSource && cve.fixSourceUrl && typeof cve.daysToFix === "number");
@@ -238,6 +248,7 @@ export function scoreVulnerabilities(
     "github-pr": "GitHub pull request",
     "github-release": "GitHub release",
     "advisory-date": "advisory date",
+    "csaf-advisory": "vendor CSAF advisory",
   };
   for (const cve of dated.slice(0, 5)) {
     const label = sourceLabels[cve.fixSource!];
@@ -465,7 +476,7 @@ export function buildScore(r: Research, news: NewsArticle[], now: number, offici
     scoreSecurity(r, news, now, official.sec ?? [], companyName),
     scoreAgentic(r),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
-    scoreVulnerabilities(r, now, official.nvd ?? null, official.cves ?? [], official.kev ?? null),
+    scoreVulnerabilities(r, now, official.nvd ?? null, official.cves ?? [], official.kev ?? null, official.csaf ?? null),
     scoreReliability(r, now),
   ];
   return { metrics, ...combine(metrics) };
