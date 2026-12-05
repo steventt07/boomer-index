@@ -1,4 +1,5 @@
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
+import { normalizeIndustry } from "./industry";
 import { buildScore, filterNews, type BoomerResult, type ChangelogPage, type NewsArticle, type Research } from "./scoring";
 
 const API = "https://api.context.dev/v1";
@@ -78,11 +79,17 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
   }
   if (!options.forceFresh && !cachedDomain && input.kind === "name") {
     const { data } = await supabaseAdmin.from("lookups").select("result").ilike("name", input.value.replace(/[%_\\]/g, "")).gte("created_at", freshSince).limit(1).maybeSingle();
-    if (data) return { ok: true, result: { ...(data.result as unknown as BoomerResult), cached: true } };
+    if (data) {
+      const saved = data.result as unknown as BoomerResult;
+      return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
+    }
   }
   if (!options.forceFresh && cachedDomain) {
     const { data } = await supabaseAdmin.from("lookups").select("result, created_at").eq("domain", cachedDomain).gte("created_at", freshSince).maybeSingle();
-    if (data) return { ok: true, result: { ...(data.result as unknown as BoomerResult), cached: true } };
+    if (data) {
+      const saved = data.result as unknown as BoomerResult;
+      return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
+    }
   }
 
   // Rate limits (fresh visitor lookups only; queue jobs have their own daily cap)
@@ -107,19 +114,32 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const earlyAnswers = input.kind === "domain" ? post("/web/answers", key, answersBody(researchTask(input.value, input.value)), 85_000) : null;
     earlyAnswers?.catch(() => undefined);
     const brandRes = await post("/brand/retrieve", key, brandBody, 20_000);
-    const brand = (brandRes.json?.["brand"] ?? null) as { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }> } | null;
+    const brand = (brandRes.json?.["brand"] ?? null) as { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }>; industries?: { eic?: unknown } | null } | null;
     if (brandRes.status === 402 || brandRes.status === 429)
       return { ok: false, code: "provider_quota", message: "Our research provider is at its limit. Please try again tomorrow." };
     if (!brandRes.ok || !brand?.domain) return { ok: false, code: "not_found", message: "Couldn't find that company. Try its domain, like okta.com." };
     const domain = brand.domain.toLowerCase().replace(/^www\./, "");
     const title = brand.title?.trim() || domain;
     const logo = brand.logos?.find((l) => (l.type === "icon" || l.type === "logo") && l.url)?.url ?? null;
+    const eic = brand.industries?.eic;
+    const industry = normalizeIndustry(eic);
+    const industryRaw = Array.isArray(eic) ? JSON.stringify(eic) : null;
+    const industryCheckedAt = new Date().toISOString();
     await supabaseAdmin.from("lookup_aliases").upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
 
     // Cache may exist under the resolved domain
     if (!options.forceFresh) {
       const { data: hit } = await supabaseAdmin.from("lookups").select("result").eq("domain", domain).gte("created_at", freshSince).maybeSingle();
-      if (hit) return { ok: true, result: { ...(hit.result as unknown as BoomerResult), cached: true } };
+      if (hit) {
+        const saved = { ...(hit.result as unknown as BoomerResult), industry };
+        await supabaseAdmin.from("lookups").update({
+          result: saved as never,
+          industry,
+          industry_raw: industryRaw,
+          industry_checked_at: industryCheckedAt,
+        }).eq("domain", domain);
+        return { ok: true, result: { ...saved, cached: true } };
+      }
     }
 
     // 2 + 3 in parallel
@@ -148,7 +168,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     official.changelog = changelog;
     official.github = github;
     const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official);
-    const result: BoomerResult = { company: { name: title, domain, logo }, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
+    const result: BoomerResult = { company: { name: title, domain, logo }, industry, ...scored, researchedAt: new Date(now).toISOString(), cached: false };
     await supabaseAdmin.from("lookups").upsert({
       domain,
       result: result as never,
@@ -158,6 +178,9 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       score: result.score,
       incomplete: result.incomplete,
       scored_at: result.researchedAt,
+      industry,
+      industry_raw: industryRaw,
+      industry_checked_at: industryCheckedAt,
     });
     return { ok: true, result };
   } catch (e) {

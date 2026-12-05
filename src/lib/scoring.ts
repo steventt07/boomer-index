@@ -14,6 +14,7 @@ export type Metric = {
 };
 export type BoomerResult = {
   company: { name: string; domain: string; logo: string | null };
+  industry: string | null;
   score: number | null;
   incomplete: boolean;
   metrics: Metric[];

@@ -256,6 +256,9 @@ export type Database = {
           created_at: string
           domain: string
           incomplete: boolean | null
+          industry: string | null
+          industry_checked_at: string | null
+          industry_raw: string | null
           logo: string | null
           name: string | null
           result: NonNullable<Json>
@@ -267,6 +270,9 @@ export type Database = {
           created_at?: string
           domain: string
           incomplete?: boolean | null
+          industry?: string | null
+          industry_checked_at?: string | null
+          industry_raw?: string | null
           logo?: string | null
           name?: string | null
           result: NonNullable<Json>
@@ -277,6 +283,9 @@ export type Database = {
           created_at?: string
           domain?: string
           incomplete?: boolean | null
+          industry?: string | null
+          industry_checked_at?: string | null
+          industry_raw?: string | null
           logo?: string | null
           name?: string | null
           result?: NonNullable<Json>

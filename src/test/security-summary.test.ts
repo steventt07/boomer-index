@@ -4,6 +4,7 @@ import type { BoomerResult } from "@/lib/scoring";
 
 const result = (domain: string, over: Partial<BoomerResult> = {}, signals = [{ text: "Has a bug bounty", sourceUrl: "https://x.com/a" }]): BoomerResult => ({
   company: { name: domain, domain, logo: null },
+  industry: null,
   score: 40,
   incomplete: false,
   metrics: [{ key: "security", name: "Security", baseWeight: 60, usedWeight: 60, score: 40, noData: false, explanation: "", signals }],

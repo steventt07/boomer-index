@@ -70,5 +70,6 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
     return { ok: false, code: "not_found", message: "No saved result found for that domain. Run a search above." };
   }
 
-  return { ok: true, result: { ...(data.result as unknown as BoomerResult), cached: true } };
+  const saved = data.result as unknown as BoomerResult;
+  return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
 }

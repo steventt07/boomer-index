@@ -9,6 +9,7 @@ import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import type { Fortune500Data, Fortune500Row } from "@/lib/fortune500";
 import type { BoomerResult, Metric } from "@/lib/scoring";
+import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { sendFeedback } from "@/lib/feedback.functions";
 
 const leaderboardQueryOptions = () =>
@@ -209,6 +210,9 @@ function ResultView({ r }: { r: BoomerResult }) {
           <div className="min-w-0">
             <h2 className="break-words sm:truncate font-display text-2xl sm:text-3xl font-bold">{r.company.name}</h2>
             <p className="break-all sm:truncate font-mono text-sm text-muted-foreground">{r.company.domain}</p>
+            <span className="mt-2 inline-block max-w-full rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
+            </span>
           </div>
         </div>
 

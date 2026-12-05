@@ -29,3 +29,11 @@
 - [x] Add exact-match CISA KEV records with a shared six-hour public-catalog cache.
 - [x] Parse CVE.org and GitHub fix dates conservatively and merge them into vulnerability scoring.
 - [x] Add source links, page copy, focused tests, and live public-source verification.
+
+# Company industry — step 1
+
+- [x] Add nullable industry storage and index without backfill.
+- [x] Normalize the first provider EIC entry and persist it with fresh lookup results.
+- [x] Show industry on the score page, including Uncategorized for older results.
+- [x] Run industry and regression tests and verify fresh and saved results on mobile.
+- Industry filters and backfill are outside this step.
