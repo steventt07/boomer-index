@@ -64,6 +64,13 @@
       "when": 1796447730342,
       "tag": "0008_nullable_industry_backfill_arguments",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796498462140,
+      "tag": "0009_score_history_and_methodology_annotations",
+      "breakpoints": true
     }
   ]
 }

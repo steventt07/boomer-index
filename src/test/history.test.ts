@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { CURRENT_METHOD_VERSION, biggestMovers, compositeSeries, computeChanges, historyRowFromResult, methodShift, type Annotation, type HistoryPoint } from "@/lib/history";
+import type { BoomerResult, MetricKey } from "@/lib/scoring";
+
+const point = (date: string, score: number | null, methodVersion = CURRENT_METHOD_VERSION, restated = false): HistoryPoint => ({ date, score, methodVersion, restated });
+const annotation: Annotation = { key: CURRENT_METHOD_VERSION, effectiveAt: "2026-12-05T00:00:00Z", title: "CSAF", description: "Dated vendor evidence", impacts: [] };
+
+describe("historyRowFromResult", () => {
+  const keys: MetricKey[] = ["security", "agentic", "deployment", "vulnerabilities", "reliability"];
+  const result: BoomerResult = {
+    company: { domain: "example.test", name: "Test fixture", logo: null },
+    industry: null, score: 42, incomplete: false, missingMetrics: [], researchedAt: "2026-12-05T00:00:00Z", cached: true,
+    metrics: keys.map((key, index) => ({ key, name: key, baseWeight: index === 0 ? 60 : 10, usedWeight: index === 0 ? 60 : index === 2 ? 0 : 40 / 3, score: index * 10, noData: index === 2, explanation: "", signals: [] })),
+  };
+
+  it("mirrors stored scores and every actual weight without rounding or mutating the result", () => {
+    const before = structuredClone(result);
+    expect(historyRowFromResult(result, "scored", "2026-12-05T00:00:00Z")).toEqual({
+      domain: "example.test", snapshotDate: "2026-12-05", score: 42, incomplete: false,
+      security: 0, agentic: 10, deployment: null, vulnerabilities: 30, reliability: 40,
+      weights: { security: 60, agentic: 40 / 3, deployment: 0, vulnerabilities: 40 / 3, reliability: 40 / 3 },
+      source: "scored", methodVersion: "v3-csaf", restated: false,
+    });
+    expect(result).toEqual(before);
+  });
+  it("forces incomplete overall scores to null", () => {
+    expect(historyRowFromResult({ ...result, incomplete: true }, "snapshot", "2026-12-05")).toMatchObject({ score: null, incomplete: true, source: "snapshot" });
+  });
+  it("uses the UTC calendar date across offset midnight boundaries", () => {
+    expect(historyRowFromResult(result, "seed", "2026-12-05T23:30:00-02:00").snapshotDate).toBe("2026-12-06");
+    expect(historyRowFromResult(result, "seed", "2026-12-05T00:30:00+02:00").snapshotDate).toBe("2026-12-04");
+  });
+  it("honors explicit method and restatement options", () => {
+    expect(historyRowFromResult(result, "seed", "2026-12-05", { methodVersion: "v2", restated: true })).toMatchObject({ source: "seed", methodVersion: "v2", restated: true });
+  });
+});
+
+describe("computeChanges", () => {
+  it("returns no baselines for empty, null-only, or one-point histories", () => {
+    for (const points of [[], [point("2026-12-05", null)], [point("2026-12-05", 40)]]) {
+      expect(computeChanges(points)).toEqual({ d1: null, w1: null, m1: null, all: null });
+    }
+  });
+  it("uses exact 1, 7 and 30 day baselines, with positive meaning more cooked", () => {
+    expect(computeChanges([point("2026-11-05", 10), point("2026-11-28", 30), point("2026-12-04", 50), point("2026-12-05", 40)])).toEqual({
+      d1: { delta: -10, from: "2026-12-04" }, w1: { delta: 10, from: "2026-11-28" }, m1: { delta: 30, from: "2026-11-05" }, all: { delta: 30, from: "2026-11-05" },
+    });
+  });
+  it("picks the latest baseline on or before the target, never a younger point", () => {
+    expect(computeChanges([point("2026-11-20", 10), point("2026-11-27", 20), point("2026-11-29", 30), point("2026-12-05", 40)])).toEqual({
+      d1: { delta: 10, from: "2026-11-29" }, w1: { delta: 20, from: "2026-11-27" }, m1: null, all: { delta: 30, from: "2026-11-20" },
+    });
+  });
+  it("skips null scores at the start, baseline and end and does not mutate input", () => {
+    const points = [point("2026-11-01", null), point("2026-11-27", 20), point("2026-11-28", null), point("2026-12-05", 40), point("2026-12-06", null)];
+    const before = structuredClone(points);
+    expect(computeChanges(points).w1).toEqual({ delta: 20, from: "2026-11-27" });
+    expect(computeChanges(points).all).toEqual({ delta: 20, from: "2026-11-27" });
+    expect(points).toEqual(before);
+  });
+});
+
+describe("methodShift", () => {
+  it("selects the latest method's annotation when versions differ", () => {
+    expect(methodShift([point("2026-11-28", 10, "v2"), point("2026-12-05", 20)], "2026-11-28", [{ ...annotation, key: "v2" }, annotation])).toEqual(annotation);
+  });
+  it("flags a restated latest point even with the same method", () => {
+    expect(methodShift([point("2026-11-28", 10), point("2026-12-05", 20, CURRENT_METHOD_VERSION, true), point("2026-12-06", null)], "2026-11-28", [annotation])).toEqual(annotation);
+  });
+  it("returns null without a shift, matching annotation, baseline, or scored latest", () => {
+    const points = [point("2026-11-28", 10), point("2026-12-05", 20)];
+    expect(methodShift(points, "2026-11-28", [annotation])).toBeNull();
+    expect(methodShift([point("2026-11-28", 10, "v2"), points[1] ?? point("2026-12-05", 20)], "2026-11-28", [])).toBeNull();
+    expect(methodShift(points, "2026-11-01", [annotation])).toBeNull();
+    expect(methodShift([point("2026-12-05", null)], "2026-12-05", [annotation])).toBeNull();
+  });
+});
+
+describe("compositeSeries", () => {
+  it("averages only non-null scores per date, rounds to one decimal, sorts, and never carries forward", () => {
+    expect(compositeSeries([
+      { date: "2026-12-05", score: 0 }, { date: "2026-12-05", score: 10 }, { date: "2026-12-05", score: 10 }, { date: "2026-12-05", score: null },
+      { date: "2026-12-03", score: 40 }, { date: "2026-12-04", score: null },
+    ])).toEqual([{ date: "2026-12-03", average: 40, n: 1 }, { date: "2026-12-05", average: 6.7, n: 3 }]);
+    expect(compositeSeries([])).toEqual([]);
+  });
+});
+
+describe("biggestMovers", () => {
+  const histories = {
+    young: [point("2026-12-01", 10), point("2026-12-05", 50)],
+    falling: [point("2026-11-27", 90), point("2026-11-29", 60), point("2026-12-05", 40)],
+    changed: [point("2026-11-28", 10, "v2"), point("2026-12-05", 40)],
+    restated: [point("2026-11-28", 10), point("2026-12-05", 30, CURRENT_METHOD_VERSION, true)],
+    unchanged: [point("2026-11-28", 40), point("2026-12-05", 40)],
+    unavailable: [point("2026-11-28", null), point("2026-12-05", 40)],
+  };
+  it("skips young, null-only baseline and zero-delta histories; sorts absolute changes and flags method changes", () => {
+    expect(biggestMovers(histories)).toEqual([
+      { domain: "falling", delta: -50, from: "2026-11-27", to: "2026-12-05", methodChange: false },
+      { domain: "changed", delta: 30, from: "2026-11-28", to: "2026-12-05", methodChange: true },
+      { domain: "restated", delta: 20, from: "2026-11-28", to: "2026-12-05", methodChange: true },
+    ]);
+  });
+  it("honors custom windows and limits and ignores a trailing null latest point", () => {
+    expect(biggestMovers(histories, 7, 1)).toEqual([{ domain: "falling", delta: -50, from: "2026-11-27", to: "2026-12-05", methodChange: false }]);
+    expect(biggestMovers({ young: [...histories.young, point("2026-12-06", null)] }, 1)).toEqual([{ domain: "young", delta: 40, from: "2026-12-01", to: "2026-12-05", methodChange: false }]);
+    expect(biggestMovers(histories, 30)).toEqual([]);
+    expect(biggestMovers({}, 7)).toEqual([]);
+  });
+});

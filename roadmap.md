@@ -78,3 +78,9 @@
 
 - [x] Add the supplied capped, cached reader and wire parallel official records with dated-evidence precedence.
 - [x] All 268 tests and preview checks pass; Siemens public feed verified (25 advisories, 16 dated fixes); commit without publishing.
+
+# Score history — slice 1
+
+- [x] Add private daily history and methodology annotation tables with service-role-only access.
+- [x] Add pure snapshot, change, methodology, composite, and mover helpers without research calls.
+- [x] Run all 282 tests and verify service-only access; commit without publishing, with recording jobs and UI deferred to later slices.

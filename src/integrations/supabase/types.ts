@@ -294,6 +294,83 @@ export type Database = {
         }
         Relationships: []
       }
+      methodology_annotations: {
+        Row: {
+          description: string
+          effective_at: string
+          impacts: NonNullable<Json>
+          key: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          description: string
+          effective_at: string
+          impacts?: NonNullable<Json>
+          key: string
+          title: string
+        }
+        Update: {
+          description?: string
+          effective_at?: string
+          impacts?: NonNullable<Json>
+          key?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      score_history: {
+        Row: {
+          agentic: number | null
+          deployment: number | null
+          domain: string
+          incomplete: boolean
+          method_version: string
+          recorded_at: string
+          reliability: number | null
+          restated: boolean
+          score: number | null
+          security: number | null
+          snapshot_date: string
+          source: string
+          vulnerabilities: number | null
+          weights: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          agentic?: number | null
+          deployment?: number | null
+          domain: string
+          incomplete?: boolean
+          method_version: string
+          recorded_at?: string
+          reliability?: number | null
+          restated?: boolean
+          score?: number | null
+          security?: number | null
+          snapshot_date: string
+          source: string
+          vulnerabilities?: number | null
+          weights: NonNullable<Json>
+        }
+        Update: {
+          agentic?: number | null
+          deployment?: number | null
+          domain?: string
+          incomplete?: boolean
+          method_version?: string
+          recorded_at?: string
+          reliability?: number | null
+          restated?: boolean
+          score?: number | null
+          security?: number | null
+          snapshot_date?: string
+          source?: string
+          vulnerabilities?: number | null
+          weights?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       score_queue: {
         Row: {
           attempts: number
