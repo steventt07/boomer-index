@@ -1,4 +1,5 @@
 // Deterministic Boomer Index scoring. Pure: no network, no I/O.
+import { classifyIncident, isIncidentSubject } from "./incidents";
 export type Signal = { text: string; sourceUrl: string };
 export type MetricKey = "security" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
 export type Metric = {
@@ -84,12 +85,11 @@ const parseDate = (s: Nullable<string>) => {
 };
 
 export function filterNews(articles: NewsArticle[], companyName: string): NewsArticle[] {
-  const name = companyName.toLowerCase();
   const seen = new Set<string>();
   return articles.filter((a) => {
     if (!a || !isUrl(a.url) || typeof a.title !== "string") return false;
     const t = a.title.toLowerCase();
-    if (!t.includes(name) || !BREACH_WORDS.some((w) => t.includes(w))) return false;
+    if (!BREACH_WORDS.some((w) => t.includes(w)) || !isIncidentSubject(a.title, companyName)) return false;
     if (seen.has(a.url)) return false;
     seen.add(a.url);
     return true;
@@ -117,6 +117,9 @@ function metric(key: MetricKey, score: number | null, explanation: string, signa
 }
 
 export function scoreSecurity(r: Research, news: NewsArticle[], now: number, sec: SecIncidentFiling[] = []): Metric {
+  const split = splitIncidents(r, news);
+  r = split.research;
+  news = split.news;
   const breaches = (r.breaches ?? []).filter((b) => b && isUrl(b.source));
   const stories = groupStories(news);
   const sp = r.security_program ?? {};
@@ -186,6 +189,31 @@ export function scoreVulnerabilities(r: Research, now: number, nvd: NvdRecords |
   const avg = days.length ? days.reduce((a, b) => a + b, 0) / days.length : null;
   if (avg !== null && avg > 90) s += 20;
   return metric("vulnerabilities", s, `${unpatched} of ${known.length} recent CVEs unpatched${avg !== null ? `, avg ${Math.round(avg)} days to fix` : ""}.${nvdNote}`, signals);
+}
+
+// Availability items (outages, delays, availability reports) leave Security and become
+// Reliability outage signals; an outage already listed (same source URL) is not duplicated.
+export function splitIncidents(r: Research, news: NewsArticle[]): { research: Research; news: NewsArticle[] } {
+  const isAvail = (t: Nullable<string>) => !!t && classifyIncident(t) === "availability";
+  const moved = (r.breaches ?? []).filter((b) => b && isUrl(b.source) && isAvail(b.summary));
+  const movedNews = news.filter((a) => a && isUrl(a.url) && isAvail(a.title));
+  if (!moved.length && !movedNews.length) return { research: r, news };
+  const existing = (r.reliability?.notable_outages ?? []).filter(Boolean);
+  const seen = new Set(existing.map((o) => o!.source));
+  const extra: Array<{ date?: Nullable<string>; summary?: Nullable<string>; source?: Nullable<string> }> = [];
+  for (const o of [...moved.map((b) => ({ date: b!.date, summary: b!.summary, source: b!.source })), ...movedNews.map((a) => ({ date: a.published_at, summary: a.title, source: a.url }))]) {
+    if (seen.has(o.source)) continue;
+    seen.add(o.source);
+    extra.push(o);
+  }
+  return {
+    research: {
+      ...r,
+      breaches: (r.breaches ?? []).filter((b) => !moved.includes(b)),
+      reliability: { ...(r.reliability ?? {}), notable_outages: [...existing, ...extra] },
+    },
+    news: news.filter((a) => !movedNews.includes(a)),
+  };
 }
 
 export function scoreReliability(r: Research, now: number): Metric {
@@ -318,6 +346,7 @@ export function combine(metrics: Metric[]): { score: number | null; incomplete: 
 }
 
 export function buildScore(r: Research, news: NewsArticle[], now: number, official: OfficialRecords = {}) {
+  ({ research: r, news } = splitIncidents(r, news));
   const metrics = [
     scoreSecurity(r, news, now, official.sec ?? []),
     scoreAgentic(r),

@@ -40,15 +40,16 @@ describe("public feed mapping", () => {
 });
 
 describe("automatic score cap configuration", () => {
-  it("defaults to 50 per UTC day", () => {
-    expect(autoScoreDailyCap(undefined)).toBe(50);
-    expect(autoScoreDailyCap("not-a-number")).toBe(50);
+  it("defaults to 100 per UTC day and never exceeds 100", () => {
+    expect(autoScoreDailyCap(undefined)).toBe(100);
+    expect(autoScoreDailyCap("abc")).toBe(100);
+    expect(autoScoreDailyCap("600")).toBe(100);
   });
 
   it("accepts a non-negative integer override", () => {
     expect(autoScoreDailyCap("12")).toBe(12);
     expect(autoScoreDailyCap("0")).toBe(0);
-    expect(autoScoreDailyCap("1.5")).toBe(50);
+    expect(autoScoreDailyCap("1.5")).toBe(100);
   });
 });
 

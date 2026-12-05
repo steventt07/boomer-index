@@ -1,3 +1,4 @@
+import { isIncidentSubject } from "./incidents";
 export type PublicFeedRow = {
   companyName: string;
   domain: string | null;
@@ -122,16 +123,19 @@ export function resolveNewsCompany(title: string, recentVendors: string[]): Vend
 
   const match = [...candidates.entries()]
     .sort((a, b) => b[0].length - a[0].length)
-    .find(([alias]) => titleNames(title, alias));
+    .find(([alias]) => titleNames(title, alias) && isIncidentSubject(title, alias));
   if (!match) return null;
   const resolution = resolveVendor(match[1]);
   return resolution.skipped ? null : resolution;
 }
 
+export const AUTO_SCORE_MAX = 100;
+
 export function autoScoreDailyCap(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === "") return 50;
+  // Hard max: the env value can only lower the cap, never raise it above 100.
+  if (raw === undefined || raw.trim() === "") return AUTO_SCORE_MAX;
   const value = Number(raw);
-  return Number.isInteger(value) && value >= 0 ? value : 50;
+  return Number.isInteger(value) && value >= 0 ? Math.min(AUTO_SCORE_MAX, value) : AUTO_SCORE_MAX;
 }
 
 export const MAX_ATTEMPTS = 3;
