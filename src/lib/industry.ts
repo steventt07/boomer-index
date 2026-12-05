@@ -7,6 +7,14 @@ export const INDUSTRY_CATEGORIES = [
 export type IndustryCategory = (typeof INDUSTRY_CATEGORIES)[number];
 export const UNCATEGORIZED_LABEL = "Uncategorized";
 
+export function industryStorage(eic: unknown) {
+  return {
+    industry: normalizeIndustry(eic),
+    industry_raw: Array.isArray(eic) ? JSON.stringify(eic) : null,
+    industry_checked_at: new Date().toISOString(),
+  };
+}
+
 export function normalizeIndustry(eic: unknown): IndustryCategory | null {
   if (!Array.isArray(eic) || eic.length === 0) return null;
   const first: unknown = eic[0];

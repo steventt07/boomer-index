@@ -342,6 +342,16 @@ export type Database = {
         Args: { p_name: string; p_owner: string }
         Returns: undefined
       }
+      set_lookup_industry: {
+        Args: {
+          p_checked_at?: string
+          p_checked_only?: boolean
+          p_domain: string
+          p_industry?: string
+          p_raw?: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

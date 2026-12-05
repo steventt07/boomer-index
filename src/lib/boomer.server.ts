@@ -1,5 +1,5 @@
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
-import { normalizeIndustry } from "./industry";
+import { industryStorage } from "./industry";
 import { buildScore, filterNews, type BoomerResult, type ChangelogPage, type NewsArticle, type Research } from "./scoring";
 
 const API = "https://api.context.dev/v1";
@@ -47,6 +47,15 @@ async function post(path: string, key: string, body: unknown, ms: number) {
 const researchTask = (title: string, domain: string) =>
   `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server. Use null when unknown. Every signal must cite a source URL.`;
 const answersBody = (task: string) => ({ mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT });
+
+type Brand = { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }>; industries?: { eic?: unknown } | null };
+
+export async function retrieveBrand(body: unknown, timeout = 20_000) {
+  const key = process.env["CONTEXT_DEV_API_KEY"];
+  if (!key) return { status: 503, ok: false, brand: null };
+  const response = await post("/brand/retrieve", key, body, timeout);
+  return { status: response.status, ok: response.ok, brand: (response.json?.["brand"] ?? null) as Brand | null };
+}
 
 async function readChangelog(url: string, key: string): Promise<ChangelogPage | null> {
   try {
@@ -113,18 +122,16 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     // A domain is enough to start the slow research step right away, alongside the company lookup.
     const earlyAnswers = input.kind === "domain" ? post("/web/answers", key, answersBody(researchTask(input.value, input.value)), 85_000) : null;
     earlyAnswers?.catch(() => undefined);
-    const brandRes = await post("/brand/retrieve", key, brandBody, 20_000);
-    const brand = (brandRes.json?.["brand"] ?? null) as { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }>; industries?: { eic?: unknown } | null } | null;
+    const brandRes = await retrieveBrand(brandBody);
+    const brand = brandRes.brand;
     if (brandRes.status === 402 || brandRes.status === 429)
       return { ok: false, code: "provider_quota", message: "Our research provider is at its limit. Please try again tomorrow." };
     if (!brandRes.ok || !brand?.domain) return { ok: false, code: "not_found", message: "Couldn't find that company. Try its domain, like okta.com." };
     const domain = brand.domain.toLowerCase().replace(/^www\./, "");
     const title = brand.title?.trim() || domain;
     const logo = brand.logos?.find((l) => (l.type === "icon" || l.type === "logo") && l.url)?.url ?? null;
-    const eic = brand.industries?.eic;
-    const industry = normalizeIndustry(eic);
-    const industryRaw = Array.isArray(eic) ? JSON.stringify(eic) : null;
-    const industryCheckedAt = new Date().toISOString();
+    const industryFields = industryStorage(brand.industries?.eic);
+    const { industry } = industryFields;
     await supabaseAdmin.from("lookup_aliases").upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
 
     // Cache may exist under the resolved domain
@@ -134,9 +141,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
         const saved = { ...(hit.result as unknown as BoomerResult), industry };
         await supabaseAdmin.from("lookups").update({
           result: saved as never,
-          industry,
-          industry_raw: industryRaw,
-          industry_checked_at: industryCheckedAt,
+          ...industryFields,
         }).eq("domain", domain);
         return { ok: true, result: { ...saved, cached: true } };
       }
@@ -178,9 +183,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       score: result.score,
       incomplete: result.incomplete,
       scored_at: result.researchedAt,
-      industry,
-      industry_raw: industryRaw,
-      industry_checked_at: industryCheckedAt,
+      ...industryFields,
     });
     return { ok: true, result };
   } catch (e) {

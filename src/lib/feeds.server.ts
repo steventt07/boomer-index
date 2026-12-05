@@ -250,12 +250,12 @@ export async function ingestPublicFeeds(): Promise<IngestSummary | null> {
   });
 }
 
-export async function drainScoreQueue(limit = 2): Promise<DrainSummary | null> {
+export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void>): Promise<DrainSummary | null> {
   if (!process.env["CONTEXT_DEV_API_KEY"]) return { drained: 0, reason: "missing_api_key" };
   const boundedLimit = Math.max(0, Math.min(5, Math.floor(limit)));
   if (boundedLimit === 0) return { drained: 0, reason: "empty_limit" };
 
-  return withLease("score-drain", 300, async (supabase) => {
+  return withLease("score-drain", afterDrain ? 900 : 300, async (supabase) => {
     const cap = autoScoreDailyCap(process.env["AUTO_SCORE_DAILY_CAP"]);
     const staleRunning = new Date(Date.now() - 15 * 60_000).toISOString();
     const recoveredAt = new Date().toISOString();
@@ -348,6 +348,7 @@ export async function drainScoreQueue(limit = 2): Promise<DrainSummary | null> {
       break;
     }
     console.info(`[feed] Auto-score drain completed ${drained} fresh lookups; stop reason: ${reason}; daily cap: ${cap}`);
+    if (afterDrain) await afterDrain();
     return { drained, reason };
   });
 }

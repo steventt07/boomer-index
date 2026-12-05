@@ -1,0 +1,38 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Route } from "@/routes/api/public/jobs/drain-score-queue";
+
+const jobs = vi.hoisted(() => ({
+  auth: vi.fn(async (_request: Request): Promise<Response | null> => null),
+  backfill: vi.fn(async (_limit: number) => ({ checked: 25, categorized: 22, uncategorized: 2, failed: 1 })),
+  drain: vi.fn(async (_limit: number, afterDrain: () => Promise<void>) => {
+    await afterDrain(); return { drained: 0, reason: "queue_empty" };
+  }),
+  logos: vi.fn(async (_limit: number) => 0),
+}));
+vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (config: unknown) => config }));
+vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: jobs.auth }));
+vi.mock("@/lib/feeds.server", () => ({ drainScoreQueue: jobs.drain }));
+vi.mock("@/lib/logos.server", () => ({ fillMissingLogos: jobs.logos }));
+vi.mock("@/lib/industry-backfill.server", () => ({
+  backfillIndustries: jobs.backfill,
+  emptyIndustryCounts: () => ({ checked: 0, categorized: 0, uncategorized: 0, failed: 0 }),
+}));
+const handler = (Route as unknown as { server: { handlers: { POST: (arg: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
+afterEach(() => { vi.clearAllMocks(); });
+
+describe("industry backfill scheduled callback", () => {
+  it("runs a 25-row backfill after draining and returns all four counts", async () => {
+    const response = await handler({ request: new Request("http://localhost/api/public/jobs/drain-score-queue", { method: "POST" }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, summary: { drained: 0, reason: "queue_empty" }, logos: 0, checked: 25, categorized: 22, uncategorized: 2, failed: 1 });
+    expect(jobs.drain).toHaveBeenCalledWith(5, expect.any(Function));
+    expect(jobs.backfill).toHaveBeenCalledWith(25);
+  });
+  it("rejects untrusted callers before any paid work", async () => {
+    jobs.auth.mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
+    const response = await handler({ request: new Request("http://localhost/api/public/jobs/drain-score-queue", { method: "POST" }) });
+    expect(response.status).toBe(401);
+    expect(jobs.drain).not.toHaveBeenCalled();
+    expect(jobs.backfill).not.toHaveBeenCalled();
+  });
+});

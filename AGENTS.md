@@ -31,6 +31,7 @@ use the editor.
 
 ## Project rules
 - Company industry normalization lives in browser-safe `src/lib/industry.ts` and uses only the first brand EIC entry, stored alongside fresh lookup results; why: industry display must not guess, add provider calls, or affect scores.
+- Industry backfill lives in `src/lib/industry-backfill.server.ts`, reuses brand retrieval/storage, and atomically patches cached JSON through a service-only RPC under backfill and scheduled drain leases; why: retry-safe capped batches must not overwrite scores or overlap paid calls.
 - Boomer Index scoring lives in pure `src/lib/scoring.ts` with tests in `src/test/scoring.test.ts`; why: weights/rules are fixed business logic and must stay deterministic.
 - context.dev calls run only in `src/lib/boomer.server.ts`; visitor searches use `boomerScore`, while feed jobs use its server helpers (not Supabase edge functions — this stack uses createServerFn and authenticated server routes); why: keeps `CONTEXT_DEV_API_KEY` server-side.
 - Public feed persistence and queue orchestration live in `src/lib/feeds.server.ts`, with conservative vendor mapping and feed-only types in `src/lib/feeds.ts`; why: scheduled and on-visit jobs share one capped, idempotent pipeline without changing visitor search.

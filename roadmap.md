@@ -37,3 +37,11 @@
 - [x] Show industry on the score page, including Uncategorized for older results.
 - [x] Run industry and regression tests and verify fresh and saved results on mobile.
 - Industry filters and backfill are outside this step.
+
+# Company industry — step 2
+
+- [x] Reuse brand retrieval and industry normalization for unchecked saved lookups only.
+- [x] Add capped, three-at-a-time backfill with retryable failures and quota stops.
+- [x] Patch cached industry atomically and run after scheduled draining under leases.
+- [x] Test backfill and callback behavior and verify one real saved result.
+- Industry UI filters are outside this step.
