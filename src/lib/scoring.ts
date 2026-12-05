@@ -281,13 +281,27 @@ export function scoreDeployment(r: Research, page: ChangelogPage | null = null, 
 
 export function scoreAgentic(r: Research): Metric {
   const a = r.agentic ?? {};
-  const src = firstUrl(a.sources);
-  const vals = { api: a.public_api ?? null, oas: a.openapi_docs ?? null, mcp: a.mcp_server ?? null };
-  if ((vals.api === null && vals.oas === null && vals.mcp === null) || !src) return metric("agentic", null, "No public info on APIs or MCP.", []);
-  const label = (v: boolean | null, what: string) => (v === true ? `${what}: found` : `${what}: not found publicly`);
-  const signals = [label(vals.api, "Public API"), label(vals.oas, "OpenAPI docs"), label(vals.mcp, "MCP server")].map((text) => ({ text, sourceUrl: src }));
-  const s = 100 - (vals.api === true ? 35 : 0) - (vals.oas === true ? 25 : 0) - (vals.mcp === true ? 40 : 0);
-  return metric("agentic", s, str(a.notes) ?? "Public API, OpenAPI docs and an MCP server each make it easier for AI agents to work with.", signals);
+  const sources = (a.sources ?? []).filter(isUrl);
+  const claims = [
+    { label: "Public API", value: a.public_api ?? null, keywords: ["api", "developer", "docs", "graphql"], penalty: 35 },
+    { label: "OpenAPI docs", value: a.openapi_docs ?? null, keywords: ["openapi", "swagger", "api-catalog", "spec"], penalty: 25 },
+    { label: "MCP server", value: a.mcp_server ?? null, keywords: ["mcp"], penalty: 40 },
+  ].map((claim) => ({
+    ...claim,
+    source: claim.value === true ? (sources.find((url) => claim.keywords.some((keyword) => url.toLowerCase().includes(keyword))) ?? null) : null,
+  }));
+  const sourced = claims.filter((claim) => claim.value === true && claim.source);
+  const explicitlyFalse = claims.filter((claim) => claim.value === false);
+  if (!sourced.length && !explicitlyFalse.length) return metric("agentic", null, "No sourced public info on APIs or MCP.", []);
+
+  const signals = sourced.map((claim) => ({ text: `${claim.label}: found`, sourceUrl: claim.source! }));
+  const s = 100 - sourced.reduce((total, claim) => total + claim.penalty, 0);
+  const parts: string[] = [];
+  if (sourced.length) parts.push(`${sourced.map((claim) => claim.label).join(" and ")} found in the sources checked.`);
+  if (explicitlyFalse.length) parts.push(`No ${explicitlyFalse.map((claim) => claim.label).join(" or ")} found in the sources checked.`);
+  const unknown = claims.filter((claim) => claim.value === null || (claim.value === true && !claim.source));
+  if (unknown.length) parts.push(`${unknown.map((claim) => claim.label).join(" and ")} status unknown in the sources checked.`);
+  return metric("agentic", s, parts.join(" "), signals);
 }
 
 /** Applies fixed weights + reweighting rule. Mutates usedWeight. */

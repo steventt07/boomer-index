@@ -32,7 +32,7 @@ describe("Boomer Index scoring", () => {
     const r = buildScore(
       {
         breaches: [{ date: "2022-01-01", summary: "x", source: src }],
-        agentic: { public_api: true, openapi_docs: true, mcp_server: true, sources: [src] },
+        agentic: { public_api: true, openapi_docs: true, mcp_server: true, sources: ["https://example.com/api-mcp-openapi"] },
       },
       [],
       NOW,
@@ -63,8 +63,52 @@ describe("Boomer Index scoring", () => {
     expect(m.score).toBe(70);
   });
 
-  it("agentic formula", () => {
-    expect(scoreAgentic({ agentic: { public_api: true, openapi_docs: false, mcp_server: null, sources: [src] } }).score).toBe(65);
+  it("agentic formula counts only true claims with a matching source", () => {
+    const m = scoreAgentic({
+      agentic: {
+        public_api: true,
+        openapi_docs: true,
+        mcp_server: true,
+        sources: ["https://example.com/developers/api", "https://example.com/openapi.json", "https://example.com/mcp"],
+      },
+    });
+    expect(m.score).toBe(0);
+    expect(m.signals.map((s) => s.sourceUrl)).toEqual([
+      "https://example.com/developers/api",
+      "https://example.com/openapi.json",
+      "https://example.com/mcp",
+    ]);
+  });
+
+  it("drops agentic claims supported only by an unrelated security page", () => {
+    const m = scoreAgentic({
+      agentic: {
+        public_api: true,
+        openapi_docs: false,
+        mcp_server: true,
+        sources: ["https://linear.app/security/vulnerability"],
+      },
+    });
+    expect(m.score).toBe(100);
+    expect(m.signals).toEqual([]);
+    expect(m.explanation).toContain("No OpenAPI docs found");
+    expect(m.explanation).toContain("Public API and MCP server status unknown");
+    expect(m.explanation).not.toContain("Public API and MCP server not found");
+  });
+
+  it("returns no agentic data when true claims are unsourced and the rest are unknown", () => {
+    const m = scoreAgentic({ agentic: { public_api: true, openapi_docs: null, mcp_server: null, sources: [src] } });
+    expect(m.score).toBeNull();
+    expect(m.noData).toBe(true);
+    expect(m.signals).toEqual([]);
+  });
+
+  it("scores explicit agentic negatives as 100 without emitting absence signals", () => {
+    const m = scoreAgentic({ agentic: { public_api: false, openapi_docs: false, mcp_server: null, sources: [] } });
+    expect(m.score).toBe(100);
+    expect(m.signals).toEqual([]);
+    expect(m.explanation).toContain("No Public API or OpenAPI docs found");
+    expect(m.explanation).toContain("MCP server status unknown");
   });
 
   it("cadence mapping", () => {
