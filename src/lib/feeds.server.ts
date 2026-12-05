@@ -4,6 +4,8 @@ import { isUrl } from "./scoring";
 import {
   autoScoreDailyCap,
   dedupeFeedItems,
+  MAX_ATTEMPTS,
+  maxAttemptsReached,
   resolveNewsCompany,
   resolveVendor,
   type PublicFeedRow,
@@ -187,9 +189,10 @@ async function queueFeedCompanies(supabase: AdminClient, rows: FeedInsert[], now
   if (queued.error) throw queued.error;
 
   const complete = new Set((cached.data ?? []).map((row) => row.domain));
-  const running = new Set((queued.data ?? []).filter((row) => row.status === "running").map((row) => row.domain));
+  // Failed rows stay failed on later ingests; only an explicit manual retry should reset them.
+  const preserved = new Set((queued.data ?? []).filter((row) => row.status === "running" || row.status === "failed").map((row) => row.domain));
   const upserts = domains
-    .filter((domain) => !complete.has(domain) && !running.has(domain))
+    .filter((domain) => !complete.has(domain) && !preserved.has(domain))
     .map((domain) => ({
       domain,
       company_name: companies.get(domain)!,
@@ -260,12 +263,29 @@ export async function drainScoreQueue(limit = 2): Promise<DrainSummary | null> {
   return withLease("score-drain", 300, async (supabase) => {
     const cap = autoScoreDailyCap(process.env["AUTO_SCORE_DAILY_CAP"]);
     const staleRunning = new Date(Date.now() - 15 * 60_000).toISOString();
+    const recoveredAt = new Date().toISOString();
+    const { error: exhaustedRecoveryError } = await supabase
+      .from("score_queue")
+      .update({ status: "failed", last_error: "max_attempts", updated_at: recoveredAt })
+      .eq("status", "running")
+      .lt("updated_at", staleRunning)
+      .gte("attempts", MAX_ATTEMPTS);
+    if (exhaustedRecoveryError) throw exhaustedRecoveryError;
     const { error: recoveryError } = await supabase
       .from("score_queue")
-      .update({ status: "queued", updated_at: new Date().toISOString() })
+      .update({ status: "queued", updated_at: recoveredAt })
       .eq("status", "running")
-      .lt("updated_at", staleRunning);
+      .lt("updated_at", staleRunning)
+      .lt("attempts", MAX_ATTEMPTS);
     if (recoveryError) throw recoveryError;
+
+    // Exhaust existing queued rows before selection so they never claim another daily slot.
+    const { error: exhaustedQueuedError } = await supabase
+      .from("score_queue")
+      .update({ status: "failed", last_error: "max_attempts", updated_at: recoveredAt })
+      .eq("status", "queued")
+      .gte("attempts", MAX_ATTEMPTS);
+    if (exhaustedQueuedError) throw exhaustedQueuedError;
 
     let drained = 0;
     let reason = "queue_empty";
@@ -274,6 +294,7 @@ export async function drainScoreQueue(limit = 2): Promise<DrainSummary | null> {
         .from("score_queue")
         .select("domain, company_name, attempts")
         .eq("status", "queued")
+        .lt("attempts", MAX_ATTEMPTS)
         .order("created_at", { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -302,9 +323,10 @@ export async function drainScoreQueue(limit = 2): Promise<DrainSummary | null> {
         break;
       }
 
+      const attempts = item.attempts + 1;
       const { error: runningError } = await supabase
         .from("score_queue")
-        .update({ status: "running", attempts: item.attempts + 1, updated_at: new Date().toISOString() })
+        .update({ status: "running", attempts, updated_at: new Date().toISOString() })
         .eq("domain", item.domain);
       if (runningError) throw runningError;
 
@@ -317,11 +339,16 @@ export async function drainScoreQueue(limit = 2): Promise<DrainSummary | null> {
       }
 
       const retryable = result.code === "provider_quota" || result.code === "rate_limited" || result.code === "research_failed" || result.code === "upstream_error";
+      const stoppedForAttempts = retryable && maxAttemptsReached(attempts);
       await supabase
         .from("score_queue")
-        .update({ status: retryable ? "queued" : "failed", last_error: result.code, updated_at: new Date().toISOString() })
+        .update({
+          status: retryable && !stoppedForAttempts ? "queued" : "failed",
+          last_error: stoppedForAttempts ? "max_attempts" : result.code,
+          updated_at: new Date().toISOString(),
+        })
         .eq("domain", item.domain);
-      reason = result.code;
+      reason = stoppedForAttempts ? "max_attempts" : result.code;
       if (result.code === "provider_quota") await stopAutoScoreForDay(supabase, "context.dev returned 402 or 429 during automatic scoring");
       break;
     }

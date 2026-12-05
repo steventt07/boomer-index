@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoScoreDailyCap, dedupeFeedItems, resolveNewsCompany, resolveVendor, type StoredFeedItem } from "@/lib/feeds";
+import { autoScoreDailyCap, dedupeFeedItems, MAX_ATTEMPTS, maxAttemptsReached, resolveNewsCompany, resolveVendor, type StoredFeedItem } from "@/lib/feeds";
 
 const item = (overrides: Partial<StoredFeedItem>): StoredFeedItem => ({
   company_name: "Cisco",
@@ -49,5 +49,16 @@ describe("automatic score cap configuration", () => {
     expect(autoScoreDailyCap("12")).toBe(12);
     expect(autoScoreDailyCap("0")).toBe(0);
     expect(autoScoreDailyCap("1.5")).toBe(50);
+  });
+});
+
+describe("automatic score attempt limit", () => {
+  it("allows attempts one and two, then stops at three", () => {
+    expect(MAX_ATTEMPTS).toBe(3);
+    expect(maxAttemptsReached(0)).toBe(false);
+    expect(maxAttemptsReached(1)).toBe(false);
+    expect(maxAttemptsReached(2)).toBe(false);
+    expect(maxAttemptsReached(3)).toBe(true);
+    expect(maxAttemptsReached(19)).toBe(true);
   });
 });

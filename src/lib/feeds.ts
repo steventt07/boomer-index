@@ -134,6 +134,12 @@ export function autoScoreDailyCap(raw: string | undefined): number {
   return Number.isInteger(value) && value >= 0 ? value : 50;
 }
 
+export const MAX_ATTEMPTS = 3;
+
+export function maxAttemptsReached(attempts: number): boolean {
+  return attempts >= MAX_ATTEMPTS;
+}
+
 export function dedupeFeedItems<T extends StoredFeedItem>(items: T[]): Array<T & { moreCount: number }> {
   const groups = new Map<string, T[]>();
   for (const item of items) {
