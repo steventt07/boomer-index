@@ -24,7 +24,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v7-subprocessor-hacks",
+  methodVersion: "v8-hygiene-kev",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -118,13 +118,12 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v7")).toBeInTheDocument();
+    expect(screen.getByText("v8")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
 
-    // 5-metric strip links straight to each metric card (Security spans full width on mobile)
+    // Overview metric links jump straight to each metric card
     const securityLink = screen.getByRole("link", { name: /Security/i });
     expect(securityLink).toHaveAttribute("href", "#metric-security");
-    expect(securityLink).toHaveClass("col-span-2", "sm:col-span-1");
     expect(screen.getByRole("link", { name: /Vulns/i })).toHaveAttribute(
       "href",
       "#metric-vulnerabilities",
@@ -148,22 +147,23 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v7" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh to v8" })).not.toBeInTheDocument();
 
-    // Share button opens scorecard modal with PNG/SVG/Markdown export actions
+    // Share button opens scorecard modal with PNG/SVG/Markdown/README export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
     expect(screen.getByText("Share Acme Cloud scorecard")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download PNG" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download SVG" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy Markdown" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy SVG badge" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy live README badge" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("button", { name: "Close company report" }));
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v7 queued badge and Refresh to v7 trigger when methodVersion is older or absent", () => {
+  it("shows pre-v8 queued badge and Refresh to v8 trigger when methodVersion is older or absent", () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -175,8 +175,8 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v7 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v7" }));
+    expect(screen.getByText("pre-v8 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v8" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
 

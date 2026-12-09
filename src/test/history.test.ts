@@ -22,19 +22,19 @@ describe("snapshotMethod", () => {
 });
 
 describe("historyRowFromResult", () => {
-  const keys: MetricKey[] = ["security", "agentic", "deployment", "vulnerabilities", "reliability"];
+  const keys: MetricKey[] = ["security", "hygiene", "agentic", "deployment", "vulnerabilities", "reliability"];
   const result: BoomerResult = {
     company: { domain: "example.test", name: "Test fixture", logo: null },
     industry: null, score: 42, incomplete: false, missingMetrics: [], researchedAt: "2026-12-05T00:00:00Z", cached: true,
-    metrics: keys.map((key, index) => ({ key, name: key, baseWeight: index === 0 ? 60 : 10, usedWeight: index === 0 ? 60 : index === 2 ? 0 : 40 / 3, score: index * 10, noData: index === 2, explanation: "", signals: [] })),
+    metrics: keys.map((key, index) => ({ key, name: key, baseWeight: index === 0 ? 50 : 10, usedWeight: index === 0 ? 60 : index === 3 ? 0 : 10, score: index * 10, noData: index === 3, explanation: "", signals: [] })),
   };
 
   it("mirrors stored scores and every actual weight without rounding or mutating the result", () => {
     const before = structuredClone(result);
     expect(historyRowFromResult(result, "scored", "2026-12-05T00:00:00Z")).toEqual({
       domain: "example.test", snapshotDate: "2026-12-05", score: 42, incomplete: false,
-      security: 0, agentic: 10, deployment: null, vulnerabilities: 30, reliability: 40,
-      weights: { security: 60, agentic: 40 / 3, deployment: 0, vulnerabilities: 40 / 3, reliability: 40 / 3 },
+      security: 0, hygiene: 10, agentic: 20, deployment: null, vulnerabilities: 40, reliability: 50,
+      weights: { security: 60, hygiene: 10, agentic: 10, deployment: 0, vulnerabilities: 10, reliability: 10 },
       source: "scored", methodVersion: CURRENT_METHOD_VERSION, restated: false,
     });
     expect(result).toEqual(before);

@@ -1,13 +1,13 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
-export const CURRENT_METHOD_VERSION = "v7-subprocessor-hacks";
+export const CURRENT_METHOD_VERSION = "v8-hygiene-kev";
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-09T12:00:00Z",
-  title: "v7 sub-processor hack contagion",
+  effectiveAt: "2026-12-09T18:00:00Z",
+  title: "v8 hygiene & KEV scoring",
   description:
-    "Adds a severity- and recency-weighted Security posture penalty (0–25 pts: Critical +14, High +9, Moderate +5, Low +2 within 12m, decaying over 5 years) when a company's public sub-processors suffer breaches. Missing or clean lists stay neutral (+0 pts).",
+    "Adds passive Email & web hygiene (15%: DMARC, SPF, security.txt, CAA, DNSSEC), rebalances weights to 40/15/15/10/10/10, adds active CISA KEV exploitation penalties (0–35 pts) to Vulnerabilities fixed, and caps non-security reweighting at 2x base weight.",
   impacts: [],
 };
 export function snapshotMethod(
@@ -26,6 +26,7 @@ export type HistoryRow = {
   score: number | null;
   incomplete: boolean;
   security: number | null;
+  hygiene: number | null;
   agentic: number | null;
   deployment: number | null;
   vulnerabilities: number | null;
@@ -54,10 +55,10 @@ export function historyRowFromResult(
   opts: { methodVersion?: string; restated?: boolean } = {},
 ): HistoryRow {
   const scores: Record<MetricKey, number | null> = {
-    security: null, agentic: null, deployment: null, vulnerabilities: null, reliability: null,
+    security: null, hygiene: null, agentic: null, deployment: null, vulnerabilities: null, reliability: null,
   };
   const weights: Record<MetricKey, number> = {
-    security: 0, agentic: 0, deployment: 0, vulnerabilities: 0, reliability: 0,
+    security: 0, hygiene: 0, agentic: 0, deployment: 0, vulnerabilities: 0, reliability: 0,
   };
   for (const metric of result.metrics) {
     scores[metric.key] = metric.noData ? null : metric.score;

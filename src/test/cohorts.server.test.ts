@@ -60,7 +60,7 @@ beforeEach(() => {
       score: 40,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v7-subprocessor-hacks",
+      method_version: "v8-hygiene-kev",
     },
     {
       domain: "anthropic.com",
@@ -69,7 +69,7 @@ beforeEach(() => {
       score: 20,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v7-subprocessor-hacks",
+      method_version: "v8-hygiene-kev",
     },
     {
       domain: "stripe.com",
@@ -78,7 +78,7 @@ beforeEach(() => {
       score: 14,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v7-subprocessor-hacks",
+      method_version: "v8-hygiene-kev",
     },
   ];
   mock.queue = [
@@ -148,9 +148,9 @@ describe("cohorts.server batching and queue interleaving", () => {
     expect(domains.filter((d) => d === "replicate.com")).toHaveLength(1);
   });
 
-  it("re-queues stale pre-v7 cohort lookups after unscored pending cohorts with attempts=0 and skips v7/active/failed", async () => {
+  it("re-queues stale pre-v8 cohort lookups after unscored pending cohorts with attempts=0 and skips v8/active/failed", async () => {
     mock.lookups = [
-      // Pre-v4 without queue row (eligible for fresh insert with ignoreDuplicates)
+      // Pre-v8 without queue row (eligible for fresh insert with ignoreDuplicates)
       {
         domain: "openai.com",
         name: "OpenAI",
@@ -160,7 +160,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         scored_at: "2026-12-01T00:00:00Z",
         method_version: null,
       },
-      // Pre-v4 with existing done queue row (eligible for reset upsert without ignoreDuplicates)
+      // Pre-v8 with existing done queue row (eligible for reset upsert without ignoreDuplicates)
       {
         domain: "stripe.com",
         name: "Stripe",
@@ -170,7 +170,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         scored_at: "2026-12-02T00:00:00Z",
         method_version: "v3-csaf",
       },
-      // Already v7-subprocessor-hacks complete & incomplete -> skipped
+      // Already v8-hygiene-kev complete & incomplete -> skipped
       {
         domain: "anthropic.com",
         name: "Anthropic",
@@ -178,7 +178,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: 20,
         incomplete: false,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v7-subprocessor-hacks",
+        method_version: "v8-hygiene-kev",
       },
       {
         domain: "coinbase.com",
@@ -187,7 +187,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: null,
         incomplete: true,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v7-subprocessor-hacks",
+        method_version: "v8-hygiene-kev",
       },
       // Pre-v4 but queued/running/failed -> skipped
       {

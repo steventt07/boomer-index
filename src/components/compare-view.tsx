@@ -11,6 +11,7 @@ import {
 
 const METRIC_ORDER: MetricKey[] = [
   "security",
+  "hygiene",
   "vulnerabilities",
   "deployment",
   "reliability",
@@ -311,7 +312,7 @@ export function CompareView({
       </div>
 
       <div className="mt-6 space-y-3">
-        <h3 className="font-display text-base font-bold">5-pillar breakdown (lower = fresher)</h3>
+        <h3 className="font-display text-base font-bold">6-pillar breakdown (lower = fresher)</h3>
         {METRIC_ORDER.map((key) => {
           const left = primary.metrics.find((m) => m.key === key);
           const right = secondary.metrics.find((m) => m.key === key);

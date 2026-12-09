@@ -28,6 +28,7 @@ const INITIAL_SIGNALS = 5;
 
 const SHORT_METRIC_LABELS: Record<MetricKey, string> = {
   security: "Security",
+  hygiene: "Hygiene",
   agentic: "Agentic",
   deployment: "Deploy",
   vulnerabilities: "Vulns",
@@ -330,14 +331,12 @@ export function ResultView({
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {r.metrics.map((m) => (
             <a
               key={m.key}
               href={`#metric-${m.key}`}
-              className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-background/70 p-3 text-left transition hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-2.5 ${
-                m.key === "security" ? "col-span-2 sm:col-span-1" : ""
-              }`}
+              className="group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-background/70 p-3 text-left transition hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-2.5"
             >
               <div className="flex items-baseline justify-between gap-1">
                 <span className="text-xs font-medium text-foreground">
@@ -422,13 +421,13 @@ export function ResultView({
         <p className="mt-4 rounded-xl border border-border bg-muted/60 p-4 text-sm text-muted-foreground">
           {allOthersMissing
             ? `No public data for ${missingOthers.map((m) => m.name).join(", ")} — the score is the security score alone.`
-            : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their weights were redistributed proportionally across all available metrics.`}
+            : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their weights were redistributed across all available metrics (capped at 2x per non-security metric, overflow routed to Security posture).`}
         </p>
       )}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {r.metrics.map((m) => (
-          <MetricCard key={m.key} m={m} wide={m.key === "security"} />
+          <MetricCard key={m.key} m={m} wide={m.key === "security" || m.key === "hygiene"} />
         ))}
       </div>
       {onOpenDeepScan && playbook.actions.length > 0 && (

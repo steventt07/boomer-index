@@ -1,0 +1,41 @@
+name: Wrong Score or Missing Evidence
+description: Dispute a company's Boomer Index score or report missing public records.
+title: "[Score Dispute] "
+labels: ["score-dispute"]
+body:
+  - type: input
+    id: domain
+    attributes:
+      label: Company Domain
+      placeholder: acme.com
+    validations:
+      required: true
+  - type: dropdown
+    id: metric
+    attributes:
+      label: Affected Metric
+      options:
+        - Overall score
+        - Security posture (40%)
+        - Email & web hygiene (15%)
+        - Vulnerabilities fixed (15%)
+        - Time to deployment (10%)
+        - Reliability (10%)
+        - Agentic readiness (10%)
+        - Sub-processor list / Blast radius
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Verifiable Public Source URLs
+      description: Link official public evidence (SEC filing, trust center, status feed, CVE.org timeline, DNS record, Disclose.io, FedRAMP). Claims without public URLs are not scored.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What looks wrong?
+      description: Explain what our current scorecard states and what the public record actually shows.
+    validations:
+      required: true

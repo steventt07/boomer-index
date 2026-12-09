@@ -1,0 +1,164 @@
+import { cookedLevel } from "./levels";
+import type { BoomerResult } from "./scoring";
+import type { PublicSubprocessors } from "./subprocessors.server";
+
+export const PUBLIC_CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
+};
+
+const CLEAN_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+
+export function normalizePublicDomain(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned =
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/^[a-z]+:\/\//, "")
+      .replace(/^www\./, "")
+      .split(/[/?#]/)[0]
+      ?.replace(/\.$/, "") ?? "";
+  if (!cleaned || cleaned.length > 253 || !CLEAN_DOMAIN_RE.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+export type TrustPolicyOptions = {
+  maxScore: number;
+  blockBreached: boolean;
+  blockCriticalSubprocessor: boolean;
+  allowIncomplete: boolean;
+};
+
+export type TrustPolicyEvaluation = {
+  domain: string;
+  companyName: string;
+  pass: boolean;
+  score: number | null;
+  incomplete: boolean;
+  verdict: string | null;
+  breached: boolean;
+  methodVersion: string | null;
+  researchedAt: string;
+  policy: TrustPolicyOptions;
+  reasons: string[];
+  breachedSubprocessors: Array<{
+    name: string;
+    severity: string | null;
+    points: number;
+  }>;
+  reportUrl: string;
+};
+
+function parseBoolParam(value: string | null | undefined, fallback: boolean): boolean {
+  if (value === null || value === undefined || value === "") return fallback;
+  const lower = value.trim().toLowerCase();
+  if (lower === "true" || lower === "1" || lower === "yes") return true;
+  if (lower === "false" || lower === "0" || lower === "no") return false;
+  return fallback;
+}
+
+export function parseTrustPolicyParams(params: {
+  maxScore?: string | number | null | undefined;
+  blockBreached?: string | boolean | null | undefined;
+  blockCriticalSubprocessor?: string | boolean | null | undefined;
+  allowIncomplete?: string | boolean | null | undefined;
+}): TrustPolicyOptions {
+  const parsedMax =
+    typeof params.maxScore === "number"
+      ? params.maxScore
+      : typeof params.maxScore === "string" && params.maxScore.trim() !== ""
+        ? Number(params.maxScore)
+        : 60;
+  const maxScore = Number.isFinite(parsedMax)
+    ? Math.max(0, Math.min(100, Math.round(parsedMax)))
+    : 60;
+
+  const blockBreached =
+    typeof params.blockBreached === "boolean"
+      ? params.blockBreached
+      : parseBoolParam(params.blockBreached, true);
+
+  const blockCriticalSubprocessor =
+    typeof params.blockCriticalSubprocessor === "boolean"
+      ? params.blockCriticalSubprocessor
+      : parseBoolParam(params.blockCriticalSubprocessor, false);
+
+  const allowIncomplete =
+    typeof params.allowIncomplete === "boolean"
+      ? params.allowIncomplete
+      : parseBoolParam(params.allowIncomplete, false);
+
+  return {
+    maxScore,
+    blockBreached,
+    blockCriticalSubprocessor,
+    allowIncomplete,
+  };
+}
+
+export function evaluateTrustPolicy(
+  result: BoomerResult,
+  subprocessors: PublicSubprocessors | null,
+  policy: TrustPolicyOptions,
+  origin = "https://boomerindex.com",
+): TrustPolicyEvaluation {
+  const secMetric = result.metrics.find((m) => m.key === "security");
+  const breached = Boolean(result.autoCookedReason || secMetric?.breachFloor);
+  const scored =
+    !result.incomplete && typeof result.score === "number" && Number.isFinite(result.score);
+  const verdict = scored ? cookedLevel(result.score!).name : null;
+  const breachedSubprocessors = (subprocessors?.vendors ?? [])
+    .filter((v) => (v.hackPoints ?? 0) > 0 || v.recentBreach)
+    .map((v) => ({
+      name: v.name,
+      severity: v.hackSeverity ?? null,
+      points: v.hackPoints ?? 0,
+    }));
+
+  const reasons: string[] = [];
+
+  if (!scored && !policy.allowIncomplete) {
+    reasons.push("Score is incomplete or unavailable under verified public signals.");
+  }
+
+  if (policy.blockBreached && breached) {
+    reasons.push(
+      result.autoCookedReason ??
+        "Confirmed security breach/hack in the last 5 years (Fully cooked floor active).",
+    );
+  }
+
+  if (scored && result.score! > policy.maxScore) {
+    reasons.push(`Score ${result.score}/100 exceeds policy threshold maxScore=${policy.maxScore}.`);
+  }
+
+  if (policy.blockCriticalSubprocessor) {
+    const critical = breachedSubprocessors.filter((v) => v.severity === "critical");
+    if (critical.length > 0) {
+      reasons.push(
+        `Critical breached sub-processor dependency detected: ${critical.map((c) => c.name).join(", ")}.`,
+      );
+    }
+  }
+
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  return {
+    domain: result.company.domain,
+    companyName: result.company.name,
+    pass: reasons.length === 0,
+    score: scored ? result.score : null,
+    incomplete: result.incomplete,
+    verdict,
+    breached,
+    methodVersion: result.methodVersion ?? null,
+    researchedAt: result.researchedAt,
+    policy,
+    reasons,
+    breachedSubprocessors,
+    reportUrl: `${cleanOrigin}/?company=${encodeURIComponent(result.company.domain)}`,
+  };
+}

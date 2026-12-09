@@ -12,7 +12,8 @@
 - **Leaderboard.** Saved scores, with industry filters and averages, cohort views (Fortune 500, AI Labs, YC companies), score histograms, and a CSV export.
 - **Daily Hacks Radar.** A feed of recently breached companies, built from Have I Been Pwned, SEC Form 8-K Item 1.05 filings, and attributed security-press RSS.
 - **Score history.** A daily chart for each company with 1D/1W/1M/All changes, plus an index-wide composite line, 7-day movers, and a changelog of methodology versions so you can tell a method change from a real move.
-- **Sub-processors.** Where a company publishes a sub-processor list, breaches on those vendors add a graduated severity- and recency-weighted Security posture penalty (`0–25` pts). Clean or missing lists stay neutral (`+0` pts).
+- **Sub-processors & N-Hop Blast Radius.** Where a company publishes a sub-processor list, breaches on those vendors add a graduated severity- and recency-weighted Security posture penalty (`0–25` pts). Clean or missing lists stay neutral (`+0` pts). The interactive Supply-Chain Shockwave Map traces direct (Hop 1) and cascading transitive (Hop 2+) vendor blast radii across indexed cohorts.
+- **Open APIs, Live README Badges & MCP Server.** Zero-auth, cached-DB-only endpoints for live README badges (`/api/public/badge`), JSON scorecards (`/api/public/v1/score`), CI/procurement trust verification (`/api/public/v1/verify`), N-hop blast radius queries (`/api/public/v1/blast-radius`), OpenAPI 3.1 (`/openapi.json`), `llms.txt`, and a Stateless Streamable HTTP MCP server (`/api/public/mcp`).
 - **Deep Research & Work Credits.** Spreadjam-style monitoring plans (`0` credits for scheduled tracking and breach alerts) and on-demand Work Credit packs for `context.dev ultra` deep research dossiers, Claim Ledgers, and Fix Playbooks.
 - **Extras.** Compare mode, share cards, interactive Fix Playbook simulator & Markdown export, a command palette, dark mode, and an AI-written summary of sourced security signals across the scored Fortune 500 companies. The summary is cached and regenerated only on click when it goes stale.
 
@@ -20,17 +21,18 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The scoring logic is pure and deterministic. It lives in [`src/lib/scoring.ts`](src/lib/scoring.ts) and is tested in `src/test/scoring.test.ts`. The current methodology version is `v7-subprocessor-hacks` (`CURRENT_METHOD_VERSION` in `src/lib/history.ts`).
+The scoring logic is pure and deterministic. It lives in [`src/lib/scoring.ts`](src/lib/scoring.ts) and is tested in `src/test/scoring.test.ts`. The current methodology version is `v8-hygiene-kev` (`CURRENT_METHOD_VERSION` in `src/lib/history.ts`).
 
 | Metric | Base weight | What it looks at |
 | --- | --- | --- |
-| Security posture | 45% | Disclosed incidents in the last 5 years, weighted by recency (0–65 pts), deduplicated across sources and including SEC 8-K Item 1.05 filings and HIBP breaches. Also a disclosure or bug-bounty program (0–13), SOC 2, ISO 27001 or FedRAMP (0–14), a public trust page (0–8), and sub-processor hack contagion (0–25 pts by severity and recency). |
-| Vulnerabilities fixed | 15% | Share of recent CVEs (last 3 years) left unpatched, plus a penalty when the median time to fix is slow. Fix dates come from CVE.org, GitHub, OSV/GHSA and vendor CSAF advisories. Official-only scoring needs at least 3 dated fixes. CISA KEV and EPSS appear as context signals. |
-| Time to deployment | 15% | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher. |
-| Reliability | 15% | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit. |
+| Security posture | 40% | Disclosed incidents in the last 5 years, weighted by recency (0–65 pts), deduplicated across sources and including SEC 8-K Item 1.05 filings and HIBP breaches. Also a disclosure or bug-bounty program (0–13), SOC 2, ISO 27001 or FedRAMP (0–14), a public trust page (0–8), and sub-processor hack contagion (0–25 pts by severity and recency). |
+| Email & web hygiene | 15% | Passive public DNS-over-HTTPS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt` checks. Lower penalties reflect strict anti-spoofing and active disclosure files. |
+| Vulnerabilities fixed | 15% | Share of recent CVEs (last 3 years) left unpatched, median fix-speed curve, and up to +35 penalty pts for active recent/overdue CISA KEV exploitation (also scores KEV-affected vendors even with fewer than 3 dated fixes). Fix dates come from CVE.org, GitHub, OSV/GHSA and vendor CSAF advisories. |
+| Time to deployment | 10% | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher. |
+| Reliability | 10% | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit. |
 | Agentic readiness | 10% | Whether there is a sourced public API, OpenAPI docs and an MCP server, checked against APIs.guru and the MCP Registry. |
 
-**Missing data.** A metric with no sourced evidence shows **"No data"** and is dropped. The remaining metrics' weights are scaled up proportionally so they still add to 100%, and each card shows the weight it actually used.
+**Missing data & 2× cap.** A metric with no sourced evidence shows **"No data"** and is dropped. Remaining metrics scale up proportionally to sum to 100%, capped at **2×** each non-security metric's base weight (overflow flows back to Security posture). Every card shows the weight it actually used.
 
 **Incomplete.** If Security posture has no data, the company gets no number. It's marked **incomplete**, and any other metrics are still shown.
 
@@ -43,6 +45,7 @@ The scoring logic is pure and deterministic. It lives in [`src/lib/scoring.ts`](
 All reads are public. Server-side code calls them; the browser never does.
 
 - **[context.dev](https://context.dev)** (server-side, key in secrets): brand lookup, web research answers, news search, and web search/scrape for sub-processor lists and changelogs
+- **Public DNS & RFC 9116**: Cloudflare/Google DNS-over-HTTPS (`_dmarc` TXT, apex SPF TXT, CAA, DNSSEC AD bit) and `/.well-known/security.txt`
 - **CISA Known Exploited Vulnerabilities** catalog
 - **NVD** (vendor CVEs) and **CVE.org** records
 - **Vendor CSAF advisories**: provider metadata found through the BSI CSAF lister, a few known provider URLs, or the standard `/.well-known/csaf/` discovery file
@@ -57,7 +60,18 @@ All reads are public. Server-side code calls them; the browser never does.
 
 ### Public signals only, no scanning or probing
 
-The Boomer Index reads published pages, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The one unlinked path it requests on a company's site is the standard CSAF discovery file (`/.well-known/csaf/provider-metadata.json`), which exists so advisories can be found. Sub-processor pages come only from URLs found by search, and each is fetched once. A failed or missing source counts as no data, never as a penalty. It doesn't name and shame either: scores are evidence, not insults.
+The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known paths it checks are RFC 9116 `/.well-known/security.txt` and CSAF `/.well-known/csaf/provider-metadata.json`. Sub-processor pages come only from URLs found by search, and each is fetched once. A failed or missing source counts as no data, never as a penalty. It doesn't name and shame either: scores are evidence, not insults.
+
+## Developer API & MCP Server
+
+All public developer endpoints read **only** from cached database records (`lookups`, `subprocessor_lists`, `feed_items`) and never spend API credits:
+
+- **Live SVG badge** (embed in GitHub READMEs): `GET https://boomerindex.com/api/public/badge?domain=stripe.com`
+- **Cached scorecard JSON**: `GET https://boomerindex.com/api/public/v1/score?domain=stripe.com`
+- **CI/CD & Procurement Policy Gate**: `GET https://boomerindex.com/api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
+- **Transitive Supply-Chain Blast Radius**: `GET https://boomerindex.com/api/public/v1/blast-radius?vendor=cloudflare.com&hops=4`
+- **Stateless Streamable HTTP MCP Server**: `POST https://boomerindex.com/api/public/mcp` (JSON-RPC 2.0) · Discovery: `GET https://boomerindex.com/api/public/mcp`
+- **Discovery specs**: [`public/openapi.json`](public/openapi.json) (`https://boomerindex.com/openapi.json`) · [`public/llms.txt`](public/llms.txt) (`https://boomerindex.com/llms.txt`)
 
 ## Tech stack
 
@@ -106,15 +120,9 @@ Useful scripts: `npm test`, `npm run lint`, `npm run build`.
 
 ## Roadmap
 
-Approved, not yet in code:
-
-- **Rebalanced weights:** Security posture 40%, Email & web hygiene 15%, Vulnerabilities fixed 15%, Reliability 10%, Time to deployment 10%, Agentic readiness 10%.
-- **Email & web hygiene** as a new metric covering DMARC, SPF and `security.txt`, from public DNS records and published files.
-- **CISA KEV in the vulnerability score.** Actively exploited vulnerabilities would count toward the score, not just appear as context.
-- **2x cap on reweighting.** When data is missing, no metric could count for more than double its base weight, and any overflow would go to Security posture.
-- **Sub-processor risk** as an internal signal inside Security posture, once coverage is measured and a weight is approved.
-
-Each of these will ship with a new methodology version and a history annotation.
+- Community-curated sub-processor vendor graph expansions (`VENDOR_DOMAINS`) and CNA identifiers (`NVD_SOURCES`)
+- Live organization scorecards & signed CI/CD attestations (OpenTelemetry / GitHub Action)
+- Real-time webhook / Slack breach alerts built on the Spreadjam zero-credit monitoring foundation
 
 ## Contributing
 

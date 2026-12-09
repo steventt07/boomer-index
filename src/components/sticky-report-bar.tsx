@@ -5,6 +5,7 @@ import type { BoomerResult, MetricKey } from "@/lib/scoring";
 
 const MINI_LABELS: Record<MetricKey, string> = {
   security: "Sec",
+  hygiene: "Hyg",
   vulnerabilities: "Vulns",
   deployment: "Deploy",
   reliability: "Rel",

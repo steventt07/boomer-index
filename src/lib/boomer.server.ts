@@ -1,6 +1,7 @@
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { extractStockTicker } from "./official-records";
 import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
+import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchGithubRepoAdvisories } from "./vuln-enrichment.server";
@@ -294,6 +295,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const hibpPromise = findHibpBreachesForDomain(domain, now).catch(() => []);
     const feedHacksPromise = readDomainFeedHacks(domain, now).catch(() => []);
     const subprocessorBreachesPromise = readSubprocessorBreachesForScoring(domain, now).catch(() => []);
+    const hygienePromise = fetchHygieneRecords(domain, new Date(now)).catch(() => null);
     const [answers, news] = await Promise.allSettled([
       post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
@@ -313,7 +315,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     // Read the changelog page (declared RSS/Atom feed first, falling back to 1 credit scrape) and status feed in parallel.
     const changelogUrl = typeof research.deployment?.changelog_url === "string" && /^https?:\/\//i.test(research.deployment.changelog_url) ? research.deployment.changelog_url : null;
     const statusPageUrl = typeof research.reliability?.status_page_url === "string" && isUrl(research.reliability.status_page_url) ? research.reliability.status_page_url : null;
-    const [official, changelog, github, statusPage, agenticOfficial, securityOfficial, hibpBreaches, feedHacks, subprocessorBreaches] = await Promise.all([
+    const [official, changelog, github, statusPage, agenticOfficial, securityOfficial, hibpBreaches, feedHacks, subprocessorBreaches, hygieneOfficial] = await Promise.all([
       officialPromise,
       changelogUrl ? resolveChangelog(changelogUrl, key, now) : Promise.resolve(null),
       githubPromise,
@@ -323,6 +325,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       hibpPromise,
       feedHacksPromise,
       subprocessorBreachesPromise,
+      hygienePromise,
     ]);
 
     const existingDated = (official.cves ?? []).filter((cve) => cve.fixDate && typeof cve.daysToFix === "number").length;
@@ -358,6 +361,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     official.agentic = mergedAgentic;
     official.security = securityOfficial;
     official.subprocessorBreaches = subprocessorBreaches;
+    official.hygiene = hygieneOfficial;
 
     // Merge verified HIBP catalog breaches and stored daily hacks (SEC 8-K / RSS / news) into scoring inputs.
     const existingBreaches = [...(research.breaches ?? [])];
@@ -402,7 +406,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       mergedArticles.push({ title: h.headline, url: h.source_url, published_at: h.published_on });
     }
 
-    const scored = buildScore(mergedResearch, mergedArticles, now, official, title);
+    const scored = buildScore(mergedResearch, mergedArticles, now, official, title, domain);
     const result: BoomerResult = { company: { name: title, domain, logo }, industry, ...scored, researchedAt: new Date(now).toISOString(), cached: false, methodVersion: CURRENT_METHOD_VERSION };
     const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,

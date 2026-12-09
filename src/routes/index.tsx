@@ -31,6 +31,7 @@ import { DailyHacksBanner } from "@/components/daily-hacks-banner";
 import { DailyHacksFeed } from "@/components/daily-hacks-feed";
 import { DeepResearchSection } from "@/components/deep-research-section";
 import { DeepScanModal } from "@/components/deep-scan-modal";
+import { SupplyChainRadar } from "@/components/supply-chain-radar";
 import { TopNav } from "@/components/top-nav";
 import { CompanySearch } from "@/components/company-search";
 import { LookupProgress } from "@/components/lookup-progress";
@@ -571,6 +572,8 @@ function Index() {
           />
         )}
 
+        <SupplyChainRadar onSelect={openCached} loading={busy} />
+
         <MethodologyChangelog />
         <HowWeScore />
         <FeedbackForm />
@@ -600,6 +603,7 @@ function Index() {
             <a href="#index" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Index</a>
             <a href="#board" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">The board</a>
             <a href="#feed" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Daily hacks</a>
+            <a href="#supply-chain" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Blast radius</a>
             {monetizationEnabled && (
               <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
             )}
@@ -839,7 +843,7 @@ function HowWeScore() {
         <p>The scale: {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <b className="text-foreground">Security posture — 45%.</b> Broken into additive
+            <b className="text-foreground">Security posture — 40%.</b> Broken into additive
             sub-pillars capped at 100: incident history (0–65 pts: +22 within 12m, +15 for 12–36m,
             +8 for 36–60m, max across web/news/SEC, plus +5 for SEC 8-K Item 1.05), disclosure
             &amp; bounty (0–13 pts: 0 verified paid bounty/full safe harbor on Disclose.io, 4 basic
@@ -854,23 +858,31 @@ function HowWeScore() {
             controls, and other metrics (availability-only outages remain in Reliability).
           </li>
           <li>
-            <b className="text-foreground">Vulnerabilities fixed — 15%.</b> Combines the unpatched
-            CVE share from the last 3 years with a graduated median fix-speed curve (up to 7 days 0,
-            30 days 10, 60 days 25, 90 days 40, longer 60). Candidates are prioritized via CISA
-            KEV and FIRST EPSS exploitation probability, with dated fix evidence from CVE.org
-            timelines, GitHub commits/PRs/releases, OSV.dev fix links, GitHub Security Advisories,
-            vendor CSAF feeds, or MITRE CNA-verified NVD records (at least 3 official dated fixes
-            needed). CISA KEV membership, due dates, and EPSS percentages stay context-only.
+            <b className="text-foreground">Email &amp; web hygiene — 15%.</b> Passive public DNS
+            (via DNS-over-HTTPS) and RFC 9116 <code className="font-mono text-xs">/.well-known/security.txt</code>{" "}
+            checks totaling 0–100: DMARC policy (35 pts: reject 0, quarantine 10, none 25, missing
+            35), SPF record (25 pts: hard fail <code className="font-mono text-xs">-all</code> 0, soft fail <code className="font-mono text-xs">~all</code> 8, permissive 20, missing 25),{" "}
+            <code className="font-mono text-xs">security.txt</code> (15 pts: valid 0, incomplete 7, expired 12, missing 15), CAA records (15 pts: restricted 0, missing 15), and DNSSEC (10 pts: AD bit set 0, unset 10).
           </li>
           <li>
-            <b className="text-foreground">Time to deployment — 15%.</b> Release cadence: daily 10,
+            <b className="text-foreground">Vulnerabilities fixed — 15%.</b> Combines the unpatched
+            CVE share from the last 3 years with a graduated median fix-speed curve (up to 7 days 0,
+            30 days 10, 60 days 25, 90 days 40, longer 60), plus up to +35 penalty pts for active
+            recent or overdue CISA KEV entries (and scores KEV-affected vendors even with fewer than
+            3 dated fixes). Candidates are prioritized via CISA KEV and FIRST EPSS exploitation
+            probability, with dated fix evidence from CVE.org timelines, GitHub commits/PRs/releases,
+            OSV.dev fix links, GitHub Security Advisories, vendor CSAF feeds, or MITRE CNA-verified
+            NVD records (at least 3 official dated fixes needed otherwise).
+          </li>
+          <li>
+            <b className="text-foreground">Time to deployment — 10%.</b> Release cadence: daily 10,
             weekly 20, biweekly 30, monthly 40, quarterly 65, annual 85. Measured first per active
             public GitHub repo, declared changelog Atom/RSS feed, or public changelog page
             (excluding boilerplate dates; median gap in the last 180 days, at least 3 releases
             needed) — up to 3 days 10, 10 days 20, 21 days 30, 45 days 40, 120 days 65, longer 85.
           </li>
           <li>
-            <b className="text-foreground">Reliability — 15%.</b> Starts at 30. +15 per deduplicated
+            <b className="text-foreground">Reliability — 10%.</b> Starts at 30. +15 per deduplicated
             notable outage in 2 years (combining research, availability reports, and declared public
             status-page feeds, max +60), −15 for a public status page.
           </li>
@@ -882,13 +894,14 @@ function HowWeScore() {
           </li>
         </ul>
         <p>
-          For Vulnerabilities fixed, “No data” means no dated fix record was found in the sources
-          checked; official-only scoring needs at least 3.
+          For Vulnerabilities fixed, “No data” means no dated fix record or active CISA KEV exposure
+          was found in the sources checked; official-only scoring without KEV needs at least 3 dated fixes.
         </p>
         <p>
-          Weights are fixed (45% / 15% / 15% / 15% / 10%). If any non-security metric has no public
-          data, the weights of all remaining available metrics (including security) are scaled up
-          proportionally to sum to 100%. No security data means no score at all.
+          Weights are fixed (40% / 15% / 15% / 10% / 10% / 10%). If any non-security metric has no
+          public data, remaining available weights scale up proportionally — capped at 2× any
+          non-security metric&apos;s base weight, with any overflow routed to Security posture. No
+          security data means no score at all.
         </p>
         <p>
           <b className="text-foreground">Daily hacks radar &amp; automatic rescoring.</b> Every feed

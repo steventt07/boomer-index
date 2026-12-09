@@ -1,0 +1,30 @@
+name: Add Vendor Alias or Public Data Source
+description: Propose a new conservative sub-processor vendor domain mapping, NVD/SEC identifier, or public security RSS feed.
+title: "[Source] "
+labels: ["data-source"]
+body:
+  - type: dropdown
+    id: source_type
+    attributes:
+      label: Mapping or Source Kind
+      options:
+        - Sub-processor canonical vendor domain (VENDOR_DOMAINS)
+        - MITRE NVD CNA source identifier (NVD_SOURCES)
+        - Curated security breach RSS feed
+        - Cohort addition (Fortune 500 / YC / AI Labs)
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Vendor Name / Canonical Domain
+      placeholder: "Example: Postmark -> postmarkapp.com"
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: Official Public Verification URLs
+      description: Link the official website, trust center, or MITRE CNA directory confirming exact identity. No brand guessing.
+    validations:
+      required: true

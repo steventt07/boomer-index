@@ -7,6 +7,7 @@ const BASE_NAV_LINKS = [
   { href: "#index", id: "index", label: "Index" },
   { href: "#board", id: "board", label: "Board" },
   { href: "#feed", id: "feed", label: "Daily Hacks" },
+  { href: "#supply-chain", id: "supply-chain", label: "Blast Radius" },
   { href: "#methodology", id: "methodology", label: "How we score" },
 ] as const;
 
@@ -23,9 +24,9 @@ export function TopNav({
 }) {
   const navLinks = showDeepResearchNav
     ? [
-        ...BASE_NAV_LINKS.slice(0, 4),
+        ...BASE_NAV_LINKS.slice(0, 5),
         { href: "#deep-research", id: "deep-research", label: "Deep Research" },
-        BASE_NAV_LINKS[4],
+        BASE_NAV_LINKS[5],
       ]
     : BASE_NAV_LINKS;
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -61,9 +62,9 @@ export function TopNav({
 
     const activeList = showDeepResearchNav
       ? [
-          ...BASE_NAV_LINKS.slice(0, 4),
+          ...BASE_NAV_LINKS.slice(0, 5),
           { href: "#deep-research", id: "deep-research", label: "Deep Research" },
-          BASE_NAV_LINKS[4],
+          BASE_NAV_LINKS[5],
         ]
       : BASE_NAV_LINKS;
 

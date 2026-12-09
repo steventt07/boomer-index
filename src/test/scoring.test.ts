@@ -3,15 +3,20 @@ import {
   BREACH_AUTO_COOKED_REASON,
   buildScore,
   cadenceScore,
+  combine,
   evidenceSummary,
   filterNews,
   fixSpeedPenalty,
+  kevVulnerabilityPenalty,
   scoreAgentic,
+  scoreHygiene,
   scoreReliability,
   scoreSecurity,
   scoreVulnerabilities,
+  WEIGHTS,
   type BoomerResult,
   type CveOfficialRecord,
+  type Metric,
 } from "@/lib/scoring";
 import { cookedLevel } from "@/lib/levels";
 
@@ -86,9 +91,9 @@ describe("Boomer Index scoring", () => {
     );
     const sec = r.metrics.find((m) => m.key === "security")!;
     const ag = r.metrics.find((m) => m.key === "agentic")!;
-    expect(sec.usedWeight).toBeCloseTo((100 * 45) / 55, 6);
-    expect(ag.usedWeight).toBeCloseTo((100 * 10) / 55, 6);
-    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; raw weighted = (45/55) * 43 = 35.18 -> 81 + round(0.3518*19) = 88
+    expect(sec.usedWeight).toBe(80);
+    expect(ag.usedWeight).toBe(20);
+    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; raw weighted = (40/50) * 43 = 34.4 -> 81 + round(0.344*19) = 88
     expect(r.score).toBe(88);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -101,9 +106,9 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo((100 * 45) / 70, 6);
-    expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo((100 * 15) / 70, 6);
-    expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo((100 * 10) / 70, 6);
+    expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo((100 * 40) / 65, 6);
+    expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo((100 * 15) / 65, 6);
+    expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo((100 * 10) / 65, 6);
   });
 
   it("all non-security missing → score equals security score", () => {
@@ -708,5 +713,61 @@ describe("evidenceSummary", () => {
       "APIs.guru",
       "MCP Registry",
     ]);
+  });
+
+  it("applies CISA KEV penalties (0-35), scores active KEV vendors with < 3 dated fixes, and ignores historical-only KEV without dated fixes", () => {
+    expect(kevVulnerabilityPenalty(null)).toBe(0);
+    expect(kevVulnerabilityPenalty({ vendor: "Acme", total: 2, recent: 0, overdue: 0, cves: [], windowDays: 1095 })).toBe(0);
+    expect(kevVulnerabilityPenalty({ vendor: "Acme", total: 1, recent: 1, overdue: 0, cves: [], windowDays: 1095 })).toBe(7);
+    expect(kevVulnerabilityPenalty({ vendor: "Acme", total: 2, recent: 1, overdue: 1, cves: [], windowDays: 1095 })).toBe(22);
+    expect(kevVulnerabilityPenalty({ vendor: "Acme", total: 6, recent: 4, overdue: 3, cves: [], windowDays: 1095 })).toBe(35);
+
+    const historicalOnly = scoreVulnerabilities(
+      {},
+      NOW,
+      null,
+      [officialCve("CVE-2026-1001", 5)],
+      { vendor: "Acme", total: 2, recent: 0, overdue: 0, cves: [], windowDays: 1095 },
+    );
+    expect(historicalOnly.noData).toBe(true);
+    expect(historicalOnly.score).toBeNull();
+
+    const activeKevFewFixes = scoreVulnerabilities(
+      {},
+      NOW,
+      null,
+      [officialCve("CVE-2026-1001", 5)],
+      { vendor: "Acme", total: 2, recent: 1, overdue: 1, cves: [], windowDays: 1095 },
+    );
+    expect(activeKevFewFixes.noData).toBe(false);
+    expect(activeKevFewFixes.score).toBe(47); // 25 baseline + 22 KEV penalty
+
+    const zeroDayFixesPlusKev = scoreVulnerabilities(
+      {},
+      NOW,
+      null,
+      [officialCve("CVE-2026-1001", 0), officialCve("CVE-2026-1002", 0), officialCve("CVE-2026-1003", 0)],
+      { vendor: "Acme", total: 2, recent: 1, overdue: 1, cves: [], windowDays: 1095 },
+    );
+    expect(zeroDayFixesPlusKev.score).toBe(22);
+  });
+
+  it("caps non-security reweighting at 2x baseWeight and routes overflow back to Security posture", () => {
+    expect(WEIGHTS.security + WEIGHTS.hygiene + WEIGHTS.vulnerabilities + WEIGHTS.deployment + WEIGHTS.reliability + WEIGHTS.agentic).toBe(100);
+    const customMetrics: Metric[] = [
+      { key: "security", name: "Security posture", baseWeight: 20, usedWeight: 0, score: 50, noData: false, explanation: "", signals: [] },
+      { key: "hygiene", name: "Email & web hygiene", baseWeight: 10, usedWeight: 0, score: 0, noData: false, explanation: "", signals: [] },
+      { key: "agentic", name: "Agentic readiness", baseWeight: 10, usedWeight: 0, score: 100, noData: true, explanation: "", signals: [] },
+      { key: "deployment", name: "Time to deployment", baseWeight: 20, usedWeight: 0, score: null, noData: true, explanation: "", signals: [] },
+      { key: "vulnerabilities", name: "Vulnerabilities fixed", baseWeight: 20, usedWeight: 0, score: null, noData: true, explanation: "", signals: [] },
+      { key: "reliability", name: "Reliability", baseWeight: 20, usedWeight: 0, score: null, noData: true, explanation: "", signals: [] },
+    ];
+    // Available weights: security (20) + hygiene (10) = 30.
+    // Raw proportional: security = 66.67, hygiene = 33.33 -> 2x cap on hygiene = 20, overflow 13.33 routes to security -> security = 80.
+    const combined = combine(customMetrics);
+    expect(customMetrics[1]!.usedWeight).toBe(20);
+    expect(customMetrics[0]!.usedWeight).toBeCloseTo(80, 6);
+    expect(combined.score).toBe(40); // 80% * 50 + 20% * 0
+    expect(scoreHygiene(null).noData).toBe(true);
   });
 });

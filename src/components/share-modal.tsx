@@ -31,7 +31,7 @@ export function ShareModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const [cardTheme, setCardTheme] = useState<"light" | "dark">("light");
-  const [copiedType, setCopiedType] = useState<"md" | "badge" | null>(null);
+  const [copiedType, setCopiedType] = useState<"md" | "badge" | "readme" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [renderingPng, setRenderingPng] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
@@ -55,11 +55,15 @@ export function ShareModal({
 
   const safeSlug = result.company.domain.replace(/[^a-z0-9.-]+/gi, "-");
 
-  const copyText = async (type: "md" | "badge") => {
+  const copyText = async (type: "md" | "badge" | "readme") => {
+    const origin = window.location.origin.replace(/\/+$/, "");
+    const domain = encodeURIComponent(result.company.domain);
     const content =
       type === "md"
-        ? buildMarkdownSummary(result, window.location.origin)
-        : buildScoreBadgeSvg(result);
+        ? buildMarkdownSummary(result, origin)
+        : type === "badge"
+          ? buildScoreBadgeSvg(result)
+          : `[![Boomer Index](${origin}/api/public/badge?domain=${domain})](${origin}/?company=${domain})`;
     try {
       await navigator.clipboard?.writeText(content);
       setCopiedType(type);
@@ -236,6 +240,18 @@ export function ShareModal({
               <Code2 className="size-3.5" aria-hidden="true" />
             )}
             {copiedType === "badge" ? "Copied SVG badge" : "Copy SVG badge"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void copyText("readme")}
+            className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+          >
+            {copiedType === "readme" ? (
+              <Check className="size-3.5 text-fresh" aria-hidden="true" />
+            ) : (
+              <Code2 className="size-3.5" aria-hidden="true" />
+            )}
+            {copiedType === "readme" ? "Copied live README badge" : "Copy live README badge"}
           </button>
         </div>
 

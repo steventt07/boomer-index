@@ -217,6 +217,7 @@ export function computeFixPlaybook(
   const candidates: Array<Omit<FixAction, "overallPointsSaved">> = [];
   const byKey = new Map(result.metrics.map((m) => [m.key, m]));
   const sec = byKey.get("security");
+  const hygiene = byKey.get("hygiene");
   const agentic = byKey.get("agentic");
   const reliability = byKey.get("reliability");
   const vulns = byKey.get("vulnerabilities");
@@ -339,6 +340,58 @@ export function computeFixPlaybook(
     }
   }
 
+  if (hygiene && !hygiene.noData && hygiene.score !== null) {
+    const breakdown = hygiene.breakdown ?? [];
+    const dmarc = breakdown.find((b) => b.label === "DMARC");
+    if (dmarc && dmarc.points > 0) {
+      candidates.push({
+        id: "hygiene-dmarc",
+        metricKey: "hygiene",
+        category: "Email & web hygiene",
+        effort: "quick_win",
+        metricPointsSaved: dmarc.points,
+        title: "Enforce strict DMARC policy (p=reject)",
+        detail: `Recover ${dmarc.points} Hygiene pts by publishing v=DMARC1; p=reject on _dmarc.${result.company.domain}.`,
+      });
+    }
+    const spf = breakdown.find((b) => b.label === "SPF");
+    if (spf && spf.points > 0) {
+      candidates.push({
+        id: "hygiene-spf",
+        metricKey: "hygiene",
+        category: "Email & web hygiene",
+        effort: "quick_win",
+        metricPointsSaved: spf.points,
+        title: "Harden SPF TXT record with -all",
+        detail: `Recover ${spf.points} Hygiene pts by replacing ~all/+all with hard-fail -all in v=spf1.`,
+      });
+    }
+    const secTxt = breakdown.find((b) => b.label === "security.txt");
+    if (secTxt && secTxt.points > 0) {
+      candidates.push({
+        id: "hygiene-security-txt",
+        metricKey: "hygiene",
+        category: "Email & web hygiene",
+        effort: "quick_win",
+        metricPointsSaved: secTxt.points,
+        title: "Publish valid RFC 9116 /.well-known/security.txt",
+        detail: `Recover ${secTxt.points} Hygiene pts by serving Contact and future Expires fields at /.well-known/security.txt.`,
+      });
+    }
+    const caa = breakdown.find((b) => b.label === "CAA");
+    if (caa && caa.points > 0) {
+      candidates.push({
+        id: "hygiene-caa",
+        metricKey: "hygiene",
+        category: "Email & web hygiene",
+        effort: "quick_win",
+        metricPointsSaved: caa.points,
+        title: "Add DNS CAA records restricting certificate issuance",
+        detail: `Recover ${caa.points} Hygiene pts by adding CAA issue records for your authorized Certificate Authorities.`,
+      });
+    }
+  }
+
   if (vulns && !vulns.noData && vulns.score !== null && vulns.score > 10) {
     const hasUnpatched = vulns.signals.some((s) => /not patched/i.test(s.text));
     candidates.push({
@@ -405,7 +458,13 @@ export function computeFixPlaybook(
 export type ClaimLedgerItem = {
   claim: string;
   category:
-    "security" | "subprocessors" | "vulnerabilities" | "deployment" | "reliability" | "agentic";
+    | "security"
+    | "hygiene"
+    | "subprocessors"
+    | "vulnerabilities"
+    | "deployment"
+    | "reliability"
+    | "agentic";
   status: "verified" | "gap" | "risk";
   impact: string;
   sources: string[];
@@ -445,6 +504,7 @@ export type DeepScanReport = {
 
 const CATEGORIES = new Set([
   "security",
+  "hygiene",
   "subprocessors",
   "vulnerabilities",
   "deployment",

@@ -76,5 +76,15 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   if (/^Changelog feed:/.test(text)) {
     return { label: "Changelog feed", official: true };
   }
+  if (
+    evidenceLabel === "DNS" ||
+    url.includes("dns.google/resolve") ||
+    url.includes("cloudflare-dns.com")
+  ) {
+    return { label: "DNS", official: true };
+  }
+  if (evidenceLabel === "security.txt" || url.includes("/.well-known/security.txt")) {
+    return { label: "security.txt", official: true };
+  }
   return null;
 }

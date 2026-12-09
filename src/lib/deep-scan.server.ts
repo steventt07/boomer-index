@@ -6,6 +6,7 @@ import { industryStorage } from "./industry";
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { extractStockTicker } from "./official-records";
 import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
+import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { readSubprocessorBreachesForScoring } from "./subprocessor-breaches.server";
 import { readSubprocessors, refreshSubprocessors } from "./subprocessors.server";
@@ -78,6 +79,7 @@ const DOSSIER_SCHEMA = {
             type: "string",
             enum: [
               "security",
+              "hygiene",
               "subprocessors",
               "vulnerabilities",
               "deployment",
@@ -167,6 +169,7 @@ export async function executeDeepResearchScan(
     securityRes,
     hibpRes,
     feedHacksRes,
+    hygieneRes,
   ] = await Promise.allSettled([
     runUltraResearch(title, domain, key),
     runDeepNewsSearch(title, now, key),
@@ -176,6 +179,7 @@ export async function executeDeepResearchScan(
     fetchSecurityOfficialRecords(domain, now),
     findHibpBreachesForDomain(domain, now),
     readDomainFeedHacks(domain, now),
+    fetchHygieneRecords(domain, new Date(now)),
   ]);
 
   if (
@@ -250,6 +254,7 @@ export async function executeDeepResearchScan(
   official.agentic = mergedAgentic;
   official.security = securityOfficial;
   official.subprocessorBreaches = subprocessorBreaches;
+  official.hygiene = hygieneRes.status === "fulfilled" ? hygieneRes.value : null;
 
   const hibpBreaches = hibpRes.status === "fulfilled" ? hibpRes.value : [];
   const feedHacks = feedHacksRes.status === "fulfilled" ? feedHacksRes.value : [];
@@ -280,6 +285,7 @@ export async function executeDeepResearchScan(
     now,
     official,
     title,
+    domain,
   );
   const nowIso = new Date(now).toISOString();
   const result: BoomerResult = {

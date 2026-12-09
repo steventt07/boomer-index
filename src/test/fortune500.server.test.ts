@@ -67,7 +67,7 @@ beforeEach(() => {
       score: 18,
       incomplete: false,
       scored_at: "2026-12-05T00:00:00Z",
-      method_version: "v7-subprocessor-hacks",
+      method_version: "v8-hygiene-kev",
     },
     {
       domain: FORTUNE_500[499]!.domain,
@@ -76,7 +76,7 @@ beforeEach(() => {
       score: 64,
       incomplete: false,
       scored_at: "2026-12-05T00:00:00Z",
-      method_version: "v7-subprocessor-hacks",
+      method_version: "v8-hygiene-kev",
     },
   ];
   mock.queue = [{ domain: FORTUNE_500[1]!.domain, status: "queued" }];
@@ -112,7 +112,7 @@ describe("fortune500.server batching", () => {
     expect(mock.inCalls.every((c) => c.count <= 200)).toBe(true);
   });
 
-  it("re-queues stale pre-v7 Fortune 500 lookups after pending ranks with attempts=0 and skips v7/active/failed", async () => {
+  it("re-queues stale pre-v8 Fortune 500 lookups after pending ranks with attempts=0 and skips v8/active/failed", async () => {
     vi.stubEnv("FORTUNE_500_MAX_RANK", "6");
     mock.lookups = [
       {
@@ -140,7 +140,7 @@ describe("fortune500.server batching", () => {
         score: 30,
         incomplete: false,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v7-subprocessor-hacks",
+        method_version: "v8-hygiene-kev",
       },
       {
         domain: FORTUNE_500[3]!.domain,

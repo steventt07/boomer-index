@@ -2,9 +2,10 @@
 import { classifyIncident, groupIncidents, isIncidentSubject, type IncidentItem } from "./incidents";
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
+import type { HygieneOfficialRecords } from "./hygiene";
 import { SUBPROCESSOR_MAX_POINTS, type SubprocessorBreachSignal } from "./subprocessors";
 export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string; moreSources?: string[] };
-export type MetricKey = "security" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
+export type MetricKey = "security" | "hygiene" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
 export type MetricBreakdownItem = { label: string; points: number; maxPoints: number; summary: string };
 export type Metric = {
   key: MetricKey;
@@ -124,18 +125,21 @@ export type OfficialRecords = {
   statusPage?: StatusPageRecords | null;
   agentic?: AgenticOfficialRecords | null;
   subprocessorBreaches?: SubprocessorBreachSignal[] | null;
+  hygiene?: HygieneOfficialRecords | null;
 };
 export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
 
 export const WEIGHTS: Record<MetricKey, number> = {
-  security: 45,
+  security: 40,
+  hygiene: 15,
   vulnerabilities: 15,
-  deployment: 15,
-  reliability: 15,
+  deployment: 10,
+  reliability: 10,
   agentic: 10,
 };
 const NAMES: Record<MetricKey, string> = {
   security: "Security posture",
+  hygiene: "Email & web hygiene",
   agentic: "Agentic readiness",
   deployment: "Time to deployment",
   vulnerabilities: "Vulnerabilities fixed",
@@ -429,6 +433,14 @@ export function fixSpeedPenalty(medianDays: number): number {
   return 60;
 }
 
+export function kevVulnerabilityPenalty(kev: KevRecords | null): number {
+  if (!kev || kev.total <= 0) return 0;
+  const overdue = Math.max(0, kev.overdue ?? 0);
+  const recent = Math.max(0, kev.recent);
+  if (overdue === 0 && recent === 0) return 0;
+  return Math.min(35, overdue * 15 + recent * 7);
+}
+
 export function scoreVulnerabilities(
   r: Research,
   now: number,
@@ -511,8 +523,19 @@ export function scoreVulnerabilities(
   const officialNote = officialCves.length
     ? ` Official dated fixes: fixed within 30 days: ${within30} of ${officialDays.length}${median !== null ? `; median ${median} days` : ""}.`
     : "";
+  const kevPenalty = kevVulnerabilityPenalty(kev);
 
   if (!known.length) {
+    if (kevPenalty > 0) {
+      const baseUnverifiedKev = 25;
+      const s = clamp(baseUnverifiedKev + kevPenalty);
+      return metric(
+        "vulnerabilities",
+        s,
+        `Active CISA KEV exposure (+${kevPenalty} pts above ${baseUnverifiedKev}-pt baseline without 3 dated fixes).${officialNote}`,
+        signals,
+      );
+    }
     return metric(
       "vulnerabilities",
       null,
@@ -525,11 +548,12 @@ export function scoreVulnerabilities(
   const days = known.map((v) => v.days_to_fix).filter((d): d is number => typeof d === "number" && Number.isFinite(d) && d >= 0);
   const medianFixDays = medianNumber(days);
   const speedPart = medianFixDays !== null ? fixSpeedPenalty(medianFixDays) * (1 - unpatched / known.length) : 0;
-  const s = unpatchedShare + speedPart;
+  const s = clamp(unpatchedShare + speedPart + kevPenalty);
+  const kevNote = kevPenalty > 0 ? `; CISA KEV active exploitation penalty +${kevPenalty} pts` : "";
   return metric(
     "vulnerabilities",
     s,
-    `${unpatched} of ${known.length} recent CVEs unpatched${medianFixDays !== null ? `, median ${Math.round(medianFixDays)} days to fix` : ""}.${officialNote}`,
+    `${unpatched} of ${known.length} recent CVEs unpatched${medianFixDays !== null ? `, median ${Math.round(medianFixDays)} days to fix` : ""}${kevNote}.${officialNote}`,
     signals,
   );
 }
@@ -825,6 +849,127 @@ export function scoreAgentic(r: Research, officialAgentic: AgenticOfficialRecord
 }
 
 /** Applies fixed weights + all-metric proportional reweighting rule. Mutates usedWeight. */
+export function scoreHygiene(hygiene: HygieneOfficialRecords | null, domain = ""): Metric {
+  if (!hygiene) {
+    return metric("hygiene", null, "No public DNS or RFC 9116 security.txt records observed for this domain.", []);
+  }
+  const cleanDomain = domain.trim().toLowerCase().replace(/^www\./, "");
+  const dohUrl = (name: string, rrtype: "TXT" | "CAA") =>
+    `https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${rrtype}`;
+  const secTxtUrl = cleanDomain ? `https://${cleanDomain}/.well-known/security.txt` : "https://securitytxt.org/";
+
+  const signals: Signal[] = [];
+  const breakdown: MetricBreakdownItem[] = [];
+  let points = 0;
+  let observedMax = 0;
+
+  if (hygiene.dmarc) {
+    observedMax += 35;
+    const p = hygiene.dmarc.policy;
+    const pts = p === "reject" ? 0 : p === "quarantine" ? 10 : p === "none" ? 25 : 35;
+    points += pts;
+    const summary =
+      p === "reject"
+        ? "DMARC enforced (p=reject)"
+        : p === "quarantine"
+          ? "DMARC set to p=quarantine (p=reject recommended)"
+          : p === "none"
+            ? "DMARC monitor-only (p=none)"
+            : "No _dmarc TXT record published";
+    breakdown.push({ label: "DMARC", points: pts, maxPoints: 35, summary });
+    signals.push({
+      text: `DMARC (${cleanDomain ? `_dmarc.${cleanDomain}` : "_dmarc"}): ${summary}`,
+      sourceUrl: dohUrl(cleanDomain ? `_dmarc.${cleanDomain}` : "example.com", "TXT"),
+      evidenceLabel: "DNS",
+    });
+  }
+
+  if (hygiene.spf) {
+    observedMax += 25;
+    const p = hygiene.spf.policy;
+    const pts = p === "strict" ? 0 : p === "soft" ? 8 : p === "permissive" ? 20 : 25;
+    points += pts;
+    const summary =
+      p === "strict"
+        ? "SPF enforces hard fail (-all)"
+        : p === "soft"
+          ? "SPF uses soft fail (~all)"
+          : p === "permissive"
+            ? "SPF is permissive (+all / ?all / no all)"
+            : "No v=spf1 record published";
+    breakdown.push({ label: "SPF", points: pts, maxPoints: 25, summary });
+    signals.push({
+      text: `SPF (${cleanDomain || "domain"}): ${summary}`,
+      sourceUrl: dohUrl(cleanDomain || "example.com", "TXT"),
+      evidenceLabel: "DNS",
+    });
+  }
+
+  if (hygiene.securityTxt) {
+    observedMax += 15;
+    const s = hygiene.securityTxt.status;
+    const pts = s === "valid" ? 0 : s === "incomplete" ? 7 : s === "expired" ? 12 : 15;
+    points += pts;
+    const summary =
+      s === "valid"
+        ? `Valid RFC 9116 security.txt${hygiene.securityTxt.expiresAt ? ` (expires ${hygiene.securityTxt.expiresAt.slice(0, 10)})` : ""}`
+        : s === "incomplete"
+          ? "security.txt present but missing valid Expires date"
+          : s === "expired"
+            ? `security.txt expired (${hygiene.securityTxt.expiresAt?.slice(0, 10) ?? "past due"})`
+            : "No /.well-known/security.txt disclosure file";
+    breakdown.push({ label: "security.txt", points: pts, maxPoints: 15, summary });
+    signals.push({
+      text: `security.txt: ${summary}`,
+      sourceUrl: secTxtUrl,
+      evidenceLabel: "security.txt",
+    });
+  }
+
+  if (hygiene.caa) {
+    observedMax += 15;
+    const ok = hygiene.caa.count > 0;
+    const pts = ok ? 0 : 15;
+    points += pts;
+    const summary = ok
+      ? `CAA restricts issuance${hygiene.caa.issuers.length ? ` (${hygiene.caa.issuers.slice(0, 3).join(", ")})` : ` (${hygiene.caa.count} record${hygiene.caa.count === 1 ? "" : "s"})`}`
+      : "No DNS CAA records restricting CA issuance";
+    breakdown.push({ label: "CAA", points: pts, maxPoints: 15, summary });
+    signals.push({
+      text: `CAA (${cleanDomain || "domain"}): ${summary}`,
+      sourceUrl: dohUrl(cleanDomain || "example.com", "CAA"),
+      evidenceLabel: "DNS",
+    });
+  }
+
+  if (typeof hygiene.dnssec === "boolean") {
+    observedMax += 10;
+    const pts = hygiene.dnssec ? 0 : 10;
+    points += pts;
+    const summary = hygiene.dnssec ? "DNSSEC validated (AD bit set)" : "DNSSEC not enabled";
+    breakdown.push({ label: "DNSSEC", points: pts, maxPoints: 10, summary });
+    signals.push({
+      text: `DNSSEC (${cleanDomain || "domain"}): ${summary}`,
+      sourceUrl: dohUrl(cleanDomain || "example.com", "TXT"),
+      evidenceLabel: "DNS",
+    });
+  }
+
+  if (observedMax === 0) {
+    return metric("hygiene", null, "No public DNS or RFC 9116 security.txt records observed for this domain.", []);
+  }
+
+  const normalized = Math.round(clamp((points / observedMax) * 100));
+  const summaryParts = breakdown.map((b) => `${b.label}: ${b.points}/${b.maxPoints}`);
+  return metric(
+    "hygiene",
+    normalized,
+    `Email & web hygiene checks (${summaryParts.join(" · ")}). Lower penalty reflects stricter spoofing and disclosure controls.`,
+    signals,
+    breakdown,
+  );
+}
+
 export function combine(metrics: Metric[]): {
   score: number | null;
   incomplete: boolean;
@@ -835,8 +980,28 @@ export function combine(metrics: Metric[]): {
   const avail = metrics.filter((m) => !m.noData);
   const missingMetrics = metrics.filter((m) => m.noData).map((m) => m.name);
   const availBaseSum = avail.reduce((sum, m) => sum + m.baseWeight, 0);
-  for (const m of metrics) {
-    m.usedWeight = m.noData || availBaseSum === 0 ? 0 : (100 * m.baseWeight) / availBaseSum;
+  if (availBaseSum === 0) {
+    for (const m of metrics) m.usedWeight = 0;
+  } else {
+    let overflow = 0;
+    for (const m of metrics) {
+      if (m.noData) {
+        m.usedWeight = 0;
+        continue;
+      }
+      const raw = (100 * m.baseWeight) / availBaseSum;
+      if (m.key !== "security") {
+        // Cap non-security metrics at 2x their base weight; excess flows back to security.
+        const capped = Math.min(2 * m.baseWeight, raw);
+        overflow += raw - capped;
+        m.usedWeight = capped;
+      } else {
+        m.usedWeight = raw;
+      }
+    }
+    if (overflow > 0 && !sec.noData) {
+      sec.usedWeight += overflow;
+    }
   }
   if (sec.noData || sec.score === null) return { score: null, incomplete: true, missingMetrics };
   if (sec.breachFloor) {
@@ -856,14 +1021,22 @@ export function combine(metrics: Metric[]): {
   return { score: Math.round(clamp(total)), incomplete: false, missingMetrics };
 }
 
-export function buildScore(r: Research, news: NewsArticle[], now: number, official: OfficialRecords = {}, companyName = "") {
+export function buildScore(
+  r: Research,
+  news: NewsArticle[],
+  now: number,
+  official: OfficialRecords = {},
+  companyName = "",
+  domain = "",
+) {
   ({ research: r, news } = splitIncidents(r, news));
   const metrics = [
     scoreSecurity(r, news, now, official.sec ?? [], companyName, official.security ?? null, official.subprocessorBreaches ?? []),
-    scoreAgentic(r, official.agentic ?? null),
-    scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
+    scoreHygiene(official.hygiene ?? null, domain),
     scoreVulnerabilities(r, now, official.nvd ?? null, official.cves ?? [], official.kev ?? null, official.csaf ?? null),
+    scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreReliability(r, now, official.statusPage ?? null, companyName),
+    scoreAgentic(r, official.agentic ?? null),
   ];
   return { metrics, ...combine(metrics) };
 }
@@ -883,6 +1056,8 @@ export function evidenceSummary(r: BoomerResult): {
       if (s.sourceUrl.includes("haveibeenpwned.com")) found.add("HIBP");
       if (/\(Disclose\.io\)/.test(s.text)) found.add("Disclose.io");
       if (/^FedRAMP Authorized\b/.test(s.text) || s.sourceUrl.includes("marketplace.fedramp.gov")) found.add("FedRAMP");
+      if (s.evidenceLabel === "DNS" || s.sourceUrl.includes("dns.google/resolve") || s.sourceUrl.includes("cloudflare-dns.com")) found.add("DNS");
+      if (s.evidenceLabel === "security.txt" || s.sourceUrl.includes("/.well-known/security.txt")) found.add("security.txt");
       if (/^NVD sample:/.test(s.text) || s.sourceUrl.includes("nvd.nist.gov")) found.add("NVD");
       if (s.evidenceLabel === "CVE.org timeline" || s.evidenceLabel === "advisory date" || s.sourceUrl.includes("cve.org") || s.sourceUrl.includes("cveawg.mitre.org")) found.add("CVE.org");
       if (s.evidenceLabel === "OSV / GitHub fix") found.add("OSV");
@@ -902,6 +1077,8 @@ export function evidenceSummary(r: BoomerResult): {
     "HIBP",
     "Disclose.io",
     "FedRAMP",
+    "DNS",
+    "security.txt",
     "NVD",
     "CVE.org",
     "OSV",

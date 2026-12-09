@@ -6,6 +6,7 @@ import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
 
 const METRIC_LABELS: Record<MetricKey, string> = {
   security: "Security posture",
+  hygiene: "Email & web hygiene",
   vulnerabilities: "Vulnerabilities fixed",
   deployment: "Time to deployment",
   reliability: "Reliability",
@@ -90,7 +91,7 @@ export function buildScoreCardSvg(
 
   const barsSvg = r.metrics
     .map((m, idx) => {
-      const y = 200 + idx * 62;
+      const y = 196 + idx * 54;
       const barWidth = 420;
       const fillWidth =
         !m.noData && m.score !== null ? Math.max(8, Math.round((m.score / 100) * barWidth)) : 0;
@@ -100,10 +101,10 @@ export function buildScoreCardSvg(
       const valueText = m.noData || m.score === null ? "No data" : String(m.score);
       return `
         <g transform="translate(650, ${y})">
-          <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="600" fill="${palette.fg}">${label}</text>
-          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" font-weight="700" fill="${barColor}">${escapeXml(valueText)} <tspan font-weight="400" fill="${palette.muted}" font-size="14">(${escapeXml(weight)})</tspan></text>
-          <rect x="0" y="14" width="${barWidth}" height="12" rx="6" fill="${palette.track}" />
-          ${fillWidth > 0 ? `<rect x="0" y="14" width="${fillWidth}" height="12" rx="6" fill="${barColor}" />` : ""}
+          <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="600" fill="${palette.fg}">${label}</text>
+          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" font-weight="700" fill="${barColor}">${escapeXml(valueText)} <tspan font-weight="400" fill="${palette.muted}" font-size="13">(${escapeXml(weight)})</tspan></text>
+          <rect x="0" y="12" width="${barWidth}" height="10" rx="5" fill="${palette.track}" />
+          ${fillWidth > 0 ? `<rect x="0" y="12" width="${fillWidth}" height="10" rx="5" fill="${barColor}" />` : ""}
         </g>
       `;
     })
@@ -154,6 +155,27 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
   <rect x="${leftWidth - 4}" width="4" height="24" fill="#231c16" />
   <rect x="${leftWidth}" width="${Math.round(rightWidth)}" height="24" rx="4" fill="${rightColor}" />
   <rect x="${leftWidth}" width="4" height="24" fill="${rightColor}" />
+  <text x="${leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
+  <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
+</svg>`;
+}
+
+export function buildUnscoredBadgeSvg(domain: string): string {
+  const leftText = "Boomer Index";
+  const clean = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
+  const rightText = clean ? `${clean} · Unscored` : "Unscored";
+  const leftWidth = 104;
+  const rightWidth = Math.max(96, rightText.length * 7.2 + 20);
+  const totalWidth = Math.round(leftWidth + rightWidth);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="24" viewBox="0 0 ${totalWidth} 24" role="img" aria-label="${escapeXml(leftText)}: ${escapeXml(rightText)}">
+  <rect width="${leftWidth}" height="24" rx="4" fill="#231c16" />
+  <rect x="${leftWidth - 4}" width="4" height="24" fill="#231c16" />
+  <rect x="${leftWidth}" width="${Math.round(rightWidth)}" height="24" rx="4" fill="#6e6156" />
+  <rect x="${leftWidth}" width="4" height="24" fill="#6e6156" />
   <text x="${leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
   <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
 </svg>`;

@@ -1,0 +1,333 @@
+import { companyCohortBadges } from "./company-badges";
+import type { PublicFeedData } from "./feeds";
+import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
+import type { LookupResponse } from "./boomer.server";
+import { evidenceSummary } from "./scoring";
+import type { PublicSubprocessors } from "./subprocessors.server";
+import type { SupplyChainBlastRadius } from "./supply-chain";
+import { evaluateTrustPolicy, normalizePublicDomain, parseTrustPolicyParams } from "./trust-policy";
+
+export const MCP_PROTOCOL_VERSION = "2024-11-05";
+
+export type McpServerDependencies = {
+  readCachedLookup: (domain: string) => Promise<LookupResponse>;
+  readSubprocessors: (domain: string) => Promise<PublicSubprocessors>;
+  readVendorBlastRadius: (
+    vendor: string,
+    maxHops?: number,
+  ) => Promise<SupplyChainBlastRadius | null>;
+  readVulnerabilityFeed: (industry?: IndustryFilter) => Promise<PublicFeedData>;
+};
+
+export const MCP_TOOLS = [
+  {
+    name: "lookup_company_score",
+    description:
+      "Read cached Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          description: "Target company apex domain, e.g. 'stripe.com' or 'cloudflare.com'.",
+        },
+      },
+    },
+  },
+  {
+    name: "verify_domain_trust",
+    description:
+      "Evaluate whether a vendor domain passes deterministic procurement/agentic guardrails (maxScore threshold, first-party breach policy, and optional critical sub-processor block).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["domain"],
+      properties: {
+        domain: { type: "string", description: "Target vendor domain, e.g. 'okta.com'." },
+        maxScore: {
+          type: "number",
+          description: "Maximum acceptable Boomer Index score (0-100, default 60).",
+        },
+        blockBreached: {
+          type: "boolean",
+          description: "Fail domains with confirmed 5-year breaches (default true).",
+        },
+        blockCriticalSubprocessor: {
+          type: "boolean",
+          description: "Fail domains using a critically breached sub-processor (default false).",
+        },
+        allowIncomplete: {
+          type: "boolean",
+          description: "Allow domains without a complete score to pass (default false).",
+        },
+      },
+    },
+  },
+  {
+    name: "get_subprocessor_blast_radius",
+    description:
+      "Compute N-hop transitive blast radius from a vendor across public sub-processor dependency lists (Hop 1 direct dependents + Hop 2-4 cascading dependents).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["vendor"],
+      properties: {
+        vendor: {
+          type: "string",
+          description: "Vendor domain or canonical name, e.g. 'cloudflare.com' or 'Snowflake'.",
+        },
+        maxHops: {
+          type: "number",
+          description: "Maximum traversal depth (1-6, default 4).",
+        },
+      },
+    },
+  },
+  {
+    name: "list_daily_hacks",
+    description:
+      "List recent public security breaches, SEC 8-K cyber filings, and HIBP/news incidents tracked on the Boomer Index Daily Hacks feed.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        limit: { type: "number", description: "Max items to return (1-50, default 15)." },
+        industry: {
+          type: "string",
+          description: "Optional industry filter (defaults to All industries).",
+        },
+      },
+    },
+  },
+] as const;
+
+type JsonRpcId = string | number | null;
+
+export type McpJsonRpcResponse = {
+  jsonrpc: "2.0";
+  id: JsonRpcId;
+  result?: unknown;
+  error?: { code: number; message: string; data?: unknown };
+};
+
+function toolText(payload: unknown, isError = false) {
+  return {
+    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+function asRecord(v: unknown): Record<string, unknown> {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+export async function handleMcpJsonRpc(
+  body: unknown,
+  deps: McpServerDependencies,
+  origin = "https://boomerindex.com",
+): Promise<McpJsonRpcResponse | null> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return {
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32600, message: "Invalid JSON-RPC request object." },
+    };
+  }
+
+  const req = body as Record<string, unknown>;
+  const id: JsonRpcId =
+    typeof req["id"] === "string" || typeof req["id"] === "number" || req["id"] === null
+      ? req["id"]
+      : null;
+  const hasId = "id" in req && req["id"] !== undefined;
+  const method = typeof req["method"] === "string" ? req["method"] : "";
+
+  if (req["jsonrpc"] !== "2.0" || !method) {
+    return {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32600, message: "Request must specify jsonrpc: '2.0' and method." },
+    };
+  }
+
+  // Notifications carry no id and expect no JSON-RPC response body.
+  if (method.startsWith("notifications/") && !hasId) {
+    return null;
+  }
+
+  if (method === "initialize") {
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion: MCP_PROTOCOL_VERSION,
+        capabilities: { tools: {} },
+        serverInfo: {
+          name: "boomer-index-mcp",
+          version: "1.0.0",
+        },
+      },
+    };
+  }
+
+  if (method === "ping") {
+    return { jsonrpc: "2.0", id, result: {} };
+  }
+
+  if (method === "tools/list") {
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: { tools: MCP_TOOLS },
+    };
+  }
+
+  if (method === "tools/call") {
+    const params = asRecord(req["params"]);
+    const toolName = typeof params["name"] === "string" ? params["name"] : "";
+    const args = asRecord(params["arguments"]);
+
+    if (toolName === "lookup_company_score") {
+      const domain = normalizePublicDomain(
+        typeof args["domain"] === "string" ? args["domain"] : null,
+      );
+      if (!domain) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText({ error: "Invalid domain argument. Example: 'stripe.com'." }, true),
+        };
+      }
+      const lookup = await deps.readCachedLookup(domain);
+      if (!lookup.ok) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText(
+            {
+              error: lookup.message,
+              domain,
+              searchUrl: `${origin.replace(/\/+$/, "")}/?company=${encodeURIComponent(domain)}`,
+            },
+            true,
+          ),
+        };
+      }
+      const subprocessors = await deps.readSubprocessors(domain).catch(() => null);
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: toolText({
+          domain,
+          result: lookup.result,
+          evidence: evidenceSummary(lookup.result),
+          cohorts: companyCohortBadges(domain),
+          subprocessors,
+        }),
+      };
+    }
+
+    if (toolName === "verify_domain_trust") {
+      const domain = normalizePublicDomain(
+        typeof args["domain"] === "string" ? args["domain"] : null,
+      );
+      if (!domain) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText({ error: "Invalid domain argument." }, true),
+        };
+      }
+      const lookup = await deps.readCachedLookup(domain);
+      if (!lookup.ok) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText({ error: lookup.message, domain, pass: false }, true),
+        };
+      }
+      const subprocessors = await deps.readSubprocessors(domain).catch(() => null);
+      const policy = parseTrustPolicyParams({
+        maxScore: typeof args["maxScore"] === "number" ? args["maxScore"] : undefined,
+        blockBreached:
+          typeof args["blockBreached"] === "boolean" ? args["blockBreached"] : undefined,
+        blockCriticalSubprocessor:
+          typeof args["blockCriticalSubprocessor"] === "boolean"
+            ? args["blockCriticalSubprocessor"]
+            : undefined,
+        allowIncomplete:
+          typeof args["allowIncomplete"] === "boolean" ? args["allowIncomplete"] : undefined,
+      });
+      const evaluation = evaluateTrustPolicy(lookup.result, subprocessors, policy, origin);
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: toolText(evaluation),
+      };
+    }
+
+    if (toolName === "get_subprocessor_blast_radius") {
+      const vendor = typeof args["vendor"] === "string" ? args["vendor"].trim() : "";
+      if (!vendor) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText({ error: "Missing vendor argument." }, true),
+        };
+      }
+      const maxHops =
+        typeof args["maxHops"] === "number" && Number.isFinite(args["maxHops"])
+          ? Math.max(1, Math.min(6, Math.round(args["maxHops"])))
+          : 4;
+      const radius = await deps.readVendorBlastRadius(vendor, maxHops);
+      if (!radius) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText(
+            { error: `No mapped supply-chain dependencies found for '${vendor}'.` },
+            true,
+          ),
+        };
+      }
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: toolText(radius),
+      };
+    }
+
+    if (toolName === "list_daily_hacks") {
+      const limit =
+        typeof args["limit"] === "number" && Number.isFinite(args["limit"])
+          ? Math.max(1, Math.min(50, Math.round(args["limit"])))
+          : 15;
+      const industryRaw = typeof args["industry"] === "string" ? args["industry"].trim() : "";
+      const industry = (industryRaw || ALL_INDUSTRIES) as IndustryFilter;
+      const feed = await deps.readVulnerabilityFeed(industry);
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: toolText({
+          lastUpdatedAt: feed.lastUpdatedAt,
+          stats: feed.stats,
+          items: feed.items.slice(0, limit),
+        }),
+      };
+    }
+
+    return {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32601, message: `Unknown tool: ${toolName}` },
+    };
+  }
+
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `Method not found: ${method}` },
+  };
+}

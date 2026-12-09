@@ -35,7 +35,14 @@ describe("CSAF vulnerability scoring hook", () => {
     expect(incomplete.noData).toBe(true);
     expect(incomplete.score).toBeNull();
     expect(incomplete.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed ("))?.sourceUrl).toBe(summary.providerUrl);
-    expect(WEIGHTS).toEqual({ security: 45, agentic: 10, deployment: 15, vulnerabilities: 15, reliability: 15 });
+    expect(WEIGHTS).toEqual({
+      security: 40,
+      hygiene: 15,
+      agentic: 10,
+      deployment: 10,
+      vulnerabilities: 15,
+      reliability: 10,
+    });
   });
 
   it("omits the summary without CSAF records and omits empty additional source lists", () => {

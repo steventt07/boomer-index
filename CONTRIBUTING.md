@@ -35,6 +35,7 @@ Never commit secrets. Use `.env.local` for local values, and see `.env.example` 
 
 The database schema is managed by Lovable (`drizzle/`), so propose schema changes in an issue rather than editing migrations by hand.
 
-## Disputing a score
+## Disputing a score or adding data sources
 
-If you think a company's score or a signal is wrong, open a GitHub issue with the company, the signal, and a public source that shows the correction.
+- **Wrong score or missing public evidence:** open an issue using the **Wrong Score or Missing Evidence** template (`.github/ISSUE_TEMPLATE/wrong-score.yml`) with verifiable public URLs.
+- **New vendor alias or public source:** open an issue using **Add Vendor Alias or Public Data Source** (`.github/ISSUE_TEMPLATE/add-vendor-or-source.yml`) linking official identity verification (`VENDOR_DOMAINS`, `NVD_SOURCES`, or RSS feeds).

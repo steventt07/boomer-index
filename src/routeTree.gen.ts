@@ -11,9 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as ApiPublicBadgeRouteImport } from './routes/api/public/badge'
 import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedback'
+import { Route as ApiPublicMcpRouteImport } from './routes/api/public/mcp'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
+import { Route as ApiPublicV1BlastRadiusRouteImport } from './routes/api/public/v1/blast-radius'
+import { Route as ApiPublicV1ScoreRouteImport } from './routes/api/public/v1/score'
+import { Route as ApiPublicV1VerifyRouteImport } from './routes/api/public/v1/verify'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -25,9 +30,19 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicBadgeRoute = ApiPublicBadgeRouteImport.update({
+  id: '/api/public/badge',
+  path: '/api/public/badge',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFeedbackRoute = ApiPublicFeedbackRouteImport.update({
   id: '/api/public/feedback',
   path: '/api/public/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMcpRoute = ApiPublicMcpRouteImport.update({
+  id: '/api/public/mcp',
+  path: '/api/public/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicJobsDrainScoreQueueRoute =
@@ -42,59 +57,109 @@ const ApiPublicJobsIngestFeedsRoute =
     path: '/api/public/jobs/ingest-feeds',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicV1BlastRadiusRoute = ApiPublicV1BlastRadiusRouteImport.update({
+  id: '/api/public/v1/blast-radius',
+  path: '/api/public/v1/blast-radius',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1ScoreRoute = ApiPublicV1ScoreRouteImport.update({
+  id: '/api/public/v1/score',
+  path: '/api/public/v1/score',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1VerifyRoute = ApiPublicV1VerifyRouteImport.update({
+  id: '/api/public/v1/verify',
+  path: '/api/public/v1/verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
+  '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
+  '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
+  '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
+  '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
+  '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
+  '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/sitemap.xml'
+    | '/api/public/badge'
     | '/api/public/feedback'
+    | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/v1/blast-radius'
+    | '/api/public/v1/score'
+    | '/api/public/v1/verify'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/sitemap.xml'
+    | '/api/public/badge'
     | '/api/public/feedback'
+    | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/v1/blast-radius'
+    | '/api/public/v1/score'
+    | '/api/public/v1/verify'
   id:
     | '__root__'
     | '/'
     | '/sitemap.xml'
+    | '/api/public/badge'
     | '/api/public/feedback'
+    | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/v1/blast-radius'
+    | '/api/public/v1/score'
+    | '/api/public/v1/verify'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ApiPublicBadgeRoute: typeof ApiPublicBadgeRoute
   ApiPublicFeedbackRoute: typeof ApiPublicFeedbackRoute
+  ApiPublicMcpRoute: typeof ApiPublicMcpRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
+  ApiPublicV1BlastRadiusRoute: typeof ApiPublicV1BlastRadiusRoute
+  ApiPublicV1ScoreRoute: typeof ApiPublicV1ScoreRoute
+  ApiPublicV1VerifyRoute: typeof ApiPublicV1VerifyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -113,11 +178,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/badge': {
+      id: '/api/public/badge'
+      path: '/api/public/badge'
+      fullPath: '/api/public/badge'
+      preLoaderRoute: typeof ApiPublicBadgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/feedback': {
       id: '/api/public/feedback'
       path: '/api/public/feedback'
       fullPath: '/api/public/feedback'
       preLoaderRoute: typeof ApiPublicFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mcp': {
+      id: '/api/public/mcp'
+      path: '/api/public/mcp'
+      fullPath: '/api/public/mcp'
+      preLoaderRoute: typeof ApiPublicMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/jobs/drain-score-queue': {
@@ -134,15 +213,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsIngestFeedsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/blast-radius': {
+      id: '/api/public/v1/blast-radius'
+      path: '/api/public/v1/blast-radius'
+      fullPath: '/api/public/v1/blast-radius'
+      preLoaderRoute: typeof ApiPublicV1BlastRadiusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/score': {
+      id: '/api/public/v1/score'
+      path: '/api/public/v1/score'
+      fullPath: '/api/public/v1/score'
+      preLoaderRoute: typeof ApiPublicV1ScoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/verify': {
+      id: '/api/public/v1/verify'
+      path: '/api/public/v1/verify'
+      fullPath: '/api/public/v1/verify'
+      preLoaderRoute: typeof ApiPublicV1VerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ApiPublicBadgeRoute: ApiPublicBadgeRoute,
   ApiPublicFeedbackRoute: ApiPublicFeedbackRoute,
+  ApiPublicMcpRoute: ApiPublicMcpRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,
+  ApiPublicV1BlastRadiusRoute: ApiPublicV1BlastRadiusRoute,
+  ApiPublicV1ScoreRoute: ApiPublicV1ScoreRoute,
+  ApiPublicV1VerifyRoute: ApiPublicV1VerifyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
