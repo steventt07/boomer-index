@@ -417,8 +417,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
       </header>
 
       <main className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6 sm:py-10">
-        <section className="paper-frontpage rounded-sm p-5 sm:p-7">
-          <div className="paper-rule-double mb-4" aria-hidden="true" />
+        <section className="paper-frontpage rounded-2xl p-5 sm:p-7">
           <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
             <BookOpen className="size-3.5" aria-hidden="true" /> Open-Source Public API &amp; Spec
           </p>

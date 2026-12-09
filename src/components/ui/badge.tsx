@@ -30,7 +30,7 @@ const badgeVariants = cva(
         "info-light":
           "border-info/15 bg-info/10 text-info-foreground dark:border-info/25 dark:bg-info/15 dark:text-info",
         "destructive-light":
-          "border-destructive/15 bg-destructive/10 text-destructive-foreground dark:border-destructive/25 dark:bg-destructive/15 dark:text-destructive",
+          "border-destructive/15 bg-destructive/10 text-destructive dark:border-destructive/25 dark:bg-destructive/15 dark:text-destructive",
         "invert-light":
           "border-invert/15 bg-invert/10 text-foreground dark:border-invert/45 dark:bg-invert/35 dark:text-invert-foreground",
         "focus-light":
@@ -39,21 +39,20 @@ const badgeVariants = cva(
         "warning-outline": "bg-background border-border text-warning-foreground dark:bg-input/30",
         "success-outline": "bg-background border-border text-success-foreground dark:bg-input/30",
         "info-outline": "bg-background border-border text-info-foreground dark:bg-input/30",
-        "destructive-outline":
-          "bg-background border-border text-destructive-foreground dark:bg-input/30",
+        "destructive-outline": "bg-background border-border text-destructive dark:bg-input/30",
         "invert-outline": "bg-background border-border text-invert-foreground dark:bg-input/30",
         "focus-outline": "bg-background border-border text-focus-foreground dark:bg-input/30",
       },
       size: {
-        xs: "px-1 py-0.25 text-[0.6rem] leading-none h-4 min-w-4 gap-1",
-        sm: "px-1 py-0.25 text-[0.625rem] leading-none h-4.5 min-w-4.5 gap-1",
-        default: "px-1.25 py-0.5 text-xs h-5 min-w-5 gap-1",
-        lg: "px-1.5 py-0.5 text-xs h-5.5 min-w-5.5 gap-1",
-        xl: "px-2 py-0.75 text-sm h-6 min-w-6 gap-1.5",
+        xs: "px-1.5 py-0.5 text-[10px] leading-none h-4.5 min-w-4 gap-1",
+        sm: "px-2 py-0.5 text-[11px] leading-none h-5 min-w-4.5 gap-1",
+        default: "px-2.5 py-0.5 text-xs h-5.5 min-w-5 gap-1",
+        lg: "px-2.5 py-0.5 text-xs h-6 min-w-5.5 gap-1",
+        xl: "px-3 py-1 text-sm h-7 min-w-6 gap-1.5",
       },
-      /** `default`: active style radius (`radix-sera` sharp print cut). `full`: pill radius. */
+      /** `default`: active style radius (`radix-nova` rounded badge). `full`: pill radius. */
       radius: {
-        default: "rounded-none",
+        default: "rounded-md",
         full: "rounded-full",
       },
     },

@@ -406,8 +406,7 @@ function Index() {
       />
 
       <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-4 pb-14 sm:px-6 sm:pt-7 sm:pb-20">
-        <div className="paper-frontpage relative overflow-hidden rounded-sm px-5 py-7 sm:px-10 sm:py-11">
-          <div className="paper-rule-double mb-6" aria-hidden="true" />
+        <div className="paper-frontpage relative overflow-hidden rounded-2xl px-5 py-7 sm:px-10 sm:py-11">
           <header className="text-center">
             <div className="mx-auto mb-3 flex justify-center sm:mb-4" aria-hidden="true">
               <img
@@ -417,7 +416,7 @@ function Index() {
                 height={214}
                 loading="eager"
                 decoding="async"
-                className="h-20 w-auto max-w-[220px] object-contain mix-blend-multiply select-none dark:hidden sm:h-28 sm:max-w-[280px]"
+                className="h-20 w-auto max-w-[220px] object-contain mix-blend-multiply brightness-105 contrast-110 select-none dark:hidden sm:h-28 sm:max-w-[280px]"
               />
               <img
                 src="/masthead-engraving-dark.png"
@@ -426,18 +425,19 @@ function Index() {
                 height={214}
                 loading="eager"
                 decoding="async"
-                className="hidden h-20 w-auto max-w-[220px] object-contain mix-blend-lighten select-none dark:block sm:h-28 sm:max-w-[280px]"
+                className="hidden h-20 w-auto max-w-[220px] object-contain mix-blend-lighten brightness-95 contrast-125 select-none dark:block sm:h-28 sm:max-w-[280px]"
               />
             </div>
             <h1 className="font-display text-4xl leading-none font-bold tracking-[-0.03em] text-foreground sm:text-6xl">
               Boomer <span className="text-ember">Index</span>
             </h1>
-            <p className="font-editorial mx-auto mt-2.5 max-w-lg text-base italic text-muted-foreground sm:text-lg">
+            <p className="mx-auto mt-3 max-w-lg font-sans text-base text-muted-foreground sm:text-lg">
               How cooked is their stack? Public signals, real sources.
             </p>
 
-            <div className="paper-rule-thin mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 py-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground sm:justify-between">
-              <span>{feed.lastUpdatedAt ? displayDate(feed.lastUpdatedAt) : "LIVE EDITION"}</span>
+            <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-border/80 bg-muted/50 px-3.5 py-1 font-mono text-[11px] font-medium text-muted-foreground">
+              <span>{feed.lastUpdatedAt ? displayDate(feed.lastUpdatedAt) : "Live edition"}</span>
+              <span aria-hidden="true" className="text-border">·</span>
               <span>{totalScoredCompanies} scored companies</span>
             </div>
           </header>
@@ -631,7 +631,6 @@ function Index() {
         }`}
       >
         <div className="mx-auto max-w-4xl space-y-3">
-          <div className="paper-rule-double mx-auto mb-3 max-w-2xl" aria-hidden="true" />
           <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium sm:gap-x-5">
             <a href="#rankings" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Rankings</a>
             <a href="#index" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Index</a>
@@ -713,9 +712,9 @@ function CookedScale({ score }: { score?: number | null }) {
                 onFocus={() => setHovered(l.name)}
                 onBlur={() => setHovered(null)}
                 onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
-                className={`min-h-11 w-full rounded-xs border p-1.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                className={`min-h-11 w-full rounded-xl border p-1.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
                   isActive
-                    ? "paper-btn border-foreground/40 text-foreground"
+                    ? "paper-btn border-foreground/30 text-foreground"
                     : "border-transparent hover:border-border/80 hover:bg-muted/40"
                 }`}
               >
@@ -728,7 +727,7 @@ function CookedScale({ score }: { score?: number | null }) {
                   }`}
                 />
                 <div
-                  className={isActive ? "h-2.5 rounded-xs transition-[height]" : "h-1.5 rounded-xs transition-[height]"}
+                  className={isActive ? "h-2 rounded-full transition-[height]" : "h-1.5 rounded-full transition-[height]"}
                   style={{
                     backgroundColor: heat((l.min + l.max) / 2),
                     opacity: activeName && !isActive ? 0.35 : 1,
@@ -754,7 +753,7 @@ function CookedScale({ score }: { score?: number | null }) {
         })}
       </ol>
       {inspected ? (
-        <div className="paper-clipping mx-auto mt-3 flex max-w-md items-center gap-3.5 rounded-sm px-3.5 py-2.5 text-left">
+        <div className="paper-clipping mx-auto mt-3 flex max-w-md items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-left">
           <LevelArtwork level={inspected} size="md" eager />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -765,13 +764,13 @@ function CookedScale({ score }: { score?: number | null }) {
                 {inspected.min}–{inspected.max}
               </Badge>
             </div>
-            <p className="font-editorial mt-0.5 text-xs italic text-muted-foreground">
+            <p className="mt-0.5 font-sans text-xs text-muted-foreground">
               {inspected.blurb}
             </p>
           </div>
         </div>
       ) : (
-        <p className="font-editorial mt-2 min-h-5 text-center text-xs italic text-muted-foreground">
+        <p className="mt-2 min-h-5 text-center font-sans text-xs text-muted-foreground">
           Hover or tap a tier to inspect
         </p>
       )}

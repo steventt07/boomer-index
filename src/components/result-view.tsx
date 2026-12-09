@@ -264,13 +264,13 @@ export function ResultView({
                 <LevelArtwork level={level} size="lg" eager />
                 <div className="text-center sm:text-left">
                   <div
-                    className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums [text-shadow:0_1px_0_var(--paper-edge)] sm:text-[7.5rem]"
+                    className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums sm:text-[7.5rem]"
                     style={{ color: heat(r.score) }}
                   >
                     {r.score}
                   </div>
                   <div
-                    className="paper-stamp mt-2.5 inline-block rounded-xs px-4 py-1.5 font-mono text-sm font-bold"
+                    className="paper-stamp mt-2.5 inline-block rounded-full px-4 py-1.5 font-mono text-sm font-bold"
                     style={{
                       color: heat(r.score),
                       backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
@@ -280,9 +280,7 @@ export function ResultView({
                   </div>
                 </div>
               </div>
-              <p className="font-editorial mt-2.5 text-sm italic text-muted-foreground">
-                {level.blurb}
-              </p>
+              <p className="mt-2.5 font-sans text-sm text-muted-foreground">{level.blurb}</p>
               {r.autoCookedReason && (
                 <Alert
                   variant="destructive"
@@ -338,13 +336,13 @@ export function ResultView({
 
           <div className="mx-auto mt-5 max-w-md">
             <div
-              className="paper-meter-track relative h-3 rounded-xs"
+              className="paper-meter-track relative h-3 rounded-full"
               style={{ background: "var(--gradient-heat)" }}
             >
               {r.score !== null && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1/2 size-4.5 -translate-x-1/2 -translate-y-1/2 rounded-xs border-2 border-card bg-foreground shadow-sm"
+                  className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-foreground shadow-md"
                   style={{ left: `${r.score}%` }}
                 />
               )}

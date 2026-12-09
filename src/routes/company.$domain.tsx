@@ -222,8 +222,7 @@ function CompanyReportPage() {
           </div>
         ) : (
           <div className="mx-auto max-w-2xl space-y-5">
-            <div className="paper-frontpage rounded-sm p-6 text-center sm:p-8">
-              <div className="paper-rule-double mb-5" aria-hidden="true" />
+            <div className="paper-frontpage rounded-2xl p-6 text-center sm:p-8">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ember">
                 Unscored Domain
               </p>

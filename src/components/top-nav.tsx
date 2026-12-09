@@ -104,7 +104,7 @@ export function TopNav({
   }, [activeId]);
 
   return (
-    <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+    <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-2">
           <a
@@ -117,7 +117,7 @@ export function TopNav({
             </span>
           </a>
 
-          <nav aria-label="Page sections" className="hidden items-center gap-0.5 md:flex">
+          <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
             {navLinks.map((link) => {
               const active = activeId === link.id;
               return (
@@ -125,10 +125,10 @@ export function TopNav({
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "location" : undefined}
-                  className={`inline-flex items-center gap-1.5 border-b-[1.5px] px-2 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
                     active
-                      ? "border-foreground font-semibold text-foreground"
-                      : "border-transparent font-medium text-muted-foreground hover:border-border hover:text-foreground"
+                      ? "bg-muted font-semibold text-foreground"
+                      : "font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                   }`}
                 >
                   <span>{link.label}</span>
@@ -136,6 +136,7 @@ export function TopNav({
                     <Badge
                       variant="destructive-light"
                       size="xs"
+                      radius="full"
                       className="font-mono font-bold tabular-nums"
                     >
                       {hacksLast7d}
@@ -150,12 +151,12 @@ export function TopNav({
             <button
               type="button"
               onClick={onOpenPalette}
-              className="paper-btn inline-flex min-h-8 items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:gap-2 sm:px-3"
+              className="paper-btn inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:gap-2 sm:px-3.5"
               aria-label="Open command search (Command+K)"
             >
               <Search className="size-3.5" aria-hidden="true" />
               <span>Search</span>
-              <kbd className="hidden rounded-xs border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground shadow-inner sm:inline-block">
+              <kbd className="hidden rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-block">
                 ⌘K
               </kbd>
             </button>
@@ -178,7 +179,7 @@ export function TopNav({
                 }}
                 href={link.href}
                 aria-current={active ? "location" : undefined}
-                className={`inline-flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-xs px-2.5 py-1 text-xs transition ${
+                className={`inline-flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full px-2.5 py-1 text-xs transition ${
                   active
                     ? "paper-btn font-semibold text-foreground"
                     : "font-medium text-muted-foreground hover:text-foreground"
@@ -186,9 +187,14 @@ export function TopNav({
               >
                 <span>{link.label}</span>
                 {link.id === "feed" && typeof hacksLast7d === "number" && hacksLast7d > 0 && (
-                  <span className="rounded-xs border border-cooked/55 bg-cooked/10 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-cooked tabular-nums">
+                  <Badge
+                    variant="destructive-light"
+                    size="xs"
+                    radius="full"
+                    className="font-mono font-bold tabular-nums"
+                  >
                     {hacksLast7d}
-                  </span>
+                  </Badge>
                 )}
               </a>
             );
