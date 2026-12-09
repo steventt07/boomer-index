@@ -439,7 +439,6 @@ function Index() {
             <div className="paper-rule-thin mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 py-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground sm:justify-between">
               <span>{feed.lastUpdatedAt ? displayDate(feed.lastUpdatedAt) : "LIVE EDITION"}</span>
               <span>{totalScoredCompanies} scored companies</span>
-              <span>{CURRENT_METHOD_VERSION}</span>
             </div>
           </header>
 

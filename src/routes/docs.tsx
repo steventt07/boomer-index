@@ -423,8 +423,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
             <BookOpen className="size-3.5" aria-hidden="true" /> Open-Source Public API &amp; Spec
           </p>
           <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight sm:text-4xl">
-            Developer Docs &amp; <span className="font-mono">{CURRENT_METHOD_VERSION}</span>{" "}
-            Methodology
+            Developer Docs &amp; Scoring Methodology
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
             Every public API endpoint, SVG badge, RSS/JSON threat feed, and MCP tool is zero-auth,
