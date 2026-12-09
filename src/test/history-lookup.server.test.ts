@@ -46,9 +46,9 @@ describe("fresh lookup history integration", () => {
     const response = await runLookup("a.test", "test", { forceFresh: true, queueJob: true });
     await Promise.all(mock.tasks);
     expect(response.ok && response.result.score).toBe(27);
-    expect(response.ok && response.result.methodVersion).toBe("v6-daily-hacks");
-    expect(mock.lookupWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", result: expect.objectContaining({ methodVersion: "v6-daily-hacks" }) }));
-    expect(mock.historyWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", score: 27, source: "scored", method_version: "v6-daily-hacks", restated: false }), { onConflict: "domain,snapshot_date" });
+    expect(response.ok && response.result.methodVersion).toBe("v7-subprocessor-hacks");
+    expect(mock.lookupWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", result: expect.objectContaining({ methodVersion: "v7-subprocessor-hacks" }) }));
+    expect(mock.historyWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", score: 27, source: "scored", method_version: "v7-subprocessor-hacks", restated: false }), { onConflict: "domain,snapshot_date" });
     expect(log).toHaveBeenCalledWith("Score history recording failed; lookup result is unaffected.");
     expect(mock.tasks).toHaveLength(1);
   });

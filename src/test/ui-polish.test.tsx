@@ -199,8 +199,8 @@ describe("mobile ergonomics", () => {
   it("supports touch/pointer scrubbing on HistoryLineChart", () => {
     const chart = historyChart(
       [
-        { date: "2026-12-01", score: 42, methodVersion: "v6-daily-hacks", restated: false },
-        { date: "2026-12-08", score: 25, methodVersion: "v6-daily-hacks", restated: false },
+        { date: "2026-12-01", score: 42, methodVersion: "v7-subprocessor-hacks", restated: false },
+        { date: "2026-12-08", score: 25, methodVersion: "v7-subprocessor-hacks", restated: false },
       ],
       [],
     )!;
@@ -239,7 +239,7 @@ describe("mobile ergonomics", () => {
       industry: "Tech/Cloud",
       score: 26,
       incomplete: false,
-      methodVersion: "v6-daily-hacks",
+      methodVersion: "v7-subprocessor-hacks",
       researchedAt: "2026-12-08T12:00:00Z",
       cached: true,
       missingMetrics: [],

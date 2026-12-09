@@ -87,7 +87,7 @@ describe("recordScoreHistory", () => {
     const { recordScoreHistory } = await import("@/lib/history.server");
     await recordScoreHistory(result("a.test", 50));
     expect(mock.tables["score_history"]).toHaveLength(1);
-    expect(mock.tables["score_history"]?.[0]).toMatchObject({ score: 50, snapshot_date: "2026-12-06", source: "scored", method_version: "v6-daily-hacks", restated: false, weights: { security: 100 } });
+    expect(mock.tables["score_history"]?.[0]).toMatchObject({ score: 50, snapshot_date: "2026-12-06", source: "scored", method_version: "v7-subprocessor-hacks", restated: false, weights: { security: 100 } });
     expect(fetch).not.toHaveBeenCalled();
   });
   it("catches write errors and logs only a fixed safe message", async () => {
@@ -116,13 +116,13 @@ describe("daily history snapshot", () => {
     expect(today).toEqual(expect.arrayContaining([
       expect.objectContaining({ domain: "a.test", score: 55, source: "scored", restated: false }),
       expect.objectContaining({ domain: "b.test", score: 40, source: "snapshot", method_version: "v2-dedupe", restated: false }),
-      expect.objectContaining({ domain: "c.test", score: 40, source: "snapshot", method_version: "v6-daily-hacks", restated: true }),
-      expect.objectContaining({ domain: "d.test", method_version: "v6-daily-hacks", restated: false }),
+      expect.objectContaining({ domain: "c.test", score: 40, source: "snapshot", method_version: "v7-subprocessor-hacks", restated: true }),
+      expect.objectContaining({ domain: "d.test", method_version: "v7-subprocessor-hacks", restated: false }),
     ]));
     expect(mock.writes.find((write) => write.table === "methodology_annotations")).toMatchObject({
       options: { onConflict: "key", ignoreDuplicates: true },
     });
-    expect(mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v6-daily-hacks")).toBe(true);
+    expect(mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v7-subprocessor-hacks")).toBe(true);
     expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({ onConflict: "domain,snapshot_date", ignoreDuplicates: true });
     expect(mock.tables["feed_state"]?.[0]).toMatchObject({ id: "history_snapshot", last_success_at: "2026-12-06T01:30:00.000Z" });
     expect(fetch).not.toHaveBeenCalled();
@@ -166,7 +166,7 @@ describe("daily history snapshot", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
   it("persists the current methodology annotation idempotently without overwriting existing rows", async () => {
-    const customExisting = { key: "v6-daily-hacks", effective_at: "2026-12-07T00:00:00Z", title: "Custom persisted title", description: "Keep me", impacts: [] };
+    const customExisting = { key: "v7-subprocessor-hacks", effective_at: "2026-12-07T00:00:00Z", title: "Custom persisted title", description: "Keep me", impacts: [] };
     mock.tables["methodology_annotations"] = [customExisting];
     mock.tables["lookups"] = [{ domain: "a.test", result: result("a.test") }];
     const { runDailyHistorySnapshot } = await import("@/lib/history.server");

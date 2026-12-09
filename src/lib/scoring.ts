@@ -2,6 +2,7 @@
 import { classifyIncident, groupIncidents, isIncidentSubject, type IncidentItem } from "./incidents";
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
+import { SUBPROCESSOR_MAX_POINTS, type SubprocessorBreachSignal } from "./subprocessors";
 export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string; moreSources?: string[] };
 export type MetricKey = "security" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
 export type MetricBreakdownItem = { label: string; points: number; maxPoints: number; summary: string };
@@ -122,6 +123,7 @@ export type OfficialRecords = {
   csaf?: CsafSummary | null;
   statusPage?: StatusPageRecords | null;
   agentic?: AgenticOfficialRecords | null;
+  subprocessorBreaches?: SubprocessorBreachSignal[] | null;
 };
 export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
 
@@ -221,6 +223,7 @@ export function scoreSecurity(
   sec: SecIncidentFiling[] = [],
   companyName = "",
   officialSecurity: SecurityOfficialRecords | null = null,
+  subprocessorBreaches: SubprocessorBreachSignal[] = [],
 ): Metric {
   const split = splitIncidents(r, news);
   r = split.research;
@@ -292,6 +295,26 @@ export function scoreSecurity(
   const secIncidents = secInWindow.filter((f) => f.form === "8-K");
   if (!breaches.length && !incidents.length && !hasProgram && !secInWindow.length) return metric("security", null, "No sourced public security signals found.", []);
 
+  const subByVendor = new Map<string, SubprocessorBreachSignal>();
+  for (const b of subprocessorBreaches) {
+    if (!b || !isUrl(b.sourceUrl) || !Number.isFinite(b.points) || b.points <= 0) continue;
+    const key = b.vendorDomain.trim().toLowerCase();
+    if (!key) continue;
+    const prev = subByVendor.get(key);
+    if (!prev || b.points > prev.points || (b.points === prev.points && b.incidentDate > prev.incidentDate)) {
+      subByVendor.set(key, b);
+    }
+  }
+  const validSubBreaches = [...subByVendor.values()].sort(
+    (a, b) => b.points - a.points || b.incidentDate.localeCompare(a.incidentDate) || a.vendorDomain.localeCompare(b.vendorDomain),
+  );
+  for (const b of validSubBreaches) {
+    signals.push({
+      text: `Sub-processor hack (${b.severity}, +${b.points} pts): ${b.vendorName} (${b.incidentDate}) — ${b.incidentSummary}`,
+      sourceUrl: b.sourceUrl,
+    });
+  }
+
   const incidentWeight = (t: number | null): number => {
     if (t === null) return 15;
     const age = Math.max(0, now - t);
@@ -329,7 +352,11 @@ export function scoreSecurity(
   const certPoints = 14 - certCredit;
 
   const trustPoints = trust !== null ? 0 : 8;
-  const rawSec = incidentPoints + disclosurePoints + certPoints + trustPoints;
+  const subprocessorPoints = Math.min(
+    SUBPROCESSOR_MAX_POINTS,
+    validSubBreaches.reduce((sum, b) => sum + Math.min(14, Math.max(0, Math.round(b.points))), 0),
+  );
+  const rawSec = Math.min(100, incidentPoints + disclosurePoints + certPoints + trustPoints + subprocessorPoints);
   const breachFloor = count >= 1;
   const finalScore = breachFloor ? applyBreachFloor(rawSec) : rawSec;
 
@@ -368,9 +395,19 @@ export function scoreSecurity(
       maxPoints: 8,
       summary: trust ? "Public trust / security center" : "No public trust page found",
     },
+    ...(validSubBreaches.length > 0 && subprocessorPoints > 0
+      ? [
+          {
+            label: "Sub-processor hacks",
+            points: subprocessorPoints,
+            maxPoints: SUBPROCESSOR_MAX_POINTS,
+            summary: `${validSubBreaches.length} breached vendor${validSubBreaches.length === 1 ? "" : "s"} (${validSubBreaches.slice(0, 3).map((b) => `${b.vendorName}: ${b.severity}`).join(", ")}${validSubBreaches.length > 3 ? ` +${validSubBreaches.length - 3} more` : ""})`,
+          },
+        ]
+      : []),
   ];
 
-  const baseExp = `${count} disclosed incident${count === 1 ? "" : "s"} in 5 years${recent ? ", recency-weighted (within 24 months)" : ""}${secIncidents.length ? ` (${secIncidents.length} reported to the SEC)` : ""}. Scored across incident history (0–65), disclosure/bounty (0–13), certifications (0–14), and trust transparency (0–8).`;
+  const baseExp = `${count} disclosed incident${count === 1 ? "" : "s"} in 5 years${recent ? ", recency-weighted (within 24 months)" : ""}${secIncidents.length ? ` (${secIncidents.length} reported to the SEC)` : ""}. Scored across incident history (0–65), disclosure/bounty (0–13), certifications (0–14), and trust transparency (0–8).${validSubBreaches.length > 0 && subprocessorPoints > 0 ? ` ${validSubBreaches.length} breached sub-processor${validSubBreaches.length === 1 ? "" : "s"} added +${subprocessorPoints} pts (capped at ${SUBPROCESSOR_MAX_POINTS}).` : ""}`;
   const exp = breachFloor
     ? `${baseExp} Confirmed breach/hack triggers the automatic Fully cooked floor (${FULLY_COOKED_FLOOR}–100).`
     : baseExp;
@@ -822,7 +859,7 @@ export function combine(metrics: Metric[]): {
 export function buildScore(r: Research, news: NewsArticle[], now: number, official: OfficialRecords = {}, companyName = "") {
   ({ research: r, news } = splitIncidents(r, news));
   const metrics = [
-    scoreSecurity(r, news, now, official.sec ?? [], companyName, official.security ?? null),
+    scoreSecurity(r, news, now, official.sec ?? [], companyName, official.security ?? null, official.subprocessorBreaches ?? []),
     scoreAgentic(r, official.agentic ?? null),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreVulnerabilities(r, now, official.nvd ?? null, official.cves ?? [], official.kev ?? null, official.csaf ?? null),

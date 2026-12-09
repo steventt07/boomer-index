@@ -1,13 +1,13 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
-export const CURRENT_METHOD_VERSION = "v6-daily-hacks";
+export const CURRENT_METHOD_VERSION = "v7-subprocessor-hacks";
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-09T06:00:00Z",
-  title: "v6 daily hacks radar (HIBP, SEC 8-K, security press)",
+  effectiveAt: "2026-12-09T12:00:00Z",
+  title: "v7 sub-processor hack contagion",
   description:
-    "Integrates verified Have I Been Pwned breaches (5-year window), daily SEC Form 8-K Item 1.05 filings, and attributed security press RSS/news directly into company scoring and cache freshness checks, automatically placing newly hacked companies into Fully cooked (81–100).",
+    "Adds a severity- and recency-weighted Security posture penalty (0–25 pts: Critical +14, High +9, Moderate +5, Low +2 within 12m, decaying over 5 years) when a company's public sub-processors suffer breaches. Missing or clean lists stay neutral (+0 pts).",
   impacts: [],
 };
 export function snapshotMethod(

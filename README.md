@@ -12,18 +12,19 @@
 - **Leaderboard.** Saved scores, with industry filters and averages, cohort views (Fortune 500, AI Labs, YC companies), score histograms, and a CSV export.
 - **Daily Hacks Radar.** A feed of recently breached companies, built from Have I Been Pwned, SEC Form 8-K Item 1.05 filings, and attributed security-press RSS.
 - **Score history.** A daily chart for each company with 1D/1W/1M/All changes, plus an index-wide composite line, 7-day movers, and a changelog of methodology versions so you can tell a method change from a real move.
-- **Sub-processors.** Where a company publishes a sub-processor list, it is shown under Security posture. It is display-only for now and does not change the score.
-- **Extras.** Compare mode, share cards, a command palette, dark mode, and an AI-written summary of sourced security signals across the scored Fortune 500 companies. The summary is cached and regenerated only on click when it goes stale.
+- **Sub-processors.** Where a company publishes a sub-processor list, breaches on those vendors add a graduated severity- and recency-weighted Security posture penalty (`0–25` pts). Clean or missing lists stay neutral (`+0` pts).
+- **Deep Research & Work Credits.** Spreadjam-style monitoring plans (`0` credits for scheduled tracking and breach alerts) and on-demand Work Credit packs for `context.dev ultra` deep research dossiers, Claim Ledgers, and Fix Playbooks.
+- **Extras.** Compare mode, share cards, interactive Fix Playbook simulator & Markdown export, a command palette, dark mode, and an AI-written summary of sourced security signals across the scored Fortune 500 companies. The summary is cached and regenerated only on click when it goes stale.
 
 Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Medium (41–60) · 🥩 Well done (61–80) · 🔥 Fully cooked (81–100).
 
 ## How the score works
 
-The scoring logic is pure and deterministic. It lives in [`src/lib/scoring.ts`](src/lib/scoring.ts) and is tested in `src/test/scoring.test.ts`. The current methodology version is `v6-daily-hacks` (`CURRENT_METHOD_VERSION` in `src/lib/history.ts`).
+The scoring logic is pure and deterministic. It lives in [`src/lib/scoring.ts`](src/lib/scoring.ts) and is tested in `src/test/scoring.test.ts`. The current methodology version is `v7-subprocessor-hacks` (`CURRENT_METHOD_VERSION` in `src/lib/history.ts`).
 
 | Metric | Base weight | What it looks at |
 | --- | --- | --- |
-| Security posture | 45% | Disclosed incidents in the last 5 years, weighted by recency (0–65 pts), deduplicated across sources and including SEC 8-K Item 1.05 filings and HIBP breaches. Also a disclosure or bug-bounty program (0–13), SOC 2, ISO 27001 or FedRAMP (0–14), and a public trust page (0–8). |
+| Security posture | 45% | Disclosed incidents in the last 5 years, weighted by recency (0–65 pts), deduplicated across sources and including SEC 8-K Item 1.05 filings and HIBP breaches. Also a disclosure or bug-bounty program (0–13), SOC 2, ISO 27001 or FedRAMP (0–14), a public trust page (0–8), and sub-processor hack contagion (0–25 pts by severity and recency). |
 | Vulnerabilities fixed | 15% | Share of recent CVEs (last 3 years) left unpatched, plus a penalty when the median time to fix is slow. Fix dates come from CVE.org, GitHub, OSV/GHSA and vendor CSAF advisories. Official-only scoring needs at least 3 dated fixes. CISA KEV and EPSS appear as context signals. |
 | Time to deployment | 15% | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher. |
 | Reliability | 15% | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit. |

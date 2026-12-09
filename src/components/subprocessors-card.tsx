@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ExternalLink, X } from "lucide-react";
 import { displayDate } from "@/lib/display-date";
 import { cookedLevel, heat } from "@/lib/levels";
+import { HACK_SEVERITY_LABELS } from "@/lib/subprocessors";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
 import type { PublicSubprocessors } from "@/lib/subprocessors.server";
 import { hostLabel } from "@/lib/url-host";
@@ -26,8 +27,22 @@ function VendorContent({ vendor }: { vendor: SubprocessorVendorItem }) {
         {meta && (
           <span className="mt-0.5 block break-words text-xs text-muted-foreground">{meta}</span>
         )}
-        {(vendor.recentBreach || vendor.kev) && (
+        {(vendor.hackSeverity || vendor.recentBreach || vendor.kev) && (
           <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[11px] font-medium">
+            {vendor.hackSeverity &&
+              typeof vendor.hackPoints === "number" &&
+              vendor.hackPoints > 0 && (
+                <span
+                  className={
+                    vendor.hackSeverity === "critical" || vendor.hackSeverity === "high"
+                      ? "text-cooked"
+                      : "text-ember"
+                  }
+                  title={vendor.hackSeverityReason}
+                >
+                  {HACK_SEVERITY_LABELS[vendor.hackSeverity]} · +{vendor.hackPoints} pts
+                </span>
+              )}
             {vendor.recentBreach && <span className="text-cooked">Recent breach (24m)</span>}
             {vendor.kev && <span className="text-ember">CISA KEV (90d)</span>}
           </span>
@@ -101,13 +116,23 @@ export function SubprocessorsCard({
         <h3 id="subprocessors-title" className="font-display text-xl font-bold">
           Sub-processors
         </h3>
-        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-          Context only · not scored
-        </span>
+        {(data?.totalPenaltyPoints ?? 0) > 0 ? (
+          <span className="rounded-full border border-cooked/35 bg-cooked/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-cooked">
+            +{data?.totalPenaltyPoints} Security pts
+          </span>
+        ) : data?.status === "found" ? (
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+            Scored when breached · +0 pts
+          </span>
+        ) : (
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+            Missing list · +0 pts
+          </span>
+        )}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        Public sub-processor list as display-only context for Security posture. Missing lists never
-        affect the score.
+        Hacks on listed sub-processors add a severity-weighted penalty (up to +25 pts) to Security
+        posture. Clean or missing lists never penalize.
       </p>
 
       {isError || !data ? (

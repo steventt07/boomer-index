@@ -29,6 +29,8 @@ import { BiggestMovers, CompositeHistory, MethodologyChangelog } from "@/compone
 import { CohortRankings } from "@/components/cohort-rankings";
 import { DailyHacksBanner } from "@/components/daily-hacks-banner";
 import { DailyHacksFeed } from "@/components/daily-hacks-feed";
+import { DeepResearchSection } from "@/components/deep-research-section";
+import { DeepScanModal } from "@/components/deep-scan-modal";
 import { TopNav } from "@/components/top-nav";
 import { CompanySearch } from "@/components/company-search";
 import { LookupProgress } from "@/components/lookup-progress";
@@ -38,6 +40,7 @@ import { UnifiedLeaderboard } from "@/components/unified-leaderboard";
 import { CommandPalette } from "@/components/command-palette";
 import { BackToTop } from "@/components/back-to-top";
 import { buildSearchIndex } from "@/lib/search-suggestions";
+import type { BoomerResult } from "@/lib/scoring";
 import { hostLabel } from "@/lib/url-host";
 
 const DOMAIN_PARAM = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
@@ -117,6 +120,7 @@ function Index() {
   const [pendingLabel, setPendingLabel] = useState<string | undefined>(undefined);
   const [compareOpen, setCompareOpen] = useState(Boolean(searchCompare));
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [deepScanTarget, setDeepScanTarget] = useState<BoomerResult | null>(null);
   const [boardIndustry, setBoardIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedIndustry, setFeedIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [boardSelection, setBoardSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
@@ -247,6 +251,13 @@ function Index() {
       if (!data.ok) return;
       loadedCompareRef.current = data.result.company.domain;
       syncSearchParams(loadedDomainRef.current ?? searchCompany, data.result.company.domain);
+    },
+  });
+
+  const deepScanPreview = useMutation({
+    mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
+    onSuccess: (data) => {
+      if (data.ok) setDeepScanTarget(data.result);
     },
   });
 
@@ -493,6 +504,7 @@ function Index() {
               onClear={clearResult}
               onCompare={toggleCompare}
               onRefreshStale={(domain) => lookupCompany(domain, { refreshStale: true })}
+              onOpenDeepScan={(result) => setDeepScanTarget(result)}
               comparing={compareOpen}
             />
           )}
@@ -540,10 +552,32 @@ function Index() {
           }}
         />
 
+        <DeepResearchSection
+          activeCompanyName={res?.ok ? res.result.company.name : undefined}
+          activeDomain={res?.ok ? res.result.company.domain : undefined}
+          sampleDomain={board.mostCooked[0]?.domain ?? board.recent[0]?.domain}
+          previewLoading={deepScanPreview.isPending}
+          onPreviewDossier={(domain) => {
+            if (res?.ok) {
+              setDeepScanTarget(res.result);
+              return;
+            }
+            if (domain) deepScanPreview.mutate(domain);
+          }}
+        />
+
         <MethodologyChangelog />
         <HowWeScore />
         <FeedbackForm />
       </main>
+
+      <DeepScanModal
+        result={deepScanTarget}
+        open={deepScanTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeepScanTarget(null);
+        }}
+      />
 
       <BackToTop bottomDockVisible={showingReport} />
 
@@ -560,6 +594,7 @@ function Index() {
             <a href="#index" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Index</a>
             <a href="#board" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">The board</a>
             <a href="#feed" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Daily hacks</a>
+            <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
             <a href="#methodology" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">How we score</a>
           </nav>
           <p className="font-mono text-[11px] text-muted-foreground/90">
@@ -780,13 +815,15 @@ function HowWeScore() {
         <p>The scale: {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <b className="text-foreground">Security posture — 45%.</b> Broken into four additive
-            sub-pillars (0–100): incident history (0–65 pts: +22 within 12m, +15 for 12–36m, +8 for
-            36–60m, max across web/news/SEC, plus +5 for SEC 8-K Item 1.05), disclosure &amp; bounty
-            (0–13 pts: 0 verified paid bounty/full safe harbor on Disclose.io, 4 basic VDP/bounty,
-            13 otherwise), certifications &amp; audits (0–14 pts: −5 SOC 2, −4 ISO 27001, −8 FedRAMP
-            Authorized, max 14 pts credit), and trust transparency (0–8 pts: 0 with a public
-            trust/security center). Any confirmed security breach/hack or SEC 8-K Item 1.05
+            <b className="text-foreground">Security posture — 45%.</b> Broken into additive
+            sub-pillars capped at 100: incident history (0–65 pts: +22 within 12m, +15 for 12–36m,
+            +8 for 36–60m, max across web/news/SEC, plus +5 for SEC 8-K Item 1.05), disclosure
+            &amp; bounty (0–13 pts: 0 verified paid bounty/full safe harbor on Disclose.io, 4 basic
+            VDP/bounty, 13 otherwise), certifications &amp; audits (0–14 pts: −5 SOC 2, −4 ISO
+            27001, −8 FedRAMP Authorized, max 14 pts credit), trust transparency (0–8 pts: 0 with a
+            public trust/security center), and sub-processor hack contagion (0–25 pts: Critical +14,
+            High +9, Moderate +5, Low +2 within 12m, decaying over 5 years; missing or clean lists
+            stay neutral at +0). Any confirmed first-party security breach/hack or SEC 8-K Item 1.05
             cybersecurity incident in the last 5 years triggers an automatic{" "}
             <b className="text-foreground">🔥 Fully cooked (81–100)</b> floor on both Security and
             the overall score, preserving relative ordering within 81–100 based on severity, security

@@ -1,7 +1,21 @@
 import { post } from "./boomer.server";
+import { extractHibpBreachDate } from "./daily-hacks";
 import { autoScoreDailyCap } from "./feeds";
 import { stopAutoScoreForDay, withLease } from "./feeds.server";
-import { flagVendorFromResult, isAllowedSubprocessorHost, looksLikeSubprocessorUrl, normalizeVendor, parseSubprocessorHtml, parseSubprocessorMarkdown, summarizeSubprocessors, VENDOR_DOMAINS, type SubprocessorVendor } from "./subprocessors";
+import {
+  extractVendorBreach,
+  flagVendorFromResult,
+  isAllowedSubprocessorHost,
+  looksLikeSubprocessorUrl,
+  normalizeVendor,
+  parseSubprocessorHtml,
+  parseSubprocessorMarkdown,
+  SUBPROCESSOR_MAX_POINTS,
+  summarizeSubprocessors,
+  VENDOR_DOMAINS,
+  type HackSeverity,
+  type SubprocessorVendor,
+} from "./subprocessors";
 import type { BoomerResult } from "./scoring";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -278,7 +292,17 @@ export async function queueMajorVendors(db: AdminClient): Promise<{ queued: numb
 export type PublicSubprocessors = {
   status: "found" | "not_found" | "pending"; sourceUrl: string | null; fetchedAt: string | null;
   summary: string | null; usedByCount: number;
-  vendors: Array<{ name: string; purpose?: string; location?: string; linked: null | { domain: string; name: string; score: number | null; incomplete: boolean }; recentBreach: boolean; kev: boolean }>;
+  totalPenaltyPoints?: number;
+  vendors: Array<{
+    name: string; purpose?: string; location?: string;
+    linked: null | { domain: string; name: string; score: number | null; incomplete: boolean };
+    recentBreach: boolean; kev: boolean;
+    hackSeverity?: HackSeverity;
+    hackSeverityReason?: string;
+    hackPoints?: number;
+    hackDate?: string;
+    hackSourceUrl?: string;
+  }>;
 };
 export const pendingSubprocessors = (): PublicSubprocessors => ({ status: "pending", sourceUrl: null, fetchedAt: null, summary: null, usedByCount: 0, vendors: [] });
 
@@ -319,35 +343,77 @@ export async function readSubprocessors(domain: string): Promise<PublicSubproces
   const domains = [...new Set(resolutions.filter((value): value is string => value !== null))];
   const lookupRows: Array<Pick<Database["public"]["Tables"]["lookups"]["Row"], "domain" | "name" | "result" | "incomplete">> = [];
   const kevDomains = new Set<string>();
+  const feedHacksByDomain = new Map<string, Array<{ headline: string; published_on: string; source_url: string; product?: string | null }>>();
   const now = Date.now();
   const today = new Date(now).toISOString().slice(0, 10);
   const cutoff = new Date(now - 90 * DAY).toISOString().slice(0, 10);
+  const cutoff5y = new Date(now - 1825 * DAY).toISOString().slice(0, 10);
   for (let offset = 0; offset < domains.length; offset += 200) {
     const batch = domains.slice(offset, offset + 200);
-    const [lookups, kev] = await Promise.all([
+    const [lookups, kev, feedHacks] = await Promise.all([
       db.from("lookups").select("domain, name, result, incomplete").in("domain", batch).order("domain").limit(batch.length),
       pages((from, to) => db.from("feed_items").select("id, domain").in("domain", batch).eq("source", "cisa").not("cve_id", "is", null).gte("published_on", cutoff).lte("published_on", today).order("id").range(from, to)),
+      db.from("feed_items").select("domain, headline, cve_id, product, published_on, source_url").in("domain", batch).eq("source", "news").gte("published_on", cutoff5y).lte("published_on", today).order("published_on", { ascending: false }).limit(batch.length * 5),
     ]);
     if (lookups.error) throw new Error("Sub-processor vendor data unavailable.");
     lookupRows.push(...lookups.data ?? []);
     for (const row of kev) if (row.domain) kevDomains.add(row.domain);
+    if (!feedHacks.error && feedHacks.data) {
+      for (const row of feedHacks.data) {
+        if (!row.domain || row.cve_id !== null) continue;
+        const bucket = feedHacksByDomain.get(row.domain) ?? [];
+        bucket.push({
+          headline: row.headline,
+          published_on: extractHibpBreachDate(row.headline) ?? row.published_on,
+          source_url: row.source_url,
+          product: row.product,
+        });
+        feedHacksByDomain.set(row.domain, bucket);
+      }
+    }
   }
   const lookups = new Map(lookupRows.map((row) => [row.domain, row]));
+  const seenPenaltyDomains = new Set<string>();
+  let rawPenaltySum = 0;
   const publicVendors = vendors.map((vendor, index) => {
     const resolved = resolutions[index] ?? null;
     const row = resolved ? lookups.get(resolved) : null;
     const result = row ? savedResult(row.result) : null;
     const flags = flagVendorFromResult(result, now);
+    const breach = resolved && resolved !== domain
+      ? extractVendorBreach({ name: vendor.name, domain: resolved, purpose: vendor.purpose }, result, feedHacksByDomain.get(resolved) ?? [], now)
+      : null;
+    const hasRecentFeedHack = (feedHacksByDomain.get(resolved ?? "") ?? []).some((h) => {
+      const ts = Date.parse(`${h.published_on.slice(0, 10)}T00:00:00Z`);
+      return Number.isFinite(ts) && ts <= now && now - ts <= 730 * DAY;
+    });
     const incomplete = !result || result.incomplete || row?.incomplete === true;
+    if (breach && resolved && !seenPenaltyDomains.has(resolved)) {
+      seenPenaltyDomains.add(resolved);
+      rawPenaltySum += breach.points;
+    }
     return {
       name: vendor.name, ...(vendor.purpose ? { purpose: vendor.purpose } : {}), ...(vendor.location ? { location: vendor.location } : {}),
       linked: row ? { domain: row.domain, name: row.name ?? vendor.name, score: incomplete ? null : flags.score, incomplete } : null,
-      recentBreach: flags.recentBreach, kev: resolved ? kevDomains.has(resolved) : false,
+      recentBreach: flags.recentBreach || hasRecentFeedHack, kev: resolved ? kevDomains.has(resolved) : false,
+      ...(breach ? {
+        hackSeverity: breach.severity,
+        hackSeverityReason: breach.severityReason,
+        hackPoints: breach.points,
+        hackDate: breach.incidentDate,
+        hackSourceUrl: breach.sourceUrl,
+      } : {}),
     };
-  }).sort((a, b) => Number(Boolean(b.linked || b.recentBreach || b.kev)) - Number(Boolean(a.linked || a.recentBreach || a.kev)) || a.name.localeCompare(b.name));
+  }).sort((a, b) =>
+    (b.hackPoints ?? 0) - (a.hackPoints ?? 0)
+    || Number(Boolean(b.linked || b.recentBreach || b.kev)) - Number(Boolean(a.linked || a.recentBreach || a.kev))
+    || a.name.localeCompare(b.name),
+  );
+  const totalPenaltyPoints = Math.min(SUBPROCESSOR_MAX_POINTS, rawPenaltySum);
   return {
     status: "found", sourceUrl: list.data.source_url, fetchedAt: list.data.fetched_at, usedByCount,
-    summary: summarizeSubprocessors(publicVendors.map((vendor) => ({ name: vendor.name, score: vendor.linked?.score ?? null, recentBreach: vendor.recentBreach, kev: vendor.kev }))),
+    totalPenaltyPoints,
+    summary: summarizeSubprocessors(publicVendors.map((vendor) => ({ name: vendor.name, score: vendor.linked?.score ?? null, recentBreach: vendor.recentBreach, kev: vendor.kev, hackPoints: vendor.hackPoints }))),
     vendors: publicVendors,
   };
 }

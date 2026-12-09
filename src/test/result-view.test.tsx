@@ -24,7 +24,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v6-daily-hacks",
+  methodVersion: "v7-subprocessor-hacks",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -118,7 +118,7 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v6")).toBeInTheDocument();
+    expect(screen.getByText("v7")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
 
     // 5-metric strip links straight to each metric card (Security spans full width on mobile)
@@ -148,7 +148,7 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v6" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh to v7" })).not.toBeInTheDocument();
 
     // Share button opens scorecard modal with PNG/SVG/Markdown export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
@@ -163,7 +163,7 @@ describe("ResultView", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v6 queued badge and Refresh to v6 trigger when methodVersion is older or absent", () => {
+  it("shows pre-v7 queued badge and Refresh to v7 trigger when methodVersion is older or absent", () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -175,8 +175,8 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v6 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v6" }));
+    expect(screen.getByText("pre-v7 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v7" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
 

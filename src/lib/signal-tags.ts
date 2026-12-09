@@ -12,6 +12,12 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   const evidenceLabel = signal.evidenceLabel ?? "";
   const text = signal.text;
 
+  if (/^Sub-processor hack\b/.test(text)) {
+    return {
+      label: "Sub-processor",
+      official: url.includes("sec.gov") || url.includes("haveibeenpwned.com"),
+    };
+  }
   if (/^SEC filing\b/.test(text) || url.includes("sec.gov")) {
     return { label: "SEC 8-K", official: true };
   }

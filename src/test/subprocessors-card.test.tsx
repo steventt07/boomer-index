@@ -53,6 +53,9 @@ describe("SubprocessorsCard", () => {
         linked: { domain: "okta.com", name: "Okta", score: null, incomplete: true },
         recentBreach: true,
         kev: true,
+        hackSeverity: "critical",
+        hackSeverityReason: "SEC 8-K material breach",
+        hackPoints: 14,
       },
       ...Array.from({ length: 12 }, (_, i) => ({
         name: `Vendor ${String(i + 1).padStart(2, "0")}`,
@@ -66,19 +69,24 @@ describe("SubprocessorsCard", () => {
       status: "found",
       sourceUrl: "https://www.client.example/subprocessors",
       fetchedAt: "2026-12-05T12:00:00Z",
-      summary: "Relies on 14 sub-processors; 1 had breaches in the last 24 months",
+      summary:
+        "Relies on 14 sub-processors; 1 had breaches in the last 24 months; +14 Security posture pts",
       usedByCount: 4,
+      totalPenaltyPoints: 14,
       vendors,
     });
 
     renderCard("client.example", onSelect);
 
-    expect(await screen.findByText("Context only · not scored")).toBeInTheDocument();
+    expect(await screen.findByText("+14 Security pts")).toBeInTheDocument();
+    expect(screen.getByText("Critical hack · +14 pts")).toBeInTheDocument();
     expect(
       screen.getByText("Listed as a sub-processor by 4 companies scored here."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Relies on 14 sub-processors; 1 had breaches in the last 24 months"),
+      screen.getByText(
+        "Relies on 14 sub-processors; 1 had breaches in the last 24 months; +14 Security posture pts",
+      ),
     ).toBeInTheDocument();
 
     const sourceLink = screen.getByRole("link", { name: /client\.example/i });
@@ -132,6 +140,7 @@ describe("SubprocessorsCard", () => {
     expect(
       await screen.findByText("Sub-processor list hasn't been checked yet."),
     ).toBeInTheDocument();
+    expect(screen.getByText("Missing list · +0 pts")).toBeInTheDocument();
   });
 
   it("renders neutral fallback without leaking error details when read rejects", async () => {

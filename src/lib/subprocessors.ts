@@ -1,7 +1,33 @@
 import type { BoomerResult } from "./scoring";
 
+const DAY_MS = 86_400_000;
+const FIVE_YEARS_DAYS = 1825;
+const STRICT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export type HackSeverity = "critical" | "high" | "moderate" | "low";
+export const SUBPROCESSOR_MAX_POINTS = 25;
+export const HACK_SEVERITY_LABELS: Record<HackSeverity, string> = {
+  critical: "Critical hack",
+  high: "High hack",
+  moderate: "Moderate hack",
+  low: "Low incident",
+};
+
 export type SubprocessorVendor = { name: string; key: string; purpose?: string; location?: string };
 export type ParsedList = { vendors: SubprocessorVendor[] };
+export type SubprocessorBreachSignal = {
+  vendorName: string;
+  vendorDomain: string;
+  vendorScore: number | null;
+  purpose?: string;
+  severity: HackSeverity;
+  severityReason: string;
+  incidentDate: string;
+  incidentSummary: string;
+  sourceUrl: string;
+  breachCount24m: number;
+  points: number;
+};
 
 // Exact identities only. Cloud products below are the explicitly allowed parent-score aliases.
 // Google Cloud uses google.com, verified against the saved Google lookup (not Alphabet's abc.xyz).
@@ -227,7 +253,9 @@ export function looksLikeSubprocessorUrl(url: string, companyDomain: string): bo
   } catch { return false; }
 }
 
-export function summarizeSubprocessors(vendors: Array<{ name: string; score: number | null; recentBreach: boolean; kev: boolean }>): string {
+export function summarizeSubprocessors(
+  vendors: Array<{ name: string; score: number | null; recentBreach: boolean; kev: boolean; hackPoints?: number | undefined }>,
+): string {
   const scored = vendors.filter((vendor) => typeof vendor.score === "number" && Number.isFinite(vendor.score));
   // A positive breach flag comes from a saved lookup even if that score was incomplete.
   // KEV membership alone is not evidence that a vendor's breach history was checked.
@@ -239,7 +267,20 @@ export function summarizeSubprocessors(vendors: Array<{ name: string; score: num
     const average = Math.round(scored.reduce((sum, vendor) => sum + (vendor.score ?? 0) / scored.length, 0));
     parts.push(`average vendor score ${average} (across ${scored.length} scored vendors)`);
   }
+  const rawHackPoints = vendors.reduce(
+    (sum, vendor) => sum + (typeof vendor.hackPoints === "number" && Number.isFinite(vendor.hackPoints) && vendor.hackPoints > 0 ? vendor.hackPoints : 0),
+    0,
+  );
+  const totalHackPoints = Math.min(SUBPROCESSOR_MAX_POINTS, Math.round(rawHackPoints));
+  if (totalHackPoints > 0) parts.push(`+${totalHackPoints} Security posture pts`);
   return parts.join("; ");
+}
+
+function parseStrictUtcDay(date: string): number | null {
+  if (!STRICT_DATE_RE.test(date)) return null;
+  const timestamp = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== date) return null;
+  return timestamp;
 }
 
 export function flagVendorFromResult(result: BoomerResult | null, now: number): { score: number | null; recentBreach: boolean } {
@@ -248,9 +289,224 @@ export function flagVendorFromResult(result: BoomerResult | null, now: number): 
     if (!/^(?:Disclosed incident\b|News:|SEC filing\b)/.test(text)) return false;
     const date = text.match(/\((\d{4}-\d{2}-\d{2})(?:T[^)]*)?\)/)?.[1];
     if (!date) return false;
-    const timestamp = Date.parse(`${date}T00:00:00Z`);
-    return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === date
-      && timestamp <= now && now - timestamp <= 730 * 86_400_000;
+    const timestamp = parseStrictUtcDay(date);
+    return timestamp !== null && timestamp <= now && now - timestamp <= 730 * DAY_MS;
   }) ?? false;
   return { score, recentBreach };
+}
+
+export function parseExposedAccountCount(text: string): number | null {
+  const match = /\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(billion|million|thousand|[bmk])?\s*(?:accounts?|users?|customers?|records?|individuals?|people|victims?|entries|profiles?)\b/i.exec(text);
+  if (!match) return null;
+  const num = Number(match[1]!.replace(/,/g, ""));
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const unit = (match[2] ?? "").toLowerCase();
+  const mult = unit === "b" || unit === "billion" ? 1_000_000_000 : unit === "m" || unit === "million" ? 1_000_000 : unit === "k" || unit === "thousand" ? 1_000 : 1;
+  return Math.round(num * mult);
+}
+
+const NEGATED_EXPOSURE_RE = /\bno\s+(?:sign|evidence|indication|proof|record)\s+of\s+(?:any\s+)?(?:customer|user|client|personal|sensitive|payment|financial)\s+(?:data|records?|info(?:rmation)?)\s+(?:being\s+)?(?:breached|compromised|exposed|stolen|accessed|affected|leaked)?/gi;
+const LOW_CONTAINED_RE = /\b(?:limited|minor|contained|non[- ]?customer|no\s+(?:sign\s+of\s+|evidence\s+of\s+)?customer\s+data|test\s+environment|internal[- ]?only)\b/i;
+
+export function classifyVendorHackSeverity(incident: {
+  text: string;
+  sourceUrl: string;
+  breachCount24m?: number | undefined;
+}): { severity: HackSeverity; reason: string } {
+  const text = incident.text;
+  const url = incident.sourceUrl;
+  let host = "";
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    host = "";
+  }
+
+  if (/^SEC\s+(?:filing|Form)\s+8-K\b/i.test(text) || /\bItem\s+1\.05\b/i.test(text) || host === "sec.gov" || host.endsWith(".sec.gov")) {
+    return { severity: "critical", reason: "SEC 8-K material breach" };
+  }
+  if (/\b(?:ransomware|extortion)\b/i.test(text)) {
+    return { severity: "critical", reason: "ransomware / extortion" };
+  }
+
+  const scrubbed = text.replace(NEGATED_EXPOSURE_RE, " ");
+  const criticalMatch =
+    /\b(supply[- ]?chain|zero[- ]?day|mass\s+(?:breach|exfiltration|compromise)|source\s+code|customer\s+(?:data|database|records|tenants?)|enterprise\s+customers?|authentication\s+tokens?|api\s+keys?|session\s+tokens?|signing\s+keys?|social\s+security|credit\s+cards?|payment\s+cards?|ssn)\b/i.exec(scrubbed);
+  if (criticalMatch) {
+    const token = criticalMatch[1]!.toLowerCase().replace(/\s+/g, " ");
+    return { severity: "critical", reason: `${token} exposed` };
+  }
+
+  const count = parseExposedAccountCount(text);
+  if (count !== null && count >= 1_000_000) {
+    return { severity: "critical", reason: "1M+ accounts exposed" };
+  }
+  if ((incident.breachCount24m ?? 0) >= 2) {
+    return { severity: "critical", reason: "multiple breaches in 24 months" };
+  }
+
+  if (LOW_CONTAINED_RE.test(text)) {
+    return { severity: "low", reason: "limited / contained incident" };
+  }
+
+  if (host === "haveibeenpwned.com" || host.endsWith(".haveibeenpwned.com") || /\bVerified data breach\b/i.test(text)) {
+    return { severity: "high", reason: "HIBP verified breach" };
+  }
+  if (count !== null && count >= 100_000) {
+    return { severity: "high", reason: "100K+ accounts exposed" };
+  }
+  if (/\b(?:data\s+breach|verified\s+data\s+breach|passwords?|credentials?|pii|personal\s+data|exfiltrat\w*|stolen|hacked|cyber[- ]?attack\w*|intrusion|compromis\w*)\b/i.test(scrubbed)) {
+    return { severity: "high", reason: "confirmed data breach / hack" };
+  }
+  return { severity: "moderate", reason: "disclosed security incident" };
+}
+
+const SEVERITY_BASE_POINTS: Record<HackSeverity, readonly [number, number, number]> = {
+  critical: [14, 10, 5],
+  high: [9, 6, 3],
+  moderate: [5, 3, 2],
+  low: [2, 1, 1],
+};
+
+export function subprocessorBreachPoints(severity: HackSeverity, incidentDate: string, now: number): number {
+  const ts = parseStrictUtcDay(incidentDate);
+  if (ts === null || ts > now + DAY_MS) return 0;
+  const age = Math.max(0, now - ts);
+  if (age > FIVE_YEARS_DAYS * DAY_MS) return 0;
+  const [recent12m, mid36m, old60m] = SEVERITY_BASE_POINTS[severity];
+  if (age <= 365 * DAY_MS) return recent12m;
+  if (age <= 1095 * DAY_MS) return mid36m;
+  return old60m;
+}
+
+function cleanIncidentSummary(text: string): string {
+  return text
+    .replace(/^Disclosed incident(?:\s*\([^)]*\))?:\s*/i, "")
+    .replace(/^News:\s*/i, "")
+    .replace(/\s*·\s*\d+\s+sources?\s*$/i, "")
+    .replace(/\s*\(\d{4}-\d{2}-\d{2}(?:T[^)]*)?\)\s*$/i, "")
+    .trim();
+}
+
+export function extractVendorBreach(
+  vendor: { name: string; domain: string; purpose?: string | undefined },
+  result: BoomerResult | null,
+  feedHacks: ReadonlyArray<{ headline: string; published_on: string; source_url: string; product?: string | null }>,
+  now: number,
+): SubprocessorBreachSignal | null {
+  const candidatesByUrl = new Map<string, { date: string; timestamp: number; rawText: string; summary: string; sourceUrl: string }>();
+  const addCandidate = (dateRaw: string, rawText: string, sourceUrl: string) => {
+    const date = dateRaw.slice(0, 10);
+    const ts = parseStrictUtcDay(date);
+    if (ts === null || ts > now + DAY_MS || now - ts > FIVE_YEARS_DAYS * DAY_MS) return;
+    if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(sourceUrl)) return;
+    const cleanUrl = sourceUrl.trim();
+    if (candidatesByUrl.has(cleanUrl)) return;
+    candidatesByUrl.set(cleanUrl, {
+      date,
+      timestamp: ts,
+      rawText,
+      summary: cleanIncidentSummary(rawText) || rawText.trim(),
+      sourceUrl: cleanUrl,
+    });
+  };
+
+  const secMetric = result?.metrics.find((m) => m.key === "security");
+  for (const sig of secMetric?.signals ?? []) {
+    if (!/^(?:Disclosed incident\b|News:|SEC filing\b)/.test(sig.text)) continue;
+    const date = sig.text.match(/\((\d{4}-\d{2}-\d{2})(?:T[^)]*)?\)/)?.[1];
+    if (date) addCandidate(date, sig.text, sig.sourceUrl);
+  }
+  for (const h of feedHacks) {
+    const hibpDate = /\bbreached\s+(\d{4}-\d{2}-\d{2})\b/i.exec(h.headline)?.[1];
+    addCandidate(hibpDate ?? h.published_on, h.headline, h.source_url);
+  }
+
+  const candidates = [...candidatesByUrl.values()];
+  if (!candidates.length) return null;
+
+  const recent24mDates = new Set(
+    candidates.filter((c) => now - c.timestamp <= 730 * DAY_MS).map((c) => c.date),
+  );
+  const breachCount24m = recent24mDates.size;
+
+  const vendorScore =
+    result && !result.incomplete && typeof result.score === "number" && Number.isFinite(result.score)
+      ? result.score
+      : null;
+
+  let best: SubprocessorBreachSignal | null = null;
+  for (const c of candidates) {
+    const in24m = now - c.timestamp <= 730 * DAY_MS;
+    const classified = classifyVendorHackSeverity({
+      text: c.rawText,
+      sourceUrl: c.sourceUrl,
+      breachCount24m: in24m ? breachCount24m : 0,
+    });
+    const points = subprocessorBreachPoints(classified.severity, c.date, now);
+    if (points <= 0) continue;
+    if (
+      !best ||
+      points > best.points ||
+      (points === best.points && c.date > best.incidentDate)
+    ) {
+      best = {
+        vendorName: vendor.name,
+        vendorDomain: vendor.domain,
+        vendorScore,
+        ...(vendor.purpose ? { purpose: vendor.purpose } : {}),
+        severity: classified.severity,
+        severityReason: classified.reason,
+        incidentDate: c.date,
+        incidentSummary: c.summary,
+        sourceUrl: c.sourceUrl,
+        breachCount24m,
+        points,
+      };
+    }
+  }
+  return best;
+}
+
+export function matchSubprocessorDependents(
+  lists: ReadonlyArray<{ domain: string; vendors: unknown }>,
+  hackedDomains: ReadonlySet<string>,
+  lookupNames: ReadonlyArray<{ domain: string; name: string | null }>,
+): Map<string, string[]> {
+  const dependents = new Map<string, string[]>();
+  if (hackedDomains.size === 0 || lists.length === 0) return dependents;
+
+  const byName = new Map<string, Set<string>>();
+  for (const row of lookupNames) {
+    if (!row.name) continue;
+    const key = normalizeVendor(row.name);
+    if (!key) continue;
+    const set = byName.get(key) ?? new Set<string>();
+    set.add(row.domain);
+    byName.set(key, set);
+  }
+
+  for (const list of lists) {
+    const customerDomain = list.domain.trim().toLowerCase();
+    if (!customerDomain || !Array.isArray(list.vendors)) continue;
+    const matched = new Set<string>();
+    for (const entry of list.vendors) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const obj = entry as Record<string, unknown>;
+      const name = typeof obj["name"] === "string" ? obj["name"] : "";
+      const keySource = typeof obj["key"] === "string" && obj["key"] ? obj["key"] : name;
+      if (!keySource) continue;
+      const key = normalizeVendor(keySource);
+      if (!key) continue;
+      const exact = byName.get(key);
+      const resolved = VENDOR_DOMAINS[key] ?? (exact?.size === 1 ? ([...exact][0] ?? null) : null);
+      if (resolved && resolved !== customerDomain && hackedDomains.has(resolved)) {
+        matched.add(resolved);
+      }
+    }
+    if (matched.size > 0) {
+      dependents.set(customerDomain, [...matched].sort());
+    }
+  }
+  return dependents;
 }

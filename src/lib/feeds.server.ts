@@ -27,11 +27,13 @@ import { queueCohorts } from "./cohorts.server";
 import { loadCisaCatalog } from "./cisa.server";
 import { ALL_INDUSTRIES, availableIndustries, feedIndustry, matchesIndustry, type IndustryFilter } from "./industry-stats";
 import { UNCATEGORIZED_LABEL } from "./industry";
+import { matchSubprocessorDependents } from "./subprocessors";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
 const FEED_STATE_ID = "public_feeds";
 const AUTO_SCORE_ACTOR = "auto-score-queue";
 const MAX_NEW_EXTERNAL_HACKS_PER_INGEST = 25;
+const MAX_SUBPROCESSOR_CASCADE_PER_INGEST = 25;
 const URGENT_HACK_EPOCH_MS = Date.UTC(2019, 0, 1, 0, 0, 0);
 const DB_BATCH_SIZE = 200;
 
@@ -270,15 +272,50 @@ async function queueFeedCompanies(
   }
 
   const allDomains = [...companies.keys()];
-  if (!allDomains.length) return;
+  const cascadeHackDay = new Map<string, string>();
+  if (latestHackDay.size > 0) {
+    try {
+      const [listsRes, lookupNames] = await Promise.all([
+        supabase.from("subprocessor_lists").select("domain, vendors").eq("status", "found").limit(2000),
+        readKnownLookupCompanies(supabase),
+      ]);
+      if (!listsRes.error && Array.isArray(listsRes.data)) {
+        const lookupNameByDomain = new Map(lookupNames.map((r) => [r.domain, r.name]));
+        const hackedSet = new Set(latestHackDay.keys());
+        const deps = matchSubprocessorDependents(listsRes.data, hackedSet, lookupNames);
+        const candidates: Array<{ customer: string; day: string }> = [];
+        for (const [customer, vendors] of deps) {
+          if (latestHackDay.has(customer)) continue;
+          let maxDay = "";
+          for (const v of vendors) {
+            const d = latestHackDay.get(v) ?? "";
+            if (d > maxDay) maxDay = d;
+          }
+          if (maxDay) candidates.push({ customer, day: maxDay });
+        }
+        for (const { customer, day } of candidates
+          .sort((a, b) => b.day.localeCompare(a.day) || a.customer.localeCompare(b.customer))
+          .slice(0, MAX_SUBPROCESSOR_CASCADE_PER_INGEST)) {
+          cascadeHackDay.set(customer, day);
+          if (!companies.has(customer)) {
+            companies.set(customer, directory.byDomain.get(customer) ?? lookupNameByDomain.get(customer) ?? customer);
+          }
+        }
+      }
+    } catch {
+      /* subprocessor cascade lookup is best-effort */
+    }
+  }
 
-  // Keep all monitored/directory domains, plus up to 25 newest brand-new external HIBP breach domains.
+  if (!allDomains.length && cascadeHackDay.size === 0) return;
+
+  // Keep all monitored/directory domains, plus up to 25 newest brand-new external HIBP breach domains, plus cascade dependents.
   const directoryDomains = allDomains.filter((d) => directory.byDomain.has(d));
   const externalHackDomains = allDomains
     .filter((d) => !directory.byDomain.has(d) && latestHackDay.has(d))
     .sort((a, b) => (latestHackDay.get(b) ?? "").localeCompare(latestHackDay.get(a) ?? ""))
     .slice(0, MAX_NEW_EXTERNAL_HACKS_PER_INGEST);
-  const domains = [...new Set([...directoryDomains, ...externalHackDomains])];
+  const domains = [...new Set([...directoryDomains, ...externalHackDomains, ...cascadeHackDay.keys()])];
   if (!domains.length) return;
 
   const freshSince = new Date(now.getTime() - CACHE_MS).toISOString();
@@ -303,8 +340,8 @@ async function queueFeedCompanies(
     queueRows.push(...((queued.data ?? []) as Array<{ domain: string; status: string }>));
   }
 
-  // Treat a cached lookup as up-to-date only if it reflects the latest CISA item AND any confirmed hack
-  // (including same-day hacks if the saved score is still below 81).
+  // Treat a cached lookup as up-to-date only if it reflects the latest CISA item, any direct confirmed hack,
+  // and any breached sub-processor hack published after scored_at.
   const complete = new Set(
     lookupRows
       .filter((row) => {
@@ -312,6 +349,8 @@ async function queueFeedCompanies(
         const scoredDay = row.scored_at.slice(0, 10);
         const hackDay = latestHackDay.get(row.domain);
         if (hackDay && isHackNewerThanLookup(hackDay, row.scored_at, row.score)) return false;
+        const subHackDay = cascadeHackDay.get(row.domain);
+        if (subHackDay && scoredDay < subHackDay) return false;
         const cisaDay = latestCisaDay.get(row.domain);
         if (cisaDay && scoredDay < cisaDay) return false;
         return true;

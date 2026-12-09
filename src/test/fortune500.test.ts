@@ -183,13 +183,13 @@ describe("fortune500Coverage and fortune500ToQueue", () => {
           domain: "unitedhealthgroup.com",
           score: 25,
           incomplete: false,
-          method_version: "v6-daily-hacks",
+          method_version: "v7-subprocessor-hacks",
         }),
         lookup({
           domain: "apple.com",
           score: null,
           incomplete: true,
-          method_version: "v6-daily-hacks",
+          method_version: "v7-subprocessor-hacks",
         }),
         lookup({ domain: "abc.xyz", score: 30, incomplete: false, method_version: "v2-dedupe" }),
       ],
@@ -197,7 +197,7 @@ describe("fortune500Coverage and fortune500ToQueue", () => {
         { domain: "amazon.com", status: "done" },
         { domain: "abc.xyz", status: "failed" },
       ],
-      "v6-daily-hacks",
+      "v7-subprocessor-hacks",
     );
     expect(stale).toEqual(["amazon.com", "walmart.com"]);
   });

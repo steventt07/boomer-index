@@ -275,8 +275,8 @@ describe("public database-only vendor reads", () => {
     db.state.tables["feed_items"] = [{ id: "a", domain: "elastic.co", source: "cisa", cve_id: "CVE-2026-1", published_on: "2026-12-01" }, { id: "b", domain: "stripe.com", source: "cisa", cve_id: "CVE-2026-2", published_on: new Date(NOW - 91 * DAY).toISOString().slice(0, 10) }, { id: "c", domain: "amazon.com", source: "news", cve_id: "CVE-2026-3", published_on: "2026-12-01" }];
     const fetchMock = vi.fn(() => { throw new Error("No provider calls in reads"); }); vi.stubGlobal("fetch", fetchMock);
     const result = await readSubprocessors("client.example");
-    expect(result.status).toBe("found"); expect(result.summary).toBe("Relies on 5 sub-processors; 1 had breaches in the last 24 months; average vendor score 30 (across 2 scored vendors)");
-    expect(result.vendors.find((v) => v.name === "AWS")).toMatchObject({ purpose: "Hosting", location: "US", linked: { domain: "amazon.com", score: 40, incomplete: false }, recentBreach: true, kev: false });
+    expect(result.status).toBe("found"); expect(result.totalPenaltyPoints).toBe(5); expect(result.summary).toBe("Relies on 5 sub-processors; 1 had breaches in the last 24 months; average vendor score 30 (across 2 scored vendors); +5 Security posture pts");
+    expect(result.vendors.find((v) => v.name === "AWS")).toMatchObject({ purpose: "Hosting", location: "US", linked: { domain: "amazon.com", score: 40, incomplete: false }, recentBreach: true, kev: false, hackSeverity: "moderate", hackPoints: 5 });
     expect(result.vendors.find((v) => v.name === "Stripe")?.linked).toMatchObject({ score: null, incomplete: true });
     expect(result.vendors.find((v) => v.name === "Exact Vendor LLC")?.linked?.domain).toBe("exact.example");
     expect(result.vendors.find((v) => v.name === "Elasticsearch")).toMatchObject({ linked: null, kev: true });

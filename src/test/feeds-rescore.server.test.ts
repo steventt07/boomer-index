@@ -5,6 +5,7 @@ import { drainScoreQueue, ingestPublicFeeds } from "@/lib/feeds.server";
 const state = vi.hoisted(() => ({
   lookups: [] as Array<Record<string, unknown>>,
   scoreQueue: [] as Array<Record<string, unknown>>,
+  subprocessorLists: [] as Array<Record<string, unknown>>,
   queueUpserts: [] as Array<Record<string, unknown>>,
   queueUpdates: [] as Array<{ domain: unknown; values: Record<string, unknown> }>,
   cisaItems: [] as Array<{
@@ -154,7 +155,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
           ? state.lookups
           : this.table === "score_queue"
             ? state.scoreQueue
-            : [];
+            : this.table === "subprocessor_lists"
+              ? state.subprocessorLists
+              : [];
       return { data: source.filter((row) => this.matches(row)), error: null };
     }
     async maybeSingle() {
@@ -183,6 +186,7 @@ beforeEach(() => {
   vi.stubEnv("CONTEXT_DEV_API_KEY", "test-placeholder");
   state.lookups = [];
   state.scoreQueue = [];
+  state.subprocessorLists = [];
   state.queueUpserts = [];
   state.queueUpdates = [];
   state.cisaItems = [];
@@ -375,5 +379,61 @@ describe("event-driven feed re-scoring", () => {
     const summary = await ingestPublicFeeds({ includePaidNews: false });
     expect(summary?.hackItems).toBe(1);
     expect(vi.mocked(searchPublicNews)).not.toHaveBeenCalled();
+  });
+
+  it("cascade-queues downstream companies whose listed sub-processor suffers a newer daily hack", async () => {
+    state.dailyHackItems = [
+      {
+        companyName: "Okta",
+        domain: "okta.com",
+        headline: "SEC Form 8-K (Item 1.05): Material cybersecurity incident disclosed",
+        publishedOn: "2026-12-08",
+        sourceUrl: "https://www.sec.gov/Archives/edgar/data/1660134/0001/okta8k.htm",
+        origin: "sec_8k",
+      },
+    ];
+    state.subprocessorLists = [
+      {
+        domain: "dependent-client.example",
+        status: "found",
+        vendors: [
+          { name: "Okta, Inc.", key: "okta" },
+          { name: "Stripe", key: "stripe" },
+        ],
+      },
+      {
+        domain: "already-fresh.example",
+        status: "found",
+        vendors: [{ name: "Okta", key: "okta" }],
+      },
+    ];
+    state.lookups = [
+      {
+        domain: "dependent-client.example",
+        name: "Dependent Client",
+        incomplete: false,
+        score: 18,
+        scored_at: "2026-12-06T12:00:00.000Z",
+        created_at: "2026-12-06T12:00:00.000Z",
+      },
+      {
+        domain: "already-fresh.example",
+        name: "Already Fresh",
+        incomplete: false,
+        score: 32,
+        scored_at: "2026-12-08T09:00:00.000Z",
+        created_at: "2026-12-08T09:00:00.000Z",
+      },
+    ];
+
+    await ingestPublicFeeds({ includePaidNews: false });
+    const queued = state.queueUpserts.map((r) => r["domain"]);
+    expect(queued).toContain("okta.com");
+    expect(queued).toContain("dependent-client.example");
+    expect(queued).not.toContain("already-fresh.example");
+    const dependentRow = state.queueUpserts.find((r) => r["domain"] === "dependent-client.example");
+    expect(dependentRow?.["status"]).toBe("queued");
+    // Cascade re-queue must not jump ahead of urgent direct breaches (2019 epoch)
+    expect(String(dependentRow?.["created_at"] ?? "")).not.toMatch(/^2019-/);
   });
 });

@@ -157,7 +157,7 @@ describe("cohort row building, coverage, average, queue, and filtering", () => {
           score: 20,
           incomplete: false,
           scored_at: "2026-12-08T00:00:00Z",
-          method_version: "v6-daily-hacks",
+          method_version: "v7-subprocessor-hacks",
         },
         {
           domain: "x.ai",
@@ -166,7 +166,7 @@ describe("cohort row building, coverage, average, queue, and filtering", () => {
           score: null,
           incomplete: true,
           scored_at: "2026-12-08T00:00:00Z",
-          method_version: "v6-daily-hacks",
+          method_version: "v7-subprocessor-hacks",
         },
         {
           domain: "mistral.ai",
@@ -192,7 +192,7 @@ describe("cohort row building, coverage, average, queue, and filtering", () => {
         { domain: "mistral.ai", status: "queued" },
         { domain: "deepseek.com", status: "failed" },
       ],
-      "v6-daily-hacks",
+      "v7-subprocessor-hacks",
     );
     expect(stale).toEqual(["openai.com", "anthropic.com"]);
   });

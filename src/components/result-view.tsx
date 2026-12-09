@@ -1,11 +1,21 @@
-import { Check, ExternalLink, GitCompareArrows, Link2, RefreshCw, Share2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  ExternalLink,
+  GitCompareArrows,
+  Link2,
+  RefreshCw,
+  Share2,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { ScoreHistory } from "@/components/score-history";
 import { ShareModal } from "@/components/share-modal";
 import { StickyReportBar } from "@/components/sticky-report-bar";
 import { SubprocessorsCard } from "@/components/subprocessors-card";
 import { companyCohortBadges } from "@/lib/company-badges";
+import { computeFixPlaybook } from "@/lib/deep-scan";
 import { displayDate } from "@/lib/display-date";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
@@ -44,6 +54,7 @@ export function ResultView({
   onClear,
   onCompare,
   onRefreshStale,
+  onOpenDeepScan,
   comparing = false,
 }: {
   r: BoomerResult;
@@ -52,6 +63,7 @@ export function ResultView({
   onClear: () => void;
   onCompare?: (() => void) | undefined;
   onRefreshStale?: ((domain: string) => void) | undefined;
+  onOpenDeepScan?: ((result: BoomerResult) => void) | undefined;
   comparing?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
@@ -100,6 +112,8 @@ export function ResultView({
   const methodShort = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
   const cohortBadges = companyCohortBadges(r.company.domain);
   const heroTone = level && r.score !== null ? heat(r.score) : null;
+  const playbook = useMemo(() => computeFixPlaybook(r), [r]);
+  const actionCount = 2 + (onCompare ? 1 : 0) + (onOpenDeepScan ? 1 : 0);
 
   return (
     <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
@@ -160,9 +174,20 @@ export function ResultView({
 
           <div
             className={`grid w-full gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:items-center ${
-              onCompare ? "grid-cols-3" : "grid-cols-2"
+              actionCount === 3 ? "grid-cols-3" : "grid-cols-2"
             }`}
           >
+            {onOpenDeepScan && (
+              <button
+                type="button"
+                onClick={() => onOpenDeepScan(r)}
+                aria-label={`Open Deep Research dossier for ${r.company.name}`}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-ember/40 bg-ember/10 px-2.5 py-1.5 text-xs font-semibold text-ember transition hover:bg-ember hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+              >
+                <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Deep Research</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShareOpen(true)}
@@ -406,6 +431,42 @@ export function ResultView({
           <MetricCard key={m.key} m={m} wide={m.key === "security"} />
         ))}
       </div>
+      {onOpenDeepScan && playbook.actions.length > 0 && (
+        <aside className="mt-6 rounded-xl border border-ember/35 bg-card p-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-ember/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ember">
+                  <Sparkles className="size-3" aria-hidden="true" /> Deep Research Preview
+                </span>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {playbook.actions.length} Fix{playbook.actions.length === 1 ? "" : "es"} found
+                </span>
+              </div>
+              <p className="mt-1.5 font-display text-lg font-bold text-foreground">
+                {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
+                  ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}/100)`
+                  : `Score remediation roadmap for ${r.company.name}`}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Top moves:{" "}
+                {playbook.actions
+                  .slice(0, 2)
+                  .map((a) => a.title)
+                  .join(" · ")}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenDeepScan(r)}
+              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              Open Dossier &amp; Playbook
+            </button>
+          </div>
+        </aside>
+      )}
       <SubprocessorsCard
         key={r.company.domain}
         domain={r.company.domain}
@@ -459,8 +520,16 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
           {m.breakdown.map((item) => {
             const pct = item.maxPoints > 0 ? Math.round((item.points / item.maxPoints) * 100) : 0;
             const tone = heat(pct);
+            const isSubHack = item.label === "Sub-processor hacks";
             return (
-              <div key={item.label} className="space-y-1">
+              <div
+                key={item.label}
+                className={`space-y-1 ${
+                  isSubHack
+                    ? "rounded-lg border border-cooked/25 bg-cooked/5 p-2.5 sm:col-span-2"
+                    : ""
+                }`}
+              >
                 <div className="flex items-baseline justify-between gap-2 text-xs">
                   <span className="font-medium text-foreground">{item.label}</span>
                   <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
