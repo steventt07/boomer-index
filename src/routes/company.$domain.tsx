@@ -16,6 +16,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { ResultView } from "@/components/result-view";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { getCompanyPageData } from "@/lib/company-page.functions";
 import { buildCompanyPageHead, serializeJsonLd } from "@/lib/company-seo";
 import { checkDomainHygiene } from "@/lib/hygiene.functions";
@@ -264,9 +266,11 @@ function CompanyReportPage() {
               </div>
 
               {hygieneError && (
-                <p role="alert" className="mt-4 text-xs text-cooked">
-                  {hygieneError}
-                </p>
+                <Alert variant="destructive" className="mt-4 text-left">
+                  <AlertDescription className="text-xs text-cooked">
+                    {hygieneError}
+                  </AlertDescription>
+                </Alert>
               )}
             </div>
 
@@ -312,20 +316,23 @@ function CompanyReportPage() {
                             <span className="font-mono font-bold text-foreground">
                               {item.check}
                             </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                            <Badge
+                              variant={
                                 item.status === "pass"
-                                  ? "bg-fresh/15 text-fresh"
+                                  ? "success-light"
                                   : item.status === "warn"
-                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                    ? "warning-light"
                                     : item.status === "fail"
-                                      ? "bg-cooked/15 text-cooked"
-                                      : "bg-muted text-muted-foreground"
-                              }`}
+                                      ? "destructive-light"
+                                      : "secondary"
+                              }
+                              size="xs"
+                              radius="full"
+                              className="font-mono font-semibold uppercase"
                             >
                               {item.status}
                               {item.pointsLost > 0 ? ` · +${item.pointsLost}` : ""}
-                            </span>
+                            </Badge>
                           </div>
                           <p className="mt-1 font-semibold text-foreground">{item.title}</p>
                           <p className="mt-0.5 text-muted-foreground">{item.recommendation}</p>

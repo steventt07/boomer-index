@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Badge } from "@/components/ui/badge";
 
 type NavLink = {
   href: string;
@@ -132,9 +133,13 @@ export function TopNav({
                 >
                   <span>{link.label}</span>
                   {link.id === "feed" && typeof hacksLast7d === "number" && hacksLast7d > 0 && (
-                    <span className="rounded-xs border border-cooked/55 bg-cooked/10 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-cooked tabular-nums">
+                    <Badge
+                      variant="destructive-light"
+                      size="xs"
+                      className="font-mono font-bold tabular-nums"
+                    >
                       {hacksLast7d}
-                    </span>
+                    </Badge>
                   )}
                 </a>
               );

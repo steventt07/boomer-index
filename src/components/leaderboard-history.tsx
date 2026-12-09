@@ -11,7 +11,19 @@ import { changeBadge } from "@/lib/history-chart";
 import { displayDate } from "@/lib/display-date";
 import { HistoryChangeBadges, HistoryLineChart } from "@/components/history-chart";
 import { CompanyLogo } from "@/components/company-logo";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Frame, FramePanel } from "@/components/ui/frame";
+import {
+  Timeline,
+  TimelineContent,
+  TimelineDate,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineSeparator,
+  TimelineTitle,
+} from "@/components/ui/timeline";
 
 function useCompositeHistory() {
   const read = useServerFn(getCompositeHistory);
@@ -33,44 +45,48 @@ export function CompositeHistory() {
     <section
       id="index"
       aria-labelledby="composite-title"
-      className="paper-sheet mt-14 min-w-0 scroll-mt-28 rounded-sm p-5 sm:p-6 md:scroll-mt-24"
+      className="mt-14 min-w-0 scroll-mt-28 md:scroll-mt-24"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 id="composite-title" className="font-display text-2xl font-bold sm:text-3xl">
-            Index over time
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Boomer Index (average score of all scored companies)
+      <Frame>
+        <FramePanel className="paper-sheet p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 id="composite-title" className="font-display text-2xl font-bold sm:text-3xl">
+                Index over time
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Boomer Index (average score of all scored companies)
+              </p>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
+                All companies ·{" "}
+                <time dateTime={model.latest.date}>{displayDate(model.latest.date)}</time>
+              </p>
+            </div>
+            <p
+              aria-label={`Current Boomer Index: ${model.latest.average.toFixed(1)}`}
+              className="font-display text-4xl font-black tracking-[-0.02em] tabular-nums [text-shadow:0_1px_0_var(--paper-edge)] sm:text-5xl"
+            >
+              {model.latest.average.toFixed(1)}
+            </p>
+          </div>
+          <div className="mt-5">
+            <HistoryChangeBadges changes={model.changes} />
+          </div>
+          <HistoryLineChart
+            chart={model.chart}
+            ariaLabel={`Boomer Index history. Latest average ${model.latest.average.toFixed(1)} out of 100 on ${model.latest.date}. All change: ${allBadge.title}.`}
+          />
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            n = {model.latest.n} companies scored today; the average also moves when new companies
+            are added.
           </p>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">
-            All companies ·{" "}
-            <time dateTime={model.latest.date}>{displayDate(model.latest.date)}</time>
-          </p>
-        </div>
-        <p
-          aria-label={`Current Boomer Index: ${model.latest.average.toFixed(1)}`}
-          className="font-display text-4xl font-black tracking-[-0.02em] tabular-nums [text-shadow:0_1px_0_var(--paper-edge)] sm:text-5xl"
-        >
-          {model.latest.average.toFixed(1)}
-        </p>
-      </div>
-      <div className="mt-5">
-        <HistoryChangeBadges changes={model.changes} />
-      </div>
-      <HistoryLineChart
-        chart={model.chart}
-        ariaLabel={`Boomer Index history. Latest average ${model.latest.average.toFixed(1)} out of 100 on ${model.latest.date}. All change: ${allBadge.title}.`}
-      />
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-        n = {model.latest.n} companies scored today; the average also moves when new companies are
-        added.
-      </p>
-      {model.started && (
-        <p className="mt-2 font-mono text-xs text-muted-foreground">
-          History started {displayDate(model.started)}.
-        </p>
-      )}
+          {model.started && (
+            <p className="mt-2 font-mono text-xs text-muted-foreground">
+              History started {displayDate(model.started)}.
+            </p>
+          )}
+        </FramePanel>
+      </Frame>
     </section>
   );
 }
@@ -132,12 +148,13 @@ export function BiggestMovers({
                       {badge.text}
                     </span>
                     {mover.methodChange && (
-                      <span
+                      <Badge
+                        variant="outline"
+                        size="xs"
                         title="This move comes from a methodology update, not new signals."
-                        className="rounded-xs border border-border bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
                       >
                         method change
-                      </span>
+                      </Badge>
                     )}
                   </span>
                 </Button>
@@ -153,35 +170,46 @@ export function BiggestMovers({
 export function MethodologyChangelog() {
   const { data, isError } = useCompositeHistory();
   if (isError || !data?.annotations.length) return null;
+  const annotations = newestAnnotations(data.annotations);
   return (
     <details className="paper-sheet mt-10 rounded-sm p-4 sm:p-5">
       <summary className="cursor-pointer font-display text-lg font-bold focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
         How the score has changed
       </summary>
-      <ol className="mt-4 divide-y divide-border">
-        {newestAnnotations(data.annotations).map((annotation) => {
+      <Timeline defaultValue={annotations.length} orientation="vertical" className="mt-4">
+        {annotations.map((annotation, idx) => {
           const impacts = impactsLine(annotation.impacts);
           return (
-            <li key={annotation.key} className="py-4 first:pt-0">
-              <time
-                dateTime={annotation.effectiveAt}
-                className="font-mono text-xs text-muted-foreground"
-              >
-                {displayDate(annotation.effectiveAt)}
-              </time>
-              <h3 className="mt-1 text-sm font-semibold">{annotation.title}</h3>
-              <p className="mt-1 break-words text-sm leading-relaxed text-muted-foreground">
-                {annotation.description}
-              </p>
-              {impacts && (
-                <p className="mt-2 break-words font-mono text-xs leading-relaxed text-muted-foreground">
-                  {impacts}
+            <TimelineItem key={annotation.key} step={idx + 1}>
+              <TimelineHeader>
+                <TimelineSeparator />
+                <TimelineIndicator />
+                <TimelineDate asChild>
+                  <time
+                    dateTime={annotation.effectiveAt}
+                    className="font-mono text-xs text-muted-foreground"
+                  >
+                    {displayDate(annotation.effectiveAt)}
+                  </time>
+                </TimelineDate>
+                <TimelineTitle className="mt-1 text-sm font-semibold">
+                  {annotation.title}
+                </TimelineTitle>
+              </TimelineHeader>
+              <TimelineContent>
+                <p className="mt-1 break-words text-sm leading-relaxed text-muted-foreground">
+                  {annotation.description}
                 </p>
-              )}
-            </li>
+                {impacts && (
+                  <p className="mt-2 break-words font-mono text-xs leading-relaxed text-muted-foreground">
+                    {impacts}
+                  </p>
+                )}
+              </TimelineContent>
+            </TimelineItem>
           );
         })}
-      </ol>
+      </Timeline>
     </details>
   );
 }

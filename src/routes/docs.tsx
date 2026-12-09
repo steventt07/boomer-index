@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Badge } from "@/components/ui/badge";
+import { Frame, FramePanel } from "@/components/ui/frame";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { MCP_TOOLS } from "@/lib/mcp-server";
 import { normalizePublicDomain } from "@/lib/trust-policy";
@@ -478,18 +480,20 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-xs bg-foreground px-2 py-0.5 font-mono text-[10px] font-bold text-background">
+                      <Badge variant="invert" size="xs" className="font-mono font-bold">
                         {spec.method}
-                      </span>
-                      <span
-                        className={`rounded-xs px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      </Badge>
+                      <Badge
+                        variant={spec.tag === "Passive DNS" ? "success-outline" : "outline"}
+                        size="xs"
+                        className={
                           spec.tag === "Passive DNS"
-                            ? "border border-fresh/45 bg-fresh/10 text-fresh"
-                            : "border border-border bg-muted text-muted-foreground"
-                        }`}
+                            ? "font-mono"
+                            : "bg-muted font-mono text-muted-foreground"
+                        }
                       >
                         {spec.tag}
-                      </span>
+                      </Badge>
                     </div>
                     <h3 className="mt-2 font-mono text-sm font-bold text-foreground">
                       {spec.path}
@@ -564,158 +568,169 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
           </div>
         </section>
 
-        <section aria-labelledby="quickstart-heading" className="paper-sheet rounded-sm p-5 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2
-                id="quickstart-heading"
-                className="font-display text-xl font-bold tracking-[-0.015em]"
-              >
-                Quickstart Code Snippets
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Drop Boomer Index verification into CI pipelines, scripts, or coding agents.
-              </p>
-            </div>
-            <div className="paper-well flex flex-wrap gap-1 rounded-sm p-1">
-              {(
-                [
-                  ["curl", "cURL"],
-                  ["typescript", "TypeScript"],
-                  ["python", "Python"],
-                  ["action", "GitHub Action"],
-                  ["mcp", "MCP Config"],
-                ] as const
-              ).map(([lang, label]) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => setSnippetLang(lang)}
-                  className={`rounded-xs px-2.5 py-1 text-xs font-semibold transition ${
-                    snippetLang === lang
-                      ? "paper-btn text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="relative mt-4">
-            <button
-              type="button"
-              onClick={() => void copyText(`lang-${snippetLang}`, snippets[snippetLang])}
-              className="paper-btn absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-xs px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
-            >
-              {copiedId === `lang-${snippetLang}` ? (
-                <Check className="size-3 text-fresh" aria-hidden="true" />
-              ) : (
-                <Copy className="size-3" aria-hidden="true" />
-              )}
-              {copiedId === `lang-${snippetLang}` ? "Copied" : "Copy"}
-            </button>
-            <pre className="paper-well overflow-x-auto rounded-sm p-4 pr-24 font-mono text-xs leading-relaxed text-muted-foreground">
-              {snippets[snippetLang]}
-            </pre>
-          </div>
-        </section>
-
-        <section aria-labelledby="mcp-ref-heading" className="paper-sheet rounded-sm p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2
-                id="mcp-ref-heading"
-                className="font-display text-xl font-bold tracking-[-0.015em]"
-              >
-                Streamable HTTP MCP Tools ({MCP_TOOLS.length})
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Endpoint: <code className="font-mono text-foreground">{origin}/api/public/mcp</code>{" "}
-                · JSON-RPC 2.0
-              </p>
-            </div>
-            <Code2 className="size-5 text-ember" aria-hidden="true" />
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {MCP_TOOLS.map((tool) => (
-              <div key={tool.name} className="paper-clipping rounded-xs p-3.5">
-                <p className="font-mono text-xs font-bold text-ember">{tool.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{tool.description}</p>
+        <section aria-labelledby="quickstart-heading">
+          <Frame>
+            <FramePanel className="paper-sheet p-5 sm:p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2
+                    id="quickstart-heading"
+                    className="font-display text-xl font-bold tracking-[-0.015em]"
+                  >
+                    Quickstart Code Snippets
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Drop Boomer Index verification into CI pipelines, scripts, or coding agents.
+                  </p>
+                </div>
+                <div className="paper-well flex flex-wrap gap-1 rounded-sm p-1">
+                  {(
+                    [
+                      ["curl", "cURL"],
+                      ["typescript", "TypeScript"],
+                      ["python", "Python"],
+                      ["action", "GitHub Action"],
+                      ["mcp", "MCP Config"],
+                    ] as const
+                  ).map(([lang, label]) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setSnippetLang(lang)}
+                      className={`rounded-xs px-2.5 py-1 text-xs font-semibold transition ${
+                        snippetLang === lang
+                          ? "paper-btn text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
+
+              <div className="relative mt-4">
+                <button
+                  type="button"
+                  onClick={() => void copyText(`lang-${snippetLang}`, snippets[snippetLang])}
+                  className="paper-btn absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-xs px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
+                >
+                  {copiedId === `lang-${snippetLang}` ? (
+                    <Check className="size-3 text-fresh" aria-hidden="true" />
+                  ) : (
+                    <Copy className="size-3" aria-hidden="true" />
+                  )}
+                  {copiedId === `lang-${snippetLang}` ? "Copied" : "Copy"}
+                </button>
+                <pre className="paper-well overflow-x-auto rounded-sm p-4 pr-24 font-mono text-xs leading-relaxed text-muted-foreground">
+                  {snippets[snippetLang]}
+                </pre>
+              </div>
+            </FramePanel>
+          </Frame>
         </section>
 
-        <section
-          aria-labelledby="methodology-spec-heading"
-          className="paper-sheet rounded-sm p-5 sm:p-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-                <ShieldCheck className="size-3.5" aria-hidden="true" /> Deterministic Scoring Spec
-              </p>
-              <h2
-                id="methodology-spec-heading"
-                className="mt-1 font-display text-xl font-bold tracking-[-0.015em]"
-              >
-                <span className="font-mono">{CURRENT_METHOD_VERSION}</span> Weighting &amp;
-                Guardrails
-              </h2>
-            </div>
-            <div className="flex flex-wrap gap-2 font-mono text-xs">
-              <a
-                href="/.well-known/security.txt"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
-              >
-                security.txt <ExternalLink className="size-3" aria-hidden="true" />
-              </a>
-              <a
-                href="https://github.com/steventt07/boomer-index"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
-              >
-                GitHub Source <ExternalLink className="size-3" aria-hidden="true" />
-              </a>
-            </div>
-          </div>
-
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
-                  <th className="py-2.5 pr-4 font-semibold">Pillar</th>
-                  <th className="py-2.5 pr-4 font-mono font-semibold">Base weight</th>
-                  <th className="py-2.5 pr-4 font-semibold">Verified sources</th>
-                  <th className="py-2.5 font-semibold">Deterministic rules</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/70">
-                {METHODOLOGY_ROWS.map((row) => (
-                  <tr key={row.pillar} className="align-top">
-                    <td className="py-3 pr-4 font-semibold text-foreground">{row.pillar}</td>
-                    <td className="py-3 pr-4 font-mono font-bold text-ember">{row.weight}</td>
-                    <td className="py-3 pr-4 text-muted-foreground">{row.sources}</td>
-                    <td className="py-3 text-muted-foreground">{row.rules}</td>
-                  </tr>
+        <section aria-labelledby="mcp-ref-heading">
+          <Frame>
+            <FramePanel className="paper-sheet p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2
+                    id="mcp-ref-heading"
+                    className="font-display text-xl font-bold tracking-[-0.015em]"
+                  >
+                    Streamable HTTP MCP Tools ({MCP_TOOLS.length})
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Endpoint:{" "}
+                    <code className="font-mono text-foreground">{origin}/api/public/mcp</code> ·
+                    JSON-RPC 2.0
+                  </p>
+                </div>
+                <Code2 className="size-5 text-ember" aria-hidden="true" />
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {MCP_TOOLS.map((tool) => (
+                  <div key={tool.name} className="paper-clipping rounded-xs p-3.5">
+                    <p className="font-mono text-xs font-bold text-ember">{tool.name}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{tool.description}</p>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </FramePanel>
+          </Frame>
+        </section>
 
-          <p className="mt-4 text-xs text-muted-foreground">
-            <strong className="text-foreground">Missing-data reweighting &amp; 2× cap:</strong> Any
-            non-security pillar without sourced data is marked{" "}
-            <code className="font-mono">No data</code>. Available weights scale proportionally up to{" "}
-            <strong className="text-foreground">2× base weight</strong> per non-security pillar, and
-            any overflow routes back to Security posture. Missing Security posture makes the report{" "}
-            <strong className="text-foreground">Incomplete</strong>.
-          </p>
+        <section aria-labelledby="methodology-spec-heading">
+          <Frame>
+            <FramePanel className="paper-sheet p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
+                    <ShieldCheck className="size-3.5" aria-hidden="true" /> Deterministic Scoring
+                    Spec
+                  </p>
+                  <h2
+                    id="methodology-spec-heading"
+                    className="mt-1 font-display text-xl font-bold tracking-[-0.015em]"
+                  >
+                    <span className="font-mono">{CURRENT_METHOD_VERSION}</span> Weighting &amp;
+                    Guardrails
+                  </h2>
+                </div>
+                <div className="flex flex-wrap gap-2 font-mono text-xs">
+                  <a
+                    href="/.well-known/security.txt"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+                  >
+                    security.txt <ExternalLink className="size-3" aria-hidden="true" />
+                  </a>
+                  <a
+                    href="https://github.com/steventt07/boomer-index"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+                  >
+                    GitHub Source <ExternalLink className="size-3" aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border text-muted-foreground">
+                      <th className="py-2.5 pr-4 font-semibold">Pillar</th>
+                      <th className="py-2.5 pr-4 font-mono font-semibold">Base weight</th>
+                      <th className="py-2.5 pr-4 font-semibold">Verified sources</th>
+                      <th className="py-2.5 font-semibold">Deterministic rules</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70">
+                    {METHODOLOGY_ROWS.map((row) => (
+                      <tr key={row.pillar} className="align-top">
+                        <td className="py-3 pr-4 font-semibold text-foreground">{row.pillar}</td>
+                        <td className="py-3 pr-4 font-mono font-bold text-ember">{row.weight}</td>
+                        <td className="py-3 pr-4 text-muted-foreground">{row.sources}</td>
+                        <td className="py-3 text-muted-foreground">{row.rules}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <p className="mt-4 text-xs text-muted-foreground">
+                <strong className="text-foreground">Missing-data reweighting &amp; 2× cap:</strong>{" "}
+                Any non-security pillar without sourced data is marked{" "}
+                <code className="font-mono">No data</code>. Available weights scale proportionally
+                up to <strong className="text-foreground">2× base weight</strong> per non-security
+                pillar, and any overflow routes back to Security posture. Missing Security posture
+                makes the report <strong className="text-foreground">Incomplete</strong>.
+              </p>
+            </FramePanel>
+          </Frame>
         </section>
       </main>
     </div>

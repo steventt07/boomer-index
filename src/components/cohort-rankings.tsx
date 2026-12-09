@@ -5,6 +5,7 @@ import {
   CohortDistributionMiniBar,
 } from "@/components/cohort-distribution";
 import { CompanyLogo } from "@/components/company-logo";
+import { Badge } from "@/components/ui/badge";
 import { matchesCookedBand } from "@/lib/cohort-distribution";
 import { displayDate } from "@/lib/display-date";
 import {
@@ -416,9 +417,9 @@ function CohortRowItem({
               <span className="break-words font-semibold leading-tight sm:truncate">
                 {row.name}
               </span>
-              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+              <Badge variant="secondary" size="xs" className="font-mono text-muted-foreground">
                 {row.meta}
-              </span>
+              </Badge>
             </span>
             <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
               {row.domain}
@@ -432,14 +433,19 @@ function CohortRowItem({
               {row.score}
             </span>
           ) : row.status === "incomplete" ? (
-            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+            <Badge variant="secondary" size="sm" radius="full" className="text-muted-foreground">
               Incomplete
-            </span>
+            </Badge>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <Badge
+              variant="outline"
+              size="xs"
+              radius="full"
+              className="bg-background font-medium text-muted-foreground"
+            >
               <Search className="size-2.5" aria-hidden="true" />
               Lookup
-            </span>
+            </Badge>
           )}
         </span>
         <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
@@ -771,14 +777,19 @@ function Fortune500RowItem({
               {row.score}
             </span>
           ) : row.status === "incomplete" ? (
-            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+            <Badge variant="secondary" size="sm" radius="full" className="text-muted-foreground">
               Incomplete
-            </span>
+            </Badge>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <Badge
+              variant="outline"
+              size="xs"
+              radius="full"
+              className="bg-background font-medium text-muted-foreground"
+            >
               <Search className="size-2.5" aria-hidden="true" />
               Lookup
-            </span>
+            </Badge>
           )}
         </span>
         <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
@@ -937,16 +948,22 @@ export function CohortRankings({
                   {item.label}
                 </span>
                 {item.average !== null ? (
-                  <span
-                    className="rounded-xs border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums sm:px-2 sm:text-xs"
+                  <Badge
+                    variant="outline"
+                    size="xs"
+                    className="bg-background font-mono font-semibold tabular-nums sm:text-xs"
                     style={{ color: heat(item.average) }}
                   >
                     {item.average} mean
-                  </span>
+                  </Badge>
                 ) : (
-                  <span className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:px-2 sm:text-[11px]">
+                  <Badge
+                    variant="secondary"
+                    size="xs"
+                    className="font-mono text-muted-foreground sm:text-[11px]"
+                  >
                     Pending
-                  </span>
+                  </Badge>
                 )}
               </div>
               <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:items-center sm:gap-2">

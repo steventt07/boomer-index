@@ -1,4 +1,5 @@
 import { ArrowDown } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import type { PublicFeedRow } from "@/lib/feeds";
 import { heat } from "@/lib/levels";
 
@@ -46,9 +47,13 @@ export function DailyHacksBanner({
         <span className="font-display font-bold tracking-[-0.01em] text-foreground">
           Daily Hacks Radar
         </span>
-        <span className="rounded-xs bg-cooked/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cooked tabular-nums">
+        <Badge
+          variant="destructive-light"
+          size="xs"
+          className="font-mono font-semibold text-cooked tabular-nums"
+        >
           {countLabel}
-        </span>
+        </Badge>
       </div>
 
       <div className="no-scrollbar order-3 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 sm:order-2 sm:w-auto sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">

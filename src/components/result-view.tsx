@@ -1,10 +1,13 @@
 import {
   Check,
   ExternalLink,
+  Flame,
   GitCompareArrows,
+  Info,
   Link2,
   RefreshCw,
   Share2,
+  ShieldAlert,
   Sparkles,
   X,
 } from "lucide-react";
@@ -14,6 +17,9 @@ import { ScoreHistory } from "@/components/score-history";
 import { ShareModal } from "@/components/share-modal";
 import { StickyReportBar } from "@/components/sticky-report-bar";
 import { SubprocessorsCard } from "@/components/subprocessors-card";
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Frame, FramePanel } from "@/components/ui/frame";
 import { companyCohortBadges } from "@/lib/company-badges";
 import { companyPagePath } from "@/lib/company-seo";
 import { computeFixPlaybook } from "@/lib/deep-scan";
@@ -152,16 +158,22 @@ export function ResultView({
                 {r.company.domain}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="inline-block max-w-full rounded-xs border border-border bg-background/70 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                <Badge
+                  variant="outline"
+                  size="sm"
+                  className="max-w-full bg-background/70 font-medium text-muted-foreground"
+                >
                   {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
-                </span>
+                </Badge>
                 {cohortBadges.map((badge) => (
-                  <span
+                  <Badge
                     key={badge.label}
-                    className="inline-block rounded-xs border border-ember/40 bg-ember/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-ember"
+                    variant="warning-outline"
+                    size="xs"
+                    className="font-mono"
                   >
                     {badge.label}
-                  </span>
+                  </Badge>
                 ))}
               </div>
             </div>
@@ -266,48 +278,56 @@ export function ResultView({
                 {level.blurb}
               </p>
               {r.autoCookedReason && (
-                <p
+                <Alert
+                  variant="destructive"
                   role="note"
-                  className="mx-auto mt-3 max-w-lg rounded-xs border-y-2 border-cooked/60 bg-cooked/8 px-3.5 py-2 text-xs font-medium text-cooked"
+                  className="mx-auto mt-3 max-w-lg border-y-2 border-cooked/60 bg-cooked/8 text-left"
                 >
-                  🔥 {r.autoCookedReason}
-                </p>
+                  <Flame className="size-4 text-cooked" aria-hidden="true" />
+                  <AlertDescription className="text-xs font-medium text-cooked">
+                    🔥 {r.autoCookedReason}
+                  </AlertDescription>
+                </Alert>
               )}
             </>
           )}
 
           {r.pendingBreachAlert && (
-            <div
+            <Alert
+              variant="destructive"
               role="status"
-              className="mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xs border-y-2 border-cooked/60 bg-cooked/8 px-4 py-2.5 text-xs text-foreground"
+              className="mx-auto mt-4 max-w-xl border-y-2 border-cooked/60 bg-cooked/8 text-left text-foreground"
             >
-              <span>
+              <ShieldAlert className="size-4 text-cooked" aria-hidden="true" />
+              <AlertDescription className="text-xs text-foreground">
                 <strong className="text-cooked">New hack detected</strong> (
                 <time dateTime={r.pendingBreachAlert.date}>
                   {displayDate(r.pendingBreachAlert.date)}
                 </time>{" "}
                 · {r.pendingBreachAlert.sourceLabel}): {r.pendingBreachAlert.headline}
-              </span>
-              <a
-                href={r.pendingBreachAlert.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-9 items-center gap-1 px-2 font-mono font-semibold text-cooked underline-offset-2 hover:underline"
-              >
-                Source <ExternalLink className="size-3" aria-hidden="true" />
-              </a>
-              {onRefreshStale && (
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => onRefreshStale(r.company.domain)}
-                  className="paper-btn inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-xs px-2.5 py-1 font-semibold text-cooked transition hover:border-cooked disabled:opacity-50 sm:w-auto"
+              </AlertDescription>
+              <AlertAction>
+                <a
+                  href={r.pendingBreachAlert.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1 px-2 font-mono text-xs font-semibold text-cooked underline-offset-2 hover:underline"
                 >
-                  <RefreshCw className="size-3" aria-hidden="true" />
-                  Rescore now
-                </button>
-              )}
-            </div>
+                  Source <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+                {onRefreshStale && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => onRefreshStale(r.company.domain)}
+                    className="paper-btn inline-flex min-h-9 items-center justify-center gap-1 rounded-xs px-2.5 py-1 text-xs font-semibold text-cooked transition hover:border-cooked disabled:opacity-50"
+                  >
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                    Rescore now
+                  </button>
+                )}
+              </AlertAction>
+            </Alert>
           )}
 
           <div className="mx-auto mt-5 max-w-md">
@@ -379,22 +399,30 @@ export function ResultView({
           >
             Permalink <ExternalLink className="size-2.5" aria-hidden="true" />
           </a>
-          {r.cached && <span className="rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
+          {r.cached && (
+            <Badge variant="secondary" size="xs" className="font-mono">
+              cached
+            </Badge>
+          )}
           {isCurrentMethod ? (
-            <span
+            <Badge
+              variant="success-outline"
+              size="xs"
               title={`Scored under the current ${CURRENT_METHOD_VERSION} methodology`}
-              className="rounded border border-fresh/30 bg-fresh/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-fresh"
+              className="font-mono"
             >
               {methodShort}
-            </span>
+            </Badge>
           ) : (
             <>
-              <span
+              <Badge
+                variant="warning-outline"
+                size="xs"
                 title={`Scored before ${CURRENT_METHOD_VERSION}; queued automatically for refresh`}
-                className="rounded border border-ember/30 bg-ember/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-ember"
+                className="font-mono"
               >
                 pre-{methodShort} · queued for refresh
-              </span>
+              </Badge>
               {onRefreshStale && (
                 <button
                   type="button"
@@ -420,11 +448,14 @@ export function ResultView({
       <ScoreHistory key={r.company.domain} domain={r.company.domain} />
 
       {missingOthers.length > 0 && (
-        <p className="mt-4 rounded-xl border border-border bg-muted/60 p-4 text-sm text-muted-foreground">
-          {allOthersMissing
-            ? `No public data for ${missingOthers.map((m) => m.name).join(", ")} — the score is the security score alone.`
-            : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their weights were redistributed across all available metrics (capped at 2x per non-security metric, overflow routed to Security posture).`}
-        </p>
+        <Alert variant="default" role="note" className="mt-4">
+          <Info className="size-4" aria-hidden="true" />
+          <AlertDescription className="text-sm text-muted-foreground">
+            {allOthersMissing
+              ? `No public data for ${missingOthers.map((m) => m.name).join(", ")} — the score is the security score alone.`
+              : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their weights were redistributed across all available metrics (capped at 2x per non-security metric, overflow routed to Security posture).`}
+          </AlertDescription>
+        </Alert>
       )}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -433,39 +464,43 @@ export function ResultView({
         ))}
       </div>
       {onOpenDeepScan && playbook.actions.length > 0 && (
-        <aside className="paper-sheet mt-6 rounded-sm border-ember/40 p-4 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-xs border border-ember/35 bg-ember/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ember">
-                  <Sparkles className="size-3" aria-hidden="true" /> Deep Research Preview
-                </span>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {playbook.actions.length} Fix{playbook.actions.length === 1 ? "" : "es"} found
-                </span>
+        <aside className="mt-6">
+          <Frame>
+            <FramePanel className="paper-sheet border-ember/40 p-4 sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="warning-outline" size="sm" className="font-mono">
+                      <Sparkles className="size-3" aria-hidden="true" /> Deep Research Preview
+                    </Badge>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {playbook.actions.length} Fix{playbook.actions.length === 1 ? "" : "es"} found
+                    </span>
+                  </div>
+                  <p className="mt-1.5 font-display text-lg font-bold tracking-[-0.015em] text-foreground">
+                    {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
+                      ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}/100)`
+                      : `Score remediation roadmap for ${r.company.name}`}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Top moves:{" "}
+                    {playbook.actions
+                      .slice(0, 2)
+                      .map((a) => a.title)
+                      .join(" · ")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenDeepScan(r)}
+                  className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+                >
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  Open Dossier &amp; Playbook
+                </button>
               </div>
-              <p className="mt-1.5 font-display text-lg font-bold tracking-[-0.015em] text-foreground">
-                {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
-                  ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}/100)`
-                  : `Score remediation roadmap for ${r.company.name}`}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Top moves:{" "}
-                {playbook.actions
-                  .slice(0, 2)
-                  .map((a) => a.title)
-                  .join(" · ")}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenDeepScan(r)}
-              className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
-            >
-              <Sparkles className="size-3.5" aria-hidden="true" />
-              Open Dossier &amp; Playbook
-            </button>
-          </div>
+            </FramePanel>
+          </Frame>
         </aside>
       )}
       <SubprocessorsCard
@@ -503,9 +538,9 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
           </p>
         </div>
         {m.noData || m.score === null ? (
-          <span className="rounded-xs border border-border bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+          <Badge variant="outline" size="sm" className="bg-muted text-muted-foreground">
             No data
-          </span>
+          </Badge>
         ) : (
           <span
             className="font-mono text-2xl font-bold tabular-nums"

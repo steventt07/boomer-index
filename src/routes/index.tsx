@@ -43,6 +43,9 @@ import { CommandPalette } from "@/components/command-palette";
 import { BackToTop } from "@/components/back-to-top";
 import { buildSearchIndex } from "@/lib/search-suggestions";
 import { isMonetizationEnabled } from "@/lib/deep-scan";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Frame, FramePanel } from "@/components/ui/frame";
 import { parseStackDomains } from "@/lib/stack-audit";
 import type { BoomerResult } from "@/lib/scoring";
 import { hostLabel } from "@/lib/url-host";
@@ -664,9 +667,9 @@ function Index() {
           </p>
           <p className="font-editorial text-xs">
             Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.{" "}
-            <span className="ml-1 inline-block rounded-xs border border-border bg-background px-1.5 py-0.5 font-mono text-[10px]">
+            <Badge variant="outline" size="xs" className="ml-1 bg-background font-mono">
               {CURRENT_METHOD_VERSION}
-            </span>
+            </Badge>
           </p>
         </div>
       </footer>
@@ -676,12 +679,14 @@ function Index() {
 
 function ErrorBox({ message }: { message: string }) {
   return (
-    <div
-      role="alert"
-      className="paper-sheet mx-auto max-w-xl rounded-sm border-2 border-cooked/60 p-5 text-center text-foreground"
+    <Alert
+      variant="destructive"
+      className="paper-sheet mx-auto max-w-xl grid-cols-1 justify-items-center border-2 border-cooked/60 p-5 text-center text-foreground"
     >
-      {message}
-    </div>
+      <AlertDescription className="col-start-1 text-center text-foreground">
+        {message}
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -778,10 +783,12 @@ function SecuritySummaryCard() {
 
   return (
     <section
-      className="paper-sheet mt-5 rounded-sm p-5 sm:p-6"
+      className="mt-5"
       aria-labelledby="f500-summary-title"
       aria-busy={m.isPending}
     >
+      <Frame>
+        <FramePanel className="paper-sheet p-5 sm:p-6">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-bold tracking-[-0.015em]">
@@ -865,6 +872,8 @@ function SecuritySummaryCard() {
           </p>
         </div>
       )}
+        </FramePanel>
+      </Frame>
     </section>
   );
 }
@@ -978,8 +987,10 @@ function FeedbackForm() {
   return (
     <section
       aria-labelledby="feedback-title"
-      className="paper-sheet mx-auto mt-12 max-w-xl rounded-sm p-5 sm:p-6"
+      className="mx-auto mt-12 max-w-xl"
     >
+      <Frame>
+        <FramePanel className="paper-sheet p-5 sm:p-6">
       <h2 id="feedback-title" className="font-display text-2xl font-bold">
         Got feedback?
       </h2>
@@ -1017,17 +1028,25 @@ function FeedbackForm() {
           {m.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Send feedback
         </button>
         {m.data?.ok && (
-          <p role="status" className="text-sm">
-            Thanks — got it! 🙌
-          </p>
+          <Alert variant="success" role="status">
+            <AlertDescription>Thanks — got it! 🙌</AlertDescription>
+          </Alert>
         )}
-        {m.data && !m.data.ok && <p role="alert" className="text-sm text-cooked">{m.data.message}</p>}
+        {m.data && !m.data.ok && (
+          <Alert variant="destructive">
+            <AlertDescription className="text-cooked">{m.data.message}</AlertDescription>
+          </Alert>
+        )}
         {m.isError && (
-          <p role="alert" className="text-sm text-cooked">
-            Couldn't send that. Please try again.
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription className="text-cooked">
+              Couldn't send that. Please try again.
+            </AlertDescription>
+          </Alert>
         )}
       </form>
+        </FramePanel>
+      </Frame>
     </section>
   );
 }

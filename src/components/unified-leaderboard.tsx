@@ -2,6 +2,7 @@ import { Download, LayoutGrid, List } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { IndustryAverages, IndustryFilterControl } from "@/components/industry-controls";
+import { Badge } from "@/components/ui/badge";
 import { displayDate } from "@/lib/display-date";
 import { buildRowsCsv, downloadTextFile } from "@/lib/export-data";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
@@ -246,9 +247,14 @@ export function UnifiedLeaderboard({
                       </span>
                     </span>
                   ) : (
-                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                    <Badge
+                      variant="secondary"
+                      size="sm"
+                      radius="full"
+                      className="text-muted-foreground"
+                    >
                       Incomplete
-                    </span>
+                    </Badge>
                   )}
                 </button>
               </li>
@@ -304,9 +310,14 @@ export function UnifiedLeaderboard({
                       </span>
                     </span>
                   ) : (
-                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                    <Badge
+                      variant="secondary"
+                      size="sm"
+                      radius="full"
+                      className="text-muted-foreground"
+                    >
                       Incomplete
-                    </span>
+                    </Badge>
                   )}
                   {level && row.score !== null && (
                     <span

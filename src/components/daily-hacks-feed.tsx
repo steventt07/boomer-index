@@ -2,6 +2,7 @@ import { Check, Copy, ExternalLink, Flame, Rss, Search, ShieldAlert, X } from "l
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { IndustryFilterControl } from "@/components/industry-controls";
+import { Badge } from "@/components/ui/badge";
 import { displayDate } from "@/lib/display-date";
 import type { PublicFeedRow } from "@/lib/feeds";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
@@ -215,17 +216,17 @@ export function DailyHacksFeed({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1 rounded-xs border border-cooked/35 bg-cooked/8 px-2 py-0.5 text-cooked">
+          <Badge variant="destructive-outline" size="xs" className="font-mono">
             <ShieldAlert className="size-3" aria-hidden="true" />
             {hacks7d > 0 ? `${hacks7d} hacks (7d)` : `${hacks90d} hacks (90d)`}
-          </span>
-          <span className="rounded-xs border border-border bg-card px-2.5 py-0.5">
+          </Badge>
+          <Badge variant="outline" size="xs" className="bg-card font-mono text-muted-foreground">
             {cves90d} exploited CVEs (90d)
-          </span>
+          </Badge>
           {lastUpdatedAt && (
-            <span className="rounded-xs border border-border bg-card px-2.5 py-0.5">
+            <Badge variant="outline" size="xs" className="bg-card font-mono text-muted-foreground">
               Checked <time dateTime={lastUpdatedAt}>{displayDate(lastUpdatedAt)}</time>
-            </span>
+            </Badge>
           )}
           <a
             href={rssHref}
@@ -383,9 +384,9 @@ function RadarCard({
             </span>
             {item.cveId && <span>{item.cveId}</span>}
             {isNew && (
-              <span className="paper-stamp rounded-xs bg-cooked/10 px-1.5 py-0.5 text-[10px] font-bold text-cooked">
+              <Badge variant="destructive-light" size="xs" className="paper-stamp font-bold">
                 NEW
-              </span>
+              </Badge>
             )}
           </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -402,9 +403,9 @@ function RadarCard({
                 {item.score}
               </span>
             )}
-            <span className="mt-0.5 inline-block rounded-full border border-cooked/35 bg-cooked/15 px-2.5 py-0.5 text-[11px] font-semibold text-cooked">
+            <Badge variant="destructive-outline" size="xs" radius="full" className="mt-0.5">
               Queued → 🔥 Fully cooked
-            </span>
+            </Badge>
           </span>
         ) : item.score !== null ? (
           <span className="shrink-0 text-right">
@@ -429,13 +430,18 @@ function RadarCard({
             </span>
           </span>
         ) : item.domain && onLookup ? (
-          <span className="shrink-0 rounded-full border border-ember/35 bg-ember/10 px-2.5 py-1 text-xs font-semibold text-ember">
+          <Badge variant="warning-outline" size="sm" radius="full" className="shrink-0">
             Queued · Click to score
-          </span>
+          </Badge>
         ) : (
-          <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+          <Badge
+            variant="secondary"
+            size="sm"
+            radius="full"
+            className="shrink-0 text-muted-foreground"
+          >
             Not scored yet
-          </span>
+          </Badge>
         )}
       </span>
       <span className="mt-3 block break-words text-sm font-medium leading-snug">
