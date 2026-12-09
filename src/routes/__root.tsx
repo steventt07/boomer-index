@@ -84,12 +84,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Boomer Index — how cooked is their stack?" },
       { name: "description", content: "A sourced 0–100 score of how cooked a company's software stack is, from public signals only." },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Boomer Index" },
       { property: "og:title", content: "Boomer Index" },
       { property: "og:description", content: "How cooked is their stack? Public signals, real sources." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {

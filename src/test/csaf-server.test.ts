@@ -78,4 +78,22 @@ describe("CSAF network reader", () => {
     expect(await fetchCsaf(domain, NOW)).toEqual(first);
     expect(mock).not.toHaveBeenCalled();
   });
+
+  it("rejects oversized responses by streamed bytes even without content-length header", async () => {
+    const domain = "csaf-oversized.example";
+    const oversized = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(3_000_001).fill(120));
+        controller.close();
+      },
+    });
+    const mock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url === `https://${domain}/.well-known/csaf/provider-metadata.json`) return new Response(oversized);
+      if (url === `https://www.${domain}/.well-known/csaf/provider-metadata.json`) return new Response("Not found", { status: 404 });
+      return jsonResponse({ csaf_providers: [] });
+    });
+    vi.stubGlobal("fetch", mock);
+    expect(await fetchCsaf(domain, NOW)).toBeNull();
+  });
 });

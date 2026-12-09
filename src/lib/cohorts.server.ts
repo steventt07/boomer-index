@@ -1,0 +1,223 @@
+// Cohort coverage & queueing: service-role reads of saved lookups plus non-blocking queue writes.
+// Zero scores are invented here — every row only shows a score saved by a real lookup.
+import {
+  AI_LABS,
+  COHORTS,
+  YC_COMPANIES,
+  buildCohortRows,
+  cohortAverageScore,
+  cohortCoverage,
+  cohortStaleToRequeue,
+  cohortToQueue,
+  type CohortCompany,
+  type CohortData,
+  type CohortKey,
+  type CohortLookup,
+  type CohortQueueEntry,
+} from "./cohorts";
+import { CURRENT_METHOD_VERSION } from "./history";
+import { readBrandLogos } from "./logos.server";
+
+type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
+
+const LOOKUP_COLUMNS = "domain, name, logo, score, incomplete, scored_at" as const;
+const QUEUE_LOOKUP_COLUMNS =
+  "domain, name, logo, score, incomplete, scored_at, method_version:result->>methodVersion" as const;
+const BATCH_SIZE = 200;
+// Fixed 2020 epochs keep AI Labs & YC cohorts ahead of Fortune 500 queue timestamps in FIFO drain.
+const COHORT_PENDING_EPOCH_MS = Date.UTC(2020, 0, 1, 0, 0, 0);
+const COHORT_STALE_EPOCH_MS = Date.UTC(2020, 0, 1, 1, 0, 0);
+
+async function admin(): Promise<AdminClient> {
+  return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
+}
+
+function chunkDomains(domains: readonly string[], size = BATCH_SIZE): string[][] {
+  const batches: string[][] = [];
+  for (let i = 0; i < domains.length; i += size) batches.push(domains.slice(i, i + size));
+  return batches;
+}
+
+async function readState(
+  supabase: AdminClient,
+  domains: readonly string[],
+  includeMethodVersion = false,
+) {
+  if (!domains.length) {
+    return { lookups: [] as CohortLookup[], queue: [] as CohortQueueEntry[] };
+  }
+  const unique = [...new Set(domains)];
+  const batches = chunkDomains(unique);
+  const results = await Promise.all(
+    batches.map(async (batch) =>
+      Promise.all([
+        includeMethodVersion
+          ? supabase.from("lookups").select(QUEUE_LOOKUP_COLUMNS).in("domain", batch)
+          : supabase.from("lookups").select(LOOKUP_COLUMNS).in("domain", batch),
+        supabase.from("score_queue").select("domain, status").in("domain", batch),
+      ]),
+    ),
+  );
+  const lookups: CohortLookup[] = [];
+  const queue: CohortQueueEntry[] = [];
+  for (const [lookupRes, queueRes] of results) {
+    if (lookupRes.error || queueRes.error) {
+      console.error("Cohort state read failed", lookupRes.error ?? queueRes.error);
+      throw new Error("Cohort rankings are unavailable right now.");
+    }
+    lookups.push(...((lookupRes.data ?? []) as CohortLookup[]));
+    queue.push(...((queueRes.data ?? []) as CohortQueueEntry[]));
+  }
+  return { lookups, queue };
+}
+
+function buildCohortData(
+  key: CohortKey,
+  lookups: readonly CohortLookup[],
+  queue: readonly CohortQueueEntry[],
+  brandLogos: Map<string, string | null>,
+): CohortData {
+  const meta = COHORTS[key];
+  const built = buildCohortRows(meta.companies, lookups, queue);
+  const rows = built.map((row) =>
+    row.logo ? row : { ...row, logo: brandLogos.get(row.domain) ?? null },
+  );
+  return {
+    key,
+    title: meta.title,
+    description: meta.description,
+    coverage: cohortCoverage(rows),
+    averageScore: cohortAverageScore(rows),
+    rows,
+  };
+}
+
+export async function readAllCohorts(): Promise<{ aiLabs: CohortData; yc: CohortData }> {
+  const allDomains = [...AI_LABS, ...YC_COMPANIES].map((c) => c.domain);
+  const supabase = await admin();
+  const { lookups, queue } = await readState(supabase, allDomains);
+  const lookupLogos = new Set(lookups.filter((row) => !!row.logo).map((row) => row.domain));
+  const missingLogoDomains = [...new Set(allDomains)].filter((domain) => !lookupLogos.has(domain));
+  const brandLogos = await readBrandLogos(missingLogoDomains);
+
+  return {
+    aiLabs: buildCohortData("ai-labs", lookups, queue, brandLogos),
+    yc: buildCohortData("yc", lookups, queue, brandLogos),
+  };
+}
+
+function interleaveCohorts(
+  aiDomains: readonly string[],
+  ycDomains: readonly string[],
+  seen: Set<string>,
+): Array<{ domain: string; cohort: CohortKey }> {
+  const ordered: Array<{ domain: string; cohort: CohortKey }> = [];
+  const maxLen = Math.max(aiDomains.length, ycDomains.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    const aiDomain = aiDomains[i];
+    if (aiDomain && !seen.has(aiDomain)) {
+      seen.add(aiDomain);
+      ordered.push({ domain: aiDomain, cohort: "ai-labs" });
+    }
+    const ycDomain = ycDomains[i];
+    if (ycDomain && !seen.has(ycDomain)) {
+      seen.add(ycDomain);
+      ordered.push({ domain: ycDomain, cohort: "yc" });
+    }
+  }
+  return ordered;
+}
+
+// Lines up pending and stale pre-current-methodology companies from AI Labs and YC
+// interleaved by rank, ahead of Fortune 500, while never overwriting active/failed queue rows.
+export async function queueCohorts(): Promise<{
+  queued: number;
+  byCohort: Record<CohortKey, number>;
+}> {
+  const supabase = await admin();
+  const allEntries: CohortCompany[] = [...AI_LABS, ...YC_COMPANIES];
+  const { lookups, queue } = await readState(
+    supabase,
+    allEntries.map((entry) => entry.domain),
+    true,
+  );
+
+  const aiRows = buildCohortRows(AI_LABS, lookups, queue);
+  const ycRows = buildCohortRows(YC_COMPANIES, lookups, queue);
+  const aiPending = cohortToQueue(aiRows);
+  const ycPending = cohortToQueue(ycRows);
+  const aiStale = cohortStaleToRequeue(AI_LABS, lookups, queue, CURRENT_METHOD_VERSION);
+  const ycStale = cohortStaleToRequeue(YC_COMPANIES, lookups, queue, CURRENT_METHOD_VERSION);
+
+  const nameByDomain = new Map<string, string>();
+  for (const entry of allEntries) {
+    if (!nameByDomain.has(entry.domain)) nameByDomain.set(entry.domain, entry.company);
+  }
+  const queueStatusByDomain = new Map(queue.map((row) => [row.domain, row.status]));
+
+  const seen = new Set<string>();
+  const pendingOrdered = interleaveCohorts(aiPending, ycPending, seen);
+  const staleOrdered = interleaveCohorts(aiStale, ycStale, seen);
+
+  const byCohort: Record<CohortKey, number> = { "ai-labs": 0, yc: 0 };
+  if (!pendingOrdered.length && !staleOrdered.length) return { queued: 0, byCohort };
+
+  const nowIso = new Date().toISOString();
+  const buildQueueRow = (item: { domain: string; cohort: CohortKey }, createdAtMs: number) => ({
+    cohort: item.cohort,
+    row: {
+      domain: item.domain,
+      company_name: nameByDomain.get(item.domain)!,
+      status: "queued" as const,
+      attempts: 0,
+      last_error: null,
+      created_at: new Date(createdAtMs).toISOString(),
+      updated_at: nowIso,
+    },
+  });
+
+  const allBuilt = [
+    ...pendingOrdered.map((item, index) =>
+      buildQueueRow(item, COHORT_PENDING_EPOCH_MS + index * 1000),
+    ),
+    ...staleOrdered.map((item, index) => buildQueueRow(item, COHORT_STALE_EPOCH_MS + index * 1000)),
+  ];
+
+  const freshInserts: Array<(typeof allBuilt)[number]["row"]> = [];
+  const requeueDone: Array<(typeof allBuilt)[number]["row"]> = [];
+  for (const entry of allBuilt) {
+    const existingStatus = queueStatusByDomain.get(entry.row.domain);
+    if (!existingStatus) {
+      byCohort[entry.cohort] += 1;
+      freshInserts.push(entry.row);
+    } else if (existingStatus === "done") {
+      byCohort[entry.cohort] += 1;
+      requeueDone.push(entry.row);
+    }
+  }
+
+  if (freshInserts.length) {
+    const { error } = await supabase
+      .from("score_queue")
+      .upsert(freshInserts, { onConflict: "domain", ignoreDuplicates: true });
+    if (error) {
+      console.error("Cohort queueing failed", error);
+      throw new Error("Could not line up cohorts for scoring.");
+    }
+  }
+  if (requeueDone.length) {
+    const { error } = await supabase
+      .from("score_queue")
+      .upsert(requeueDone, { onConflict: "domain" });
+    if (error) {
+      console.error("Cohort re-queueing failed", error);
+      throw new Error("Could not line up cohorts for scoring.");
+    }
+  }
+
+  const queued = freshInserts.length + requeueDone.length;
+  console.info(
+    `[feed] Queued ${queued} cohort companies (ai-labs=${byCohort["ai-labs"]}, yc=${byCohort.yc}, fresh=${freshInserts.length}, stale=${requeueDone.length})`,
+  );
+  return { queued, byCohort };
+}

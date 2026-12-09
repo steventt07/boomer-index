@@ -25,7 +25,7 @@ describe("CSAF vulnerability scoring hook", () => {
   it("scores three dated fixes but keeps two incomplete while showing sourced evidence for both", () => {
     const complete = buildScore({}, [], NOW, { cves: records, csaf: summary }).metrics.find((metric) => metric.key === "vulnerabilities");
     expect(complete?.noData).toBe(false);
-    expect(complete?.score).toBe(0);
+    expect(complete?.score).toBe(10);
     expect(complete?.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed ("))).toMatchObject({
       sourceUrl: summary.providerUrl,
       moreSources: summary.advisoryUrls,
@@ -35,7 +35,7 @@ describe("CSAF vulnerability scoring hook", () => {
     expect(incomplete.noData).toBe(true);
     expect(incomplete.score).toBeNull();
     expect(incomplete.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed ("))?.sourceUrl).toBe(summary.providerUrl);
-    expect(WEIGHTS).toEqual({ security: 60, agentic: 10, deployment: 10, vulnerabilities: 10, reliability: 10 });
+    expect(WEIGHTS).toEqual({ security: 45, agentic: 10, deployment: 15, vulnerabilities: 15, reliability: 15 });
   });
 
   it("omits the summary without CSAF records and omits empty additional source lists", () => {

@@ -1,6 +1,15 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
-export const CURRENT_METHOD_VERSION = "v3-csaf";
+export const CURRENT_METHOD_VERSION = "v4-signals";
+
+export const CURRENT_METHOD_ANNOTATION: Annotation = {
+  key: CURRENT_METHOD_VERSION,
+  effectiveAt: "2026-12-09T00:00:00Z",
+  title: "v4 scoring & expanded public sources",
+  description:
+    "Rebalances weights (45% Security, 15% Vulnerabilities/Deployment/Reliability, 10% Agentic) with all-metric proportional reweighting, breaks Security into 4 additive sub-pillars (incidents 0–65 with SEC materiality, disclosure 0–13, certs 0–14, trust 0–8) using Disclose.io & FedRAMP, uses EPSS-prioritized CVEs and median fix speed across CVE.org/GitHub/OSV/GHSA/CSAF, deduplicates outages with status feeds, measures per-repo GitHub & changelog feeds, and verifies Agentic/SEC/CNA evidence.",
+  impacts: [],
+};
 export function snapshotMethod(
   prev: { score: number | null; methodVersion: string } | null,
   currentScore: number | null,

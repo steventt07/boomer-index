@@ -5,6 +5,7 @@ import { runLookup } from "./boomer.server";
 import { readCachedLookup, readLeaderboard } from "./leaderboard.server";
 import { maintainPublicFeeds, readVulnerabilityFeed } from "./feeds.server";
 import { readFortune500 } from "./fortune500.server";
+import { readAllCohorts } from "./cohorts.server";
 import { generateSecuritySummary, readSecuritySummary } from "./security-summary.server";
 import { industryFilterSchema } from "./industry-stats";
 
@@ -28,6 +29,8 @@ export const getVulnerabilityFeed = createServerFn({ method: "GET" })
   .handler(async ({ data }) => readVulnerabilityFeed(data.industry));
 
 export const getFortune500 = createServerFn({ method: "GET" }).handler(async () => readFortune500());
+
+export const getCohorts = createServerFn({ method: "GET" }).handler(async () => readAllCohorts());
 
 export const maintainFeeds = createServerFn({ method: "POST" }).handler(async () => maintainPublicFeeds());
 

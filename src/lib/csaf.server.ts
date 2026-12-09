@@ -21,6 +21,7 @@ const DEADLINE_MS = 28_000;
 const MAX_BYTES = 3_000_000;
 const CACHE_MS = 6 * 60 * 60 * 1000;
 const LISTER_CACHE_MS = 24 * 60 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 500;
 
 // Providers whose provider-metadata.json is not at <domain>/.well-known/csaf/ (each URL was opened and checked).
 const KNOWN_PROVIDERS: Record<string, string> = {
@@ -34,16 +35,55 @@ export type CsafResult = { fixes: CveOfficialRecord[]; summary: CsafSummary };
 const cache = new Map<string, { at: number; value: CsafResult | null }>();
 let lister: { at: number; byHost: Map<string, string> } | null = null;
 
+function setCache(domain: string, entry: { at: number; value: CsafResult | null }) {
+  const now = Date.now();
+  for (const [key, value] of cache) {
+    if (now - value.at >= CACHE_MS) cache.delete(key);
+  }
+  if (cache.size >= MAX_CACHE_ENTRIES && !cache.has(domain)) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(domain, entry);
+}
+
 async function getText(url: string, deadline: number, ms = 8_000): Promise<string | null> {
   const left = deadline - Date.now();
   if (left < 500) return null;
   try {
     const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json,text/plain,*/*" }, signal: AbortSignal.timeout(Math.min(ms, left)), redirect: "follow" });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await res.body?.cancel();
+      return null;
+    }
     const length = Number(res.headers.get("content-length") ?? 0);
-    if (length > MAX_BYTES) return null;
-    const text = await res.text();
-    return text.length > MAX_BYTES ? null : text;
+    if (length > MAX_BYTES) {
+      await res.body?.cancel();
+      return null;
+    }
+    if (!res.body) {
+      const text = await res.text();
+      return text.length > MAX_BYTES ? null : text;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let text = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > MAX_BYTES) {
+          await reader.cancel();
+          return null;
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      return text + decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
   } catch {
     return null;
   }
@@ -65,8 +105,16 @@ async function listedProviders(deadline: number): Promise<Map<string, string>> {
   const byHost = new Map<string, string>();
   for (const p of json?.csaf_providers ?? []) {
     try {
-      const host = new URL(p.metadata?.publisher?.namespace ?? "").hostname.replace(/^www\./, "");
-      if (host && p.metadata?.url) byHost.set(host, p.metadata.url);
+      const host = new URL(p.metadata?.publisher?.namespace ?? "").hostname.toLowerCase().replace(/^www\./, "");
+      const metaUrl = p.metadata?.url;
+      if (host && metaUrl) {
+        byHost.set(host, metaUrl);
+        const labels = host.split(".");
+        if (labels.length >= 3 && labels[labels.length - 1]!.length >= 2 && labels[labels.length - 2]!.length > 2) {
+          const parent = labels.slice(1).join(".");
+          if (!byHost.has(parent)) byHost.set(parent, metaUrl);
+        }
+      }
     } catch {
       /* skip */
     }
@@ -107,7 +155,7 @@ export async function fetchCsaf(rawDomain: string, now = Date.now()): Promise<Cs
     console.warn("[csaf] failed", domain, e instanceof Error ? e.message : e);
     return null;
   });
-  cache.set(domain, { at: Date.now(), value });
+  setCache(domain, { at: Date.now(), value });
   return value;
 }
 

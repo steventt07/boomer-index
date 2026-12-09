@@ -198,7 +198,7 @@ describe("security incident grouping integration", () => {
       ], "GitHub"),
       Date.UTC(2026, 11, 5), [], "GitHub",
     );
-    expect(result.score).toBe(60);
+    expect(result.score).toBe(57);
     expect(result.explanation).toContain("1 disclosed incident in 5 years");
     expect(result.signals).toEqual([{
       text: `Disclosed incident (2026-05-20): ${breach.title} · 3 sources`,
@@ -219,7 +219,7 @@ describe("security incident grouping integration", () => {
         { form: "8-K/A", filedAt: "2026-08-02", sourceUrl: "https://sec.gov/amendment" },
       ], "GitHub",
     );
-    expect(result.score).toBe(75);
+    expect(result.score).toBe(84);
     expect(result.explanation).toContain("2 disclosed incidents");
     expect(result.signals[0]).toEqual({
       text: `News: ${news.title} (2026-05-20) · 2 sources`, sourceUrl: news.url, moreSources: [breach.url],
@@ -231,8 +231,8 @@ describe("security incident grouping integration", () => {
     const news = [{ title: "GitHub breach tokens payments invoices balances", url: "https://example.com/two", published_at: "2026-05-25" }];
     const withName = buildScore(research, news, Date.UTC(2026, 11, 5), {}, "GitHub");
     const withoutName = buildScore(research, news, Date.UTC(2026, 11, 5));
-    expect(withName.metrics.find((metric) => metric.key === "security")?.score).toBe(60);
-    expect(withoutName.metrics.find((metric) => metric.key === "security")?.score).toBe(60);
+    expect(withName.metrics.find((metric) => metric.key === "security")?.score).toBe(57);
+    expect(withoutName.metrics.find((metric) => metric.key === "security")?.score).toBe(57);
     expect(withName.metrics.find((metric) => metric.key === "security")?.signals).toHaveLength(2);
     expect(withoutName.metrics.find((metric) => metric.key === "security")?.signals).toHaveLength(1);
     expect(withName.metrics.filter((metric) => metric.key !== "security")).toEqual(withoutName.metrics.filter((metric) => metric.key !== "security"));
@@ -246,7 +246,7 @@ describe("security incident grouping integration", () => {
       [{ title: news.title, published_at: news.date, url: news.url }],
       Date.UTC(2026, 11, 5), [], "GitHub",
     );
-    expect(result.score).toBe(60);
+    expect(result.score).toBe(57);
     expect(result.explanation).toContain("1 disclosed incident in 5 years");
     expect(result.signals).toHaveLength(2);
     expect(result.signals.map((signal) => signal.sourceUrl)).toEqual([breach.url, news.url]);

@@ -5,6 +5,7 @@ import { compositeHistoryModel, impactsLine, moversPresentation, newestAnnotatio
 import { changeBadge } from "@/lib/history-chart";
 import { displayDate } from "@/lib/display-date";
 import { HistoryChangeBadges, HistoryLineChart } from "@/components/history-chart";
+import { CompanyLogo } from "@/components/company-logo";
 import { Button } from "@/components/ui/button";
 
 function useCompositeHistory() {
@@ -55,7 +56,7 @@ export function BiggestMovers({ onSelect, loading }: { onSelect: (domain: string
                   aria-label={`${mover.name}, ${badge.title}. Open saved breakdown.`}
                   className="grid h-full min-h-[116px] w-full grid-cols-1 justify-items-start gap-2 whitespace-normal px-3 py-3 text-left shadow-none">
                   <span className="flex w-full min-w-0 items-center gap-2">
-                    {mover.logo ? <img src={mover.logo} alt="" className="size-8 shrink-0 rounded-md bg-logo-tile object-contain p-0.5" /> : <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted font-semibold text-muted-foreground">{mover.name.slice(0, 1)}</span>}
+                    <CompanyLogo src={mover.logo} name={mover.name} size="sm" />
                     <span className="min-w-0 break-words font-semibold leading-tight">{mover.name}</span>
                   </span>
                   <span className="flex flex-wrap items-center gap-x-1 font-mono text-[10px] text-muted-foreground"><time dateTime={mover.from}>{displayDate(mover.from)}</time><span>→</span><time dateTime={mover.to}>{displayDate(mover.to)}</time></span>

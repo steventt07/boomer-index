@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock("@/lib/subprocessors.server", () => ({ drainSubprocessors: mocks.drain, queueMajorVendors: mocks.queue }));
 vi.mock("@/lib/fortune500.server", () => ({ queueFortune500: vi.fn(async () => {}) }));
+vi.mock("@/lib/cohorts.server", () => ({ queueCohorts: vi.fn(async () => ({ queued: 0, byCohort: { yc: 0, "ai-labs": 0 } })) }));
 vi.mock("@/lib/logos.server", () => ({ fillMissingLogos: mocks.logos, readBrandLogos: vi.fn() }));
 vi.mock("@/lib/boomer.server", () => ({ runLookup: vi.fn(), searchPublicNews: vi.fn() }));
 beforeEach(() => { vi.stubEnv("CONTEXT_DEV_API_KEY", "unit-test-only"); mocks.state.events = []; vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "info").mockImplementation(() => {}); });

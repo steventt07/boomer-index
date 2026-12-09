@@ -2,14 +2,31 @@ import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { BoomerResult } from "./scoring";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
-import { biggestMovers, compositeSeries, historyRowFromResult, snapshotMethod, type Annotation, type HistoryPoint, type HistoryRow } from "./history";
+import {
+  CURRENT_METHOD_ANNOTATION,
+  biggestMovers,
+  compositeSeries,
+  historyRowFromResult,
+  snapshotMethod,
+  type Annotation,
+  type HistoryPoint,
+  type HistoryRow,
+} from "./history";
 
 const PAGE_SIZE = 1000;
 type StoredPoint = Pick<Tables<"score_history">, "domain" | "snapshot_date" | "score" | "method_version" | "restated">;
 const POINT_COLUMNS = "domain, snapshot_date, score, method_version, restated";
 // This server-only module never enters the browser graph; the generated client is lazy.
 const admin = async () => supabaseAdmin;
+let cacheGeneration = 0;
 let readCache: { expires: number; rows: StoredPoint[]; annotations: Annotation[] } | undefined;
+let readInFlight: Promise<{ expires: number; rows: StoredPoint[]; annotations: Annotation[] }> | undefined;
+
+function invalidateReadCache() {
+  cacheGeneration += 1;
+  readCache = undefined;
+  readInFlight = undefined;
+}
 
 function storedRow(row: HistoryRow): TablesInsert<"score_history"> {
   return {
@@ -26,7 +43,7 @@ export async function recordScoreHistory(result: BoomerResult): Promise<void> {
     const row = storedRow(historyRowFromResult(result, "scored", result.researchedAt));
     const { error } = await db.from("score_history").upsert(row, { onConflict: "domain,snapshot_date" });
     if (error) throw new Error("History write failed");
-    readCache = undefined;
+    invalidateReadCache();
   } catch {
     // Never log database errors, request details, or credentials.
     console.error("Score history recording failed; lookup result is unaffected.");
@@ -83,15 +100,43 @@ async function readAnnotations(): Promise<Annotation[]> {
 
 async function readAllHistory() {
   if (readCache && readCache.expires > Date.now()) return readCache;
-  const [rows, annotations] = await Promise.all([readPoints(), readAnnotations()]);
-  const value = { rows, annotations, expires: Date.now() + 60_000 };
-  readCache = value;
-  return value;
+  if (readInFlight) return readInFlight;
+  const generation = cacheGeneration;
+  const pending = Promise.all([readPoints(), readAnnotations()])
+    .then(([rows, annotations]) => {
+      const value = { rows, annotations, expires: Date.now() + 60_000 };
+      if (cacheGeneration === generation) readCache = value;
+      return value;
+    })
+    .finally(() => {
+      if (readInFlight === pending) readInFlight = undefined;
+    });
+  readInFlight = pending;
+  return pending;
 }
 
 const toPoint = (row: StoredPoint): HistoryPoint => ({
   date: row.snapshot_date, score: row.score, methodVersion: row.method_version, restated: row.restated,
 });
+
+async function ensureCurrentMethodologyAnnotation(db: typeof supabaseAdmin): Promise<void> {
+  try {
+    const { error } = await db.from("methodology_annotations").upsert(
+      {
+        key: CURRENT_METHOD_ANNOTATION.key,
+        effective_at: CURRENT_METHOD_ANNOTATION.effectiveAt,
+        title: CURRENT_METHOD_ANNOTATION.title,
+        description: CURRENT_METHOD_ANNOTATION.description,
+        impacts: CURRENT_METHOD_ANNOTATION.impacts,
+      },
+      { onConflict: "key", ignoreDuplicates: true },
+    );
+    if (error) console.error("Methodology annotation sync failed.");
+    else invalidateReadCache();
+  } catch {
+    console.error("Methodology annotation sync failed.");
+  }
+}
 
 export async function runDailyHistorySnapshot(now = new Date()): Promise<{ inserted: number; skipped: number; ran: boolean }> {
   const db = await admin();
@@ -130,10 +175,11 @@ export async function runDailyHistorySnapshot(now = new Date()): Promise<{ inser
         const count = write.data?.length ?? 0;
         inserted += count;
         skipped += rows.length - count;
-        readCache = undefined;
+        invalidateReadCache();
       }
       if ((page.data?.length ?? 0) < PAGE_SIZE) break;
     }
+    await ensureCurrentMethodologyAnnotation(db);
     const stateWrite = await db.from("feed_state").upsert({ id: "history_snapshot", last_success_at: dateIso, updated_at: dateIso });
     if (stateWrite.error) throw new Error("History snapshot completion could not be saved.");
     return { inserted, skipped, ran: true };

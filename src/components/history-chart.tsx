@@ -1,15 +1,25 @@
+import { useState } from "react";
 import { CHART_HEIGHT, CHART_WIDTH, changeBadge, historyChart } from "@/lib/history-chart";
 import type { computeChanges } from "@/lib/history";
 import { displayDate } from "@/lib/display-date";
 
 export function HistoryChangeBadges({ changes }: { changes: ReturnType<typeof computeChanges> }) {
-  const windows = [{ label: "1D", change: changes.d1 }, { label: "1W", change: changes.w1 }, { label: "1M", change: changes.m1 }, { label: "All", change: changes.all }];
+  const windows = [
+    { label: "1D", change: changes.d1 },
+    { label: "1W", change: changes.w1 },
+    { label: "1M", change: changes.m1 },
+    { label: "All", change: changes.all },
+  ];
   return (
     <dl className="grid grid-cols-4 gap-2">
       {windows.map(({ label, change }) => {
         const badge = changeBadge(change?.delta ?? null);
         return (
-          <div key={label} title={badge.title} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md bg-muted/50 px-2.5 py-2 font-mono text-xs tabular-nums sm:text-sm">
+          <div
+            key={label}
+            title={badge.title}
+            className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md bg-muted/50 px-2.5 py-2 font-mono text-xs tabular-nums sm:text-sm"
+          >
             <dt className="text-muted-foreground">{label}</dt>
             <dd className={`whitespace-nowrap font-semibold ${badge.colorClass}`}>{badge.text}</dd>
           </div>
@@ -19,45 +29,164 @@ export function HistoryChangeBadges({ changes }: { changes: ReturnType<typeof co
   );
 }
 
-export function HistoryLineChart({ chart, ariaLabel }: { chart: NonNullable<ReturnType<typeof historyChart>>; ariaLabel?: string }) {
+export function HistoryLineChart({
+  chart,
+  ariaLabel,
+}: {
+  chart: NonNullable<ReturnType<typeof historyChart>>;
+  ariaLabel?: string;
+}) {
+  const [activeDate, setActiveDate] = useState<string | null>(null);
+  const activeDot = activeDate ? (chart.dots.find((dot) => dot.date === activeDate) ?? null) : null;
   const numbered = chart.markers.length > 3;
-  const markerHeight = numbered ? chart.markers.length * 18 : chart.markers.length ? 40 : 0;
+  const markerHeight = numbered
+    ? chart.markers.length * 18
+    : chart.markers.length
+      ? chart.markers.length * 14 + 4
+      : 0;
   return (
     <>
       <div className="mt-4 flex gap-2">
-        <div aria-hidden="true" className="flex h-[120px] w-7 shrink-0 flex-col justify-between pb-2 pt-2 text-right font-mono text-[10px] text-muted-foreground" style={{ marginTop: markerHeight }}>
-          <span>100</span><span>50</span><span>0</span>
+        <div
+          aria-hidden="true"
+          className="flex h-[120px] w-7 shrink-0 flex-col justify-between pb-2 pt-2 text-right font-mono text-[10px] text-muted-foreground"
+          style={{ marginTop: markerHeight }}
+        >
+          <span>100</span>
+          <span>50</span>
+          <span>0</span>
         </div>
         <div className="min-w-0 flex-1">
           {chart.markers.length > 0 && (
-            <div aria-hidden="true" className="relative text-[10px] leading-3 text-muted-foreground" style={{ height: markerHeight }}>
+            <div
+              aria-hidden="true"
+              className="relative text-[10px] leading-3 text-muted-foreground"
+              style={{ height: markerHeight }}
+            >
               {chart.markers.map((marker, index) => (
-                <span key={marker.annotation.key} title={`${marker.annotation.title} · ${displayDate(marker.date)}`}
+                <span
+                  key={marker.annotation.key}
+                  title={`${marker.annotation.title} · ${displayDate(marker.date)}`}
                   className={`absolute max-w-24 truncate ${marker.x < CHART_WIDTH * 0.15 ? "" : marker.x > CHART_WIDTH * 0.85 ? "-translate-x-full" : "-translate-x-1/2"} ${numbered ? "flex size-4 items-center justify-center rounded-full border border-border bg-muted font-mono" : ""}`}
-                  style={{ left: `${marker.x / CHART_WIDTH * 100}%`, top: `${numbered ? index * 18 : index * 12}px` }}>
+                  style={{
+                    left: `${(marker.x / CHART_WIDTH) * 100}%`,
+                    top: `${numbered ? index * 18 : index * 14}px`,
+                  }}
+                >
                   {numbered ? marker.number : marker.annotation.title}
                 </span>
               ))}
             </div>
           )}
-          <svg role="img" aria-label={ariaLabel ?? chart.ariaLabel} className="block h-[120px] w-full overflow-visible">
-            {chart.grid.map((line) => <line key={line.score} x1={0} x2="100%" y1={line.y} y2={line.y} className="stroke-border" strokeWidth={1} />)}
-            {chart.markers.map((marker) => <line key={marker.annotation.key} x1={`${marker.x / CHART_WIDTH * 100}%`} x2={`${marker.x / CHART_WIDTH * 100}%`} y1={0} y2={CHART_HEIGHT} className="stroke-muted-foreground" strokeWidth={1} strokeDasharray="3 4"><title>{marker.annotation.title} · {displayDate(marker.date)}</title></line>)}
-            {chart.path && <svg aria-hidden="true" width="100%" height={CHART_HEIGHT} viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} preserveAspectRatio="none"><path d={chart.path} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" className={chart.colorClass} /></svg>}
-            {chart.dots.map((dot) => <circle key={dot.date} cx={`${dot.x / CHART_WIDTH * 100}%`} cy={dot.y} r={3.5} fill="currentColor" className={chart.colorClass}><title>{displayDate(dot.date)}: {dot.score}</title></circle>)}
+          <svg
+            role="img"
+            aria-label={ariaLabel ?? chart.ariaLabel}
+            className="block h-[120px] w-full overflow-visible"
+          >
+            {chart.grid.map((line) => (
+              <line
+                key={line.score}
+                x1={0}
+                x2="100%"
+                y1={line.y}
+                y2={line.y}
+                className="stroke-border"
+                strokeWidth={1}
+              />
+            ))}
+            {chart.markers.map((marker) => (
+              <line
+                key={marker.annotation.key}
+                x1={`${(marker.x / CHART_WIDTH) * 100}%`}
+                x2={`${(marker.x / CHART_WIDTH) * 100}%`}
+                y1={0}
+                y2={CHART_HEIGHT}
+                className="stroke-muted-foreground"
+                strokeWidth={1}
+                strokeDasharray="3 4"
+              >
+                <title>
+                  {marker.annotation.title} · {displayDate(marker.date)}
+                </title>
+              </line>
+            ))}
+            {chart.path && (
+              <svg
+                aria-hidden="true"
+                width="100%"
+                height={CHART_HEIGHT}
+                viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+                preserveAspectRatio="none"
+              >
+                <path
+                  d={chart.path}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  className={chart.colorClass}
+                />
+              </svg>
+            )}
+            {chart.dots.map((dot) => {
+              const isActive = activeDate === dot.date;
+              return (
+                <circle
+                  key={dot.date}
+                  cx={`${(dot.x / CHART_WIDTH) * 100}%`}
+                  cy={dot.y}
+                  r={isActive ? 5 : 3.5}
+                  fill="currentColor"
+                  tabIndex={0}
+                  aria-label={`${displayDate(dot.date)}: score ${dot.score}`}
+                  onMouseEnter={() => setActiveDate(dot.date)}
+                  onMouseLeave={() =>
+                    setActiveDate((current) => (current === dot.date ? null : current))
+                  }
+                  onFocus={() => setActiveDate(dot.date)}
+                  onBlur={() => setActiveDate((current) => (current === dot.date ? null : current))}
+                  className={`${chart.colorClass} cursor-pointer focus:outline-none`}
+                >
+                  <title>
+                    {displayDate(dot.date)}: {dot.score}
+                  </title>
+                </circle>
+              );
+            })}
           </svg>
-          <div aria-hidden="true" className="mt-1 flex justify-between gap-3 font-mono text-[10px] text-muted-foreground">
+          <div
+            aria-hidden="true"
+            className="mt-1 flex justify-between gap-3 font-mono text-[10px] text-muted-foreground"
+          >
             <time dateTime={chart.first.date}>{displayDate(chart.first.date)}</time>
-            {chart.latest.date !== chart.first.date && <time dateTime={chart.latest.date}>{displayDate(chart.latest.date)}</time>}
+            {activeDot && (
+              <span className="font-semibold text-foreground tabular-nums">
+                {displayDate(activeDot.date)} · {activeDot.score}
+              </span>
+            )}
+            {chart.latest.date !== chart.first.date && (
+              <time dateTime={chart.latest.date}>{displayDate(chart.latest.date)}</time>
+            )}
           </div>
         </div>
       </div>
       {numbered && (
-        <ol aria-label="Methodology updates in this chart" className="mt-3 space-y-1 text-xs text-muted-foreground">
-          {chart.markers.map((marker) => <li key={marker.annotation.key}>{marker.number}. {marker.annotation.title} · {displayDate(marker.date)}</li>)}
+        <ol
+          aria-label="Methodology updates in this chart"
+          className="mt-3 space-y-1 text-xs text-muted-foreground"
+        >
+          {chart.markers.map((marker) => (
+            <li key={marker.annotation.key}>
+              {marker.number}. {marker.annotation.title} · {displayDate(marker.date)}
+            </li>
+          ))}
         </ol>
       )}
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Higher score = more cooked. <span className="text-cooked">Red = got more cooked</span>, <span className="text-fresh">green = got fresher.</span></p>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        Higher score = more cooked. <span className="text-cooked">Red = got more cooked</span>,{" "}
+        <span className="text-fresh">green = got fresher.</span>
+      </p>
     </>
   );
 }

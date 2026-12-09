@@ -1,0 +1,60 @@
+import { useState } from "react";
+
+const SIZE_CLASSES = {
+  sm: "size-8",
+  md: "size-9",
+  lg: "size-12",
+  xl: "size-12 sm:size-14",
+} as const;
+
+const IMAGE_PADDING = {
+  sm: "p-0.5",
+  md: "p-0.5",
+  lg: "p-1.5",
+  xl: "p-1",
+} as const;
+
+export function CompanyLogo({
+  src,
+  name = "",
+  size = "md",
+  shape = "rounded",
+  eager = false,
+}: {
+  src: string | null | undefined;
+  name?: string;
+  size?: "sm" | "md" | "lg" | "xl";
+  shape?: "rounded" | "circle";
+  eager?: boolean;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const shapeClass =
+    shape === "circle" ? "rounded-full" : size === "sm" ? "rounded-md" : "rounded-lg";
+  const sizeClass = SIZE_CLASSES[size];
+
+  if (src && failedSrc !== src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailedSrc(src)}
+        className={`${sizeClass} shrink-0 ${shapeClass} bg-logo-tile object-contain ${IMAGE_PADDING[size]}`}
+      />
+    );
+  }
+
+  const initial = name.trim().slice(0, 1).toUpperCase();
+  const fallbackShape =
+    shape === "circle" ? "rounded-full" : size === "xl" ? "rounded-lg" : "rounded-md";
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex ${sizeClass} shrink-0 items-center justify-center ${fallbackShape} bg-muted font-display text-sm font-bold text-muted-foreground`}
+    >
+      {initial}
+    </span>
+  );
+}

@@ -12,32 +12,49 @@ import {
   type SecuritySummaryState,
 } from "./security-summary";
 
+type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
+
 const SUMMARY_ID = "fortune500-security";
 const MODEL = "openai/gpt-6-astra";
+const BATCH_SIZE = 200;
 
-async function admin() {
+async function admin(): Promise<AdminClient> {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 }
 
-async function loadInput(): Promise<CompanySignals[]> {
-  const supabase = await admin();
+async function loadInput(supabase: AdminClient): Promise<CompanySignals[]> {
   const domains = FORTUNE_500.map((c) => c.domain);
-  const { data, error } = await supabase.from("lookups").select("result").in("domain", domains).eq("incomplete", false).not("score", "is", null);
-  if (error) {
-    console.error("Summary input read failed", error);
-    throw new Error("Saved results are unavailable right now.");
+  const batches: string[][] = [];
+  for (let i = 0; i < domains.length; i += BATCH_SIZE) batches.push(domains.slice(i, i + BATCH_SIZE));
+  const responses = await Promise.all(
+    batches.map((batch) =>
+      supabase
+        .from("lookups")
+        .select("result")
+        .in("domain", batch)
+        .eq("incomplete", false)
+        .not("score", "is", null),
+    ),
+  );
+  const results: BoomerResult[] = [];
+  for (const { data, error } of responses) {
+    if (error) {
+      console.error("Summary input read failed", error);
+      throw new Error("Saved results are unavailable right now.");
+    }
+    for (const row of data ?? []) results.push(row.result as unknown as BoomerResult);
   }
-  return collectSecuritySignals((data ?? []).map((row) => row.result as unknown as BoomerResult));
+  return collectSecuritySignals(results);
 }
 
-async function readCache() {
-  const supabase = await admin();
+async function readCache(supabase: AdminClient) {
   const { data } = await supabase.from("ai_summaries").select("fingerprint, summary").eq("id", SUMMARY_ID).maybeSingle();
   return data;
 }
 
 export async function readSecuritySummary(): Promise<SecuritySummaryState> {
-  const [input, cache] = await Promise.all([loadInput(), readCache()]);
+  const supabase = await admin();
+  const [input, cache] = await Promise.all([loadInput(supabase), readCache(supabase)]);
   return {
     summary: (cache?.summary as unknown as SecuritySummary) ?? null,
     stale: !cache || cache.fingerprint !== summaryFingerprint(input),
@@ -73,9 +90,9 @@ Rules: use only the signals given; never invent facts or numbers you can't count
 Every theme must list in "sources" 1-6 source URLs copied exactly from the signals that support it. The headline is one sentence.`;
 
 export async function generateSecuritySummary(): Promise<SecuritySummaryState> {
-  const input = await loadInput();
+  const supabase = await admin();
+  const [input, cache] = await Promise.all([loadInput(supabase), readCache(supabase)]);
   const fingerprint = summaryFingerprint(input);
-  const cache = await readCache();
   if (cache && cache.fingerprint === fingerprint) {
     return { summary: cache.summary as unknown as SecuritySummary, stale: false, companyCount: input.length };
   }
@@ -107,7 +124,7 @@ export async function generateSecuritySummary(): Promise<SecuritySummaryState> {
   if (!themes.length || typeof parsed.headline !== "string") throw new Error("The summary had no sourced points. Try again later.");
 
   const summary: SecuritySummary = { headline: parsed.headline.trim(), themes, companyCount: input.length, signalCount, generatedAt: new Date().toISOString() };
-  const supabase = await admin();
-  await supabase.from("ai_summaries").upsert({ id: SUMMARY_ID, fingerprint, summary: summary as never, created_at: summary.generatedAt });
+  const { error: writeError } = await supabase.from("ai_summaries").upsert({ id: SUMMARY_ID, fingerprint, summary: summary as never, created_at: summary.generatedAt });
+  if (writeError) console.error("Summary cache write failed", writeError);
   return { summary, stale: false, companyCount: input.length };
 }

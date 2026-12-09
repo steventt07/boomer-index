@@ -7,8 +7,8 @@ const annotation: Annotation = { key: CURRENT_METHOD_VERSION, effectiveAt: "2026
 
 describe("snapshotMethod", () => {
   it("defaults an unrecorded score to the current method without restatement", () => {
-    expect(snapshotMethod(null, 40)).toEqual({ methodVersion: "v3-csaf", restated: false });
-    expect(snapshotMethod(null, null)).toEqual({ methodVersion: "v3-csaf", restated: false });
+    expect(snapshotMethod(null, 40)).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: false });
+    expect(snapshotMethod(null, null)).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: false });
   });
   it("carries the previous method when scores match, including null", () => {
     expect(snapshotMethod({ score: 0, methodVersion: "v0-initial" }, 0)).toEqual({ methodVersion: "v0-initial", restated: false });
@@ -16,7 +16,7 @@ describe("snapshotMethod", () => {
   });
   it("marks changed or newly incomplete scores as restated under the current method", () => {
     for (const [before, after] of [[40, 50], [40, null], [null, 40]]) {
-      expect(snapshotMethod({ score: before ?? null, methodVersion: "v2-dedupe" }, after ?? null)).toEqual({ methodVersion: "v3-csaf", restated: true });
+      expect(snapshotMethod({ score: before ?? null, methodVersion: "v2-dedupe" }, after ?? null)).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
     }
   });
 });
@@ -35,7 +35,7 @@ describe("historyRowFromResult", () => {
       domain: "example.test", snapshotDate: "2026-12-05", score: 42, incomplete: false,
       security: 0, agentic: 10, deployment: null, vulnerabilities: 30, reliability: 40,
       weights: { security: 60, agentic: 40 / 3, deployment: 0, vulnerabilities: 40 / 3, reliability: 40 / 3 },
-      source: "scored", methodVersion: "v3-csaf", restated: false,
+      source: "scored", methodVersion: CURRENT_METHOD_VERSION, restated: false,
     });
     expect(result).toEqual(before);
   });

@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildScore, cadenceScore, filterNews, scoreAgentic, scoreSecurity, scoreVulnerabilities, type CveOfficialRecord } from "@/lib/scoring";
+import {
+  buildScore,
+  cadenceScore,
+  evidenceSummary,
+  filterNews,
+  fixSpeedPenalty,
+  scoreAgentic,
+  scoreReliability,
+  scoreSecurity,
+  scoreVulnerabilities,
+  type BoomerResult,
+  type CveOfficialRecord,
+} from "@/lib/scoring";
 
 const NOW = Date.UTC(2026, 11, 3);
 const src = "https://example.com/a";
@@ -21,7 +33,7 @@ describe("Boomer Index scoring", () => {
     expect(r.incomplete).toBe(true);
   });
 
-  it("security: base 40, +15/breach, +5 recent, −10 per program item", () => {
+  it("security: 4-pillar breakdown scores breach + basic VDP + trust page + SOC 2", () => {
     const m = scoreSecurity(
       {
         breaches: [{ date: "2026-01-01", summary: "x", source: src }],
@@ -30,7 +42,14 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    expect(m.score).toBe(40 + 15 + 5 - 30);
+    // 22 (recent breach) + 4 (basic VDP) + 9 (14 - 5 SOC 2) + 0 (trust) = 35
+    expect(m.score).toBe(35);
+    expect(m.breakdown).toEqual([
+      { label: "Incident history", points: 22, maxPoints: 65, summary: "1 incident in 5 years" },
+      { label: "Disclosure & bounty", points: 4, maxPoints: 13, summary: "Public VDP / bug bounty" },
+      { label: "Certifications & audits", points: 9, maxPoints: 14, summary: "SOC 2" },
+      { label: "Trust transparency", points: 0, maxPoints: 8, summary: "Public trust / security center" },
+    ]);
   });
 
   it("drops breaches without a source URL", () => {
@@ -38,7 +57,7 @@ describe("Boomer Index scoring", () => {
     expect(m.noData).toBe(true);
   });
 
-  it("missing non-security weights are redistributed; security stays 60%", () => {
+  it("missing non-security weights are redistributed proportionally across all available metrics", () => {
     const r = buildScore(
       {
         breaches: [{ date: "2022-01-01", summary: "x", source: src }],
@@ -49,17 +68,105 @@ describe("Boomer Index scoring", () => {
     );
     const sec = r.metrics.find((m) => m.key === "security")!;
     const ag = r.metrics.find((m) => m.key === "agentic")!;
-    expect(sec.usedWeight).toBe(60);
-    expect(ag.usedWeight).toBe(40);
-    expect(r.score).toBe(Math.round(0.6 * 55 + 0.4 * 0));
+    expect(sec.usedWeight).toBeCloseTo((100 * 45) / 55, 6);
+    expect(ag.usedWeight).toBeCloseTo((100 * 10) / 55, 6);
+    // 8 (36-60m breach) + 35 (no program) = 43; (45/55) * 43 + (10/55) * 0 = 35.18 -> 35
+    expect(r.score).toBe(35);
+
+    const twoAvail = buildScore(
+      {
+        breaches: [{ date: "2022-01-01", summary: "x", source: src }],
+        agentic: { public_api: true, openapi_docs: true, mcp_server: true, sources: ["https://example.com/api-mcp-openapi"] },
+        vulnerabilities: [{ id: "CVE-2026-0001", patched: true, days_to_fix: 5, source: src }],
+      },
+      [],
+      NOW,
+    );
+    expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo((100 * 45) / 70, 6);
+    expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo((100 * 15) / 70, 6);
+    expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo((100 * 10) / 70, 6);
   });
 
   it("all non-security missing → score equals security score", () => {
     const r = buildScore({ breaches: [{ date: "2022-01-01", summary: "x", source: src }] }, [], NOW);
-    expect(r.score).toBe(55);
+    expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBe(100);
+    expect(r.score).toBe(43);
   });
 
-  it("vulnerabilities: share unpatched, +20 if avg fix > 90 days, old CVEs ignored", () => {
+  it("security enforces a 5-year breach cutoff and applies recency-weighted decay", () => {
+    const veryRecent = scoreSecurity({ breaches: [{ date: "2026-06-01", summary: "x", source: src }] }, [], NOW);
+    const midWindow = scoreSecurity({ breaches: [{ date: "2024-06-01", summary: "x", source: src }] }, [], NOW);
+    const olderWindow = scoreSecurity({ breaches: [{ date: "2022-06-01", summary: "x", source: src }] }, [], NOW);
+    const expired = scoreSecurity({ breaches: [{ date: "2020-01-01", summary: "old", source: src }] }, [], NOW);
+    expect(veryRecent.score).toBe(57);
+    expect(veryRecent.explanation).toContain("recency-weighted (within 24 months)");
+    expect(midWindow.score).toBe(50);
+    expect(olderWindow.score).toBe(43);
+    expect(expired.noData).toBe(true);
+  });
+
+  it("security supports 0 exemplary floor, 100 worst-case ceiling, and graduated certification credits", () => {
+    const exemplary = scoreSecurity(
+      {
+        security_program: {
+          trust_page_url: "https://trust.example.com",
+          certifications: ["SOC 2 Type II", "ISO/IEC 27001"],
+          sources: [src],
+        },
+      },
+      [],
+      NOW,
+      [],
+      "Example",
+      {
+        vdp: { policyUrl: "https://example.com/vdp", offersBounty: true, safeHarbor: "full" },
+        fedramp: { productCount: 1, highestImpact: "Moderate", sourceUrl: "https://marketplace.fedramp.gov/products/FR1" },
+      },
+    );
+    expect(exemplary.score).toBe(0);
+    expect(exemplary.breakdown?.map((b) => [b.points, b.maxPoints])).toEqual([
+      [0, 65],
+      [0, 13],
+      [0, 14],
+      [0, 8],
+    ]);
+
+    const worst = scoreSecurity(
+      {},
+      [],
+      NOW,
+      [
+        { form: "8-K", filedAt: "2026-02-01", sourceUrl: "https://www.sec.gov/1" },
+        { form: "8-K", filedAt: "2026-04-01", sourceUrl: "https://www.sec.gov/2" },
+        { form: "8-K", filedAt: "2026-06-01", sourceUrl: "https://www.sec.gov/3" },
+      ],
+    );
+    expect(worst.score).toBe(100);
+    expect(worst.breakdown?.map((b) => [b.points, b.maxPoints])).toEqual([
+      [65, 65],
+      [13, 13],
+      [14, 14],
+      [8, 8],
+    ]);
+
+    const certPts = (certifications: string[], hasFedramp = false) =>
+      scoreSecurity(
+        { security_program: { certifications, sources: [src] } },
+        [],
+        NOW,
+        [],
+        "Example",
+        hasFedramp ? { fedramp: { productCount: 1, highestImpact: "High", sourceUrl: "https://marketplace.fedramp.gov/products/FR2" } } : null,
+      ).breakdown?.find((b) => b.label === "Certifications & audits")?.points;
+
+    expect(certPts(["SOC 2"])).toBe(9);
+    expect(certPts(["ISO 27001"])).toBe(10);
+    expect(certPts([], true)).toBe(6);
+    expect(certPts(["SOC 2", "ISO/IEC 27001"])).toBe(5);
+    expect(certPts(["SOC 2", "ISO/IEC 27001"], true)).toBe(0);
+  });
+
+  it("vulnerabilities: share unpatched plus fix-speed penalty scaled by patched ratio, old CVEs ignored", () => {
     const m = scoreVulnerabilities(
       {
         vulnerabilities: [
@@ -70,7 +177,15 @@ describe("Boomer Index scoring", () => {
       },
       NOW,
     );
-    expect(m.score).toBe(70);
+    expect(m.score).toBe(80);
+  });
+
+  it("fixSpeedPenalty maps median fix days to smooth buckets", () => {
+    expect(fixSpeedPenalty(7)).toBe(0);
+    expect(fixSpeedPenalty(30)).toBe(10);
+    expect(fixSpeedPenalty(60)).toBe(25);
+    expect(fixSpeedPenalty(90)).toBe(40);
+    expect(fixSpeedPenalty(91)).toBe(60);
   });
 
   it("official records need at least three dated fixes to score alone", () => {
@@ -82,7 +197,7 @@ describe("Boomer Index scoring", () => {
 
   it("scores three dated official fixes and reports 30-day and median statistics", () => {
     const m = scoreVulnerabilities({}, NOW, null, [officialCve("CVE-2026-1", 10), officialCve("CVE-2026-2", 20), officialCve("CVE-2026-3", 40)]);
-    expect(m.score).toBe(0);
+    expect(m.score).toBe(10);
     expect(m.explanation).toContain("fixed within 30 days: 2 of 3");
     expect(m.explanation).toContain("median 20 days");
   });
@@ -91,7 +206,7 @@ describe("Boomer Index scoring", () => {
     const r = { vulnerabilities: [{ id: "CVE-2026-0", patched: false, source: src }] };
     const official = [officialCve("CVE-2026-1", 10), officialCve("CVE-2026-2", 20), officialCve("CVE-2026-3", 30)];
     const m = scoreVulnerabilities(r, NOW, null, official);
-    expect(m.score).toBe(25);
+    expect(m.score).toBe(33);
     expect(m.signals.some((s) => s.text === "CVE-2026-0: not patched" && s.sourceUrl === src)).toBe(true);
   });
 
@@ -101,7 +216,7 @@ describe("Boomer Index scoring", () => {
     expect(m.signals.some((s) => s.text === "CVE-2026-1: no dated fix record found")).toBe(true);
   });
 
-  it("agentic formula counts only true claims with a matching source", () => {
+  it("agentic formula counts only true claims with a matching source or explicit URL", () => {
     const m = scoreAgentic({
       agentic: {
         public_api: true,
@@ -115,6 +230,38 @@ describe("Boomer Index scoring", () => {
       "https://example.com/developers/api",
       "https://example.com/openapi.json",
       "https://example.com/mcp",
+    ]);
+
+    const explicit = scoreAgentic({
+      agentic: {
+        public_api: true,
+        public_api_url: "https://dev.example.com/reference",
+        openapi_docs: true,
+        openapi_url: "https://dev.example.com/schema.yaml",
+        mcp_server: true,
+        mcp_server_url: "https://example.com/connect",
+        sources: [],
+      },
+    });
+    expect(explicit.score).toBe(0);
+    expect(explicit.signals).toHaveLength(3);
+  });
+
+  it("merges official APIs.guru and MCP Registry records into agentic scoring", () => {
+    const m = scoreAgentic(
+      {},
+      {
+        publicApiUrl: "https://developer.example.com",
+        openApiUrl: "https://api.apis.guru/v2/specs/example.com/1.0.0/openapi.json",
+        mcpServerUrl: "https://mcp.example.com/sse",
+      },
+    );
+    expect(m.noData).toBe(false);
+    expect(m.score).toBe(0);
+    expect(m.signals.map((s) => s.text)).toEqual([
+      "Public API: found (APIs.guru)",
+      "OpenAPI docs: found (APIs.guru)",
+      "MCP server: found (MCP Registry)",
     ]);
   });
 
@@ -134,15 +281,22 @@ describe("Boomer Index scoring", () => {
     expect(m.explanation).not.toContain("Public API and MCP server not found");
   });
 
-  it("returns no agentic data when true claims are unsourced and the rest are unknown", () => {
-    const m = scoreAgentic({ agentic: { public_api: true, openapi_docs: null, mcp_server: null, sources: [src] } });
-    expect(m.score).toBeNull();
-    expect(m.noData).toBe(true);
-    expect(m.signals).toEqual([]);
+  it("returns no agentic data when true claims are unsourced or negatives lack any sources", () => {
+    const unsourcedTrue = scoreAgentic({ agentic: { public_api: true, openapi_docs: null, mcp_server: null, sources: [src] } });
+    expect(unsourcedTrue.score).toBeNull();
+    expect(unsourcedTrue.noData).toBe(true);
+    expect(unsourcedTrue.signals).toEqual([]);
+
+    const unsourcedFalse = scoreAgentic({ agentic: { public_api: false, openapi_docs: false, mcp_server: null, sources: [] } });
+    expect(unsourcedFalse.score).toBeNull();
+    expect(unsourcedFalse.noData).toBe(true);
+    expect(unsourcedFalse.signals).toEqual([]);
   });
 
-  it("scores explicit agentic negatives as 100 without emitting absence signals", () => {
-    const m = scoreAgentic({ agentic: { public_api: false, openapi_docs: false, mcp_server: null, sources: [] } });
+  it("scores explicit agentic negatives as 100 when backed by sources without emitting absence signals", () => {
+    const m = scoreAgentic({
+      agentic: { public_api: false, openapi_docs: false, mcp_server: null, sources: ["https://example.com/faq"] },
+    });
     expect(m.score).toBe(100);
     expect(m.signals).toEqual([]);
     expect(m.explanation).toContain("No Public API or OpenAPI docs found");
@@ -245,5 +399,183 @@ describe("changelog-measured time to deployment", () => {
     expect(withoutGithub.noData).toBe(true);
     expect(withoutGithub.signals).toEqual([]);
     expect(withoutGithub.explanation).toBe("No public release cadence found.");
+  });
+
+  it("skips changelog footer boilerplate and prefers entry lines over prose", () => {
+    const markdown = [
+      "## v2.3.0 - 2026-11-20",
+      "## v2.2.0 - 2026-11-10",
+      "## v2.1.0 - 2026-11-01",
+      "Read our archive note from 2026-09-01 in prose.",
+      "Copyright © 2026-12-01 Example Inc. Privacy Policy · Last modified 2026-12-02",
+    ].join("\n");
+    expect(changelogDates(markdown, NOW).map((t) => new Date(t).toISOString().slice(0, 10))).toEqual([
+      "2026-11-01",
+      "2026-11-10",
+      "2026-11-20",
+    ]);
+  });
+
+  it("computes per-repo GitHub median cadence without cross-repo interleaving and picks faster independent stream", () => {
+    // Two repos each releasing monthly (~30d gaps), offset by 2 weeks:
+    // interleaving would look bi-weekly (15d -> 30 score), per-repo median is 30d -> 40 score.
+    const githubMonthly = {
+      org: "example",
+      orgUrl: "https://github.com/example",
+      repos: [
+        {
+          name: "api",
+          url: "https://github.com/example/api/releases",
+          releaseCount: 3,
+          latest: "2026-11-01T00:00:00.000Z",
+          dates: ["2026-09-02T00:00:00.000Z", "2026-10-02T00:00:00.000Z", "2026-11-01T00:00:00.000Z"],
+        },
+        {
+          name: "sdk",
+          url: "https://github.com/example/sdk/releases",
+          releaseCount: 3,
+          latest: "2026-11-16T00:00:00.000Z",
+          dates: ["2026-09-17T00:00:00.000Z", "2026-10-17T00:00:00.000Z", "2026-11-16T00:00:00.000Z"],
+        },
+      ],
+      dates: [
+        "2026-09-02T00:00:00.000Z",
+        "2026-09-17T00:00:00.000Z",
+        "2026-10-02T00:00:00.000Z",
+        "2026-10-17T00:00:00.000Z",
+        "2026-11-01T00:00:00.000Z",
+        "2026-11-16T00:00:00.000Z",
+      ],
+      windowDays: 180,
+    };
+    const ghOnly = scoreDeployment({}, null, NOW, githubMonthly);
+    expect(ghOnly.score).toBe(40);
+
+    // Independent faster changelog (weekly = 20) beats monthly GitHub without interleaving.
+    const withWeeklyChangelog = scoreDeployment({}, page("2026-11-20\n2026-11-13\n2026-11-06"), NOW, githubMonthly);
+    expect(withWeeklyChangelog.score).toBe(20);
+  });
+});
+
+describe("reliability status feed and deduplication", () => {
+  const NOW = Date.UTC(2026, 11, 3);
+
+  it("merges official status feed outages, deduplicates matching incidents, and credits official feed checks", () => {
+    const m = scoreReliability(
+      {
+        reliability: {
+          status_page_url: "https://status.example.com",
+          notable_outages: [
+            { date: "2026-10-10", summary: "Example API database gateway outage", source: "https://news.example.com/outage" },
+          ],
+        },
+      },
+      NOW,
+      {
+        statusPageUrl: "https://status.example.com",
+        feedUrl: "https://status.example.com/history.atom",
+        outages: [
+          {
+            date: "2026-10-10",
+            summary: "Example API database gateway outage",
+            sourceUrl: "https://status.example.com/incidents/42",
+          },
+          {
+            date: "2026-11-05",
+            summary: "Example dashboard login latency degraded",
+            sourceUrl: "https://status.example.com/incidents/43",
+          },
+        ],
+      },
+      "Example",
+    );
+    expect(m.noData).toBe(false);
+    // 2 grouped outages (one deduplicated across news + status page, one unique): 30 + 2*15 - 15 = 45
+    expect(m.score).toBe(45);
+    expect(m.signals[0]).toEqual({
+      text: "Public status page (official feed checked)",
+      sourceUrl: "https://status.example.com",
+      moreSources: ["https://status.example.com/history.atom"],
+    });
+    expect(m.signals).toHaveLength(3);
+  });
+});
+
+describe("evidenceSummary", () => {
+  it("counts scored metrics, total signals, and distinct official sources in canonical order", () => {
+    const result: BoomerResult = {
+      company: { name: "Example", domain: "example.com", logo: null },
+      industry: null,
+      score: 40,
+      incomplete: false,
+      missingMetrics: ["Time to Deployment"],
+      researchedAt: "2026-12-03T00:00:00Z",
+      cached: false,
+      metrics: [
+        {
+          key: "security",
+          name: "Security Incidents & Posture",
+          baseWeight: 60,
+          usedWeight: 60,
+          score: 50,
+          noData: false,
+          explanation: "",
+          signals: [{ text: "SEC filing 8-K (2026-01-01): Item 1.05 material cybersecurity incident", sourceUrl: "https://www.sec.gov/1" }],
+        },
+        {
+          key: "agentic",
+          name: "Agentic Support",
+          baseWeight: 10,
+          usedWeight: 13.33,
+          score: 0,
+          noData: false,
+          explanation: "",
+          signals: [
+            { text: "OpenAPI docs: found (APIs.guru)", sourceUrl: "https://api.apis.guru/spec" },
+            { text: "MCP server: found (MCP Registry)", sourceUrl: "https://mcp.example.com" },
+          ],
+        },
+        {
+          key: "deployment",
+          name: "Time to Deployment",
+          baseWeight: 10,
+          usedWeight: 0,
+          score: null,
+          noData: true,
+          explanation: "",
+          signals: [],
+        },
+        {
+          key: "vulnerabilities",
+          name: "Vulnerabilities Fixed",
+          baseWeight: 10,
+          usedWeight: 13.33,
+          score: 10,
+          noData: false,
+          explanation: "",
+          signals: [
+            { text: "CISA KEV lists 1 CVE", sourceUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog" },
+            { text: "NVD sample: 2 CVEs", sourceUrl: "https://nvd.nist.gov/vuln/search" },
+            { text: "Vendor CSAF feed (Example): 3 advisories", sourceUrl: "https://example.com/csaf" },
+          ],
+        },
+        {
+          key: "reliability",
+          name: "Reliability",
+          baseWeight: 10,
+          usedWeight: 13.33,
+          score: 15,
+          noData: false,
+          explanation: "",
+          signals: [{ text: "Public status page (official feed checked)", sourceUrl: "https://status.example.com" }],
+        },
+      ],
+    };
+    expect(evidenceSummary(result)).toEqual({
+      scoredMetrics: 4,
+      totalMetrics: 5,
+      signalCount: 7,
+      officialSources: ["SEC", "NVD", "CISA KEV", "CSAF", "Status feed", "APIs.guru", "MCP Registry"],
+    });
   });
 });

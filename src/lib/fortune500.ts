@@ -517,6 +517,7 @@ export type Fortune500Lookup = {
   score: number | null;
   incomplete: boolean | null;
   scored_at: string | null;
+  method_version?: string | null;
 };
 
 export type Fortune500QueueEntry = { domain: string; status: string };
@@ -612,4 +613,55 @@ export function fortune500ToQueue(rows: readonly Fortune500Row[]): string[] {
     .filter((row) => row.status === "pending")
     .sort((a, b) => a.rank - b.rank)
     .map((row) => row.domain);
+}
+
+/**
+ * Domains in scope whose saved lookup predates `currentMethodVersion` and whose
+ * `score_queue` status is neither queued, running, nor failed.
+ */
+export function fortune500StaleToRequeue(
+  scope: readonly Fortune500Company[],
+  lookups: readonly Fortune500Lookup[],
+  queue: readonly Fortune500QueueEntry[],
+  currentMethodVersion: string,
+): string[] {
+  const lookupByDomain = new Map(lookups.map((row) => [row.domain, row]));
+  const statusByDomain = new Map(queue.map((row) => [row.domain, row.status]));
+
+  return [...scope]
+    .sort((a, b) => a.rank - b.rank)
+    .filter((company) => {
+      const lookup = lookupByDomain.get(company.domain);
+      if (!lookup || lookup.method_version === currentMethodVersion) return false;
+      const queued = statusByDomain.get(company.domain);
+      return queued !== "queued" && queued !== "running" && queued !== "failed";
+    })
+    .map((company) => company.domain);
+}
+
+export type Fortune500Sort = "rank" | "freshest" | "cooked";
+
+export function filterAndSortFortune500(
+  rows: readonly Fortune500Row[],
+  query: string,
+  sort: Fortune500Sort,
+): Fortune500Row[] {
+  const q = query.trim().toLowerCase();
+  const filtered = q
+    ? rows.filter(
+        (row) =>
+          row.company.toLowerCase().includes(q) ||
+          row.name.toLowerCase().includes(q) ||
+          row.domain.toLowerCase().includes(q) ||
+          `#${row.rank}`.includes(q),
+      )
+    : [...rows];
+  if (sort === "rank") return filtered.sort((a, b) => a.rank - b.rank);
+  return filtered.sort((a, b) => {
+    if (a.score === null && b.score === null) return a.rank - b.rank;
+    if (a.score === null) return 1;
+    if (b.score === null) return -1;
+    const diff = sort === "freshest" ? a.score - b.score : b.score - a.score;
+    return diff !== 0 ? diff : a.rank - b.rank;
+  });
 }

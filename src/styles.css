@@ -136,6 +136,11 @@
   --muted-foreground: oklch(0.704 0.04 256.788);
   --accent: oklch(0.279 0.041 260.031);
   --accent-foreground: oklch(0.984 0.003 247.858);
+  --fresh: oklch(0.72 0.16 145);
+  --cooked: oklch(0.66 0.21 27);
+  --ember: oklch(0.74 0.18 45);
+  --logo-tile: oklch(0.96 0.005 260);
+  --gradient-heat: linear-gradient(90deg, var(--fresh), oklch(0.84 0.15 95), var(--ember), var(--cooked));
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.984 0.003 247.858);
   --border: oklch(1 0 0 / 10%);

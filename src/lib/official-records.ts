@@ -48,6 +48,131 @@ export const SEC_LOOKBACK_DAYS = 5 * 365;
 export const secCik = (domain: string): number | null => SEC_CIKS[domain] ?? null;
 export const nvdSources = (domain: string): string[] => NVD_SOURCES[domain] ?? [];
 
+const STOCK_TICKER_RE = /^[A-Z][A-Z0-9.-]{0,9}$/;
+const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+
+export function extractStockTicker(stock: unknown): string | null {
+  let raw: string | null = null;
+  if (typeof stock === "string") raw = stock;
+  else if (stock && typeof stock === "object" && !Array.isArray(stock)) {
+    const obj = stock as Record<string, unknown>;
+    const candidate = obj["ticker"] ?? obj["symbol"] ?? obj["stock"];
+    if (typeof candidate === "string") raw = candidate;
+  }
+  if (!raw) return null;
+  const part = raw.trim().split(":").pop()?.trim().toUpperCase() ?? "";
+  return STOCK_TICKER_RE.test(part) ? part : null;
+}
+
+export function parseSecTickers(json: unknown): Map<string, number> {
+  const byTicker = new Map<string, number | null>();
+  if (!json || typeof json !== "object" || Array.isArray(json)) return new Map();
+  for (const value of Object.values(json as Record<string, unknown>)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const row = value as Record<string, unknown>;
+    const ticker = typeof row["ticker"] === "string" ? row["ticker"].trim().toUpperCase() : "";
+    const cik = row["cik_str"];
+    if (!STOCK_TICKER_RE.test(ticker) || typeof cik !== "number" || !Number.isInteger(cik) || cik <= 0) continue;
+    if (!byTicker.has(ticker)) byTicker.set(ticker, cik);
+    else if (byTicker.get(ticker) !== cik) byTicker.set(ticker, null);
+  }
+  const out = new Map<string, number>();
+  for (const [ticker, cik] of byTicker) {
+    if (cik !== null) out.set(ticker, cik);
+  }
+  return out;
+}
+
+function httpsHost(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+    return DOMAIN_RE.test(host) ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+function collectCnaUrls(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  const hosts: string[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const host = httpsHost((item as Record<string, unknown>)["url"]);
+    if (host) hosts.push(host);
+  }
+  return hosts;
+}
+
+function collectCnaEmails(contact: unknown): string[] {
+  if (!Array.isArray(contact)) return [];
+  const emails: string[] = [];
+  for (const item of contact) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row["email"] === "string") emails.push(row["email"].trim().toLowerCase());
+    else if (Array.isArray(row["email"])) {
+      for (const entry of row["email"]) {
+        if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+          const addr = (entry as Record<string, unknown>)["emailAddr"];
+          if (typeof addr === "string") emails.push(addr.trim().toLowerCase());
+        }
+      }
+    }
+  }
+  return emails;
+}
+
+/**
+ * Parses MITRE CNAsList.json, indexing domain -> verified CNA email addresses.
+ * Requires contact email domain to match a verified HTTPS advisory/disclosure URL on the same domain.
+ */
+export function parseMitreCnas(json: unknown): Map<string, string[]> {
+  const byDomain = new Map<string, Set<string>>();
+  if (!Array.isArray(json)) return new Map();
+
+  for (const entry of json) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    const cna = item["CNA"] && typeof item["CNA"] === "object" && !Array.isArray(item["CNA"]) ? (item["CNA"] as Record<string, unknown>) : null;
+    const roles = cna?.["roles"];
+    if (Array.isArray(roles)) {
+      const hasCnaRole = roles.some((r) => {
+        if (typeof r === "string") return r.toUpperCase() === "CNA";
+        if (r && typeof r === "object" && !Array.isArray(r)) return String((r as Record<string, unknown>)["role"] ?? "").toUpperCase() === "CNA";
+        return false;
+      });
+      if (!hasCnaRole) continue;
+    }
+
+    const hosts = [
+      ...collectCnaUrls(item["advisories"]),
+      ...collectCnaUrls(item["disclosurePolicy"]),
+      ...collectCnaUrls(cna?.["advisories"]),
+      ...collectCnaUrls(cna?.["disclosurePolicy"]),
+    ];
+    if (!hosts.length) continue;
+
+    for (const email of collectCnaEmails(item["contact"])) {
+      const at = email.lastIndexOf("@");
+      if (at <= 0) continue;
+      const emailDomain = email.slice(at + 1).replace(/\.$/, "");
+      if (!DOMAIN_RE.test(emailDomain)) continue;
+      const verified = hosts.some((host) => host === emailDomain || host.endsWith(`.${emailDomain}`));
+      if (!verified) continue;
+      const set = byDomain.get(emailDomain) ?? new Set<string>();
+      set.add(email);
+      byDomain.set(emailDomain, set);
+    }
+  }
+
+  const out = new Map<string, string[]>();
+  for (const [domain, emails] of byDomain) out.set(domain, [...emails]);
+  return out;
+}
+
 type NvdJson = {
   totalResults?: number;
   vulnerabilities?: Array<{ cve?: { id?: string; published?: string; references?: Array<{ tags?: string[] }> } }>;
@@ -80,6 +205,7 @@ export type CisaKevItem = {
   product: string;
   vulnerabilityName: string;
   dateAdded: string;
+  dueDate?: string;
 };
 
 // Exact CISA vendorProject values. Google/Android, HP/HPE and generic projects stay unmapped.
@@ -129,29 +255,64 @@ export function parseKevForDomain(items: CisaKevItem[], domain: string, now: num
       seen.add(item.cveID);
       return true;
     })
-    .map((item) => ({ id: item.cveID, dateAdded: item.dateAdded }))
+    .map((item) => ({
+      id: item.cveID,
+      dateAdded: item.dateAdded,
+      ...(item.dueDate ? { dueDate: item.dueDate } : {}),
+    }))
     .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
   if (!cves.length) return null;
+  const today = new Date(now).toISOString().slice(0, 10);
   const recent = cves.filter((cve) => now - Date.parse(cve.dateAdded) <= 365 * 86_400_000).length;
-  return { vendor: vendors.join(" / "), total: cves.length, recent, cves, windowDays: KEV_WINDOW_DAYS };
+  const overdue = cves.filter((cve) => cve.dueDate && cve.dueDate < today).length;
+  return {
+    vendor: vendors.join(" / "),
+    total: cves.length,
+    recent,
+    ...(overdue > 0 ? { overdue } : {}),
+    cves,
+    windowDays: KEV_WINDOW_DAYS,
+  };
 }
 
-export type OfficialCveCandidate = { id: string; published: string | null; kev: boolean };
+export type OfficialCveCandidate = { id: string; published: string | null; kev: boolean; epss?: number };
 
-export function selectOfficialCveCandidates(kev: KevRecords | null, nvd: NvdRecords | null): OfficialCveCandidate[] {
+export function selectOfficialCveCandidates(
+  kev: KevRecords | null,
+  nvd: NvdRecords | null,
+  epss?: Map<string, number>,
+): OfficialCveCandidate[] {
   const nvdById = new Map((nvd?.cves ?? []).map((cve) => [cve.id, cve]));
   const selected: OfficialCveCandidate[] = [];
   const seen = new Set<string>();
+  const attachEpss = (id: string) => {
+    const val = epss?.get(id.toUpperCase());
+    return typeof val === "number" ? { epss: val } : {};
+  };
+
   for (const cve of kev?.cves ?? []) {
     if (selected.length >= CVE_FIX_LIMIT) break;
     seen.add(cve.id);
-    selected.push({ id: cve.id, published: nvdById.get(cve.id)?.published ?? null, kev: true });
+    selected.push({ id: cve.id, published: nvdById.get(cve.id)?.published ?? null, kev: true, ...attachEpss(cve.id) });
   }
-  for (const cve of nvd?.cves ?? []) {
+
+  const remainingNvd = (nvd?.cves ?? []).filter((cve) => !seen.has(cve.id));
+  if (epss && epss.size > 0) {
+    remainingNvd.sort((a, b) => {
+      const ea = epss.get(a.id.toUpperCase()) ?? 0;
+      const eb = epss.get(b.id.toUpperCase()) ?? 0;
+      const ha = ea >= 0.1 ? 1 : 0;
+      const hb = eb >= 0.1 ? 1 : 0;
+      if (ha !== hb) return hb - ha;
+      if (ha === 1 && eb !== ea) return eb - ea;
+      return b.published.localeCompare(a.published);
+    });
+  }
+
+  for (const cve of remainingNvd) {
     if (selected.length >= CVE_FIX_LIMIT) break;
-    if (seen.has(cve.id)) continue;
     seen.add(cve.id);
-    selected.push({ id: cve.id, published: cve.published, kev: false });
+    selected.push({ id: cve.id, published: cve.published, kev: false, ...attachEpss(cve.id) });
   }
   return selected;
 }
@@ -246,7 +407,12 @@ export function daysToFix(published: string, fixDate: string): number | null {
   return Math.max(0, Math.floor((end - start) / 86_400_000));
 }
 
-export function makeCveOfficialRecord(parsed: ParsedCveOrg, fix: CveFixEvidence | null, kev: boolean): CveOfficialRecord {
+export function makeCveOfficialRecord(
+  parsed: ParsedCveOrg,
+  fix: CveFixEvidence | null,
+  kev: boolean,
+  epss?: number,
+): CveOfficialRecord {
   return {
     id: parsed.id,
     published: parsed.published,
@@ -256,6 +422,7 @@ export function makeCveOfficialRecord(parsed: ParsedCveOrg, fix: CveFixEvidence 
     daysToFix: fix ? daysToFix(parsed.published, fix.date) : null,
     fixSource: fix?.source ?? null,
     fixSourceUrl: fix?.sourceUrl ?? null,
+    ...(typeof epss === "number" ? { epss } : {}),
   };
 }
 
@@ -304,13 +471,76 @@ export type GithubOrgJson = {
   is_verified?: boolean;
   html_url?: string;
 };
-export type GithubRepoJson = { name?: string; fork?: boolean; archived?: boolean; pushed_at?: string };
+export type GithubRepoJson = {
+  name?: string;
+  fork?: boolean;
+  archived?: boolean;
+  pushed_at?: string;
+  topics?: string[];
+  html_url?: string;
+};
 export type ParsedGithubRelease = { tag: string; publishedAt: string; url: string };
 
+const MCP_TOPICS = new Set(["mcp", "mcp-server", "model-context-protocol", "modelcontextprotocol"]);
+const OPENAPI_TOPICS = new Set(["openapi", "openapi-specification", "openapi3", "swagger"]);
+const MCP_NAME_RE = /(?:^|[-_])mcp(?:$|[-_])|model[-_]?context[-_]?protocol/i;
+const OPENAPI_NAME_RE = /(?:^|[-_])(?:openapi|api[-_]?spec|swagger)(?:$|[-_])/i;
+
+function verifiedGithubRepoUrl(org: string, repo: GithubRepoJson): string {
+  if (typeof repo.html_url === "string") {
+    try {
+      const parsed = new URL(repo.html_url);
+      if (parsed.protocol === "https:" && (parsed.hostname === "github.com" || parsed.hostname === "www.github.com")) {
+        return parsed.href;
+      }
+    } catch {
+      /* fall through to canonical URL */
+    }
+  }
+  return `https://github.com/${encodeURIComponent(org)}/${encodeURIComponent(repo.name!)}`;
+}
+
+export function extractGithubAgenticSignals(
+  org: string,
+  repos: GithubRepoJson[],
+): { mcpServerUrl?: string; openApiUrl?: string } {
+  let mcpServerUrl: string | undefined;
+  let openApiUrl: string | undefined;
+
+  for (const repo of repos) {
+    if (!repo.name || repo.fork || repo.archived) continue;
+    const topics = (repo.topics ?? []).map((t) => t.trim().toLowerCase());
+    if (!mcpServerUrl && (topics.some((t) => MCP_TOPICS.has(t)) || MCP_NAME_RE.test(repo.name))) {
+      mcpServerUrl = verifiedGithubRepoUrl(org, repo);
+    }
+    if (!openApiUrl && (topics.some((t) => OPENAPI_TOPICS.has(t)) || OPENAPI_NAME_RE.test(repo.name))) {
+      openApiUrl = verifiedGithubRepoUrl(org, repo);
+    }
+    if (mcpServerUrl && openApiUrl) break;
+  }
+
+  return {
+    ...(mcpServerUrl ? { mcpServerUrl } : {}),
+    ...(openApiUrl ? { openApiUrl } : {}),
+  };
+}
+
+export const GITHUB_ORG_OVERRIDES: Record<string, string> = {
+  "abc.xyz": "google",
+  "datadoghq.com": "DataDog",
+  "thekrogerco.com": "kroger",
+  "delltechnologies.com": "dell",
+  "thewaltdisneycompany.com": "disney",
+};
+
+const NON_PRODUCT_REPOS = /^(?:\.github|docs?|website|blog|brand|community)$/i;
+
 export function githubOrgCandidates(domain: string, name: string): string[] {
-  const firstLabel = domain.trim().toLowerCase().split(".")[0] ?? "";
+  const normalized = domain.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  const override = GITHUB_ORG_OVERRIDES[normalized];
+  const firstLabel = normalized.split(".")[0] ?? "";
   const compactName = name.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return [...new Set([firstLabel, compactName].filter(Boolean))].slice(0, 2);
+  return [...new Set([override, firstLabel, compactName].filter((v): v is string => Boolean(v)))].slice(0, 2);
 }
 
 const normalizedDomain = (domain: string) => domain.trim().toLowerCase().replace(/\.$/, "");
@@ -336,15 +566,19 @@ export function acceptsGithubOrg(org: GithubOrgJson, domain: string): boolean {
 }
 
 export function selectGithubRepos(json: GithubRepoJson[], now: number): string[] {
-  return json
+  const active = json
     .filter((repo) => {
       if (!repo.name || repo.fork || repo.archived || !repo.pushed_at) return false;
       const pushed = Date.parse(repo.pushed_at);
       return Number.isFinite(pushed) && pushed <= now && now - pushed <= CHANGELOG_WINDOW_DAYS * 86_400_000;
     })
-    .sort((a, b) => Date.parse(b.pushed_at!) - Date.parse(a.pushed_at!))
-    .slice(0, 5)
-    .map((repo) => repo.name!);
+    .sort((a, b) => Date.parse(b.pushed_at!) - Date.parse(a.pushed_at!));
+  const product = active.filter((repo) => !NON_PRODUCT_REPOS.test(repo.name!));
+  const chosen =
+    product.length >= 5
+      ? product
+      : [...product, ...active.filter((repo) => NON_PRODUCT_REPOS.test(repo.name!))];
+  return chosen.slice(0, 5).map((repo) => repo.name!);
 }
 
 function decodeXml(value: string): string {

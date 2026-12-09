@@ -44,8 +44,10 @@ describe("fresh lookup history integration", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const response = await runLookup("a.test", "test", { forceFresh: true, queueJob: true });
     await Promise.all(mock.tasks);
-    expect(response.ok && response.result.score).toBe(30);
-    expect(mock.historyWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", score: 30, source: "scored", method_version: "v3-csaf", restated: false }), { onConflict: "domain,snapshot_date" });
+    expect(response.ok && response.result.score).toBe(27);
+    expect(response.ok && response.result.methodVersion).toBe("v4-signals");
+    expect(mock.lookupWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", result: expect.objectContaining({ methodVersion: "v4-signals" }) }));
+    expect(mock.historyWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", score: 27, source: "scored", method_version: "v4-signals", restated: false }), { onConflict: "domain,snapshot_date" });
     expect(log).toHaveBeenCalledWith("Score history recording failed; lookup result is unaffected.");
     expect(mock.tasks).toHaveLength(1);
   });

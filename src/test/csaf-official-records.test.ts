@@ -56,7 +56,8 @@ describe("CSAF official records wiring", () => {
     expect(official.csaf).toEqual(summary);
     const metric = buildScore({}, [], NOW, official).metrics.find((item) => item.key === "vulnerabilities");
     expect(metric?.noData).toBe(false);
-    expect(metric?.score).toBe(0);
+    expect(metric?.score).toBe(10);
+    expect(metric?.signals.some((signal) => signal.text === "CVE-2026-1002: no dated fix record found")).toBe(false);
     expect(metric?.signals.find((signal) => signal.sourceUrl === summary.providerUrl)?.moreSources).toEqual(summary.advisoryUrls);
   });
 

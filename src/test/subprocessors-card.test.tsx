@@ -1,0 +1,145 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SubprocessorsCard } from "@/components/subprocessors-card";
+import type { PublicSubprocessors } from "@/lib/subprocessors.server";
+
+const mocks = vi.hoisted(() => ({
+  getSubprocessors: vi.fn<(arg: { data: { domain: string } }) => Promise<PublicSubprocessors>>(),
+}));
+
+vi.mock("@tanstack/react-start", () => ({
+  useServerFn: (fn: unknown) => fn,
+}));
+
+vi.mock("@/lib/subprocessors.functions", () => ({
+  getSubprocessors: mocks.getSubprocessors,
+}));
+
+function renderCard(domain = "client.example", onSelect = vi.fn(), loading = false) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <SubprocessorsCard domain={domain} onSelect={onSelect} loading={loading} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("SubprocessorsCard", () => {
+  it("renders found context, triggers onSelect for linked vendors, and collapses lists over 12", async () => {
+    const onSelect = vi.fn();
+    const vendors: PublicSubprocessors["vendors"] = [
+      {
+        name: "Stripe",
+        purpose: "Payments",
+        location: "US",
+        linked: { domain: "stripe.com", name: "Stripe", score: 25, incomplete: false },
+        recentBreach: false,
+        kev: false,
+      },
+      {
+        name: "Okta",
+        purpose: "Identity",
+        linked: { domain: "okta.com", name: "Okta", score: null, incomplete: true },
+        recentBreach: true,
+        kev: true,
+      },
+      ...Array.from({ length: 12 }, (_, i) => ({
+        name: `Vendor ${String(i + 1).padStart(2, "0")}`,
+        purpose: i === 11 ? "Analytics" : "Support",
+        linked: null,
+        recentBreach: false,
+        kev: false,
+      })),
+    ];
+    mocks.getSubprocessors.mockResolvedValue({
+      status: "found",
+      sourceUrl: "https://www.client.example/subprocessors",
+      fetchedAt: "2026-12-05T12:00:00Z",
+      summary: "Relies on 14 sub-processors; 1 had breaches in the last 24 months",
+      usedByCount: 4,
+      vendors,
+    });
+
+    renderCard("client.example", onSelect);
+
+    expect(await screen.findByText("Context only · not scored")).toBeInTheDocument();
+    expect(
+      screen.getByText("Listed as a sub-processor by 4 companies scored here."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Relies on 14 sub-processors; 1 had breaches in the last 24 months"),
+    ).toBeInTheDocument();
+
+    const sourceLink = screen.getByRole("link", { name: /client\.example/i });
+    expect(sourceLink).toHaveAttribute("href", "https://www.client.example/subprocessors");
+    expect(sourceLink).toHaveAttribute("target", "_blank");
+
+    expect(screen.getByText("Recent breach (24m)")).toBeInTheDocument();
+    expect(screen.getByText("CISA KEV (90d)")).toBeInTheDocument();
+    expect(screen.getByText("Incomplete")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Stripe, score 25, Lightly toasted/i }));
+    expect(onSelect).toHaveBeenCalledWith("stripe.com");
+
+    expect(screen.queryByText("Vendor 11")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 14 sub-processors" }));
+    expect(screen.getByText("Vendor 12")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter sub-processors"), {
+      target: { value: "Analytics" },
+    });
+    expect(screen.getByText("Vendor 12")).toBeInTheDocument();
+    expect(screen.queryByText("Stripe")).not.toBeInTheDocument();
+  });
+
+  it("renders neutral copy for not_found and pending states", async () => {
+    mocks.getSubprocessors.mockResolvedValueOnce({
+      status: "not_found",
+      sourceUrl: null,
+      fetchedAt: "2026-12-05T00:00:00Z",
+      summary: null,
+      usedByCount: 1,
+      vendors: [],
+    });
+    renderCard("none.example");
+    expect(await screen.findByText(/No public sub-processor list found\./)).toBeInTheDocument();
+    expect(screen.getByText("Dec 5, 2026")).toBeInTheDocument();
+    expect(
+      screen.getByText("Listed as a sub-processor by 1 company scored here."),
+    ).toBeInTheDocument();
+
+    cleanup();
+    mocks.getSubprocessors.mockResolvedValueOnce({
+      status: "pending",
+      sourceUrl: null,
+      fetchedAt: null,
+      summary: null,
+      usedByCount: 0,
+      vendors: [],
+    });
+    renderCard("pending.example");
+    expect(
+      await screen.findByText("Sub-processor list hasn't been checked yet."),
+    ).toBeInTheDocument();
+  });
+
+  it("renders neutral fallback without leaking error details when read rejects", async () => {
+    mocks.getSubprocessors.mockRejectedValueOnce(new Error("PRIVATE_ERROR_SECRET"));
+    const { container } = renderCard("broken.example");
+    expect(
+      await screen.findByText("Sub-processor context isn't available right now."),
+    ).toBeInTheDocument();
+    expect(container.textContent).not.toContain("PRIVATE_ERROR_SECRET");
+  });
+});

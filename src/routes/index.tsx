@@ -2,13 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { ChevronDown, LayoutGrid, List, ExternalLink, Flame, Loader2, Search, Sparkles } from "lucide-react";
-import { boomerScore, getCachedLookup, getFortune500, getLeaderboard, getSecuritySummary, getVulnerabilityFeed, maintainFeeds, refreshSecuritySummary } from "@/lib/boomer.functions";
+import { Check, ChevronDown, ExternalLink, Flame, LayoutGrid, Link2, List, Loader2, Search, Sparkles, X } from "lucide-react";
+import { boomerScore, getCachedLookup, getCohorts, getFortune500, getLeaderboard, getSecuritySummary, getVulnerabilityFeed, maintainFeeds, refreshSecuritySummary } from "@/lib/boomer.functions";
 import { COOKED_LEVELS, cookedLevel, heat, type CookedLevel } from "@/lib/levels";
 import type { PublicFeedRow } from "@/lib/feeds";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
-import type { Fortune500Data, Fortune500Row } from "@/lib/fortune500";
-import type { BoomerResult, Metric } from "@/lib/scoring";
+import { evidenceSummary, type BoomerResult, type Metric } from "@/lib/scoring";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { sendFeedback } from "@/lib/feedback.functions";
 import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/industry-stats";
@@ -16,6 +15,12 @@ import { IndustryAverages, IndustryFilterControl } from "@/components/industry-c
 import { displayDate } from "@/lib/display-date";
 import { ScoreHistory } from "@/components/score-history";
 import { BiggestMovers, CompositeHistory, MethodologyChangelog } from "@/components/leaderboard-history";
+import { CompanyLogo } from "@/components/company-logo";
+import { CohortRankings } from "@/components/cohort-rankings";
+import { SubprocessorsCard } from "@/components/subprocessors-card";
+import { hostLabel } from "@/lib/url-host";
+
+const DOMAIN_PARAM = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 const leaderboardQueryOptions = (industry: IndustryFilter = ALL_INDUSTRIES) =>
   queryOptions({
@@ -38,13 +43,26 @@ const fortune500QueryOptions = () =>
     staleTime: 60_000,
   });
 
+const cohortsQueryOptions = () =>
+  queryOptions({
+    queryKey: ["cohorts"],
+    queryFn: () => getCohorts(),
+    staleTime: 60_000,
+  });
+
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
+  validateSearch: (search: Record<string, unknown>): { company?: string } => {
+    const raw = typeof search["company"] === "string" ? search["company"].trim().toLowerCase() : "";
+    const cleaned = raw.replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0] ?? "";
+    return DOMAIN_PARAM.test(cleaned) ? { company: cleaned } : {};
+  },
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(leaderboardQueryOptions()),
       context.queryClient.ensureQueryData(vulnerabilityFeedQueryOptions()),
       context.queryClient.ensureQueryData(fortune500QueryOptions()),
+      context.queryClient.ensureQueryData(cohortsQueryOptions()),
     ]);
   },
   head: () => ({
@@ -60,16 +78,11 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const host = (u: string) => {
-  try {
-    return new URL(u).hostname.replace(/^www\./, "");
-  } catch {
-    return u;
-  }
-};
 const fmtW = (w: number) => `${Number.isInteger(w) ? w : w.toFixed(1)}%`;
 
 function Index() {
+  const { company: searchCompany } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const [query, setQuery] = useState("");
   const [boardIndustry, setBoardIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedIndustry, setFeedIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
@@ -79,9 +92,11 @@ function Index() {
   const [feedPending, transitionFeed] = useTransition();
   const queryClient = useQueryClient();
   const resultRef = useRef<HTMLElement>(null);
+  const loadedDomainRef = useRef<string | null>(null);
   const { data: board } = useSuspenseQuery(leaderboardQueryOptions(boardIndustry));
   const { data: feed } = useSuspenseQuery(vulnerabilityFeedQueryOptions(feedIndustry));
   const { data: fortune500 } = useSuspenseQuery(fortune500QueryOptions());
+  const { data: cohorts } = useSuspenseQuery(cohortsQueryOptions());
   const lookup = useServerFn(boomerScore);
   const cachedLookup = useServerFn(getCachedLookup);
   const maintain = useServerFn(maintainFeeds);
@@ -89,6 +104,7 @@ function Index() {
     void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
     void queryClient.invalidateQueries({ queryKey: ["vulnerability-feed"] });
     void queryClient.invalidateQueries({ queryKey: ["fortune500"] });
+    void queryClient.invalidateQueries({ queryKey: ["cohorts"] });
     void queryClient.invalidateQueries({ queryKey: ["history-composite"] });
     void queryClient.invalidateQueries({ queryKey: ["history-movers"] });
   }, [queryClient]);
@@ -103,38 +119,78 @@ function Index() {
     return () => {
       active = false;
     };
-  }, [maintain, queryClient, refreshBoard]);
+  }, [maintain, refreshBoard]);
   const m = useMutation({
     mutationFn: (q: string) => lookup({ data: { query: q } }),
     onSuccess: (data) => {
-      if (data.ok) void refreshBoard();
+      if (!data.ok) return;
+      loadedDomainRef.current = data.result.company.domain;
+      void refreshBoard();
+      void navigate({
+        to: "/",
+        search: { company: data.result.company.domain },
+        replace: true,
+        resetScroll: false,
+      });
     },
   });
   const cached = useMutation({
     mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
     onSuccess: (data) => {
       if (!data.ok) return;
-      void refreshBoard();
+      loadedDomainRef.current = data.result.company.domain;
+      void navigate({
+        to: "/",
+        search: { company: data.result.company.domain },
+        replace: true,
+        resetScroll: false,
+      });
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     },
   });
 
+  const triggerCached = cached.mutate;
+  const resetLookup = m.reset;
+  useEffect(() => {
+    if (!searchCompany || searchCompany === loadedDomainRef.current) return;
+    loadedDomainRef.current = searchCompany;
+    resetLookup();
+    triggerCached(searchCompany);
+  }, [searchCompany, resetLookup, triggerCached]);
+
+  const busy = m.isPending || cached.isPending;
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (query.trim().length >= 2 && !m.isPending && !cached.isPending) {
+    if (query.trim().length >= 2 && !busy) {
       cached.reset();
       m.mutate(query.trim());
     }
   };
 
   const openCached = (domain: string) => {
-    if (cached.isPending) return;
+    if (busy) return;
+    loadedDomainRef.current = domain;
     m.reset();
     cached.mutate(domain);
   };
 
+  const lookupCompany = (domain: string) => {
+    if (busy) return;
+    setQuery(domain);
+    cached.reset();
+    m.mutate(domain);
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+  const clearResult = () => {
+    loadedDomainRef.current = null;
+    m.reset();
+    cached.reset();
+    void navigate({ to: "/", search: {}, replace: true, resetScroll: false });
+  };
+
   const res = cached.data ?? m.data;
-  const busy = m.isPending || cached.isPending;
   return (
     <div className="min-h-screen flex flex-col">
       <main className="flex-1 mx-auto w-full max-w-4xl px-4 pt-10 pb-16 sm:px-5 sm:pt-16 sm:pb-20">
@@ -166,7 +222,7 @@ function Index() {
           </div>
           <button
             type="submit"
-            disabled={m.isPending || query.trim().length < 2}
+            disabled={busy || query.trim().length < 2}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
           >
             {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Flame className="size-4" />}
@@ -184,23 +240,33 @@ function Index() {
               </p>
             </div>
           )}
-          {(m.isError || cached.isError) && <ErrorBox message="Something went wrong reaching the server. Please try again." />}
+          {!busy && (m.isError || cached.isError) && <ErrorBox message="Something went wrong reaching the server. Please try again." />}
           {res && !res.ok && !busy && <ErrorBox message={res.message} />}
-          {res && res.ok && !busy && <ResultView r={res.result} />}
+          {res && res.ok && !busy && (
+            <ResultView key={res.result.company.domain} r={res.result} onSelect={openCached} loading={busy} onClear={clearResult} />
+          )}
         </section>
 
         <CompositeHistory />
-        <BiggestMovers onSelect={openCached} loading={cached.isPending} />
+        <BiggestMovers onSelect={openCached} loading={busy} />
         <div className="mt-8 flex justify-end">
           <IndustryFilterControl label="Leaderboard industry" value={boardSelection} options={board.industries} pending={boardPending} onChange={(value) => {
             setBoardSelection(value);
             transitionBoard(() => setBoardIndustry(value));
           }} />
         </div>
-        <FreshestShowcase rows={board.leastCooked} onSelect={openCached} loading={cached.isPending || boardPending} filtered={boardIndustry !== ALL_INDUSTRIES} />
-        <Leaderboard board={board} onSelect={openCached} loading={cached.isPending || boardPending} filtered={boardIndustry !== ALL_INDUSTRIES} />
-        <Fortune500Section data={fortune500} onSelect={openCached} loading={cached.isPending} />
-        <VulnerabilityFeed items={feed.items} onSelect={openCached} loading={cached.isPending || feedPending} industry={feedSelection} filterPending={feedPending} industries={availableIndustries([...board.industries, ...feed.industries])} onIndustryChange={(value) => {
+        <FreshestShowcase rows={board.leastCooked} onSelect={openCached} loading={busy || boardPending} filtered={boardIndustry !== ALL_INDUSTRIES} />
+        <Leaderboard board={board} onSelect={openCached} loading={busy || boardPending} filtered={boardIndustry !== ALL_INDUSTRIES} />
+        <CohortRankings
+          aiLabs={cohorts.aiLabs}
+          yc={cohorts.yc}
+          fortune500={fortune500}
+          fortune500Summary={<SecuritySummaryCard />}
+          onSelect={openCached}
+          onLookup={lookupCompany}
+          loading={busy}
+        />
+        <VulnerabilityFeed items={feed.items} onSelect={openCached} loading={busy || feedPending} industry={feedSelection} filterPending={feedPending} industries={availableIndustries([...board.industries, ...feed.industries])} onIndustryChange={(value) => {
           setFeedSelection(value);
           transitionFeed(() => setFeedIndustry(value));
         }} />
@@ -223,24 +289,72 @@ function ErrorBox({ message }: { message: string }) {
   );
 }
 
-function ResultView({ r }: { r: BoomerResult }) {
+function ResultView({
+  r,
+  onSelect,
+  loading,
+  onClear,
+}: {
+  r: BoomerResult;
+  onSelect: (domain: string) => void;
+  loading: boolean;
+  onClear: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const copyLink = async () => {
+    const url = `${window.location.origin}/?company=${encodeURIComponent(r.company.domain)}`;
+    try {
+      await navigator.clipboard?.writeText(url);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+
   const missingOthers = r.metrics.filter((m) => m.key !== "security" && m.noData);
   const allOthersMissing = missingOthers.length === 4;
+  const evidence = evidenceSummary(r);
   return (
     <div>
       <div className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
-          {r.company.logo ? (
-            <img src={r.company.logo} alt="" className="size-12 sm:size-14 shrink-0 rounded-lg bg-logo-tile object-contain p-1" />
-          ) : (
-            <div className="size-14 rounded-lg bg-muted" />
-          )}
-          <div className="min-w-0">
-            <h2 className="break-words sm:truncate font-display text-2xl sm:text-3xl font-bold">{r.company.name}</h2>
-            <p className="break-all sm:truncate font-mono text-sm text-muted-foreground">{r.company.domain}</p>
-            <span className="mt-2 inline-block max-w-full rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-              {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
-            </span>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
+            <CompanyLogo src={r.company.logo} name={r.company.name} size="xl" eager />
+            <div className="min-w-0">
+              <h2 className="break-words sm:truncate font-display text-2xl sm:text-3xl font-bold">{r.company.name}</h2>
+              <p className="break-all sm:truncate font-mono text-sm text-muted-foreground">{r.company.domain}</p>
+              <span className="mt-2 inline-block max-w-full rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              aria-label={`Copy link to ${r.company.name} report`}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              {copied ? <Check className="size-3.5 text-fresh" aria-hidden="true" /> : <Link2 className="size-3.5" aria-hidden="true" />}
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label="Close company report"
+              className="inline-flex size-10 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -282,6 +396,11 @@ function ResultView({ r }: { r: BoomerResult }) {
           Last researched {displayDate(r.researchedAt)}
           {r.cached && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
         </p>
+        <p className="mt-1.5 text-center text-xs text-muted-foreground">
+          {evidence.scoredMetrics} of {evidence.totalMetrics} metrics · {evidence.signalCount} sourced{" "}
+          {evidence.signalCount === 1 ? "signal" : "signals"}
+          {evidence.officialSources.length > 0 && ` · includes ${evidence.officialSources.join(", ")}`}
+        </p>
       </div>
 
       <ScoreHistory key={r.company.domain} domain={r.company.domain} />
@@ -290,7 +409,7 @@ function ResultView({ r }: { r: BoomerResult }) {
         <p className="mt-4 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
           {allOthersMissing
             ? `No public data for ${missingOthers.map((m) => m.name).join(", ")} — the score is the security score alone.`
-            : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their 10% weights were redistributed across the other available non-security metrics. Security stays at 60%.`}
+            : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their weights were redistributed proportionally across all available metrics.`}
         </p>
       )}
 
@@ -299,6 +418,7 @@ function ResultView({ r }: { r: BoomerResult }) {
           <MetricCard key={m.key} m={m} wide={m.key === "security"} />
         ))}
       </div>
+      <SubprocessorsCard key={r.company.domain} domain={r.company.domain} onSelect={onSelect} loading={loading} />
     </div>
   );
 }
@@ -323,6 +443,28 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
         )}
       </div>
       <p className="mt-2 text-sm text-muted-foreground">{m.explanation}</p>
+      {m.breakdown && m.breakdown.length > 0 && (
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 rounded-lg border border-border/70 bg-background/60 p-3">
+          {m.breakdown.map((item) => {
+            const pct = item.maxPoints > 0 ? Math.round((item.points / item.maxPoints) * 100) : 0;
+            const tone = heat(pct);
+            return (
+              <div key={item.label} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-xs">
+                  <span className="font-medium text-foreground">{item.label}</span>
+                  <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
+                    {item.points}/{item.maxPoints} pts
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: tone }} />
+                </div>
+                <p className="text-xs text-muted-foreground">{item.summary}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {m.signals.length > 0 && (
         <ul className="mt-3 space-y-2 border-t border-border pt-3">
           {m.signals.map((s, i) => (
@@ -334,7 +476,7 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
               >
-                {host(s.sourceUrl)} <ExternalLink className="size-3" />
+                {hostLabel(s.sourceUrl)} <ExternalLink className="size-3" />
               </a>{" "}
               {s.moreSources?.map((url) => (
                 <a
@@ -344,7 +486,7 @@ function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                   rel="noopener noreferrer"
                   className="mr-1 inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
                 >
-                  {host(url)} <ExternalLink className="size-3" />
+                  {hostLabel(url)} <ExternalLink className="size-3" />
                 </a>
               ))}
               {s.evidenceUrl && (
@@ -409,11 +551,7 @@ function FreshestShowcase({ rows, onSelect, loading, filtered }: { rows: Leaderb
                   className="grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-3 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <span className="w-6 font-mono text-xs font-bold text-muted-foreground">#{i + 1}</span>
-                  {row.logo ? (
-                    <img src={row.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
-                  ) : (
-                    <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
-                  )}
+                  <CompanyLogo src={row.logo} name={row.name} size="md" />
                   <span className="min-w-0">
                     <span className="block break-words sm:truncate font-semibold leading-tight">{row.name}</span>
                     <span className="block break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
@@ -442,11 +580,7 @@ function FreshestShowcase({ rows, onSelect, loading, filtered }: { rows: Leaderb
                   aria-label={`Number ${i + 1}: ${row.name}, score ${row.score}, ${level.name}. Open saved breakdown.`}
                   className="relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60"
                 >
-                  {row.logo ? (
-                    <img src={row.logo} alt="" className="size-12 rounded-full bg-logo-tile object-contain p-1.5" />
-                  ) : (
-                    <span className="size-12 rounded-full bg-muted" aria-hidden="true" />
-                  )}
+                  <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
                   <span className="min-w-0">
                     <span className="block truncate font-semibold leading-tight">{row.name}</span>
                     <span className="block text-xs text-muted-foreground">{row.industry ?? UNCATEGORIZED_LABEL}</span>
@@ -520,11 +654,7 @@ function BoardRow({ row, onSelect, disabled }: { row: LeaderboardRow; onSelect: 
       className="w-full rounded-lg px-2 py-2.5 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
     >
       <span className="flex items-center gap-3">
-        {row.logo ? (
-          <img src={row.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
-        ) : (
-          <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
-        )}
+        <CompanyLogo src={row.logo} name={row.name} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block break-words sm:truncate font-semibold leading-tight">{row.name}</span>
           <span className="block break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
@@ -574,13 +704,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
   const content = (
     <>
       <span className="flex items-center gap-3">
-        {item.logo ? (
-          <img src={item.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
-        ) : (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted font-display text-sm font-bold" aria-hidden="true">
-            {item.companyName.slice(0, 1).toUpperCase()}
-          </span>
-        )}
+        <CompanyLogo src={item.logo} name={item.companyName} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block break-words sm:truncate font-semibold leading-tight">{item.companyName}</span>
           <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{item.cveId ?? "Public news"}</span>
@@ -624,7 +748,7 @@ function FeedItem({ item, onSelect, loading }: { item: PublicFeedRow; onSelect: 
         rel="noopener noreferrer"
         className="mt-3 inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
       >
-        {item.cveId ? "NVD" : host(item.sourceUrl)} <ExternalLink className="size-3" />
+        {item.cveId ? "NVD" : hostLabel(item.sourceUrl)} <ExternalLink className="size-3" />
       </a>
     </article>
   );
@@ -738,7 +862,7 @@ function SecuritySummaryCard() {
                   {theme.sources.map((url) => (
                     <li key={url}>
                       <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline">
-                        {host(url)} <ExternalLink className="size-3" aria-hidden="true" />
+                        {hostLabel(url)} <ExternalLink className="size-3" aria-hidden="true" />
                       </a>
                     </li>
                   ))}
@@ -756,94 +880,6 @@ function SecuritySummaryCard() {
   );
 }
 
-function Fortune500Section({ data, onSelect, loading }: { data: Fortune500Data; onSelect: (domain: string) => void; loading: boolean }) {
-  const { coverage } = data;
-  const scored = data.rows.filter((row) => row.status === "scored" || row.status === "incomplete");
-  const pct = coverage.total > 0 ? Math.round((coverage.scored / coverage.total) * 100) : 0;
-  const notes = [
-    coverage.queued > 0 ? `${coverage.queued} lined up for scoring` : null,
-    coverage.incomplete > 0 ? `${coverage.incomplete} without enough public security data` : null,
-    coverage.failed > 0 ? `${coverage.failed} we couldn't score` : null,
-    coverage.pending > 0 ? `${coverage.pending} still to go` : null,
-  ].filter((note): note is string => note !== null);
-
-  return (
-    <section className="mt-14" aria-labelledby="f500-title">
-      <h2 id="f500-title" className="font-display text-3xl font-bold">Fortune 500</h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        The 500 biggest US companies by revenue, scored with the same public signals and the same rules.
-      </p>
-
-      <div className="mt-4 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="font-display text-xl font-bold tabular-nums">
-            {coverage.scored} of {coverage.total} scored
-          </p>
-          <p className="font-mono text-xs text-muted-foreground tabular-nums">{pct}%</p>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--gradient-heat)" }} />
-        </div>
-        {notes.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{notes.join(" · ")}.</p>}
-      </div>
-
-      <SecuritySummaryCard />
-
-      {scored.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-          None of the Fortune 500 has been scored here yet. They get scored a few a day — or look one up yourself.
-        </div>
-      ) : (
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-          {scored.map((row) => (
-            <Fortune500RowItem key={row.domain} row={row} onSelect={onSelect} loading={loading} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function Fortune500RowItem({ row, onSelect, loading }: { row: Fortune500Row; onSelect: (domain: string) => void; loading: boolean }) {
-  const date = row.scoredAt
-    ? displayDate(row.scoredAt)
-    : null;
-  const label = row.status === "scored" ? `Score ${row.score}, ${cookedLevel(row.score!).name}` : "Incomplete";
-  return (
-    <li>
-      <button
-        type="button"
-        disabled={loading}
-        onClick={() => onSelect(row.domain)}
-        aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. Open saved breakdown.`}
-        className="w-full rounded-lg px-2 py-2.5 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
-      >
-        <span className="flex items-center gap-3">
-          <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">#{row.rank}</span>
-          {row.logo ? (
-            <img src={row.logo} alt="" className="size-9 shrink-0 rounded-lg bg-logo-tile object-contain p-0.5" />
-          ) : (
-            <span className="size-9 shrink-0 rounded-md bg-muted" aria-hidden="true" />
-          )}
-          <span className="min-w-0 flex-1">
-            <span className="block break-words sm:truncate font-semibold leading-tight">{row.name}</span>
-            <span className="block break-all sm:truncate font-mono text-xs text-muted-foreground">{row.domain}</span>
-          </span>
-          {row.status === "scored" ? (
-            <span className="font-mono text-lg font-semibold tabular-nums" style={{ color: heat(row.score!) }}>{row.score}</span>
-          ) : (
-            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Incomplete</span>
-          )}
-        </span>
-        <span className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>{row.status === "scored" ? <LevelLabel level={cookedLevel(row.score!)} /> : "Not enough public security data"}</span>
-          {date && <time dateTime={row.scoredAt!}>{date}</time>}
-        </span>
-      </button>
-    </li>
-  );
-}
-
 function HowWeScore() {
   return (
     <details className="group mt-14 rounded-xl border border-border bg-card p-5">
@@ -855,14 +891,14 @@ function HowWeScore() {
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
         <p>The scale: {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li><b className="text-foreground">Security posture — 60%.</b> Starts at 40. +15 per disclosed breach in 5 years (max +45), +5 if one was in the last 24 months. Breaches are counted from research, news, or official SEC filings (each original 8-K Item 1.05 "material cybersecurity incident" counts once; amendments don't), whichever source shows the most — never added together. −10 each for a bug bounty/disclosure program, a trust page, and SOC 2 / ISO 27001.</li>
-          <li><b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public API, 25 for OpenAPI docs, 40 for an MCP server.</li>
-          <li><b className="text-foreground">Time to deployment — 10%.</b> Release cadence: daily 10, weekly 20, biweekly 30, monthly 40, quarterly 65, annual 85. When we can read the company's public changelog, we measure it instead: the median gap between dated releases in the last 180 days (at least 3 needed) — up to 3 days 10, 10 days 20, 21 days 30, 45 days 40, 120 days 65, longer 85.</li>
-          <li><b className="text-foreground">Vulnerabilities fixed — 10%.</b> Share of CVEs from the last 3 years left unpatched; +20 if fixes average over 90 days. Official records need at least 3 CVEs with dated fixes from a CVE.org timeline, GitHub commit/PR/release, or advisory date. CISA KEV membership is context, not a penalty. NVD's sample covers the last 120 days because its API caps date ranges.</li>
-          <li><b className="text-foreground">Reliability — 10%.</b> Starts at 30. +15 per notable outage in 2 years (max +60), −15 for a public status page.</li>
+          <li><b className="text-foreground">Security posture — 45%.</b> Broken into four additive sub-pillars (0–100): incident history (0–65 pts: +22 within 12m, +15 for 12–36m, +8 for 36–60m, max across web/news/SEC, plus +5 for SEC 8-K Item 1.05), disclosure &amp; bounty (0–13 pts: 0 verified paid bounty/full safe harbor on Disclose.io, 4 basic VDP/bounty, 13 otherwise), certifications &amp; audits (0–14 pts: −5 SOC 2, −4 ISO 27001, −8 FedRAMP Authorized, max 14 pts credit), and trust transparency (0–8 pts: 0 with a public trust/security center).</li>
+          <li><b className="text-foreground">Vulnerabilities fixed — 15%.</b> Combines the unpatched CVE share from the last 3 years with a graduated median fix-speed curve (up to 7 days 0, 30 days 10, 60 days 25, 90 days 40, longer 60). Candidates are prioritized via CISA KEV and FIRST EPSS exploitation probability, with dated fix evidence from CVE.org timelines, GitHub commits/PRs/releases, OSV.dev fix links, GitHub Security Advisories, vendor CSAF feeds, or MITRE CNA-verified NVD records (at least 3 official dated fixes needed). CISA KEV membership, due dates, and EPSS percentages stay context-only.</li>
+          <li><b className="text-foreground">Time to deployment — 15%.</b> Release cadence: daily 10, weekly 20, biweekly 30, monthly 40, quarterly 65, annual 85. Measured first per active public GitHub repo, declared changelog Atom/RSS feed, or public changelog page (excluding boilerplate dates; median gap in the last 180 days, at least 3 releases needed) — up to 3 days 10, 10 days 20, 21 days 30, 45 days 40, 120 days 65, longer 85.</li>
+          <li><b className="text-foreground">Reliability — 15%.</b> Starts at 30. +15 per deduplicated notable outage in 2 years (combining research, availability reports, and declared public status-page feeds, max +60), −15 for a public status page.</li>
+          <li><b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public API, 25 for OpenAPI docs (including APIs.guru &amp; verified GitHub org repos), 40 for an official MCP server (including the MCP Registry &amp; verified GitHub org repos). Claims require public source URLs.</li>
         </ul>
         <p>For Vulnerabilities fixed, “No data” means no dated fix record was found in the sources checked; official-only scoring needs at least 3.</p>
-        <p>Weights are fixed. If a non-security metric has no public data, its weight is split evenly across the other available non-security metrics — security always stays at 60%. If every non-security metric is missing, the score is the security score. No security data means no score at all.</p>
+        <p>Weights are fixed (45% / 15% / 15% / 15% / 10%). If any non-security metric has no public data, the weights of all remaining available metrics (including security) are scaled up proportionally to sum to 100%. No security data means no score at all.</p>
         <p>Results are cached for 7 days. Scores saved before a rule change keep the old rules until they're re-researched.</p>
       </div>
     </details>

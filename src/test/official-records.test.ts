@@ -60,15 +60,15 @@ describe("SEC filings in security posture", () => {
     { form: "8-K", filedAt: "2026-02-01", sourceUrl: "https://www.sec.gov/a" },
     { form: "8-K/A", filedAt: "2026-03-01", sourceUrl: "https://www.sec.gov/b" },
   ];
-  it("counts each original 8-K as one incident (amendments don't add), with the recency bump", () => {
+  it("counts each original 8-K as one incident (amendments don't add), with the recency and materiality bumps", () => {
     const m = scoreSecurity({}, [], NOW, sec);
     expect(m.noData).toBe(false);
-    expect(m.score).toBe(40 + 15 + 5);
+    expect(m.score).toBe(62);
     expect(m.signals).toHaveLength(2);
   });
   it("takes the max with web-research breaches, not the sum", () => {
-    const r: Research = { breaches: [{ date: "2020-01-01", summary: "x", source: "https://news.example.com/1" }, { date: "2020-02-01", summary: "y", source: "https://news.example.com/2" }] };
-    expect(scoreSecurity(r, [], NOW, sec).score).toBe(40 + 30 + 5);
+    const r: Research = { breaches: [{ date: "2025-01-01", summary: "x", source: "https://news.example.com/1" }, { date: "2025-02-01", summary: "y", source: "https://news.example.com/2" }] };
+    expect(scoreSecurity(r, [], NOW, sec).score).toBe(70);
   });
   it("no filings means no new evidence", () => {
     expect(scoreSecurity({}, [], NOW, []).noData).toBe(true);
@@ -192,9 +192,10 @@ describe("CVE.org dated fix evidence", () => {
 });
 
 describe("GitHub organization matching", () => {
-  it("builds at most two candidates from the domain and compact company name", () => {
+  it("builds at most two candidates from overrides, domain, and compact company name", () => {
     expect(githubOrgCandidates("linear.app", "Linear Software")).toEqual(["linear", "linearsoftware"]);
-    expect(githubOrgCandidates("abc.xyz", "ABC")).toEqual(["abc"]);
+    expect(githubOrgCandidates("abc.xyz", "Alphabet")).toEqual(["google", "abc"]);
+    expect(githubOrgCandidates("example.xyz", "Example")).toEqual(["example"]);
   });
 
   it("accepts an organization whose blog host is the domain or its subdomain", () => {
@@ -243,5 +244,55 @@ describe("GitHub repository and Atom release selection", () => {
   it("skips malformed Atom XML", () => {
     expect(parseGithubReleaseAtom("<feed><entry><updated>2026-11-01T00:00:00Z</updated>", NOW)).toEqual([]);
     expect(parseGithubReleaseAtom("not XML", NOW)).toEqual([]);
+  });
+
+  it("deprioritizes meta repositories when at least five product repositories exist", () => {
+    const repos: GithubRepoJson[] = [
+      { name: ".github", pushed_at: new Date(NOW).toISOString() },
+      { name: "docs", pushed_at: new Date(NOW - 1000).toISOString() },
+      { name: "website", pushed_at: new Date(NOW - 2000).toISOString() },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        name: `sdk-${i}`,
+        pushed_at: new Date(NOW - (i + 3) * 86_400_000).toISOString(),
+      })),
+    ];
+    expect(selectGithubRepos(repos, NOW)).toEqual(["sdk-0", "sdk-1", "sdk-2", "sdk-3", "sdk-4"]);
+
+    const fewRepos: GithubRepoJson[] = [
+      { name: "docs", pushed_at: new Date(NOW).toISOString() },
+      { name: "sdk", pushed_at: new Date(NOW - 1000).toISOString() },
+    ];
+    expect(selectGithubRepos(fewRepos, NOW)).toEqual(["sdk", "docs"]);
+  });
+
+  it("tracks CISA KEV overdue count using dueDate", () => {
+    const kev = parseKevForDomain(
+      [
+        {
+          cveID: "CVE-2026-1",
+          vendorProject: "Cisco",
+          product: "IOS",
+          vulnerabilityName: "RCE",
+          dateAdded: "2026-10-01",
+          dueDate: "2026-10-22",
+        },
+        {
+          cveID: "CVE-2026-2",
+          vendorProject: "Cisco",
+          product: "ASA",
+          vulnerabilityName: "Auth bypass",
+          dateAdded: "2026-11-25",
+          dueDate: "2026-12-20",
+        },
+      ],
+      "cisco.com",
+      NOW,
+    );
+    expect(kev?.total).toBe(2);
+    expect(kev?.overdue).toBe(1);
+    expect(kev?.cves.map((c) => ({ id: c.id, dueDate: c.dueDate }))).toEqual([
+      { id: "CVE-2026-2", dueDate: "2026-12-20" },
+      { id: "CVE-2026-1", dueDate: "2026-10-22" },
+    ]);
   });
 });

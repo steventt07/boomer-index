@@ -12,6 +12,7 @@ import {
   type StoredFeedItem,
 } from "./feeds";
 import { queueFortune500 } from "./fortune500.server";
+import { queueCohorts } from "./cohorts.server";
 import { loadCisaCatalog } from "./cisa.server";
 import { ALL_INDUSTRIES, availableIndustries, feedIndustry, matchesIndustry, type IndustryFilter } from "./industry-stats";
 import { UNCATEGORIZED_LABEL } from "./industry";
@@ -169,7 +170,13 @@ async function ingestNews(
 
 async function queueFeedCompanies(supabase: AdminClient, rows: FeedInsert[], now: Date): Promise<void> {
   const companies = new Map<string, string>();
-  for (const row of rows) if (row.domain) companies.set(row.domain, row.company_name);
+  const latestDateByDomain = new Map<string, string>();
+  for (const row of rows) {
+    if (!row.domain) continue;
+    companies.set(row.domain, row.company_name);
+    const prevDate = latestDateByDomain.get(row.domain);
+    if (!prevDate || row.published_on > prevDate) latestDateByDomain.set(row.domain, row.published_on);
+  }
   const domains = [...companies.keys()];
   if (!domains.length) return;
 
@@ -177,7 +184,7 @@ async function queueFeedCompanies(supabase: AdminClient, rows: FeedInsert[], now
   const [cached, queued] = await Promise.all([
     supabase
       .from("lookups")
-      .select("domain")
+      .select("domain, scored_at")
       .in("domain", domains)
       .gte("created_at", freshSince)
       .eq("incomplete", false)
@@ -187,7 +194,15 @@ async function queueFeedCompanies(supabase: AdminClient, rows: FeedInsert[], now
   if (cached.error) throw cached.error;
   if (queued.error) throw queued.error;
 
-  const complete = new Set((cached.data ?? []).map((row) => row.domain));
+  // Treat a cached lookup as up-to-date only if it ran on or after the latest feed signal for that domain.
+  const complete = new Set(
+    (cached.data ?? [])
+      .filter((row) => {
+        const latestFeedDay = latestDateByDomain.get(row.domain) ?? "";
+        return typeof row.scored_at === "string" && row.scored_at.slice(0, 10) >= latestFeedDay;
+      })
+      .map((row) => row.domain),
+  );
   // Failed rows stay failed on later ingests; only an explicit manual retry should reset them.
   const preserved = new Set((queued.data ?? []).filter((row) => row.status === "running" || row.status === "failed").map((row) => row.domain));
   const upserts = domains
@@ -221,6 +236,11 @@ export async function ingestPublicFeeds(): Promise<IngestSummary | null> {
       if (news.quotaStopped) await stopAutoScoreForDay(supabase, "context.dev returned 402 or 429 during news ingest");
       const allRows = [...cisa.rows, ...news.rows];
       await queueFeedCompanies(supabase, allRows, now);
+      try {
+        await queueCohorts();
+      } catch (error) {
+        console.error("Cohort queueing failed", error);
+      }
       try {
         await queueFortune500();
       } catch (error) {
@@ -291,7 +311,7 @@ export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void
     for (let index = 0; index < boundedLimit; index += 1) {
       const { data: item, error } = await supabase
         .from("score_queue")
-        .select("domain, company_name, attempts")
+        .select("domain, company_name, attempts, updated_at")
         .eq("status", "queued")
         .lt("attempts", MAX_ATTEMPTS)
         .order("created_at", { ascending: true })
@@ -303,14 +323,14 @@ export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void
       const freshSince = new Date(Date.now() - CACHE_MS).toISOString();
       const { data: cached, error: cachedError } = await supabase
         .from("lookups")
-        .select("domain")
+        .select("domain, created_at")
         .eq("domain", item.domain)
         .gte("created_at", freshSince)
         .eq("incomplete", false)
         .not("score", "is", null)
         .maybeSingle();
       if (cachedError) throw cachedError;
-      if (cached) {
+      if (cached && (!item.updated_at || (cached.created_at && cached.created_at >= item.updated_at))) {
         await supabase.from("score_queue").update({ status: "done", last_error: null, updated_at: new Date().toISOString() }).eq("domain", item.domain);
         continue;
       }
@@ -367,6 +387,11 @@ export async function maintainPublicFeeds(): Promise<{ ok: boolean; ingested: bo
     if (Date.now() - lastIngest >= 6 * 3_600_000) {
       const summary = await ingestPublicFeeds();
       ingested = summary !== null;
+    }
+    try {
+      await queueCohorts();
+    } catch (error) {
+      console.error("Cohort queueing failed", error);
     }
     try {
       await queueFortune500();

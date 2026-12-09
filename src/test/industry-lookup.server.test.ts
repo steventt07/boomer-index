@@ -46,12 +46,12 @@ describe("industry lookup persistence", () => {
     expect(response.ok).toBe(true);
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
-    expect(response.result.score).toBe(30);
+    expect(response.result.score).toBe(27);
     expect(upsert).toHaveBeenLastCalledWith(expect.objectContaining({
       industry: expected,
       industry_raw: raw,
       industry_checked_at: expect.any(String),
-      result: expect.objectContaining({ industry: expected, score: 30 }),
+      result: expect.objectContaining({ industry: expected, score: 27 }),
     }));
     const row: unknown = upsert.mock.calls.at(-1)?.[0];
     if (!row || typeof row !== "object" || !("industry_checked_at" in row)) throw new Error("Missing check date");

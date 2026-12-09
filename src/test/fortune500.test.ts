@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   FORTUNE_500,
   buildFortune500Rows,
+  filterAndSortFortune500,
   fortune500Coverage,
   fortune500MaxRank,
   fortune500Scope,
+  fortune500StaleToRequeue,
   fortune500ToQueue,
   type Fortune500Lookup,
   type Fortune500QueueEntry,
+  type Fortune500Row,
 } from "@/lib/fortune500";
 
 const lookup = (over: Partial<Fortune500Lookup> & { domain: string }): Fortune500Lookup => ({
@@ -126,5 +129,45 @@ describe("fortune500Coverage and fortune500ToQueue", () => {
       ],
     );
     expect(fortune500ToQueue(rows)).toEqual(["unitedhealthgroup.com", "apple.com"]);
+  });
+
+  it("selects stale pre-current-methodology lookups in rank order while skipping current/active/failed", () => {
+    const stale = fortune500StaleToRequeue(
+      scope,
+      [
+        lookup({ domain: "amazon.com", score: 10, incomplete: false, method_version: null }),
+        lookup({ domain: "walmart.com", score: 20, incomplete: false, method_version: "v3-csaf" }),
+        lookup({ domain: "unitedhealthgroup.com", score: 25, incomplete: false, method_version: "v4-signals" }),
+        lookup({ domain: "apple.com", score: null, incomplete: true, method_version: "v4-signals" }),
+        lookup({ domain: "abc.xyz", score: 30, incomplete: false, method_version: "v2-dedupe" }),
+      ],
+      [
+        { domain: "amazon.com", status: "done" },
+        { domain: "abc.xyz", status: "failed" },
+      ],
+      "v4-signals",
+    );
+    expect(stale).toEqual(["amazon.com", "walmart.com"]);
+  });
+});
+
+describe("filterAndSortFortune500", () => {
+  const sampleRows: Fortune500Row[] = [
+    { rank: 1, company: "Amazon", domain: "amazon.com", status: "scored", name: "Amazon", logo: null, score: 50, scoredAt: "2026-12-01T00:00:00Z" },
+    { rank: 2, company: "Walmart", domain: "walmart.com", status: "incomplete", name: "Walmart", logo: null, score: null, scoredAt: "2026-12-01T00:00:00Z" },
+    { rank: 4, company: "Apple", domain: "apple.com", status: "scored", name: "Apple", logo: null, score: 20, scoredAt: "2026-12-01T00:00:00Z" },
+    { rank: 11, company: "Microsoft", domain: "microsoft.com", status: "scored", name: "Microsoft", logo: null, score: 75, scoredAt: "2026-12-01T00:00:00Z" },
+  ];
+
+  it("filters by company, domain, or #rank", () => {
+    expect(filterAndSortFortune500(sampleRows, "apple", "rank").map((r) => r.domain)).toEqual(["apple.com"]);
+    expect(filterAndSortFortune500(sampleRows, "#11", "rank").map((r) => r.domain)).toEqual(["microsoft.com"]);
+    expect(filterAndSortFortune500(sampleRows, "walmart.com", "rank").map((r) => r.domain)).toEqual(["walmart.com"]);
+  });
+
+  it("sorts by rank, freshest, and cooked while keeping incomplete rows last", () => {
+    expect(filterAndSortFortune500(sampleRows, "", "rank").map((r) => r.rank)).toEqual([1, 2, 4, 11]);
+    expect(filterAndSortFortune500(sampleRows, "", "freshest").map((r) => r.domain)).toEqual(["apple.com", "amazon.com", "microsoft.com", "walmart.com"]);
+    expect(filterAndSortFortune500(sampleRows, "", "cooked").map((r) => r.domain)).toEqual(["microsoft.com", "amazon.com", "apple.com", "walmart.com"]);
   });
 });
