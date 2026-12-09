@@ -4,6 +4,8 @@ import { drainScoreQueue } from "@/lib/feeds.server";
 import { fillMissingLogos } from "@/lib/logos.server";
 import { backfillIndustries, emptyIndustryCounts } from "@/lib/industry-backfill.server";
 import { runDailyHistorySnapshot } from "@/lib/history.server";
+import { drainSubprocessors, queueMajorVendors } from "@/lib/subprocessors.server";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
   staticData: { sitemap: false },
@@ -17,6 +19,12 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
           const summary = await drainScoreQueue(5, async () => {
             industries = await backfillIndustries(25);
           });
+          try {
+            await drainSubprocessors();
+            await queueMajorVendors(supabaseAdmin);
+          } catch {
+            console.error("Sub-processor maintenance failed.");
+          }
           const logos = await fillMissingLogos(20).catch(() => 0);
           try {
             await runDailyHistorySnapshot();

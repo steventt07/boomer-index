@@ -25,19 +25,10 @@ vi.mock("@/lib/boomer.server", () => ({ runLookup: vi.fn(), searchPublicNews: vi
 beforeEach(() => { vi.stubEnv("CONTEXT_DEV_API_KEY", "unit-test-only"); mocks.state.events = []; vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "info").mockImplementation(() => {}); });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
-describe("sub-processor maintenance isolation", () => {
-  it("drains and queues vendors after the existing score drain, before existing logo maintenance", async () => {
+describe("public visit maintenance", () => {
+  it("never drains the score queue, sub-processors or logos (paid work runs only in the scheduled job)", async () => {
     expect(await maintainPublicFeeds()).toEqual({ ok: true, ingested: false, drained: 0 });
-    expect(mocks.state.events).toEqual(["score_drain_finished", "subprocessors", "vendors", "logos"]);
-    expect(mocks.queue).toHaveBeenCalledTimes(1);
-  });
-  it("cannot break the remaining maintenance when its drain fails", async () => {
-    mocks.drain.mockRejectedValueOnce(new Error("private failure"));
-    expect(await maintainPublicFeeds()).toEqual({ ok: true, ingested: false, drained: 0 });
-    expect(mocks.queue).not.toHaveBeenCalled(); expect(mocks.logos).toHaveBeenCalledTimes(1);
-  });
-  it("cannot break the remaining maintenance when vendor queueing fails", async () => {
-    mocks.queue.mockRejectedValueOnce(new Error("private failure"));
-    expect(await maintainPublicFeeds()).toEqual({ ok: true, ingested: false, drained: 0 }); expect(mocks.logos).toHaveBeenCalledTimes(1);
+    expect(mocks.state.events).toEqual([]);
+    expect(mocks.drain).not.toHaveBeenCalled(); expect(mocks.queue).not.toHaveBeenCalled(); expect(mocks.logos).not.toHaveBeenCalled();
   });
 });

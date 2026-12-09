@@ -1,4 +1,4 @@
-import { fillMissingLogos, readBrandLogos } from "./logos.server";
+import { readBrandLogos } from "./logos.server";
 import { runLookup, searchPublicNews } from "./boomer.server";
 import { isUrl } from "./scoring";
 import {
@@ -17,7 +17,6 @@ import { loadCisaCatalog } from "./cisa.server";
 import { ALL_INDUSTRIES, availableIndustries, feedIndustry, matchesIndustry, type IndustryFilter } from "./industry-stats";
 import { UNCATEGORIZED_LABEL } from "./industry";
 import type { PublicFeedData } from "./feeds";
-import { drainSubprocessors, queueMajorVendors } from "./subprocessors.server";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
 const FEED_STATE_ID = "public_feeds";
@@ -398,19 +397,8 @@ export async function maintainPublicFeeds(): Promise<{ ok: boolean; ingested: bo
     } catch (error) {
       console.error("Fortune 500 queueing failed", error);
     }
-    const drained = await drainScoreQueue(1);
-    try {
-      await drainSubprocessors();
-      await queueMajorVendors(supabase);
-    } catch {
-      console.error("Sub-processor maintenance failed.");
-    }
-    try {
-      await fillMissingLogos(10);
-    } catch (error) {
-      console.error("Logo fill failed", error);
-    }
-    return { ok: true, ingested, drained: drained?.drained ?? 0 };
+    // Paid work (score drain, sub-processors, logos) runs only in the cron-authenticated scheduled job.
+    return { ok: true, ingested, drained: 0 };
   } catch (error) {
     console.error("On-visit feed maintenance failed", error);
     return { ok: false, ingested: false, drained: 0 };
