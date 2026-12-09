@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRouterInstance } from "@tanstack/react-start";
+import { companyPagePath } from "@/lib/company-seo";
 import { sitemapStaticPaths, sitemapXML, type SitemapEntry } from "@/lib/sitemap";
+import { normalizePublicDomain } from "@/lib/trust-policy";
 
 const BASE_URL = "https://boomerindex.com";
 
@@ -11,6 +13,35 @@ export const Route = createFileRoute("/sitemap.xml")({
       GET: async () => {
         const router = await getRouterInstance();
         const entries: SitemapEntry[] = sitemapStaticPaths(router).map((path) => ({ path }));
+
+        try {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { data, error } = await supabaseAdmin
+            .from("lookups")
+            .select("domain, scored_at")
+            .eq("incomplete", false)
+            .not("score", "is", null)
+            .order("scored_at", { ascending: false })
+            .limit(2000);
+
+          if (!error && data) {
+            for (const row of data) {
+              const clean = normalizePublicDomain(row.domain);
+              if (!clean) continue;
+              const lastmod =
+                typeof row.scored_at === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.scored_at)
+                  ? row.scored_at.slice(0, 10)
+                  : undefined;
+              entries.push({
+                path: companyPagePath(clean),
+                ...(lastmod ? { lastmod } : {}),
+              });
+            }
+          }
+        } catch {
+          // Keep static sitemap routes even if DB credentials are unavailable.
+        }
+
         if (entries.length === 0) {
           return new Response("No pages are included in this sitemap.", {
             status: 404,

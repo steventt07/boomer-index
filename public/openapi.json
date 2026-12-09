@@ -21,6 +21,41 @@
         }
       }
     },
+    "/api/public/card": {
+      "get": {
+        "summary": "Live 1200x630 SVG scorecard preview (or unscored fallback)",
+        "parameters": [
+          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "theme", "in": "query", "required": false, "schema": { "type": "string", "enum": ["light", "dark"], "default": "light" } }
+        ],
+        "responses": {
+          "200": { "description": "SVG scorecard image", "content": { "image/svg+xml": {} } },
+          "400": { "description": "Invalid domain SVG fallback", "content": { "image/svg+xml": {} } }
+        }
+      }
+    },
+    "/api/public/feed.xml": {
+      "get": {
+        "summary": "RSS 2.0 feed of recent daily hacks and exploited CVEs",
+        "parameters": [
+          { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "RSS 2.0 XML feed", "content": { "application/rss+xml": {} } }
+        }
+      }
+    },
+    "/api/public/feed.json": {
+      "get": {
+        "summary": "JSON Feed v1.1 of recent daily hacks and exploited CVEs",
+        "parameters": [
+          { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "JSON Feed v1.1 document", "content": { "application/feed+json": {} } }
+        }
+      }
+    },
     "/api/public/v1/score": {
       "get": {
         "summary": "Read cached company scorecard and evidence summary",

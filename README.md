@@ -66,10 +66,12 @@ The Boomer Index reads published pages, DNS records, feeds, registries and APIs.
 
 All public developer endpoints read **only** from cached database records (`lookups`, `subprocessor_lists`, `feed_items`) and never spend API credits:
 
-- **Live SVG badge** (embed in GitHub READMEs): `GET https://boomerindex.com/api/public/badge?domain=stripe.com`
+- **Canonical company report pages**: `GET https://boomerindex.com/company/<domain>` (SSR + dynamic OG card + Schema.org JSON-LD; also shareable `?stack=<domains>#developers` audit permalinks)
+- **Live SVG badge & scorecard image**: `GET /api/public/badge?domain=stripe.com` · `GET /api/public/card?domain=stripe.com&theme=light`
 - **Cached scorecard JSON**: `GET https://boomerindex.com/api/public/v1/score?domain=stripe.com`
 - **CI/CD & Procurement Policy Gate**: `GET https://boomerindex.com/api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
-- **Batch Stack Auditor**: `GET` / `POST https://boomerindex.com/api/public/v1/audit` (up to 25 vendor domains, shared sub-processor concentration, Markdown output)
+- **Batch Stack Auditor**: `GET` / `POST https://boomerindex.com/api/public/v1/audit` (up to 25 vendor domains, shared sub-processor concentration, Markdown & SVG export)
+- **Syndicated Daily Hacks feeds**: `GET /api/public/feed.xml` (RSS 2.0) · `GET /api/public/feed.json` (JSON Feed v1.1)
 - **Research Dataset Export**: `GET https://boomerindex.com/api/public/v1/leaderboard?limit=100`
 - **Transitive Supply-Chain Blast Radius**: `GET https://boomerindex.com/api/public/v1/blast-radius?vendor=cloudflare.com&hops=4`
 - **Stateless Streamable HTTP MCP Server**: `POST https://boomerindex.com/api/public/mcp` (JSON-RPC 2.0) · Discovery: `GET https://boomerindex.com/api/public/mcp`
@@ -81,6 +83,7 @@ All public developer endpoints read **only** from cached database records (`look
 - name: Check SaaS vendor stack
   uses: steventt07/boomer-index@main
   with:
+    manifest-files: "package.json, .env.example"
     domains: "openai.com, stripe.com, cloudflare.com, supabase.com"
     max-score: "60"
     block-breached: "true"

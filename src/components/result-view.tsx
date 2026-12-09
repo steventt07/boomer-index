@@ -15,6 +15,7 @@ import { ShareModal } from "@/components/share-modal";
 import { StickyReportBar } from "@/components/sticky-report-bar";
 import { SubprocessorsCard } from "@/components/subprocessors-card";
 import { companyCohortBadges } from "@/lib/company-badges";
+import { companyPagePath } from "@/lib/company-seo";
 import { computeFixPlaybook } from "@/lib/deep-scan";
 import { displayDate } from "@/lib/display-date";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
@@ -389,6 +390,12 @@ export function ResultView({
           <span>
             Last researched <time dateTime={r.researchedAt}>{displayDate(r.researchedAt)}</time>
           </span>
+          <a
+            href={companyPagePath(r.company.domain)}
+            className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
+          >
+            Permalink <ExternalLink className="size-2.5" aria-hidden="true" />
+          </a>
           {r.cached && <span className="rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
           {isCurrentMethod ? (
             <span

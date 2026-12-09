@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as CompanyDomainRouteImport } from './routes/company.$domain'
 import { Route as ApiPublicBadgeRouteImport } from './routes/api/public/badge'
 import { Route as ApiPublicCardRouteImport } from './routes/api/public/card'
 import { Route as ApiPublicFeedDotjsonRouteImport } from './routes/api/public/feed[.]json'
@@ -33,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompanyDomainRoute = CompanyDomainRouteImport.update({
+  id: '/company/$domain',
+  path: '/company/$domain',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicBadgeRoute = ApiPublicBadgeRouteImport.update({
@@ -106,6 +112,7 @@ const ApiPublicV1VerifyRoute = ApiPublicV1VerifyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/sitemap.xml'
+    | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
     | '/api/public/feed.json'
@@ -177,6 +187,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/sitemap.xml'
+    | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
     | '/api/public/feed.json'
@@ -194,6 +205,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/sitemap.xml'
+    | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
     | '/api/public/feed.json'
@@ -212,6 +224,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  CompanyDomainRoute: typeof CompanyDomainRoute
   ApiPublicBadgeRoute: typeof ApiPublicBadgeRoute
   ApiPublicCardRoute: typeof ApiPublicCardRoute
   ApiPublicFeedDotjsonRoute: typeof ApiPublicFeedDotjsonRoute
@@ -241,6 +254,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/company/$domain': {
+      id: '/company/$domain'
+      path: '/company/$domain'
+      fullPath: '/company/$domain'
+      preLoaderRoute: typeof CompanyDomainRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/badge': {
@@ -340,6 +360,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  CompanyDomainRoute: CompanyDomainRoute,
   ApiPublicBadgeRoute: ApiPublicBadgeRoute,
   ApiPublicCardRoute: ApiPublicCardRoute,
   ApiPublicFeedDotjsonRoute: ApiPublicFeedDotjsonRoute,
