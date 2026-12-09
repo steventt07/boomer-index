@@ -43,6 +43,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { BackToTop } from "@/components/back-to-top";
 import { buildSearchIndex } from "@/lib/search-suggestions";
 import { isMonetizationEnabled } from "@/lib/deep-scan";
+import { parseStackDomains } from "@/lib/stack-audit";
 import type { BoomerResult } from "@/lib/scoring";
 import { hostLabel } from "@/lib/url-host";
 
@@ -84,12 +85,18 @@ const cohortsQueryOptions = () =>
 
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
-  validateSearch: (search: Record<string, unknown>): { company?: string; compare?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { company?: string; compare?: string; stack?: string } => {
     const company = parseDomainParam(search["company"]);
     const compare = parseDomainParam(search["compare"]);
+    const rawStack = typeof search["stack"] === "string" ? search["stack"] : "";
+    const parsedStack = rawStack ? parseStackDomains(rawStack) : [];
+    const stack = parsedStack.length ? parsedStack.join(",") : undefined;
     return {
       ...(company ? { company } : {}),
       ...(compare && compare !== company ? { compare } : {}),
+      ...(stack ? { stack } : {}),
     };
   },
   loader: async ({ context }) => {
@@ -117,13 +124,16 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { company: searchCompany, compare: searchCompare } = Route.useSearch();
+  const { company: searchCompany, compare: searchCompare, stack: searchStack } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [query, setQuery] = useState("");
   const [pendingLabel, setPendingLabel] = useState<string | undefined>(undefined);
   const [compareOpen, setCompareOpen] = useState(Boolean(searchCompare));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [deepScanTarget, setDeepScanTarget] = useState<BoomerResult | null>(null);
+  const [stackAddSignal, setStackAddSignal] = useState<
+    { domain: string; nonce: number } | undefined
+  >(undefined);
   const monetizationEnabled = isMonetizationEnabled(import.meta.env["VITE_ENABLE_MONETIZATION"]);
   const [boardIndustry, setBoardIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedIndustry, setFeedIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
@@ -508,6 +518,15 @@ function Index() {
               loading={busy}
               onClear={clearResult}
               onCompare={toggleCompare}
+              onAddToStack={(domain) => {
+                setStackAddSignal((prev) => ({ domain, nonce: (prev?.nonce ?? 0) + 1 }));
+                requestAnimationFrame(() => {
+                  document.getElementById("developers")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  });
+                });
+              }}
               onRefreshStale={(domain) => lookupCompany(domain, { refreshStale: true })}
               onOpenDeepScan={(result) => setDeepScanTarget(result)}
               comparing={compareOpen}
@@ -577,6 +596,8 @@ function Index() {
 
         <DeveloperEcosystemSection
           activeDomain={res?.ok ? res.result.company.domain : undefined}
+          initialStackDomains={searchStack}
+          addedDomain={stackAddSignal}
           onSelect={openCached}
           onLookup={lookupCompany}
           loading={busy}

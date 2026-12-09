@@ -226,5 +226,44 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
       errorLog: () => undefined,
     });
     expect(networkErrRun.exitCode).toBe(1);
+
+    // Manifest file extraction merges package.json + .env.example keys without reading secret values
+    const sentBodies: string[] = [];
+    const manifestRun = await runBoomerGate({
+      config: parseGateConfig(
+        {
+          INPUT_MANIFEST_FILES: "package.json, .env.example",
+          INPUT_MAX_SCORE: "60",
+        },
+        [],
+      ),
+      readFile: (file: string) =>
+        file === "package.json"
+          ? JSON.stringify({ dependencies: { "@supabase/supabase-js": "^2.0.0" } })
+          : "STRIPE_SECRET_KEY=sk_test_ignored\nANTHROPIC_API_KEY=sk-ant-ignored\n",
+      fetchImpl: async (_url, init) => {
+        sentBodies.push(String(init?.body ?? ""));
+        return Response.json({
+          ok: true,
+          overallPass: true,
+          requestedCount: 3,
+          passCount: 3,
+          stackScore: 19,
+          worstScore: 24,
+          breachedCount: 0,
+          vendors: [],
+          markdownReport: "### PASS",
+        });
+      },
+      log: () => undefined,
+      errorLog: () => undefined,
+    });
+    expect(manifestRun.exitCode).toBe(0);
+    expect(JSON.parse(sentBodies[0]!).domains).toEqual([
+      "supabase.com",
+      "stripe.com",
+      "anthropic.com",
+    ]);
+    expect(sentBodies[0]).not.toContain("sk_test_ignored");
   });
 });

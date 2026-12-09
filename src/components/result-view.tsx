@@ -54,6 +54,7 @@ export function ResultView({
   loading,
   onClear,
   onCompare,
+  onAddToStack,
   onRefreshStale,
   onOpenDeepScan,
   comparing = false,
@@ -63,6 +64,7 @@ export function ResultView({
   loading: boolean;
   onClear: () => void;
   onCompare?: (() => void) | undefined;
+  onAddToStack?: ((domain: string) => void) | undefined;
   onRefreshStale?: ((domain: string) => void) | undefined;
   onOpenDeepScan?: ((result: BoomerResult) => void) | undefined;
   comparing?: boolean;
@@ -114,7 +116,7 @@ export function ResultView({
   const cohortBadges = companyCohortBadges(r.company.domain);
   const heroTone = level && r.score !== null ? heat(r.score) : null;
   const playbook = useMemo(() => computeFixPlaybook(r), [r]);
-  const actionCount = 2 + (onCompare ? 1 : 0) + (onOpenDeepScan ? 1 : 0);
+  const actionCount = 2 + (onCompare ? 1 : 0) + (onOpenDeepScan ? 1 : 0) + (onAddToStack ? 1 : 0);
 
   return (
     <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
@@ -212,6 +214,16 @@ export function ResultView({
               >
                 <GitCompareArrows className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>{comparing ? "Comparing" : "Compare"}</span>
+              </button>
+            )}
+            {onAddToStack && (
+              <button
+                type="button"
+                onClick={() => onAddToStack(r.company.domain)}
+                aria-label={`Add ${r.company.name} to vendor stack audit`}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+              >
+                <span>Audit stack</span>
               </button>
             )}
             <button

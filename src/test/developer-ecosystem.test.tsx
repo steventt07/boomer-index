@@ -124,9 +124,35 @@ describe("DeveloperEcosystemSection", () => {
       expect(screen.getByText(/Stack Policy Failed/i)).toBeInTheDocument();
     });
     expect(screen.getByText("Cloudflare")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy Stack Link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stack SVG Card" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Stripe"));
     expect(onSelect).toHaveBeenCalledWith("stripe.com");
+  });
+
+  it("scans uploaded package.json locally without exposing secrets and supports ?stack= auto-audit", async () => {
+    renderStudio("anthropic.com");
+
+    const fileInput = screen.getByLabelText("Upload manifest file") as HTMLInputElement;
+    const pkgFile = new File(
+      [JSON.stringify({ dependencies: { "@supabase/supabase-js": "^2.0.0", openai: "^4.0.0" } })],
+      "package.json",
+      { type: "application/json" },
+    );
+    Object.defineProperty(pkgFile, "text", {
+      value: async () =>
+        JSON.stringify({ dependencies: { "@supabase/supabase-js": "^2.0.0", openai: "^4.0.0" } }),
+    });
+    fireEvent.change(fileInput, { target: { files: [pkgFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Extracted 2 vendors from package\.json/i)).toBeInTheDocument();
+    });
+    const textarea = screen.getByLabelText(
+      /Domains \(comma or newline separated/i,
+    ) as HTMLTextAreaElement;
+    expect(textarea.value).toBe("supabase.com, openai.com");
   });
 
   it("switches across Badges & CI Gate and AI Agents & MCP tabs with live snippets", () => {

@@ -3,6 +3,7 @@ import { displayDate } from "./display-date";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { cookedLevel } from "./levels";
 import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
+import type { StackAuditResult } from "./stack-audit";
 
 const METRIC_LABELS: Record<MetricKey, string> = {
   security: "Security posture",
@@ -203,4 +204,92 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
     ...lines,
     `Source report (public signals only, researched ${displayDate(r.researchedAt)}): ${link}`,
   ].join("\n");
+}
+
+export function buildStackScoreCardSvg(
+  audit: StackAuditResult,
+  opts: { theme?: "light" | "dark" } = {},
+): string {
+  const dark = opts.theme === "dark";
+  const palette = dark
+    ? {
+        bg: "#171411",
+        card: "#211c18",
+        fg: "#f6f1ea",
+        muted: "#aba095",
+        border: "#3b322b",
+        track: "#302822",
+        ember: "#ea6d35",
+      }
+    : {
+        bg: "#f8f4ec",
+        card: "#fffcf7",
+        fg: "#1d1712",
+        muted: "#6e6156",
+        border: "#dfd6ca",
+        track: "#ede6da",
+        ember: "#ea580c",
+      };
+
+  const statusColor = audit.overallPass ? "#16a34a" : "#dc2626";
+  const statusLabel = audit.overallPass ? "POLICY PASS" : "POLICY FAIL";
+  const stackScoreDisplay = audit.stackScore !== null ? String(audit.stackScore) : "—";
+  const scoreColor = audit.stackScore !== null ? heatHex(audit.stackScore) : palette.muted;
+  const generatedDay = escapeXml(displayDate(audit.generatedAt));
+
+  const vendorBars = audit.vendors
+    .slice(0, 6)
+    .map((v, idx) => {
+      const y = 188 + idx * 54;
+      const barWidth = 420;
+      const fillWidth = v.score !== null ? Math.max(8, Math.round((v.score / 100) * barWidth)) : 0;
+      const barColor = v.score !== null ? heatHex(v.score) : palette.muted;
+      const name = escapeXml(truncateText(v.companyName || v.domain, 22));
+      const scoreText = v.score !== null ? `${v.score}/100` : "Unscored";
+      const badgeText = v.pass ? "PASS" : "FAIL";
+      const badgeColor = v.pass ? "#16a34a" : "#dc2626";
+      return `
+        <g transform="translate(650, ${y})">
+          <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="600" fill="${palette.fg}">${name}</text>
+          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" font-weight="700" fill="${barColor}">${escapeXml(scoreText)} <tspan fill="${badgeColor}">· ${badgeText}</tspan></text>
+          <rect x="0" y="12" width="${barWidth}" height="10" rx="5" fill="${palette.track}" />
+          ${fillWidth > 0 ? `<rect x="0" y="12" width="${fillWidth}" height="10" rx="5" fill="${barColor}" />` : ""}
+        </g>
+      `;
+    })
+    .join("");
+
+  const topShared = audit.sharedSubprocessors[0];
+  const sharedSummary = escapeXml(
+    topShared
+      ? `Top shared sub-processor: ${topShared.name} (${topShared.count}/${audit.requestedCount} vendors · ${topShared.sharePct}%)`
+      : `${audit.passCount}/${audit.requestedCount} passed · ${audit.breachedCount} breached`,
+  );
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Boomer Index Stack Audit Card">
+  <rect width="1200" height="630" fill="${palette.bg}" />
+  <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
+
+  <g transform="translate(88, 86)">
+    <text x="0" y="28" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">Vendor Stack Risk Audit</text>
+    <text x="0" y="56" font-family="JetBrains Mono,ui-monospace,monospace" font-size="17" fill="${palette.muted}">${audit.requestedCount} vendors · maxScore &lt;= ${audit.policy.maxScore} · blockBreached=${audit.policy.blockBreached}</text>
+  </g>
+
+  <g transform="translate(88, 200)">
+    <text x="0" y="108" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="128" font-weight="700" fill="${scoreColor}">${escapeXml(stackScoreDisplay)}</text>
+    <rect x="0" y="138" width="216" height="40" rx="20" fill="${statusColor}" />
+    <text x="108" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="700" fill="#ffffff">${statusLabel}</text>
+    <text x="0" y="216" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">Worst: ${escapeXml(audit.worstDomain ? `${audit.worstDomain} (${audit.worstScore ?? "n/a"})` : "n/a")} · Breached: ${audit.breachedCount}</text>
+    <text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>
+  </g>
+
+  <line x1="600" y1="185" x2="600" y2="505" stroke="${palette.border}" stroke-width="1.5" />
+  ${vendorBars}
+
+  <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">${sharedSummary}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${generatedDay} · boomerindex.com
+  </text>
+</svg>`;
 }

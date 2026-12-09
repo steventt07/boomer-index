@@ -7,17 +7,23 @@ import {
   CheckCircle2,
   Code2,
   Copy,
+  Download,
   ExternalLink,
+  FileCode2,
   Layers,
+  Link2,
   Loader2,
   ShieldCheck,
   Terminal,
+  Upload,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { heat } from "@/lib/levels";
 import { MCP_TOOLS } from "@/lib/mcp-server";
-import { STACK_PRESETS } from "@/lib/stack-audit";
+import { buildStackScoreCardSvg } from "@/lib/share-card";
+import { parseStackDomains, STACK_PRESETS } from "@/lib/stack-audit";
+import { extractVendorsFromManifest, type VendorMatch } from "@/lib/stack-extractor";
 import { auditVendorStack } from "@/lib/stack-audit.functions";
 
 type TabId = "audit" | "badges" | "mcp";
@@ -30,11 +36,15 @@ const TABS: ReadonlyArray<{ id: TabId; label: string; icon: typeof ShieldCheck }
 
 export function DeveloperEcosystemSection({
   activeDomain,
+  initialStackDomains,
+  addedDomain,
   onSelect,
   onLookup,
   loading,
 }: {
   activeDomain?: string | undefined;
+  initialStackDomains?: string | undefined;
+  addedDomain?: { domain: string; nonce: number } | undefined;
   onSelect: (domain: string) => void;
   onLookup: (domain: string) => void;
   loading: boolean;
@@ -43,16 +53,25 @@ export function DeveloperEcosystemSection({
   const [tab, setTab] = useState<TabId>("audit");
 
   // Stack Auditor controls
-  const [domainsText, setDomainsText] = useState(STACK_PRESETS[0]!.domains.join(", "));
+  const [domainsText, setDomainsText] = useState(
+    initialStackDomains || STACK_PRESETS[0]!.domains.join(", "),
+  );
+  const [extractedMatches, setExtractedMatches] = useState<VendorMatch[]>([]);
+  const [scanLabel, setScanLabel] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [includeManifestAction, setIncludeManifestAction] = useState(true);
   const [maxScore, setMaxScore] = useState(60);
   const [blockBreached, setBlockBreached] = useState(true);
   const [blockCriticalSubprocessor, setBlockCriticalSubprocessor] = useState(false);
   const [failOnUnscored, setFailOnUnscored] = useState(false);
+  const initialAutoAuditedRef = useRef<string | null>(null);
+  const lastAddedNonceRef = useRef<number>(0);
 
   // Badges & CI Gate controls
   const [badgeDomain, setBadgeDomain] = useState(activeDomain ?? "stripe.com");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (activeDomain) setBadgeDomain(activeDomain);
@@ -80,10 +99,10 @@ export function DeveloperEcosystemSection({
   }, [badgeDomain]);
 
   const auditMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (overrideDomains?: string) =>
       runAuditFn({
         data: {
-          domains: domainsText,
+          domains: overrideDomains ?? domainsText,
           maxScore,
           blockBreached,
           blockCriticalSubprocessor,
@@ -91,6 +110,69 @@ export function DeveloperEcosystemSection({
         },
       }),
   });
+
+  const triggerAudit = auditMutation.mutate;
+  useEffect(() => {
+    if (!initialStackDomains || initialAutoAuditedRef.current === initialStackDomains) return;
+    initialAutoAuditedRef.current = initialStackDomains;
+    setDomainsText(initialStackDomains);
+    setTab("audit");
+    triggerAudit(initialStackDomains);
+  }, [initialStackDomains, triggerAudit]);
+
+  useEffect(() => {
+    if (!addedDomain || addedDomain.nonce === lastAddedNonceRef.current) return;
+    lastAddedNonceRef.current = addedDomain.nonce;
+    setTab("audit");
+    setDomainsText((prev) => {
+      const merged = parseStackDomains(`${prev}, ${addedDomain.domain}`);
+      return merged.join(", ");
+    });
+  }, [addedDomain]);
+
+  const applyManifestText = (text: string, filename: string) => {
+    const extracted = extractVendorsFromManifest(text, filename);
+    setExtractedMatches(extracted.matches);
+    setScanLabel(
+      extracted.domains.length > 0
+        ? `Extracted ${extracted.domains.length} vendor${extracted.domains.length === 1 ? "" : "s"} from ${filename || "manifest"}`
+        : `No matching vendor SDKs found in ${filename || "manifest"}`,
+    );
+    if (extracted.domains.length > 0) {
+      setDomainsText(extracted.domains.join(", "));
+    }
+  };
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    applyManifestText(text, file.name);
+    event.target.value = "";
+  };
+
+  const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    applyManifestText(text, file.name);
+  };
+
+  const downloadStackSvg = () => {
+    if (!auditMutation.data?.ok) return;
+    const svg = buildStackScoreCardSvg(auditMutation.data.audit);
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "boomer-stack-audit.svg";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const copySnippet = async (id: string, text: string) => {
     try {
@@ -105,10 +187,13 @@ export function DeveloperEcosystemSection({
 
   const badgeMarkdown = `[![Boomer Index](${origin}/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)})](${origin}/?company=${encodeURIComponent(cleanBadgeDomain)})`;
 
+  const parsedCurrentDomains = parseStackDomains(domainsText);
+  const stackShareUrl = `${origin}/?stack=${encodeURIComponent(parsedCurrentDomains.join(","))}#developers`;
+
   const actionYaml = `- name: Vendor risk gate
   uses: steventt07/boomer-index@main
   with:
-    domains: "${domainsText.replace(/[\r\n]+/g, ", ").replace(/"/g, "")}"
+    ${includeManifestAction ? 'manifest-files: "package.json, .env.example"\n    ' : ""}domains: "${domainsText.replace(/[\r\n]+/g, ", ").replace(/"/g, "")}"
     max-score: "${maxScore}"
     block-breached: "${String(blockBreached)}"
     block-critical-subprocessor: "${String(blockCriticalSubprocessor)}"`;
@@ -221,6 +306,70 @@ export function DeveloperEcosystemSection({
                 />
               </label>
 
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => void handleDrop(e)}
+                className={`flex flex-col gap-2 rounded-lg border border-dashed p-3 text-xs transition sm:flex-row sm:items-center sm:justify-between ${
+                  isDragging ? "border-ember bg-ember/10" : "border-border bg-card/60"
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 font-medium text-foreground">
+                    <FileCode2 className="size-3.5 shrink-0 text-ember" aria-hidden="true" />
+                    <span>
+                      Auto-extract from <code className="font-mono">package.json</code>,{" "}
+                      <code className="font-mono">requirements.txt</code>, or{" "}
+                      <code className="font-mono">.env.example</code>
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Parsed 100% locally in your browser — secret values after{" "}
+                    <code className="font-mono">=</code> are never read or sent.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,.txt,.toml,.env,.example"
+                    aria-label="Upload manifest file"
+                    onChange={(e) => void handleFileChange(e)}
+                    className="sr-only"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-ember"
+                  >
+                    <Upload className="size-3" aria-hidden="true" />
+                    Scan local file
+                  </button>
+                </div>
+              </div>
+
+              {scanLabel && (
+                <div className="space-y-1.5 rounded-lg border border-border/80 bg-card px-3 py-2 text-xs">
+                  <p className="font-mono text-[11px] font-semibold text-foreground">{scanLabel}</p>
+                  {extractedMatches.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {extractedMatches.slice(0, 12).map((match) => (
+                        <span
+                          key={`${match.domain}-${match.matchedToken}`}
+                          className="rounded border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
+                        >
+                          <strong className="text-foreground">{match.domain}</strong> ←{" "}
+                          {match.matchedToken}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
                   <label className="inline-flex items-center gap-2 font-medium text-foreground">
@@ -268,7 +417,7 @@ export function DeveloperEcosystemSection({
                 <button
                   type="button"
                   disabled={auditMutation.isPending}
-                  onClick={() => auditMutation.mutate()}
+                  onClick={() => auditMutation.mutate(undefined)}
                   className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
                 >
                   {auditMutation.isPending ? (
@@ -329,18 +478,40 @@ export function DeveloperEcosystemSection({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void copySnippet("audit-md", auditData.markdownReport)}
-                    className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
-                  >
-                    {copiedId === "audit-md" ? (
-                      <Check className="size-3.5 text-fresh" aria-hidden="true" />
-                    ) : (
-                      <Copy className="size-3.5" aria-hidden="true" />
-                    )}
-                    {copiedId === "audit-md" ? "Copied Markdown" : "Copy Markdown Audit"}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void copySnippet("stack-link", stackShareUrl)}
+                      className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                    >
+                      {copiedId === "stack-link" ? (
+                        <Check className="size-3.5 text-fresh" aria-hidden="true" />
+                      ) : (
+                        <Link2 className="size-3.5" aria-hidden="true" />
+                      )}
+                      {copiedId === "stack-link" ? "Copied link" : "Copy Stack Link"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={downloadStackSvg}
+                      className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                    >
+                      <Download className="size-3.5" aria-hidden="true" />
+                      Stack SVG Card
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copySnippet("audit-md", auditData.markdownReport)}
+                      className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                    >
+                      {copiedId === "audit-md" ? (
+                        <Check className="size-3.5 text-fresh" aria-hidden="true" />
+                      ) : (
+                        <Copy className="size-3.5" aria-hidden="true" />
+                      )}
+                      {copiedId === "audit-md" ? "Copied Markdown" : "Copy Markdown Audit"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -506,18 +677,29 @@ export function DeveloperEcosystemSection({
                     Drops directly into PR workflows to gate risky vendors and print step summaries.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void copySnippet("action-yaml", actionYaml)}
-                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
-                >
-                  {copiedId === "action-yaml" ? (
-                    <Check className="size-3 text-fresh" />
-                  ) : (
-                    <Copy className="size-3" />
-                  )}
-                  {copiedId === "action-yaml" ? "Copied" : "Copy YAML"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={includeManifestAction}
+                      onChange={(e) => setIncludeManifestAction(e.target.checked)}
+                      className="size-3 accent-ember"
+                    />
+                    Auto-scan manifests
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void copySnippet("action-yaml", actionYaml)}
+                    className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
+                  >
+                    {copiedId === "action-yaml" ? (
+                      <Check className="size-3 text-fresh" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    {copiedId === "action-yaml" ? "Copied" : "Copy YAML"}
+                  </button>
+                </div>
               </div>
               <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
                 {actionYaml}

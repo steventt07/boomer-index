@@ -1,6 +1,7 @@
 export type BoomerGateConfig = {
   apiBase: string;
   domains: string[];
+  manifestFiles: string[];
   maxScore: number;
   blockBreached: boolean;
   blockCriticalSubprocessor: boolean;
@@ -8,6 +9,8 @@ export type BoomerGateConfig = {
   summaryFile: string;
   outputFile: string;
 };
+
+export function extractDomainsFromManifestText(content: string, filenameHint?: string): string[];
 
 export function parseGateConfig(
   env?: Record<string, string | undefined>,
@@ -19,6 +22,7 @@ export function formatGateStepSummary(audit: { markdownReport?: string }): strin
 export function runBoomerGate(opts?: {
   config?: BoomerGateConfig;
   fetchImpl?: typeof globalThis.fetch;
+  readFile?: (file: string) => string;
   writeSummary?: (file: string, text: string) => void;
   writeOutput?: (file: string, text: string) => void;
   log?: (msg: string) => void;

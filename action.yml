@@ -1,13 +1,18 @@
 name: "Boomer Index Vendor Risk Gate"
-description: "Check vendor domains in CI against cached Boomer Index scores, recent breaches, and sub-processor risk."
+description: "Check vendor domains and repo manifests in CI against cached Boomer Index scores, recent breaches, and sub-processor risk."
 author: "Boomer Index contributors"
 branding:
   icon: "shield"
   color: "orange"
 inputs:
   domains:
-    description: "Comma- or newline-separated list of vendor domains to audit (up to 25)."
-    required: true
+    description: "Comma- or newline-separated list of vendor domains to audit (up to 25). Optional when manifest-files is set."
+    required: false
+    default: ""
+  manifest-files:
+    description: "Optional comma- or newline-separated repo manifest files to auto-extract vendor domains (package.json, requirements.txt, pyproject.toml, .env.example — env keys only, never secret values)."
+    required: false
+    default: ""
   max-score:
     description: "Maximum acceptable Boomer Index score (0-100; lower = fresher)."
     required: false
@@ -51,6 +56,7 @@ runs:
       shell: bash
       env:
         INPUT_DOMAINS: ${{ inputs.domains }}
+        INPUT_MANIFEST_FILES: ${{ inputs.manifest-files }}
         INPUT_MAX_SCORE: ${{ inputs.max-score }}
         INPUT_BLOCK_BREACHED: ${{ inputs.block-breached }}
         INPUT_BLOCK_CRITICAL_SUBPROCESSOR: ${{ inputs.block-critical-subprocessor }}
