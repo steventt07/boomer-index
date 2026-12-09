@@ -167,6 +167,47 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
       );
       return { ok: true, audit };
     },
+    runLiveHygieneAudit: async (rawDomain) => {
+      const domain = normalizePublicDomain(rawDomain);
+      if (!domain) {
+        return {
+          ok: false,
+          code: "invalid_domain",
+          message: "Enter a valid public domain, e.g. stripe.com.",
+        };
+      }
+      return {
+        ok: true,
+        audit: {
+          domain,
+          cached: false,
+          checkedAt: "2026-12-09T18:00:00Z",
+          metric: {
+            key: "hygiene",
+            name: "Email & web hygiene",
+            baseWeight: 15,
+            usedWeight: 15,
+            score: 10,
+            noData: false,
+            explanation: "Strict DMARC and SPF.",
+            signals: [],
+          },
+          records: {
+            dmarc: { policy: "reject", raw: "v=DMARC1; p=reject" },
+            spf: { policy: "strict", raw: "v=spf1 -all" },
+            caa: { count: 1, issuers: ["letsencrypt.org"] },
+            dnssec: true,
+            securityTxt: {
+              status: "valid",
+              expiresAt: "2028-01-01T00:00:00.000Z",
+              hasContact: true,
+              hasCanonical: true,
+            },
+          },
+          remediations: [],
+        },
+      };
+    },
   };
 
   it("handles initialize, ping, notifications/initialized, and tools/list", async () => {
@@ -193,10 +234,11 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
       "get_subprocessor_blast_radius",
       "list_daily_hacks",
       "audit_vendor_stack",
+      "check_domain_hygiene",
     ]);
   });
 
-  it("executes all 5 read-only tools and handles invalid inputs / unknown methods", async () => {
+  it("executes all 6 tools and handles invalid inputs / unknown methods", async () => {
     const scoreRes = await handleMcpJsonRpc(
       {
         jsonrpc: "2.0",
@@ -278,6 +320,33 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
     expect(parsedAudit.overallPass).toBe(true);
     expect(parsedAudit.scoredCount).toBe(1);
     expect(parsedAudit.unscoredCount).toBe(1);
+
+    const hygieneRes = await handleMcpJsonRpc(
+      {
+        jsonrpc: "2.0",
+        id: 131,
+        method: "tools/call",
+        params: { name: "check_domain_hygiene", arguments: { domain: "acme.test" } },
+      },
+      deps,
+    );
+    const parsedHygiene = JSON.parse(
+      (hygieneRes?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    );
+    expect(parsedHygiene.passive).toBe(true);
+    expect(parsedHygiene.domain).toBe("acme.test");
+    expect(parsedHygiene.metric.score).toBe(10);
+
+    const invalidHygiene = await handleMcpJsonRpc(
+      {
+        jsonrpc: "2.0",
+        id: 132,
+        method: "tools/call",
+        params: { name: "check_domain_hygiene", arguments: { domain: "localhost" } },
+      },
+      deps,
+    );
+    expect((invalidHygiene?.result as { isError?: boolean }).isError).toBe(true);
 
     const uncachedRes = await handleMcpJsonRpc(
       {

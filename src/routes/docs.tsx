@@ -1,0 +1,719 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  BookOpen,
+  Check,
+  Code2,
+  Copy,
+  ExternalLink,
+  Loader2,
+  Play,
+  ShieldCheck,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
+import { MCP_TOOLS } from "@/lib/mcp-server";
+import { normalizePublicDomain } from "@/lib/trust-policy";
+
+type SnippetLang = "curl" | "typescript" | "python" | "action" | "mcp";
+
+type EndpointSpec = {
+  id: string;
+  method: "GET" | "GET / POST" | "POST / GET";
+  path: string;
+  tag: "DB-only" | "Passive DNS";
+  format: "json" | "svg" | "xml";
+  summary: string;
+  buildPath: (domain: string, compareDomain: string) => string;
+  postBody?: string;
+};
+
+type LiveTryState = {
+  loading: boolean;
+  status?: number;
+  durationMs?: number;
+  format: "json" | "svg" | "xml";
+  previewUrl?: string;
+  bodyText?: string;
+  error?: string;
+};
+
+const ENDPOINTS: readonly EndpointSpec[] = [
+  {
+    id: "score",
+    method: "GET",
+    path: "/api/public/v1/score",
+    tag: "DB-only",
+    format: "json",
+    summary: "Read cached 0–100 scorecard, 6-pillar metrics, evidence citations & cohorts.",
+    buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
+  },
+  {
+    id: "verify",
+    method: "GET",
+    path: "/api/public/v1/verify",
+    tag: "DB-only",
+    format: "json",
+    summary: "Deterministic procurement / CI gate evaluating maxScore, breaches & sub-processors.",
+    buildPath: (d) =>
+      `/api/public/v1/verify?domain=${encodeURIComponent(d)}&maxScore=60&blockBreached=true`,
+  },
+  {
+    id: "hygiene",
+    method: "GET",
+    path: "/api/public/v1/hygiene",
+    tag: "Passive DNS",
+    format: "json",
+    summary: "Live free DoH DNS (DMARC, SPF, CAA, DNSSEC) + security.txt audit with DNS fixes.",
+    buildPath: (d) => `/api/public/v1/hygiene?domain=${encodeURIComponent(d)}`,
+  },
+  {
+    id: "audit",
+    method: "GET / POST",
+    path: "/api/public/v1/audit",
+    tag: "DB-only",
+    format: "json",
+    summary: "Batch-audit up to 25 vendors + shared sub-processor single points of failure.",
+    buildPath: (d, b) => `/api/public/v1/audit?domains=${encodeURIComponent(`${d},${b}`)}`,
+  },
+  {
+    id: "blast-radius",
+    method: "GET",
+    path: "/api/public/v1/blast-radius",
+    tag: "DB-only",
+    format: "json",
+    summary: "N-hop transitive sub-processor dependency graph across indexed companies.",
+    buildPath: (d) => `/api/public/v1/blast-radius?vendor=${encodeURIComponent(d)}&hops=4`,
+  },
+  {
+    id: "leaderboard",
+    method: "GET",
+    path: "/api/public/v1/leaderboard",
+    tag: "DB-only",
+    format: "json",
+    summary: "Bulk public research dataset of scored companies and industry averages.",
+    buildPath: () => "/api/public/v1/leaderboard?limit=20",
+  },
+  {
+    id: "badge",
+    method: "GET",
+    path: "/api/public/badge",
+    tag: "DB-only",
+    format: "svg",
+    summary: "Compact shields-style SVG badge for GitHub READMEs and vendor docs.",
+    buildPath: (d) => `/api/public/badge?domain=${encodeURIComponent(d)}`,
+  },
+  {
+    id: "card",
+    method: "GET",
+    path: "/api/public/card",
+    tag: "DB-only",
+    format: "svg",
+    summary: "Dynamic 1200×630 OpenGraph SVG scorecard (light or dark theme).",
+    buildPath: (d) => `/api/public/card?domain=${encodeURIComponent(d)}&theme=light`,
+  },
+  {
+    id: "compare-card",
+    method: "GET",
+    path: "/api/public/compare-card",
+    tag: "DB-only",
+    format: "svg",
+    summary: "Side-by-side 1200×630 VS comparison OpenGraph SVG card for two domains.",
+    buildPath: (d, b) =>
+      `/api/public/compare-card?a=${encodeURIComponent(d)}&b=${encodeURIComponent(b)}&theme=light`,
+  },
+  {
+    id: "feed-xml",
+    method: "GET",
+    path: "/api/public/feed.xml",
+    tag: "DB-only",
+    format: "xml",
+    summary: "RSS 2.0 syndication feed of attributed daily breaches, SEC 8-K & KEV alerts.",
+    buildPath: () => "/api/public/feed.xml",
+  },
+  {
+    id: "feed-json",
+    method: "GET",
+    path: "/api/public/feed.json",
+    tag: "DB-only",
+    format: "json",
+    summary: "JSON Feed v1.1 for Slack/Discord automation and threat intel readers.",
+    buildPath: () => "/api/public/feed.json",
+  },
+  {
+    id: "mcp",
+    method: "POST / GET",
+    path: "/api/public/mcp",
+    tag: "DB-only",
+    format: "json",
+    summary: "Stateless Streamable HTTP JSON-RPC 2.0 MCP server exposing 6 public tools.",
+    buildPath: () => "/api/public/mcp",
+  },
+];
+
+const METHODOLOGY_ROWS = [
+  {
+    pillar: "Security posture",
+    weight: "40%",
+    sources: "HIBP, SEC EDGAR 8-K Item 1.05, Disclose.io, FedRAMP, Security press, Sub-processors",
+    rules:
+      "Incident history (0–65 pts recency-weighted over 5y + 5 pts SEC), Disclosure/Bounty (0–13), SOC 2 / ISO 27001 / FedRAMP credits (0–14), Trust page (0–8), Sub-processor hack contagion (0–25). Any confirmed 5y breach enforces 81–100 Fully cooked floor.",
+  },
+  {
+    pillar: "Email & web hygiene",
+    weight: "15%",
+    sources: "Cloudflare & Google DoH DNS, RFC 9116 /.well-known/security.txt",
+    rules:
+      "Passive 0–100 check: DMARC (35: reject 0, quarantine 10, none 25, missing 35), SPF (25: -all 0, ~all 8, permissive 20, missing 25), security.txt (15: valid 0, incomplete 7, expired 12, missing 15), CAA (15), DNSSEC AD bit (10).",
+  },
+  {
+    pillar: "Vulnerabilities fixed",
+    weight: "15%",
+    sources: "CISA KEV, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
+    rules:
+      "Combines 3y unpatched CVE rate, graduated median fix-speed curve (<=7d: 0, <=30d: 10, <=60d: 25, <=90d: 40, >90d: 60), plus up to +35 active recent/overdue CISA KEV penalty (scores active KEV vendors even with <3 dated fixes).",
+  },
+  {
+    pillar: "Time to deployment",
+    weight: "10%",
+    sources: "GitHub org Atom/REST releases, declared changelog feeds/pages",
+    rules:
+      "Measured median release gap in last 180d (>=3 releases): <=3d 10, <=10d 20, <=21d 30, <=45d 40, <=120d 65, slower 85.",
+  },
+  {
+    pillar: "Reliability",
+    weight: "10%",
+    sources: "Declared status-page feeds, availability outage reports",
+    rules:
+      "Starts at 30. +15 per deduplicated 2y outage (max +60), −15 credit for operating a public status page.",
+  },
+  {
+    pillar: "Agentic readiness",
+    weight: "10%",
+    sources: "APIs.guru, official MCP Registry, verified GitHub repos",
+    rules: "Starts at 100, minus 35 for Public API, 25 for OpenAPI docs, and 40 for an MCP server.",
+  },
+] as const;
+
+export const Route = createFileRoute("/docs")({
+  staticData: { sitemap: true },
+  head: () => {
+    const title = "Public API, MCP Server & v8 Methodology Docs — Boomer Index";
+    const description =
+      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v8-hygiene-kev scoring specification.";
+    const canonical = "https://boomerindex.com/docs";
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "website" },
+        { property: "og:url", content: canonical },
+        { name: "twitter:card", content: "summary" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+      ],
+      links: [{ rel: "canonical", href: canonical }],
+    };
+  },
+  component: DocsPage,
+});
+
+function DocsPage() {
+  const [rawDomain, setRawDomain] = useState("stripe.com");
+  const [rawCompareDomain, setRawCompareDomain] = useState("paypal.com");
+  const [snippetLang, setSnippetLang] = useState<SnippetLang>("curl");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [tryResults, setTryResults] = useState<Record<string, LiveTryState>>({});
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const domain = normalizePublicDomain(rawDomain) ?? "stripe.com";
+  const compareDomain = normalizePublicDomain(rawCompareDomain) ?? "paypal.com";
+  const origin =
+    typeof window !== "undefined"
+      ? window.location.origin.replace(/\/+$/, "")
+      : "https://boomerindex.com";
+
+  const copyText = async (id: string, value: string) => {
+    try {
+      await navigator.clipboard?.writeText(value);
+      setCopiedId(id);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+
+  const runEndpoint = async (spec: EndpointSpec) => {
+    const path = spec.buildPath(domain, compareDomain);
+    setTryResults((prev) => ({
+      ...prev,
+      [spec.id]: { loading: true, format: spec.format },
+    }));
+
+    if (spec.format === "svg") {
+      setTryResults((prev) => ({
+        ...prev,
+        [spec.id]: {
+          loading: false,
+          status: 200,
+          format: "svg",
+          previewUrl: `${path}${path.includes("?") ? "&" : "?"}_t=${Date.now()}`,
+        },
+      }));
+      return;
+    }
+
+    const start = performance.now();
+    try {
+      const response = await fetch(path);
+      const durationMs = Math.round(performance.now() - start);
+      const rawText = await response.text();
+      let formatted = rawText;
+      if (spec.format === "json") {
+        try {
+          formatted = JSON.stringify(JSON.parse(rawText), null, 2);
+        } catch {
+          formatted = rawText;
+        }
+      }
+      const maxChars = 2400;
+      const truncated =
+        formatted.length > maxChars
+          ? `${formatted.slice(0, maxChars)}\n… (${formatted.length - maxChars} more characters)`
+          : formatted;
+
+      setTryResults((prev) => ({
+        ...prev,
+        [spec.id]: {
+          loading: false,
+          status: response.status,
+          durationMs,
+          format: spec.format,
+          bodyText: truncated,
+        },
+      }));
+    } catch (error) {
+      setTryResults((prev) => ({
+        ...prev,
+        [spec.id]: {
+          loading: false,
+          format: spec.format,
+          error: error instanceof Error ? error.message : "Request failed",
+        },
+      }));
+    }
+  };
+
+  const snippets: Record<SnippetLang, string> = {
+    curl: `# 1. Cached company scorecard (DB-only, zero auth)
+curl -fsS "${origin}/api/public/v1/score?domain=${domain}" | jq .result.score
+
+# 2. Free live passive DNS & security.txt hygiene audit
+curl -fsS "${origin}/api/public/v1/hygiene?domain=${domain}" | jq .remediations
+
+# 3. CI / procurement guardrail (HTTP 422 on failure)
+curl -i "${origin}/api/public/v1/verify?domain=${domain}&maxScore=60&blockBreached=true&strictStatus=true"`,
+    typescript: `const base = "${origin}";
+
+const [scoreRes, hygieneRes] = await Promise.all([
+  fetch(\`\${base}/api/public/v1/score?domain=${domain}\`).then((r) => r.json()),
+  fetch(\`\${base}/api/public/v1/hygiene?domain=${domain}\`).then((r) => r.json()),
+]);
+
+console.log(scoreRes.result?.score, hygieneRes.metric?.score);`,
+    python: `import requests
+
+base = "${origin}"
+score = requests.get(f"{base}/api/public/v1/score", params={"domain": "${domain}"}, timeout=10).json()
+hygiene = requests.get(f"{base}/api/public/v1/hygiene", params={"domain": "${domain}"}, timeout=10).json()
+
+print("Score:", score.get("result", {}).get("score"))
+print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if r["status"] != "pass"])`,
+    action: `- name: Vendor risk gate
+  uses: steventt07/boomer-index@main
+  with:
+    manifest-files: "package.json, .env.example"
+    domains: "${domain}, ${compareDomain}"
+    max-score: "60"
+    block-breached: "true"
+    block-critical-subprocessor: "false"`,
+    mcp: JSON.stringify(
+      {
+        mcpServers: {
+          "boomer-index": {
+            type: "http",
+            url: `${origin}/api/public/mcp`,
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 rounded-lg py-1 font-display text-sm font-bold tracking-tight text-foreground transition hover:text-ember"
+            >
+              <img src="/favicon.svg" alt="" width={22} height={22} className="size-5.5" />
+              <span>
+                Boomer <span className="text-ember">Index</span>
+              </span>
+            </Link>
+            <Link
+              to="/"
+              className="hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Leaderboard
+            </Link>
+            <Link
+              to="/compare"
+              className="hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex"
+            >
+              <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+              Compare
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <a
+              href="/openapi.json"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-ember hover:text-foreground sm:inline-flex"
+            >
+              OpenAPI 3.1 <ExternalLink className="size-3" aria-hidden="true" />
+            </a>
+            <a
+              href="/llms.txt"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-ember hover:text-foreground sm:inline-flex"
+            >
+              llms.txt <ExternalLink className="size-3" aria-hidden="true" />
+            </a>
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6 sm:py-10">
+        <section className="rounded-2xl border-2 border-foreground bg-card p-5 sm:p-7">
+          <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-widest text-ember">
+            <BookOpen className="size-3.5" aria-hidden="true" /> Open-Source Public API &amp; Spec
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-4xl">
+            Developer Docs &amp; <span className="font-mono">{CURRENT_METHOD_VERSION}</span>{" "}
+            Methodology
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Every public API endpoint, SVG badge, RSS/JSON threat feed, and MCP tool is zero-auth,
+            CORS-enabled, and strictly read-only or passive DNS — never triggering paid lookups.
+          </p>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-medium text-foreground">
+              Primary test domain
+              <input
+                type="text"
+                value={rawDomain}
+                onChange={(e) => setRawDomain(e.target.value)}
+                placeholder="stripe.com"
+                className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
+              />
+            </label>
+            <label className="text-xs font-medium text-foreground">
+              Secondary / compare domain
+              <input
+                type="text"
+                value={rawCompareDomain}
+                onChange={(e) => setRawCompareDomain(e.target.value)}
+                placeholder="paypal.com"
+                className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section aria-labelledby="api-explorer-heading" className="space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="api-explorer-heading" className="font-display text-2xl font-bold">
+              Interactive Endpoint Explorer ({ENDPOINTS.length})
+            </h2>
+            <p className="font-mono text-xs text-muted-foreground">
+              CORS <code className="text-foreground">*</code> · No API key required
+            </p>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {ENDPOINTS.map((spec) => {
+              const builtPath = spec.buildPath(domain, compareDomain);
+              const fullUrl = `${origin}${builtPath}`;
+              const result = tryResults[spec.id];
+              return (
+                <article
+                  key={spec.id}
+                  className="flex flex-col justify-between rounded-xl border border-border bg-card p-4"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded bg-foreground px-2 py-0.5 font-mono text-[10px] font-bold text-background">
+                        {spec.method}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                          spec.tag === "Passive DNS"
+                            ? "bg-fresh/15 text-fresh"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {spec.tag}
+                      </span>
+                    </div>
+                    <h3 className="mt-2 font-mono text-sm font-bold text-foreground">
+                      {spec.path}
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">{spec.summary}</p>
+                    <p className="mt-2 truncate rounded border border-border/70 bg-background px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
+                      {builtPath}
+                    </p>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={result?.loading}
+                      onClick={() => void runEndpoint(spec)}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+                    >
+                      {result?.loading ? (
+                        <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Play className="size-3" aria-hidden="true" />
+                      )}
+                      Try live
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(`ep-${spec.id}`, fullUrl)}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-foreground transition hover:border-ember"
+                    >
+                      {copiedId === `ep-${spec.id}` ? (
+                        <Check className="size-3 text-fresh" aria-hidden="true" />
+                      ) : (
+                        <Copy className="size-3" aria-hidden="true" />
+                      )}
+                      {copiedId === `ep-${spec.id}` ? "Copied" : "Copy URL"}
+                    </button>
+                  </div>
+
+                  {result && !result.loading && (
+                    <div className="mt-3 rounded-lg border border-border bg-background p-2.5">
+                      {result.error ? (
+                        <p className="font-mono text-[11px] text-cooked">{result.error}</p>
+                      ) : result.previewUrl ? (
+                        <div className="space-y-1.5">
+                          <p className="font-mono text-[10px] text-muted-foreground">
+                            HTTP {result.status ?? 200} · SVG preview
+                          </p>
+                          <img
+                            src={result.previewUrl}
+                            alt={`Live preview of ${spec.path}`}
+                            className="max-h-52 w-auto max-w-full rounded border border-border"
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <p className="font-mono text-[10px] text-muted-foreground">
+                            HTTP {result.status ?? 200}
+                            {typeof result.durationMs === "number"
+                              ? ` · ${result.durationMs}ms`
+                              : ""}
+                          </p>
+                          <pre className="max-h-56 overflow-auto font-mono text-[11px] leading-relaxed text-muted-foreground">
+                            {result.bodyText}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="quickstart-heading"
+          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 id="quickstart-heading" className="font-display text-xl font-bold">
+                Quickstart Code Snippets
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Drop Boomer Index verification into CI pipelines, scripts, or coding agents.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-background p-1">
+              {(
+                [
+                  ["curl", "cURL"],
+                  ["typescript", "TypeScript"],
+                  ["python", "Python"],
+                  ["action", "GitHub Action"],
+                  ["mcp", "MCP Config"],
+                ] as const
+              ).map(([lang, label]) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => setSnippetLang(lang)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                    snippetLang === lang
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="relative mt-4">
+            <button
+              type="button"
+              onClick={() => void copyText(`lang-${snippetLang}`, snippets[snippetLang])}
+              className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
+            >
+              {copiedId === `lang-${snippetLang}` ? (
+                <Check className="size-3 text-fresh" aria-hidden="true" />
+              ) : (
+                <Copy className="size-3" aria-hidden="true" />
+              )}
+              {copiedId === `lang-${snippetLang}` ? "Copied" : "Copy"}
+            </button>
+            <pre className="overflow-x-auto rounded-xl border border-border bg-background p-4 pr-24 font-mono text-xs leading-relaxed text-muted-foreground">
+              {snippets[snippetLang]}
+            </pre>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="mcp-ref-heading"
+          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="mcp-ref-heading" className="font-display text-xl font-bold">
+                Streamable HTTP MCP Tools ({MCP_TOOLS.length})
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Endpoint: <code className="font-mono text-foreground">{origin}/api/public/mcp</code>{" "}
+                · JSON-RPC 2.0
+              </p>
+            </div>
+            <Code2 className="size-5 text-ember" aria-hidden="true" />
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {MCP_TOOLS.map((tool) => (
+              <div
+                key={tool.name}
+                className="rounded-xl border border-border bg-background/70 p-3.5"
+              >
+                <p className="font-mono text-xs font-bold text-ember">{tool.name}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{tool.description}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="methodology-spec-heading"
+          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-ember">
+                <ShieldCheck className="size-3.5" aria-hidden="true" /> Deterministic Scoring Spec
+              </p>
+              <h2 id="methodology-spec-heading" className="mt-1 font-display text-xl font-bold">
+                <span className="font-mono">{CURRENT_METHOD_VERSION}</span> Weighting &amp;
+                Guardrails
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-2 font-mono text-xs">
+              <a
+                href="/.well-known/security.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+              >
+                security.txt <ExternalLink className="size-3" aria-hidden="true" />
+              </a>
+              <a
+                href="https://github.com/steventt07/boomer-index"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+              >
+                GitHub Source <ExternalLink className="size-3" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-border text-muted-foreground">
+                  <th className="py-2.5 pr-4 font-semibold">Pillar</th>
+                  <th className="py-2.5 pr-4 font-mono font-semibold">Base weight</th>
+                  <th className="py-2.5 pr-4 font-semibold">Verified sources</th>
+                  <th className="py-2.5 font-semibold">Deterministic rules</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {METHODOLOGY_ROWS.map((row) => (
+                  <tr key={row.pillar} className="align-top">
+                    <td className="py-3 pr-4 font-semibold text-foreground">{row.pillar}</td>
+                    <td className="py-3 pr-4 font-mono font-bold text-ember">{row.weight}</td>
+                    <td className="py-3 pr-4 text-muted-foreground">{row.sources}</td>
+                    <td className="py-3 text-muted-foreground">{row.rules}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="mt-4 text-xs text-muted-foreground">
+            <strong className="text-foreground">Missing-data reweighting &amp; 2× cap:</strong> Any
+            non-security pillar without sourced data is marked{" "}
+            <code className="font-mono">No data</code>. Available weights scale proportionally up to{" "}
+            <strong className="text-foreground">2× base weight</strong> per non-security pillar, and
+            any overflow routes back to Security posture. Missing Security posture makes the report{" "}
+            <strong className="text-foreground">Incomplete</strong>.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}

@@ -11,12 +11,16 @@
 - **Agentic readiness (10%)**: Public API, OpenAPI (including APIs.guru), and official MCP server (MCP Registry / GitHub).
 - **Reweighting cap**: Missing non-security metrics scale up proportionally, capped at 2x base weight with overflow routed to Security posture.
 
-## Public Read-Only APIs (Zero Auth, Cached DB Only)
+## Public Read-Only & Passive APIs (Zero Auth, Zero Paid Credits)
 - Canonical company report pages: `GET /company/<domain>` (SSR + OG card + Schema.org JSON-LD, indexed in `/sitemap.xml`)
+- Shareable head-to-head VS comparison page: `GET /compare?a=<domainA>&b=<domainB>` (SSR + VS OG card, DB-only)
+- Interactive API Explorer & v8 methodology spec: `GET /docs`
 - Shareable vendor stack auditor URL: `/?stack=openai.com,stripe.com#developers`
 - Live README badge SVG: `GET /api/public/badge?domain=stripe.com`
 - Live 1200x630 scorecard SVG: `GET /api/public/card?domain=stripe.com&theme=light`
+- Side-by-side VS comparison SVG card: `GET /api/public/compare-card?a=openai.com&b=anthropic.com&theme=light`
 - Full scorecard JSON: `GET /api/public/v1/score?domain=stripe.com`
+- Free live passive DNS & `security.txt` audit: `GET /api/public/v1/hygiene?domain=stripe.com` (DMARC, SPF, CAA, DNSSEC AD bit + copy-paste fixes, 10m cache)
 - CI / Agent procurement guardrail: `GET /api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
 - Batch stack audit & shared sub-processor risk: `GET` / `POST /api/public/v1/audit` (`{ domains, maxScore?, blockBreached?, blockCriticalSubprocessor?, failOnUnscored? }`)
 - N-hop supply-chain blast radius: `GET /api/public/v1/blast-radius?vendor=cloudflare.com&hops=4`
@@ -34,3 +38,4 @@
   - `get_subprocessor_blast_radius({ vendor, maxHops? })`
   - `list_daily_hacks({ limit?, industry? })`
   - `audit_vendor_stack({ domains, maxScore?, blockBreached?, blockCriticalSubprocessor?, failOnUnscored? })`
+  - `check_domain_hygiene({ domain })`

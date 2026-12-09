@@ -1,4 +1,5 @@
 // Pure share-card SVG, shields-style SVG badge, and Markdown generator. No network, no I/O.
+import { compareDeltaHeadline } from "./compare-seo";
 import { displayDate } from "./display-date";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { cookedLevel } from "./levels";
@@ -334,6 +335,178 @@ export function buildStackScoreCardSvg(
   <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">${sharedSummary}</text>
   <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${generatedDay} · boomerindex.com
+  </text>
+</svg>`;
+}
+
+const COMPARE_METRIC_KEYS: readonly MetricKey[] = [
+  "security",
+  "hygiene",
+  "vulnerabilities",
+  "deployment",
+  "reliability",
+  "agentic",
+];
+
+export function buildCompareCardSvg(
+  primary: BoomerResult,
+  secondary: BoomerResult,
+  opts: { theme?: "light" | "dark" } = {},
+): string {
+  const dark = opts.theme === "dark";
+  const palette = dark
+    ? {
+        bg: "#171411",
+        card: "#211c18",
+        panel: "#27211c",
+        fg: "#f6f1ea",
+        muted: "#aba095",
+        border: "#3b322b",
+        track: "#302822",
+        ember: "#ea6d35",
+      }
+    : {
+        bg: "#f8f4ec",
+        card: "#fffcf7",
+        panel: "#f4ede2",
+        fg: "#1d1712",
+        muted: "#6e6156",
+        border: "#dfd6ca",
+        track: "#e8dfd2",
+        ember: "#ea580c",
+      };
+
+  const levelA = !primary.incomplete && primary.score !== null ? cookedLevel(primary.score) : null;
+  const levelB =
+    !secondary.incomplete && secondary.score !== null ? cookedLevel(secondary.score) : null;
+  const accentA =
+    !primary.incomplete && primary.score !== null ? heatHex(primary.score) : palette.muted;
+  const accentB =
+    !secondary.incomplete && secondary.score !== null ? heatHex(secondary.score) : palette.muted;
+
+  const nameA = escapeXml(truncateText(primary.company.name, 20));
+  const nameB = escapeXml(truncateText(secondary.company.name, 20));
+  const domainA = escapeXml(truncateText(primary.company.domain, 28));
+  const domainB = escapeXml(truncateText(secondary.company.domain, 28));
+  const scoreA = levelA && primary.score !== null ? String(primary.score) : "—";
+  const scoreB = levelB && secondary.score !== null ? String(secondary.score) : "—";
+  const verdictA = escapeXml(levelA ? `${levelA.emoji} ${levelA.name}` : "Incomplete");
+  const verdictB = escapeXml(levelB ? `${levelB.emoji} ${levelB.name}` : "Incomplete");
+  const deltaText = escapeXml(truncateText(compareDeltaHeadline(primary, secondary), 78));
+  const methodLabel = primary.methodVersion ?? secondary.methodVersion ?? CURRENT_METHOD_VERSION;
+
+  const cellsSvg = COMPARE_METRIC_KEYS.map((key, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = col === 0 ? 88 : 624;
+    const y = 250 + row * 86;
+    const mA = primary.metrics.find((m) => m.key === key);
+    const mB = secondary.metrics.find((m) => m.key === key);
+    const valA = mA && !mA.noData && mA.score !== null ? mA.score : null;
+    const valB = mB && !mB.noData && mB.score !== null ? mB.score : null;
+    const barW = 488;
+    const fillA = valA !== null ? Math.max(8, Math.round((valA / 100) * barW)) : 0;
+    const fillB = valB !== null ? Math.max(8, Math.round((valB / 100) * barW)) : 0;
+    const colorA = valA !== null ? heatHex(valA) : palette.muted;
+    const colorB = valB !== null ? heatHex(valB) : palette.muted;
+    const label = escapeXml(METRIC_LABELS[key]);
+    const txtA = valA !== null ? String(valA) : "—";
+    const txtB = valB !== null ? String(valB) : "—";
+
+    return `
+      <g transform="translate(${x}, ${y})">
+        <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="700" fill="${palette.fg}">${label}</text>
+        <text x="${barW}" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" font-weight="700" fill="${colorA}">${escapeXml(txtA)} <tspan fill="${palette.muted}" font-weight="400">vs</tspan> <tspan fill="${colorB}">${escapeXml(txtB)}</tspan></text>
+        <rect x="0" y="14" width="${barW}" height="10" rx="5" fill="${palette.track}" />
+        ${fillA > 0 ? `<rect x="0" y="14" width="${fillA}" height="10" rx="5" fill="${colorA}" />` : ""}
+        <rect x="0" y="32" width="${barW}" height="10" rx="5" fill="${palette.track}" />
+        ${fillB > 0 ? `<rect x="0" y="32" width="${fillB}" height="10" rx="5" fill="${colorB}" />` : ""}
+      </g>
+    `;
+  }).join("");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${nameA} vs ${nameB} Boomer Index Comparison">
+  <rect width="1200" height="630" fill="${palette.bg}" />
+  <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
+
+  <g transform="translate(88, 76)">
+    <text x="0" y="36" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${nameA}</text>
+    <text x="0" y="64" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" fill="${palette.muted}">${domainA}</text>
+    <text x="430" y="54" text-anchor="end" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="64" font-weight="700" fill="${accentA}">${scoreA}</text>
+    <text x="0" y="92" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${accentA}">${verdictA}</text>
+  </g>
+
+  <g transform="translate(566, 94)">
+    <rect width="68" height="40" rx="20" fill="${palette.panel}" stroke="${palette.border}" stroke-width="1.5" />
+    <text x="34" y="26" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" font-weight="700" fill="${palette.ember}">VS</text>
+  </g>
+
+  <g transform="translate(682, 76)">
+    <text x="0" y="54" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="64" font-weight="700" fill="${accentB}">${scoreB}</text>
+    <text x="430" y="36" text-anchor="end" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${nameB}</text>
+    <text x="430" y="64" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" fill="${palette.muted}">${domainB}</text>
+    <text x="430" y="92" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${accentB}">${verdictB}</text>
+  </g>
+
+  <rect x="88" y="182" width="1024" height="36" rx="10" fill="${palette.panel}" />
+  <text x="600" y="205" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="600" fill="${palette.fg}">${deltaText}</text>
+
+  ${cellsSvg}
+
+  <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">${escapeXml(displayDate(primary.researchedAt))} vs ${escapeXml(displayDate(secondary.researchedAt))} · 0 = fresh, 100 = cooked</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodLabel)} · boomerindex.com
+  </text>
+</svg>`;
+}
+
+export function buildUnscoredCompareCardSvg(
+  domainA: string,
+  domainB: string,
+  opts: { theme?: "light" | "dark" } = {},
+): string {
+  const dark = opts.theme === "dark";
+  const palette = dark
+    ? {
+        bg: "#171411",
+        card: "#211c18",
+        fg: "#f6f1ea",
+        muted: "#aba095",
+        border: "#3b322b",
+        ember: "#ea6d35",
+      }
+    : {
+        bg: "#f8f4ec",
+        card: "#fffcf7",
+        fg: "#1d1712",
+        muted: "#6e6156",
+        border: "#dfd6ca",
+        ember: "#ea580c",
+      };
+  const cleanA =
+    domainA
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, "") || "company-a";
+  const cleanB =
+    domainB
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, "") || "company-b";
+  const headline = escapeXml(truncateText(`${cleanA} vs ${cleanB}`, 38));
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${headline} Boomer Index Comparison">
+  <rect width="1200" height="630" fill="${palette.bg}" />
+  <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
+  <text x="88" y="130" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">${headline}</text>
+  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">Head-to-head public-signal software risk comparison</text>
+  <text x="88" y="310" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="60" font-weight="700" fill="${palette.muted}">Awaiting cached scores</text>
+  <text x="88" y="362" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">Compare Security posture, DMARC/SPF hygiene, CVE fix speed &amp; MCP readiness at boomerindex.com/compare.</text>
+  <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public signals only · DMARC/SPF/CAA · CISA KEV · SEC 8-K · HIBP</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · boomerindex.com
   </text>
 </svg>`;
 }

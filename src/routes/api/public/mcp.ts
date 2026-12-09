@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { readVulnerabilityFeed } from "@/lib/feeds.server";
+import { runLiveHygieneAudit } from "@/lib/hygiene.server";
 import { readCachedLookup } from "@/lib/leaderboard.server";
 import { handleMcpJsonRpc, MCP_PROTOCOL_VERSION, MCP_TOOLS } from "@/lib/mcp-server";
 import { runStackAudit } from "@/lib/stack-audit.server";
@@ -53,6 +54,7 @@ export const Route = createFileRoute("/api/public/mcp")({
             readVendorBlastRadius,
             readVulnerabilityFeed,
             runStackAudit,
+            runLiveHygieneAudit,
           },
           origin,
         );

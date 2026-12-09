@@ -2,7 +2,13 @@ import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-const BASE_NAV_LINKS = [
+type NavLink = {
+  href: string;
+  id: string;
+  label: string;
+};
+
+const BASE_NAV_LINKS: readonly NavLink[] = [
   { href: "#rankings", id: "rankings", label: "Rankings" },
   { href: "#index", id: "index", label: "Index" },
   { href: "#board", id: "board", label: "Board" },
@@ -10,7 +16,18 @@ const BASE_NAV_LINKS = [
   { href: "#supply-chain", id: "supply-chain", label: "Blast Radius" },
   { href: "#developers", id: "developers", label: "API & Tools" },
   { href: "#methodology", id: "methodology", label: "How we score" },
-] as const;
+  { href: "/compare", id: "page-compare", label: "Compare" },
+  { href: "/docs", id: "page-docs", label: "Docs" },
+];
+
+function buildNavLinks(showDeepResearchNav: boolean): NavLink[] {
+  if (!showDeepResearchNav) return [...BASE_NAV_LINKS];
+  return [
+    ...BASE_NAV_LINKS.slice(0, 6),
+    { href: "#deep-research", id: "deep-research", label: "Deep Research" },
+    ...BASE_NAV_LINKS.slice(6),
+  ];
+}
 
 export function TopNav({
   onSearchFocus,
@@ -23,13 +40,7 @@ export function TopNav({
   hacksLast7d?: number | undefined;
   showDeepResearchNav?: boolean;
 }) {
-  const navLinks = showDeepResearchNav
-    ? [
-        ...BASE_NAV_LINKS.slice(0, 6),
-        { href: "#deep-research", id: "deep-research", label: "Deep Research" },
-        BASE_NAV_LINKS[6],
-      ]
-    : BASE_NAV_LINKS;
+  const navLinks = buildNavLinks(showDeepResearchNav);
   const [activeId, setActiveId] = useState<string | null>(null);
   const mobileNavRef = useRef<HTMLElement>(null);
   const mobileLinkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -56,18 +67,13 @@ export function TopNav({
 
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
-    const elements = BASE_NAV_LINKS.map((link) => document.getElementById(link.id))
-      .concat(showDeepResearchNav ? [document.getElementById("deep-research")] : [])
+    const activeList = buildNavLinks(showDeepResearchNav).filter((link) =>
+      link.href.startsWith("#"),
+    );
+    const elements = activeList
+      .map((link) => document.getElementById(link.id))
       .filter((el): el is HTMLElement => el !== null);
     if (!elements.length) return;
-
-    const activeList = showDeepResearchNav
-      ? [
-          ...BASE_NAV_LINKS.slice(0, 6),
-          { href: "#deep-research", id: "deep-research", label: "Deep Research" },
-          BASE_NAV_LINKS[6],
-        ]
-      : BASE_NAV_LINKS;
 
     const visible = new Set<string>();
     const observer = new IntersectionObserver(

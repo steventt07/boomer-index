@@ -10,10 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CompareRouteImport } from './routes/compare'
+import { Route as DocsRouteImport } from './routes/docs'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as CompanyDomainRouteImport } from './routes/company.$domain'
 import { Route as ApiPublicBadgeRouteImport } from './routes/api/public/badge'
 import { Route as ApiPublicCardRouteImport } from './routes/api/public/card'
+import { Route as ApiPublicCompareCardRouteImport } from './routes/api/public/compare-card'
 import { Route as ApiPublicFeedDotjsonRouteImport } from './routes/api/public/feed[.]json'
 import { Route as ApiPublicFeedDotxmlRouteImport } from './routes/api/public/feed[.]xml'
 import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedback'
@@ -22,6 +25,7 @@ import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/p
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
 import { Route as ApiPublicV1AuditRouteImport } from './routes/api/public/v1/audit'
 import { Route as ApiPublicV1BlastRadiusRouteImport } from './routes/api/public/v1/blast-radius'
+import { Route as ApiPublicV1HygieneRouteImport } from './routes/api/public/v1/hygiene'
 import { Route as ApiPublicV1LeaderboardRouteImport } from './routes/api/public/v1/leaderboard'
 import { Route as ApiPublicV1ScoreRouteImport } from './routes/api/public/v1/score'
 import { Route as ApiPublicV1VerifyRouteImport } from './routes/api/public/v1/verify'
@@ -29,6 +33,16 @@ import { Route as ApiPublicV1VerifyRouteImport } from './routes/api/public/v1/ve
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompareRoute = CompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -49,6 +63,11 @@ const ApiPublicBadgeRoute = ApiPublicBadgeRouteImport.update({
 const ApiPublicCardRoute = ApiPublicCardRouteImport.update({
   id: '/api/public/card',
   path: '/api/public/card',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCompareCardRoute = ApiPublicCompareCardRouteImport.update({
+  id: '/api/public/compare-card',
+  path: '/api/public/compare-card',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicFeedDotjsonRoute = ApiPublicFeedDotjsonRouteImport.update({
@@ -93,6 +112,11 @@ const ApiPublicV1BlastRadiusRoute = ApiPublicV1BlastRadiusRouteImport.update({
   path: '/api/public/v1/blast-radius',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicV1HygieneRoute = ApiPublicV1HygieneRouteImport.update({
+  id: '/api/public/v1/hygiene',
+  path: '/api/public/v1/hygiene',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicV1LeaderboardRoute = ApiPublicV1LeaderboardRouteImport.update({
   id: '/api/public/v1/leaderboard',
   path: '/api/public/v1/leaderboard',
@@ -111,10 +135,13 @@ const ApiPublicV1VerifyRoute = ApiPublicV1VerifyRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/compare': typeof CompareRoute
+  '/docs': typeof DocsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
+  '/api/public/compare-card': typeof ApiPublicCompareCardRoute
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
   '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
@@ -123,16 +150,20 @@ export interface FileRoutesByFullPath {
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/compare': typeof CompareRoute
+  '/docs': typeof DocsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
+  '/api/public/compare-card': typeof ApiPublicCompareCardRoute
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
   '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
@@ -141,6 +172,7 @@ export interface FileRoutesByTo {
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
@@ -148,10 +180,13 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/compare': typeof CompareRoute
+  '/docs': typeof DocsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
+  '/api/public/compare-card': typeof ApiPublicCompareCardRoute
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
   '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
@@ -160,6 +195,7 @@ export interface FileRoutesById {
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
@@ -168,10 +204,13 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/compare'
+    | '/docs'
     | '/sitemap.xml'
     | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
+    | '/api/public/compare-card'
     | '/api/public/feed.json'
     | '/api/public/feed.xml'
     | '/api/public/feedback'
@@ -180,16 +219,20 @@ export interface FileRouteTypes {
     | '/api/public/jobs/ingest-feeds'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
     | '/api/public/v1/verify'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/compare'
+    | '/docs'
     | '/sitemap.xml'
     | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
+    | '/api/public/compare-card'
     | '/api/public/feed.json'
     | '/api/public/feed.xml'
     | '/api/public/feedback'
@@ -198,16 +241,20 @@ export interface FileRouteTypes {
     | '/api/public/jobs/ingest-feeds'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
     | '/api/public/v1/verify'
   id:
     | '__root__'
     | '/'
+    | '/compare'
+    | '/docs'
     | '/sitemap.xml'
     | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
+    | '/api/public/compare-card'
     | '/api/public/feed.json'
     | '/api/public/feed.xml'
     | '/api/public/feedback'
@@ -216,6 +263,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/ingest-feeds'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
     | '/api/public/v1/verify'
@@ -223,10 +271,13 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CompareRoute: typeof CompareRoute
+  DocsRoute: typeof DocsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   CompanyDomainRoute: typeof CompanyDomainRoute
   ApiPublicBadgeRoute: typeof ApiPublicBadgeRoute
   ApiPublicCardRoute: typeof ApiPublicCardRoute
+  ApiPublicCompareCardRoute: typeof ApiPublicCompareCardRoute
   ApiPublicFeedDotjsonRoute: typeof ApiPublicFeedDotjsonRoute
   ApiPublicFeedDotxmlRoute: typeof ApiPublicFeedDotxmlRoute
   ApiPublicFeedbackRoute: typeof ApiPublicFeedbackRoute
@@ -235,6 +286,7 @@ export interface RootRouteChildren {
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
   ApiPublicV1AuditRoute: typeof ApiPublicV1AuditRoute
   ApiPublicV1BlastRadiusRoute: typeof ApiPublicV1BlastRadiusRoute
+  ApiPublicV1HygieneRoute: typeof ApiPublicV1HygieneRoute
   ApiPublicV1LeaderboardRoute: typeof ApiPublicV1LeaderboardRoute
   ApiPublicV1ScoreRoute: typeof ApiPublicV1ScoreRoute
   ApiPublicV1VerifyRoute: typeof ApiPublicV1VerifyRoute
@@ -247,6 +299,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compare': {
+      id: '/compare'
+      path: '/compare'
+      fullPath: '/compare'
+      preLoaderRoute: typeof CompareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -275,6 +341,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/card'
       fullPath: '/api/public/card'
       preLoaderRoute: typeof ApiPublicCardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/compare-card': {
+      id: '/api/public/compare-card'
+      path: '/api/public/compare-card'
+      fullPath: '/api/public/compare-card'
+      preLoaderRoute: typeof ApiPublicCompareCardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/feed.json': {
@@ -333,6 +406,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1BlastRadiusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/hygiene': {
+      id: '/api/public/v1/hygiene'
+      path: '/api/public/v1/hygiene'
+      fullPath: '/api/public/v1/hygiene'
+      preLoaderRoute: typeof ApiPublicV1HygieneRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/leaderboard': {
       id: '/api/public/v1/leaderboard'
       path: '/api/public/v1/leaderboard'
@@ -359,10 +439,13 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CompareRoute: CompareRoute,
+  DocsRoute: DocsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   CompanyDomainRoute: CompanyDomainRoute,
   ApiPublicBadgeRoute: ApiPublicBadgeRoute,
   ApiPublicCardRoute: ApiPublicCardRoute,
+  ApiPublicCompareCardRoute: ApiPublicCompareCardRoute,
   ApiPublicFeedDotjsonRoute: ApiPublicFeedDotjsonRoute,
   ApiPublicFeedDotxmlRoute: ApiPublicFeedDotxmlRoute,
   ApiPublicFeedbackRoute: ApiPublicFeedbackRoute,
@@ -371,6 +454,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,
   ApiPublicV1AuditRoute: ApiPublicV1AuditRoute,
   ApiPublicV1BlastRadiusRoute: ApiPublicV1BlastRadiusRoute,
+  ApiPublicV1HygieneRoute: ApiPublicV1HygieneRoute,
   ApiPublicV1LeaderboardRoute: ApiPublicV1LeaderboardRoute,
   ApiPublicV1ScoreRoute: ApiPublicV1ScoreRoute,
   ApiPublicV1VerifyRoute: ApiPublicV1VerifyRoute,

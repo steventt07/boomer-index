@@ -1,6 +1,16 @@
-import { ArrowLeftRight, Check, Link2, Loader2, Search, Sparkles, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Check,
+  ExternalLink,
+  Link2,
+  Loader2,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
+import { comparePagePath } from "@/lib/compare-seo";
 import { cookedLevel, heat } from "@/lib/levels";
 import type { BoomerResult, MetricKey } from "@/lib/scoring";
 import {
@@ -73,7 +83,7 @@ export function CompareView({
 
   const copyCompareLink = async () => {
     if (!secondary) return;
-    const url = `${window.location.origin}/?company=${encodeURIComponent(primary.company.domain)}&compare=${encodeURIComponent(secondary.company.domain)}`;
+    const url = `${window.location.origin}${comparePagePath(primary.company.domain, secondary.company.domain)}`;
     try {
       await navigator.clipboard?.writeText(url);
       setCopied(true);
@@ -256,6 +266,13 @@ export function CompareView({
             )}
             {copied ? "Copied" : "Copy link"}
           </button>
+          <a
+            href={comparePagePath(primary.company.domain, secondary.company.domain)}
+            className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-ember hover:bg-muted"
+          >
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+            VS page
+          </a>
           <button
             type="button"
             onClick={onCloseCompare}

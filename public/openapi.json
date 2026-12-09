@@ -5,9 +5,7 @@
     "version": "1.0.0",
     "description": "Database-only public endpoints for Boomer Index security scores, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. All endpoints read only cached records and never trigger paid research."
   },
-  "servers": [
-    { "url": "https://boomerindex.com", "description": "Production" }
-  ],
+  "servers": [{ "url": "https://boomerindex.com", "description": "Production" }],
   "paths": {
     "/api/public/badge": {
       "get": {
@@ -17,7 +15,10 @@
         ],
         "responses": {
           "200": { "description": "SVG badge", "content": { "image/svg+xml": {} } },
-          "400": { "description": "Invalid domain SVG fallback", "content": { "image/svg+xml": {} } }
+          "400": {
+            "description": "Invalid domain SVG fallback",
+            "content": { "image/svg+xml": {} }
+          }
         }
       }
     },
@@ -26,11 +27,41 @@
         "summary": "Live 1200x630 SVG scorecard preview (or unscored fallback)",
         "parameters": [
           { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "theme", "in": "query", "required": false, "schema": { "type": "string", "enum": ["light", "dark"], "default": "light" } }
+          {
+            "name": "theme",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["light", "dark"], "default": "light" }
+          }
         ],
         "responses": {
           "200": { "description": "SVG scorecard image", "content": { "image/svg+xml": {} } },
-          "400": { "description": "Invalid domain SVG fallback", "content": { "image/svg+xml": {} } }
+          "400": {
+            "description": "Invalid domain SVG fallback",
+            "content": { "image/svg+xml": {} }
+          }
+        }
+      }
+    },
+    "/api/public/compare-card": {
+      "get": {
+        "summary": "Side-by-side 1200x630 VS comparison SVG card for two domains",
+        "parameters": [
+          { "name": "a", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "b", "in": "query", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "theme",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["light", "dark"], "default": "light" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "VS comparison SVG card", "content": { "image/svg+xml": {} } },
+          "400": {
+            "description": "Missing or invalid domain fallback SVG",
+            "content": { "image/svg+xml": {} }
+          }
         }
       }
     },
@@ -52,7 +83,10 @@
           { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } }
         ],
         "responses": {
-          "200": { "description": "JSON Feed v1.1 document", "content": { "application/feed+json": {} } }
+          "200": {
+            "description": "JSON Feed v1.1 document",
+            "content": { "application/feed+json": {} }
+          }
         }
       }
     },
@@ -74,11 +108,36 @@
         "summary": "Evaluate CI/CD and agentic trust guardrails for a cached vendor domain",
         "parameters": [
           { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "maxScore", "in": "query", "required": false, "schema": { "type": "integer", "default": 60 } },
-          { "name": "blockBreached", "in": "query", "required": false, "schema": { "type": "boolean", "default": true } },
-          { "name": "blockCriticalSubprocessor", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } },
-          { "name": "allowIncomplete", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } },
-          { "name": "strictStatus", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } }
+          {
+            "name": "maxScore",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 60 }
+          },
+          {
+            "name": "blockBreached",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": true }
+          },
+          {
+            "name": "blockCriticalSubprocessor",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "allowIncomplete",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "strictStatus",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          }
         ],
         "responses": {
           "200": { "description": "Trust policy evaluation result" },
@@ -87,12 +146,31 @@
         }
       }
     },
+    "/api/public/v1/hygiene": {
+      "get": {
+        "summary": "Free live passive DoH DNS (DMARC, SPF, CAA, DNSSEC) and RFC 9116 security.txt hygiene audit with remediation snippets",
+        "parameters": [
+          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live passive hygiene score, parsed DNS/security.txt records, and copy-paste fixes"
+          },
+          "400": { "description": "Invalid domain" }
+        }
+      }
+    },
     "/api/public/v1/blast-radius": {
       "get": {
         "summary": "N-hop transitive sub-processor supply-chain blast radius",
         "parameters": [
           { "name": "vendor", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "hops", "in": "query", "required": false, "schema": { "type": "integer", "default": 4 } }
+          {
+            "name": "hops",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 4 }
+          }
         ],
         "responses": {
           "200": { "description": "Overview or vendor blast radius graph" },
@@ -105,11 +183,36 @@
         "summary": "Batch-audit up to 25 vendor domains and compute shared sub-processor concentration",
         "parameters": [
           { "name": "domains", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "maxScore", "in": "query", "required": false, "schema": { "type": "integer", "default": 60 } },
-          { "name": "blockBreached", "in": "query", "required": false, "schema": { "type": "boolean", "default": true } },
-          { "name": "blockCriticalSubprocessor", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } },
-          { "name": "failOnUnscored", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } },
-          { "name": "strictStatus", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } }
+          {
+            "name": "maxScore",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 60 }
+          },
+          {
+            "name": "blockBreached",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": true }
+          },
+          {
+            "name": "blockCriticalSubprocessor",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "failOnUnscored",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "strictStatus",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          }
         ],
         "responses": {
           "200": { "description": "Stack audit result with Markdown report" },
@@ -131,7 +234,12 @@
         "summary": "Bulk research dataset JSON of scored companies and industry averages",
         "parameters": [
           { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "default": 100 } }
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 100 }
+          }
         ],
         "responses": {
           "200": { "description": "Scored companies array and industry averages" }

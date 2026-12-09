@@ -10,6 +10,7 @@ import {
   Download,
   ExternalLink,
   FileCode2,
+  Globe,
   Layers,
   Link2,
   Loader2,
@@ -19,6 +20,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { checkDomainHygiene } from "@/lib/hygiene.functions";
 import { heat } from "@/lib/levels";
 import { MCP_TOOLS } from "@/lib/mcp-server";
 import { buildStackScoreCardSvg } from "@/lib/share-card";
@@ -26,13 +28,16 @@ import { parseStackDomains, STACK_PRESETS } from "@/lib/stack-audit";
 import { extractVendorsFromManifest, type VendorMatch } from "@/lib/stack-extractor";
 import { auditVendorStack } from "@/lib/stack-audit.functions";
 
-type TabId = "audit" | "badges" | "mcp";
+type TabId = "audit" | "hygiene" | "badges" | "mcp";
 
 const TABS: ReadonlyArray<{ id: TabId; label: string; icon: typeof ShieldCheck }> = [
   { id: "audit", label: "Stack Auditor", icon: Layers },
+  { id: "hygiene", label: "Free Hygiene Check", icon: Globe },
   { id: "badges", label: "Badges & CI Gate", icon: Terminal },
   { id: "mcp", label: "AI Agents & MCP", icon: Bot },
 ];
+
+const HYGIENE_PRESETS = ["stripe.com", "cloudflare.com", "github.com", "openai.com"] as const;
 
 export function DeveloperEcosystemSection({
   activeDomain,
@@ -50,6 +55,7 @@ export function DeveloperEcosystemSection({
   loading: boolean;
 }) {
   const runAuditFn = useServerFn(auditVendorStack);
+  const runHygieneFn = useServerFn(checkDomainHygiene);
   const [tab, setTab] = useState<TabId>("audit");
 
   // Stack Auditor controls
@@ -67,14 +73,18 @@ export function DeveloperEcosystemSection({
   const initialAutoAuditedRef = useRef<string | null>(null);
   const lastAddedNonceRef = useRef<number>(0);
 
-  // Badges & CI Gate controls
+  // Free Hygiene Check + Badges controls
+  const [hygieneDomain, setHygieneDomain] = useState(activeDomain ?? "stripe.com");
   const [badgeDomain, setBadgeDomain] = useState(activeDomain ?? "stripe.com");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (activeDomain) setBadgeDomain(activeDomain);
+    if (activeDomain) {
+      setBadgeDomain(activeDomain);
+      setHygieneDomain(activeDomain);
+    }
   }, [activeDomain]);
 
   useEffect(() => {
@@ -107,6 +117,15 @@ export function DeveloperEcosystemSection({
           blockBreached,
           blockCriticalSubprocessor,
           failOnUnscored,
+        },
+      }),
+  });
+
+  const hygieneMutation = useMutation({
+    mutationFn: (overrideDomain?: string) =>
+      runHygieneFn({
+        data: {
+          domain: overrideDomain ?? hygieneDomain,
         },
       }),
   });
@@ -221,6 +240,14 @@ export function DeveloperEcosystemSection({
         ? "Could not complete stack audit right now."
         : null;
 
+  const hygieneData = hygieneMutation.data?.ok ? hygieneMutation.data.audit : null;
+  const hygieneError =
+    hygieneMutation.data && !hygieneMutation.data.ok
+      ? hygieneMutation.data.message
+      : hygieneMutation.isError
+        ? "Could not complete live hygiene check right now."
+        : null;
+
   return (
     <section
       id="developers"
@@ -240,8 +267,12 @@ export function DeveloperEcosystemSection({
               Stack Auditor, CI Gate &amp; MCP Studio
             </h2>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Audit up to 25 vendor domains against cached Boomer Index scores, generate GitHub
-              README badges and Action gates, or connect your coding agent over Streamable HTTP MCP.
+              Audit up to 25 vendor domains against cached Boomer Index scores, run free live DNS
+              &amp; <code className="font-mono text-xs">security.txt</code> hygiene checks, generate
+              GitHub README badges, or connect coding agents over Streamable HTTP MCP.{" "}
+              <a href="/docs" className="font-semibold text-ember hover:underline">
+                Interactive API Docs →
+              </a>
             </p>
           </div>
 
@@ -595,6 +626,173 @@ export function DeveloperEcosystemSection({
           </div>
         )}
 
+        {tab === "hygiene" && (
+          <div role="tabpanel" aria-label="Free Hygiene Check" className="mt-6 space-y-5">
+            <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-foreground">
+                    Live Passive DNS &amp; <code className="font-mono">security.txt</code> Audit
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Checks public DoH (<code className="font-mono">DMARC</code>,{" "}
+                    <code className="font-mono">SPF</code>, <code className="font-mono">CAA</code>,{" "}
+                    <code className="font-mono">DNSSEC</code>) &amp;{" "}
+                    <code className="font-mono">/.well-known/security.txt</code> — zero paid
+                    credits.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {HYGIENE_PRESETS.map((presetDomain) => (
+                    <button
+                      key={presetDomain}
+                      type="button"
+                      onClick={() => {
+                        setHygieneDomain(presetDomain);
+                        hygieneMutation.mutate(presetDomain);
+                      }}
+                      className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
+                    >
+                      {presetDomain}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  hygieneMutation.mutate(undefined);
+                }}
+                className="flex flex-col gap-2 sm:flex-row"
+              >
+                <label className="flex-1 text-xs font-medium text-foreground">
+                  <span className="sr-only">Domain to check hygiene</span>
+                  <input
+                    type="text"
+                    value={hygieneDomain}
+                    onChange={(e) => setHygieneDomain(e.target.value)}
+                    placeholder="stripe.com"
+                    className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={hygieneMutation.isPending}
+                  className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+                >
+                  {hygieneMutation.isPending ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Globe className="size-3.5" aria-hidden="true" />
+                  )}
+                  Run free DNS &amp; security.txt check
+                </button>
+              </form>
+            </div>
+
+            {hygieneError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-cooked/30 bg-cooked/10 px-3 py-2 text-xs text-cooked"
+              >
+                {hygieneError}
+              </p>
+            )}
+
+            {hygieneData && (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 rounded-xl border border-border bg-background/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {hygieneData.domain} · {hygieneData.cached ? "Cached (10m)" : "Live passive"}{" "}
+                      check
+                    </p>
+                    <p className="mt-0.5 text-sm text-foreground">
+                      {hygieneData.metric.explanation}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-left sm:text-right">
+                    <span
+                      className="font-mono text-3xl font-bold tabular-nums"
+                      style={{
+                        color:
+                          hygieneData.metric.score !== null
+                            ? heat(hygieneData.metric.score)
+                            : undefined,
+                      }}
+                    >
+                      {hygieneData.metric.score !== null ? hygieneData.metric.score : "—"}
+                    </span>
+                    <span className="ml-1 font-mono text-xs text-muted-foreground">/100</span>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  {hygieneData.remediations.map((item) => {
+                    const pillClass =
+                      item.status === "pass"
+                        ? "bg-fresh/15 text-fresh"
+                        : item.status === "warn"
+                          ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          : item.status === "fail"
+                            ? "bg-cooked/15 text-cooked"
+                            : "bg-muted text-muted-foreground";
+                    const snippetId = `hyg-${hygieneData.domain}-${item.check}`;
+                    return (
+                      <div
+                        key={item.check}
+                        className="flex flex-col justify-between rounded-xl border border-border bg-background/60 p-3.5 text-xs"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-foreground">
+                              {item.check}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${pillClass}`}
+                            >
+                              {item.status}
+                              {item.pointsLost > 0 ? ` · +${item.pointsLost} pts` : ""}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 font-semibold text-foreground">{item.title}</p>
+                          <p className="mt-1 text-muted-foreground">{item.recommendation}</p>
+                        </div>
+
+                        {item.snippet && (
+                          <div className="mt-3 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                                Recommended record / file
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void copySnippet(snippetId, item.snippet!)}
+                                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-ember hover:underline"
+                              >
+                                {copiedId === snippetId ? (
+                                  <Check className="size-3 text-fresh" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="size-3" aria-hidden="true" />
+                                )}
+                                {copiedId === snippetId ? "Copied" : "Copy fix"}
+                              </button>
+                            </div>
+                            <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-muted-foreground">
+                              {item.snippet}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {tab === "badges" && (
           <div
             role="tabpanel"
@@ -741,6 +939,12 @@ export function DeveloperEcosystemSection({
                 {mcpConfigJson}
               </pre>
               <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
+                <a
+                  href="/docs"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-foreground hover:border-ember"
+                >
+                  Interactive API Docs
+                </a>
                 <a
                   href="/openapi.json"
                   target="_blank"

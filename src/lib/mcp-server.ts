@@ -1,5 +1,6 @@
 import { companyCohortBadges } from "./company-badges";
 import type { PublicFeedData } from "./feeds";
+import type { LiveHygieneAuditResponse } from "./hygiene.server";
 import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
 import type { LookupResponse } from "./boomer.server";
 import { evidenceSummary } from "./scoring";
@@ -26,6 +27,7 @@ export type McpServerDependencies = {
   ) => Promise<
     { ok: true; audit: StackAuditResult } | { ok: false; code: string; message: string }
   >;
+  runLiveHygieneAudit: (rawDomain: string) => Promise<LiveHygieneAuditResponse>;
 };
 
 export const MCP_TOOLS = [
@@ -140,6 +142,22 @@ export const MCP_TOOLS = [
         failOnUnscored: {
           type: "boolean",
           description: "Fail domains that are not cached/scored yet (default false).",
+        },
+      },
+    },
+  },
+  {
+    name: "check_domain_hygiene",
+    description:
+      "Run a free passive DNS-over-HTTPS (DMARC, SPF, CAA, DNSSEC AD bit) and RFC 9116 /.well-known/security.txt hygiene check for any public domain, returning 0-100 penalty score and copy-paste remediation snippets. Zero paid credits.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          description: "Target public domain, e.g. 'stripe.com' or 'openai.com'.",
         },
       },
     },
@@ -393,6 +411,23 @@ export async function handleMcpJsonRpc(
         jsonrpc: "2.0",
         id,
         result: toolText(auditRes.audit),
+      };
+    }
+
+    if (toolName === "check_domain_hygiene") {
+      const rawDomain = typeof args["domain"] === "string" ? args["domain"] : "";
+      const hygieneRes = await deps.runLiveHygieneAudit(rawDomain);
+      if (!hygieneRes.ok) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText({ error: hygieneRes.message }, true),
+        };
+      }
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: toolText({ passive: true, ...hygieneRes.audit }),
       };
     }
 

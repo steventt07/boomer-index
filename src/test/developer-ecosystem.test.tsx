@@ -4,6 +4,47 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeveloperEcosystemSection } from "@/components/developer-ecosystem";
 
 const mocks = vi.hoisted(() => ({
+  checkDomainHygiene: vi.fn(async ({ data }: { data: { domain: string } }) => ({
+    ok: true as const,
+    audit: {
+      domain: data.domain || "anthropic.com",
+      cached: false,
+      checkedAt: "2026-12-09T18:00:00Z",
+      metric: {
+        key: "hygiene" as const,
+        name: "Email & web hygiene",
+        baseWeight: 15,
+        usedWeight: 15,
+        score: 25,
+        noData: false,
+        explanation: "DMARC monitor-only; SPF enforces -all.",
+        signals: [],
+      },
+      records: {
+        dmarc: { policy: "none" as const, raw: "v=DMARC1; p=none" },
+        spf: { policy: "strict" as const, raw: "v=spf1 -all" },
+        caa: { count: 1, issuers: ["letsencrypt.org"] },
+        dnssec: true,
+        securityTxt: {
+          status: "valid" as const,
+          expiresAt: "2028-01-01T00:00:00.000Z",
+          hasContact: true,
+          hasCanonical: true,
+        },
+      },
+      remediations: [
+        {
+          check: "DMARC" as const,
+          status: "fail" as const,
+          pointsLost: 25,
+          maxPoints: 35,
+          title: "DMARC in monitor-only mode (p=none)",
+          recommendation: "Publish p=reject.",
+          snippet: `_dmarc.${data.domain || "anthropic.com"} TXT "v=DMARC1; p=reject"`,
+        },
+      ],
+    },
+  })),
   auditVendorStack: vi.fn(async () => ({
     ok: true as const,
     audit: {
@@ -87,6 +128,10 @@ vi.mock("@/lib/stack-audit.functions", () => ({
   auditVendorStack: mocks.auditVendorStack,
 }));
 
+vi.mock("@/lib/hygiene.functions", () => ({
+  checkDomainHygiene: mocks.checkDomainHygiene,
+}));
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -155,16 +200,24 @@ describe("DeveloperEcosystemSection", () => {
     expect(textarea.value).toBe("supabase.com, openai.com");
   });
 
-  it("switches across Badges & CI Gate and AI Agents & MCP tabs with live snippets", () => {
+  it("switches across Free Hygiene Check, Badges & CI Gate, and AI Agents & MCP tabs with live results", async () => {
     renderStudio("anthropic.com");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Free Hygiene Check" }));
+    fireEvent.click(screen.getByRole("button", { name: /Run free DNS & security\.txt check/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/DMARC in monitor-only mode/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/_dmarc\.anthropic\.com TXT "v=DMARC1; p=reject"/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Badges & CI Gate" }));
     expect(screen.getAllByText(/steventt07\/boomer-index@main/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByAltText("Boomer Index badge for anthropic.com")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "AI Agents & MCP" }));
-    expect(screen.getByText("Available MCP Tools (5)")).toBeInTheDocument();
+    expect(screen.getByText("Available MCP Tools (6)")).toBeInTheDocument();
     expect(screen.getByText("audit_vendor_stack")).toBeInTheDocument();
+    expect(screen.getByText("check_domain_hygiene")).toBeInTheDocument();
     expect(screen.getByText(/\/api\/public\/mcp/)).toBeInTheDocument();
   });
 });

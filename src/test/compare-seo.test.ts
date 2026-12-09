@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildComparePageHead,
+  COMPARE_PRESETS,
+  compareDeltaHeadline,
+  comparePagePath,
+} from "@/lib/compare-seo";
+import type { BoomerResult } from "@/lib/scoring";
+import { buildCompareCardSvg, buildUnscoredCompareCardSvg } from "@/lib/share-card";
+
+function makeResult(
+  name: string,
+  domain: string,
+  score: number | null,
+  incomplete = false,
+): BoomerResult {
+  return {
+    company: { name, domain, logo: null },
+    industry: "AI Labs",
+    score,
+    incomplete,
+    methodVersion: "v8-hygiene-kev",
+    researchedAt: "2026-12-09T12:00:00Z",
+    cached: true,
+    missingMetrics: [],
+    metrics: [
+      {
+        key: "security",
+        name: "Security posture",
+        baseWeight: 40,
+        usedWeight: 40,
+        score: score ?? 10,
+        noData: false,
+        explanation: "Clean.",
+        signals: [{ text: "SEC clean", sourceUrl: `https://${domain}/security` }],
+      },
+      {
+        key: "hygiene",
+        name: "Email & web hygiene",
+        baseWeight: 15,
+        usedWeight: 15,
+        score: 0,
+        noData: false,
+        explanation: "Strict DMARC.",
+        signals: [],
+      },
+    ],
+  };
+}
+
+describe("compare SEO and VS SVG card helpers", () => {
+  it("normalizes canonical compare paths and computes delta headlines", () => {
+    expect(COMPARE_PRESETS.length).toBeGreaterThanOrEqual(4);
+    expect(comparePagePath("https://www.OpenAI.com/docs", "anthropic.com")).toBe(
+      "/compare?a=openai.com&b=anthropic.com",
+    );
+
+    const a = makeResult("Anthropic", "anthropic.com", 14);
+    const b = makeResult("OpenAI", "openai.com", 32);
+    expect(compareDeltaHeadline(a, b)).toBe("Anthropic is 18 pts fresher than OpenAI.");
+    expect(compareDeltaHeadline(a, makeResult("Clone", "clone.com", 14))).toBe(
+      "Anthropic and Clone are tied at 14/100.",
+    );
+    expect(compareDeltaHeadline(a, makeResult("Partial", "partial.com", null, true))).toContain(
+      "lack enough public security data",
+    );
+  });
+
+  it("builds dynamic compare OG head metadata pointing to /api/public/compare-card", () => {
+    const a = makeResult("Anthropic", "anthropic.com", 14);
+    const b = makeResult("OpenAI", "openai.com", 32);
+    const head = buildComparePageHead(
+      "anthropic.com",
+      "openai.com",
+      a,
+      b,
+      "https://boomerindex.com/",
+    );
+    expect(head.title).toContain("Anthropic (14/100) vs OpenAI (32/100)");
+    expect(head.canonicalUrl).toBe("https://boomerindex.com/compare?a=anthropic.com&b=openai.com");
+    expect(head.imageUrl).toBe(
+      "https://boomerindex.com/api/public/compare-card?a=anthropic.com&b=openai.com",
+    );
+
+    const emptyHead = buildComparePageHead(null, null, null, null);
+    expect(emptyHead.canonicalUrl).toBe("https://boomerindex.com/compare");
+    expect(emptyHead.imageUrl).toContain("/api/public/compare-card?a=openai.com&b=anthropic.com");
+  });
+
+  it("renders valid 1200x630 VS and fallback SVGs with XML escaping", () => {
+    const a = makeResult("Acme & Co <1>", "acme.test", 18);
+    const b = makeResult("Beta Cloud", "beta.test", 45);
+    const svg = buildCompareCardSvg(a, b, { theme: "dark" });
+    expect(svg).toContain('width="1200" height="630"');
+    expect(svg).toContain("Acme &amp; Co &lt;1&gt;");
+    expect(svg).toContain("Beta Cloud");
+    expect(svg).toContain("VS");
+    expect(svg).toContain("Security posture");
+
+    const fallback = buildUnscoredCompareCardSvg("acme<1>.test", "beta.test");
+    expect(fallback).toContain("Awaiting cached scores");
+    expect(fallback).not.toContain("<1>");
+  });
+});

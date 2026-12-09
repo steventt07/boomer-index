@@ -638,6 +638,8 @@ function Index() {
               <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
             )}
             <a href="#methodology" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">How we score</a>
+            <a href="/compare" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Compare</a>
+            <a href="/docs" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">API Docs</a>
             <a
               href="https://github.com/steventt07/boomer-index"
               target="_blank"

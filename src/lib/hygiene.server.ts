@@ -8,9 +8,37 @@ import {
   type DohTxtResult,
   type HygieneOfficialRecords,
 } from "./hygiene";
+import { buildHygieneRemediation, type HygieneRemediationItem } from "./hygiene-fixes";
+import { scoreHygiene, type Metric } from "./scoring";
+import { normalizePublicDomain } from "./trust-policy";
 
 const DOH_TIMEOUT_MS = 4_000;
 const SECURITY_TXT_TIMEOUT_MS = 4_000;
+const HYGIENE_CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_HYGIENE_CACHE = 500;
+
+export type LiveHygieneAudit = {
+  domain: string;
+  cached: boolean;
+  checkedAt: string;
+  metric: Metric;
+  records: HygieneOfficialRecords;
+  remediations: HygieneRemediationItem[];
+};
+
+export type LiveHygieneAuditResponse =
+  { ok: true; audit: LiveHygieneAudit } | { ok: false; code: "invalid_domain"; message: string };
+
+type HygieneCacheEntry = {
+  expiresAtMs: number;
+  audit: LiveHygieneAudit;
+};
+
+const hygieneCache = new Map<string, HygieneCacheEntry>();
+
+export function clearLiveHygieneCacheForTest(): void {
+  hygieneCache.clear();
+}
 
 async function fetchDohJson(name: string, rrtype: "TXT" | "CAA"): Promise<unknown | null> {
   const encodedName = encodeURIComponent(name);
@@ -92,4 +120,59 @@ export async function fetchHygieneRecords(
     dnssec: apexTxt.ok ? apexTxt.ad : null,
     securityTxt,
   };
+}
+
+export async function runLiveHygieneAudit(
+  rawDomain: string,
+  now = new Date(),
+): Promise<LiveHygieneAuditResponse> {
+  const domain = normalizePublicDomain(rawDomain);
+  if (!domain) {
+    return {
+      ok: false,
+      code: "invalid_domain",
+      message: "Enter a valid public domain, e.g. stripe.com.",
+    };
+  }
+
+  const nowMs = now.getTime();
+  const hit = hygieneCache.get(domain);
+  if (hit && hit.expiresAtMs > nowMs) {
+    hygieneCache.delete(domain);
+    hygieneCache.set(domain, hit);
+    return {
+      ok: true,
+      audit: {
+        ...hit.audit,
+        cached: true,
+      },
+    };
+  }
+
+  const records = await fetchHygieneRecords(domain, now);
+  const metric = scoreHygiene(records, domain);
+  const remediations = buildHygieneRemediation(domain, records, now);
+  const audit: LiveHygieneAudit = {
+    domain,
+    cached: false,
+    checkedAt: now.toISOString(),
+    metric,
+    records,
+    remediations,
+  };
+
+  if (!metric.noData) {
+    if (hygieneCache.has(domain)) {
+      hygieneCache.delete(domain);
+    } else if (hygieneCache.size >= MAX_HYGIENE_CACHE) {
+      const oldestKey = hygieneCache.keys().next().value;
+      if (oldestKey) hygieneCache.delete(oldestKey);
+    }
+    hygieneCache.set(domain, {
+      expiresAtMs: nowMs + HYGIENE_CACHE_TTL_MS,
+      audit,
+    });
+  }
+
+  return { ok: true, audit };
 }
