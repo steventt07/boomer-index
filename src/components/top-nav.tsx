@@ -10,12 +10,9 @@ type NavLink = {
 
 const BASE_NAV_LINKS: readonly NavLink[] = [
   { href: "#rankings", id: "rankings", label: "Rankings" },
-  { href: "#index", id: "index", label: "Index" },
   { href: "#board", id: "board", label: "Board" },
   { href: "#feed", id: "feed", label: "Daily Hacks" },
   { href: "#supply-chain", id: "supply-chain", label: "Blast Radius" },
-  { href: "#developers", id: "developers", label: "API & Tools" },
-  { href: "#methodology", id: "methodology", label: "How we score" },
   { href: "/compare", id: "page-compare", label: "Compare" },
   { href: "/docs", id: "page-docs", label: "Docs" },
 ];
@@ -23,9 +20,9 @@ const BASE_NAV_LINKS: readonly NavLink[] = [
 function buildNavLinks(showDeepResearchNav: boolean): NavLink[] {
   if (!showDeepResearchNav) return [...BASE_NAV_LINKS];
   return [
-    ...BASE_NAV_LINKS.slice(0, 6),
+    ...BASE_NAV_LINKS.slice(0, 4),
     { href: "#deep-research", id: "deep-research", label: "Deep Research" },
-    ...BASE_NAV_LINKS.slice(6),
+    ...BASE_NAV_LINKS.slice(4),
   ];
 }
 
@@ -127,7 +124,7 @@ export function TopNav({
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "location" : undefined}
-                  className={`inline-flex items-center gap-1.5 border-b-2 px-2 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  className={`inline-flex items-center gap-1.5 border-b-[1.5px] px-2 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
                     active
                       ? "border-foreground font-semibold text-foreground"
                       : "border-transparent font-medium text-muted-foreground hover:border-border hover:text-foreground"

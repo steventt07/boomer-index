@@ -118,7 +118,7 @@ function StatusFilterGroup({
           onClick={() => onChange(option.value)}
           className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
             value === option.value
-              ? "paper-btn-ink font-semibold"
+              ? "paper-btn font-semibold text-foreground"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -271,7 +271,7 @@ function CohortPanel({
                 onClick={() => setSort(option.value)}
                 className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
                   sort === option.value
-                    ? "paper-btn-ink font-semibold"
+                    ? "paper-btn font-semibold text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -624,7 +624,7 @@ function Fortune500Panel({
                 onClick={() => setSort(option.value)}
                 className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
                   sort === option.value
-                    ? "paper-btn-ink font-semibold"
+                    ? "paper-btn font-semibold text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -894,19 +894,13 @@ export function CohortRankings({
   return (
     <section
       id="rankings"
-      className="mt-12 scroll-mt-28 md:scroll-mt-24"
+      className="mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
       aria-labelledby={`${baseId}-title`}
     >
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-            Section I · Cohort Ledger
-          </p>
-          <h2 id={`${baseId}-title`} className="mt-0.5 font-display text-2xl font-bold sm:text-3xl">
-            Company Rankings
-          </h2>
-        </div>
+        <h2 id={`${baseId}-title`} className="font-display text-2xl font-bold sm:text-3xl">
+          Company Rankings
+        </h2>
         <p className="text-xs text-muted-foreground">
           Compare cohort averages across AI labs, YC alumni, and Fortune 500
         </p>
@@ -935,7 +929,7 @@ export function CohortRankings({
               onClick={() => setTab(item.id)}
               onKeyDown={(event) => handleTabKeyDown(event, idx)}
               className={`paper-clipping flex flex-col justify-between rounded-sm p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-3.5 ${
-                active ? "border-t-2 border-t-foreground shadow-sm" : "opacity-85 hover:opacity-100"
+                active ? "border-t-2 border-t-foreground shadow-sm" : "hover:border-foreground/35"
               }`}
             >
               <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
@@ -944,21 +938,21 @@ export function CohortRankings({
                 </span>
                 {item.average !== null ? (
                   <span
-                    className="rounded-full border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums sm:px-2 sm:text-xs"
+                    className="rounded-xs border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums sm:px-2 sm:text-xs"
                     style={{ color: heat(item.average) }}
                   >
                     {item.average} mean
                   </span>
                 ) : (
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:px-2 sm:text-[11px]">
+                  <span className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:px-2 sm:text-[11px]">
                     Pending
                   </span>
                 )}
               </div>
               <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:items-center sm:gap-2">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted sm:flex-1">
+                <div className="h-1.5 w-full overflow-hidden rounded-xs bg-muted sm:flex-1">
                   <div
-                    className="h-full rounded-full bg-primary transition-[width]"
+                    className="h-full rounded-xs bg-primary transition-[width]"
                     style={{ width: `${pct}%` }}
                   />
                 </div>

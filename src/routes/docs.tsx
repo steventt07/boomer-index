@@ -565,7 +565,6 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
         </section>
 
         <section aria-labelledby="quickstart-heading" className="paper-sheet rounded-sm p-5 sm:p-6">
-          <div className="paper-rule-double mb-4" aria-hidden="true" />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2
@@ -594,7 +593,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                   onClick={() => setSnippetLang(lang)}
                   className={`rounded-xs px-2.5 py-1 text-xs font-semibold transition ${
                     snippetLang === lang
-                      ? "paper-btn-ink"
+                      ? "paper-btn text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -624,7 +623,6 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
         </section>
 
         <section aria-labelledby="mcp-ref-heading" className="paper-sheet rounded-sm p-5 sm:p-6">
-          <div className="paper-rule-double mb-4" aria-hidden="true" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2
@@ -654,7 +652,6 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
           aria-labelledby="methodology-spec-heading"
           className="paper-sheet rounded-sm p-5 sm:p-6"
         >
-          <div className="paper-rule-double mb-4" aria-hidden="true" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">

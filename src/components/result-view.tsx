@@ -135,20 +135,11 @@ export function ResultView({
         className="paper-frontpage relative overflow-hidden rounded-sm p-4 pt-6 sm:p-8 sm:pt-9"
       >
         {heroTone && (
-          <>
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1.5 border-b border-border/70"
-              style={{ backgroundColor: heroTone }}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-1.5 h-48 opacity-[0.07]"
-              style={{
-                background: `radial-gradient(ellipse 60% 70% at 50% 20%, ${heroTone}, transparent 75%)`,
-              }}
-            />
-          </>
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-0.5 border-b border-border/60"
+            style={{ backgroundColor: heroTone }}
+          />
         )}
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-12 sm:gap-4 sm:pr-0">
@@ -263,7 +254,7 @@ export function ResultView({
                 {r.score}
               </div>
               <div
-                className="paper-stamp mx-auto mt-3 inline-block -rotate-1 rounded-xs px-4 py-1.5 font-mono text-sm font-bold"
+                className="paper-stamp mx-auto mt-3 inline-block rounded-xs px-4 py-1.5 font-mono text-sm font-bold"
                 style={{
                   color: heat(r.score),
                   backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
@@ -372,17 +363,6 @@ export function ResultView({
                   >
                     {m.score}
                   </span>
-                )}
-              </div>
-              <div className="paper-meter-track mt-2 h-1.5 w-full overflow-hidden rounded-xs">
-                {!m.noData && m.score !== null && (
-                  <div
-                    className="h-full rounded-xs"
-                    style={{
-                      width: `${Math.max(4, m.score)}%`,
-                      backgroundColor: heat(m.score),
-                    }}
-                  />
                 )}
               </div>
             </a>

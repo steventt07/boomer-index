@@ -36,7 +36,7 @@ export function DailyHacksBanner({
     <div
       role="region"
       aria-label="Daily Hacks Radar"
-      className="paper-sheet mx-auto mt-5 flex max-w-3xl flex-wrap items-center justify-between gap-x-2.5 gap-y-2 rounded-sm border-y-2 border-cooked/65 px-3.5 py-2.5 text-xs sm:justify-center sm:py-2"
+      className="mx-auto mt-5 flex max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-2 border-y border-border/90 bg-card/55 px-3 py-2 text-xs sm:justify-center"
     >
       <div className="flex items-center gap-2">
         <span
@@ -46,7 +46,7 @@ export function DailyHacksBanner({
         <span className="font-display font-bold tracking-[-0.01em] text-foreground">
           Daily Hacks Radar
         </span>
-        <span className="paper-stamp rounded-xs bg-cooked/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cooked tabular-nums">
+        <span className="rounded-xs bg-cooked/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cooked tabular-nums">
           {countLabel}
         </span>
       </div>
@@ -60,7 +60,7 @@ export function DailyHacksBanner({
               <a
                 key={chipKey}
                 href="#feed"
-                className="paper-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs border border-border/80 bg-card px-2 py-1 font-medium text-foreground transition hover:border-cooked/50"
               >
                 <span className="max-w-[120px] truncate">{item.companyName}</span>
                 <span className="font-mono text-[10px] text-cooked">{originShort}</span>
@@ -76,7 +76,7 @@ export function DailyHacksBanner({
               onClick={() =>
                 item.score !== null ? onSelect(item.domain!) : onLookup(item.domain!)
               }
-              className="paper-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
+              className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs border border-border/80 bg-card px-2 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
             >
               <span className="max-w-[120px] truncate">{item.companyName}</span>
               <span className="font-mono text-[10px] text-cooked">{originShort}</span>

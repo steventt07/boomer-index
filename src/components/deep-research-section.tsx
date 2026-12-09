@@ -70,23 +70,14 @@ export function DeepResearchSection({
       aria-labelledby="deep-research-title"
       className="paper-sheet mt-12 scroll-mt-28 rounded-sm p-5 sm:p-8 md:scroll-mt-24"
     >
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="paper-stamp inline-flex items-center gap-1.5 rounded-xs bg-ember/8 px-3 py-1 font-mono text-[11px] font-bold text-ember">
-              <Sparkles className="size-3" aria-hidden="true" /> On-Demand Work Credits
-            </span>
-            <span className="rounded-xs border border-fresh/45 bg-fresh/10 px-3 py-1 font-mono text-[11px] font-semibold text-fresh">
-              0 credits for routine tracking
-            </span>
-            <span className="hidden rounded-xs border border-border bg-background/70 px-2.5 py-1 font-mono text-[11px] text-muted-foreground sm:inline-flex">
-              No forced subscription
-            </span>
-          </div>
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-ember">
+            0 credits for routine tracking · On-demand Work Credits
+          </p>
           <h2
             id="deep-research-title"
-            className="mt-3 font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl"
+            className="mt-1.5 font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl"
           >
             Deep Research &amp; Continuous Monitoring
           </h2>

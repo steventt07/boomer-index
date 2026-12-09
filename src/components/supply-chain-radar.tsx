@@ -189,7 +189,6 @@ export function SupplyChainRadar({
       className="mx-auto mt-16 max-w-5xl scroll-mt-24 px-5"
     >
       <div className="paper-sheet rounded-sm p-5 sm:p-7">
-        <div className="paper-rule-double mb-4" aria-hidden="true" />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
@@ -267,7 +266,9 @@ export function SupplyChainRadar({
                             setActiveHop(1);
                           }}
                           className={`inline-flex min-h-8 items-center gap-1.5 rounded-xs px-2.5 py-1 text-xs font-medium transition ${
-                            active ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
+                            active
+                              ? "paper-btn border-foreground/60 font-semibold text-foreground"
+                              : "paper-btn text-foreground"
                           }`}
                         >
                           <span>{v.name}</span>
@@ -288,7 +289,9 @@ export function SupplyChainRadar({
                             setActiveHop(1);
                           }}
                           className={`inline-flex min-h-8 items-center gap-1.5 rounded-xs px-2.5 py-1 text-xs font-medium transition ${
-                            active ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
+                            active
+                              ? "paper-btn border-foreground/60 font-semibold text-foreground"
+                              : "paper-btn text-foreground"
                           }`}
                         >
                           {hub.breached && (

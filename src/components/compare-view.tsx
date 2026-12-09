@@ -97,7 +97,6 @@ export function CompareView({
   if (!secondary) {
     return (
       <section aria-label="Compare companies" className="paper-sheet rounded-sm p-4 sm:p-8">
-        <div className="paper-rule-double mb-4" aria-hidden="true" />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <CompanyLogo src={primary.company.logo} name={primary.company.name} size="lg" />
@@ -224,7 +223,6 @@ export function CompareView({
 
   return (
     <section aria-label="Side-by-side comparison" className="paper-sheet rounded-sm p-4 sm:p-8">
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">

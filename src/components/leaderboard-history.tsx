@@ -33,15 +33,11 @@ export function CompositeHistory() {
     <section
       id="index"
       aria-labelledby="composite-title"
-      className="paper-sheet mt-12 min-w-0 scroll-mt-28 rounded-sm p-5 sm:p-6 md:scroll-mt-24"
+      className="paper-sheet mt-14 min-w-0 scroll-mt-28 rounded-sm p-5 sm:p-6 md:scroll-mt-24"
     >
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-            Section II · Composite Index
-          </p>
-          <h2 id="composite-title" className="mt-0.5 font-display text-2xl font-bold sm:text-3xl">
+          <h2 id="composite-title" className="font-display text-2xl font-bold sm:text-3xl">
             Index over time
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">

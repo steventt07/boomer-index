@@ -219,7 +219,9 @@ function ComparePage() {
                     navigatePair(preset.a, preset.b);
                   }}
                   className={`rounded-xs px-2.5 py-1 text-xs font-medium transition ${
-                    active ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
+                    active
+                      ? "paper-btn border-foreground/50 font-semibold text-foreground"
+                      : "paper-btn text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {preset.label}
@@ -290,7 +292,6 @@ function ComparePage() {
           </section>
         ) : bothCached && resultA && resultB ? (
           <section className="paper-sheet space-y-6 rounded-sm p-5 sm:p-7">
-            <div className="paper-rule-double mb-2" aria-hidden="true" />
             <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div>
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">

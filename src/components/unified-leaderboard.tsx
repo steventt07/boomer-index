@@ -91,17 +91,13 @@ export function UnifiedLeaderboard({
   return (
     <section
       id="board"
-      className="mt-12 scroll-mt-28 md:scroll-mt-24"
+      className="mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
       aria-labelledby="board-title"
       aria-busy={loading || pending}
     >
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-            Section III · The Board
-          </p>
-          <h2 id="board-title" className="mt-0.5 font-display text-2xl font-bold sm:text-3xl">
+          <h2 id="board-title" className="font-display text-2xl font-bold sm:text-3xl">
             The board
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -137,7 +133,7 @@ export function UnifiedLeaderboard({
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
                 className={`min-h-10 rounded-xs px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 ${
                   active
-                    ? "paper-btn-ink font-semibold"
+                    ? "paper-btn font-semibold text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >

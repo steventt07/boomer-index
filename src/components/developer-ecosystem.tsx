@@ -255,7 +255,6 @@ export function DeveloperEcosystemSection({
       className="mx-auto mt-12 max-w-5xl scroll-mt-24 px-5"
     >
       <div className="paper-sheet rounded-sm p-5 sm:p-7">
-        <div className="paper-rule-double mb-4" aria-hidden="true" />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
@@ -292,7 +291,9 @@ export function DeveloperEcosystemSection({
                   aria-selected={selected}
                   onClick={() => setTab(id)}
                   className={`inline-flex min-h-9 items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition ${
-                    selected ? "paper-btn-ink" : "text-muted-foreground hover:text-foreground"
+                    selected
+                      ? "paper-btn text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Icon className="size-3.5" aria-hidden="true" />

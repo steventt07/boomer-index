@@ -399,96 +399,43 @@ function Index() {
       />
 
       <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-4 pb-14 sm:px-6 sm:pt-7 sm:pb-20">
-        <div className="paper-frontpage relative overflow-hidden rounded-sm px-4 py-6 sm:px-9 sm:py-9">
-          <div className="paper-rule-double mb-4 sm:mb-5" aria-hidden="true" />
-          <header>
-            <div className="grid items-center gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_10rem]">
-              <div className="hidden rounded-xs border border-border bg-background/55 px-2.5 py-2 text-center shadow-[inset_0_1px_0_var(--paper-edge)] sm:block">
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Public Signals
-                </p>
-                <p className="mt-0.5 font-editorial text-xs font-medium text-foreground">
-                  100% Public Sources
-                </p>
-                <p className="font-mono text-[10px] text-muted-foreground">Zero Active Scans</p>
-              </div>
+        <div className="paper-frontpage relative overflow-hidden rounded-sm px-5 py-7 sm:px-10 sm:py-11">
+          <div className="paper-rule-double mb-6" aria-hidden="true" />
+          <header className="text-center">
+            <h1 className="font-display text-4xl leading-none font-bold tracking-[-0.03em] text-foreground sm:text-6xl">
+              Boomer <span className="text-ember">Index</span>
+            </h1>
+            <p className="font-editorial mx-auto mt-2.5 max-w-lg text-base italic text-muted-foreground sm:text-lg">
+              How cooked is their stack? Public signals, real sources.
+            </p>
 
-              <div className="text-center">
-                <div className="inline-flex items-center justify-center gap-2">
-                  <img
-                    src="/favicon.svg"
-                    alt=""
-                    width={32}
-                    height={32}
-                    className="size-7 shrink-0 sm:size-8"
-                  />
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    Est. 2026 · Software Stack Ledger
-                  </span>
-                </div>
-                <h1 className="mt-1.5 font-display text-4xl leading-[0.98] font-black tracking-[-0.03em] text-foreground sm:text-6xl">
-                  Boomer <span className="text-ember">Index</span>
-                </h1>
-                <p className="font-editorial mx-auto mt-2 max-w-lg text-base italic text-muted-foreground sm:text-lg">
-                  How cooked is their stack? Public signals, real sources.
-                </p>
-              </div>
-
-              <div className="hidden rounded-xs border border-border bg-background/55 px-2.5 py-2 text-center shadow-[inset_0_1px_0_var(--paper-edge)] sm:block">
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Methodology
-                </p>
-                <p className="mt-0.5 font-mono text-xs font-semibold text-foreground">
-                  {CURRENT_METHOD_VERSION}
-                </p>
-                <p className="font-mono text-[10px] text-muted-foreground">Deterministic Ledger</p>
-              </div>
-            </div>
-
-            <div className="paper-rule-thin mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 py-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground sm:mt-5 sm:justify-between sm:text-[11px]">
+            <div className="paper-rule-thin mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 py-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground sm:justify-between">
               <span>{feed.lastUpdatedAt ? displayDate(feed.lastUpdatedAt) : "LIVE EDITION"}</span>
-              <span className="font-semibold text-foreground/85">In an era of mass breaches</span>
-              <span className="sm:hidden">{CURRENT_METHOD_VERSION}</span>
               <span>{totalScoredCompanies} scored companies</span>
-            </div>
-
-            <div className="mx-auto mt-4 max-w-xl sm:mt-5">
-              <CookedScale />
+              <span>{CURRENT_METHOD_VERSION}</span>
             </div>
           </header>
 
-          <CompanySearch
-            query={query}
-            onQueryChange={setQuery}
-            onSubmitQuery={lookupCompany}
-            onSelectCached={openCached}
-            busy={busy}
-            pendingLive={m.isPending}
-            searchIndex={searchIndex}
-            recentSearches={recentSearches}
-            onClearRecent={() => {
-              clearRecentSearches();
-              setRecentSearches([]);
-            }}
-            inputRef={searchInputRef}
-          />
+          <div className="mt-6">
+            <CompanySearch
+              query={query}
+              onQueryChange={setQuery}
+              onSubmitQuery={lookupCompany}
+              onSelectCached={openCached}
+              busy={busy}
+              pendingLive={m.isPending}
+              searchIndex={searchIndex}
+              recentSearches={recentSearches}
+              onClearRecent={() => {
+                clearRecentSearches();
+                setRecentSearches([]);
+              }}
+              inputRef={searchInputRef}
+            />
+          </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-center font-mono text-[11px] tabular-nums">
-            <span className="inline-flex items-center rounded-xs border border-fresh/45 bg-fresh/10 px-2.5 py-1 font-semibold text-fresh shadow-[inset_0_1px_0_var(--paper-edge)]">
-              {totalScoredCompanies} scored companies
-            </span>
-            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
-              {cohorts.aiLabs.coverage.scored}/{cohorts.aiLabs.coverage.total} AI Labs
-            </span>
-            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
-              {cohorts.yc.coverage.scored}/{cohorts.yc.coverage.total} YC
-            </span>
-            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
-              {fortune500.coverage.scored}/{fortune500.coverage.total} Fortune 500
-            </span>
-            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
-              100% public sources
-            </span>
+          <div className="mx-auto mt-6 max-w-xl">
+            <CookedScale />
           </div>
         </div>
 
@@ -724,61 +671,55 @@ function CookedScale({ score }: { score?: number | null }) {
 
   return (
     <div>
-      <div className="paper-well rounded-sm p-2 sm:p-2.5">
-        <ol className="grid grid-cols-5 gap-1 sm:gap-1.5" aria-label="Cooked levels">
-          {COOKED_LEVELS.map((l) => {
-            const isActive = activeName === l.name;
-            return (
-              <li key={l.name} className="min-w-0">
-                <button
-                  type="button"
-                  aria-label={`${l.name} (${l.min}–${l.max})`}
-                  aria-pressed={pinned === l.name}
-                  onMouseEnter={() => setHovered(l.name)}
-                  onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(l.name)}
-                  onBlur={() => setHovered(null)}
-                  onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
-                  className={`min-h-11 w-full rounded-xs p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
-                    isActive
-                      ? "paper-btn text-foreground ring-1 ring-foreground/25"
-                      : "hover:bg-card/55"
+      <ol className="grid grid-cols-5 gap-1 sm:gap-1.5" aria-label="Cooked levels">
+        {COOKED_LEVELS.map((l) => {
+          const isActive = activeName === l.name;
+          return (
+            <li key={l.name} className="min-w-0">
+              <button
+                type="button"
+                aria-label={`${l.name} (${l.min}–${l.max})`}
+                aria-pressed={pinned === l.name}
+                onMouseEnter={() => setHovered(l.name)}
+                onMouseLeave={() => setHovered(null)}
+                onFocus={() => setHovered(l.name)}
+                onBlur={() => setHovered(null)}
+                onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
+                className={`min-h-11 w-full rounded-xs border p-1.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  isActive
+                    ? "paper-btn border-foreground/40 text-foreground"
+                    : "border-transparent hover:border-border/80 hover:bg-muted/40"
+                }`}
+              >
+                <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
+                  {l.emoji}
+                </span>
+                <div
+                  className={isActive ? "h-2.5 rounded-xs transition-[height]" : "h-1.5 rounded-xs transition-[height]"}
+                  style={{
+                    backgroundColor: heat((l.min + l.max) / 2),
+                    opacity: activeName && !isActive ? 0.35 : 1,
+                    outline: isActive ? "1.5px solid var(--color-foreground)" : "none",
+                    outlineOffset: "1px",
+                  }}
+                />
+                <p
+                  className={`mt-1.5 truncate text-[10px] font-semibold leading-tight sm:text-[11px] ${
+                    isActive ? "text-foreground" : "text-muted-foreground"
                   }`}
+                  title={l.name}
                 >
-                  <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
-                    {l.emoji}
-                  </span>
-                  <div
-                    className={
-                      isActive
-                        ? "h-3 rounded-xs shadow-[inset_0_1px_0_oklch(1_0_0/0.35)] transition-[height]"
-                        : "h-2 rounded-xs shadow-[inset_0_1px_0_oklch(1_0_0/0.25)] transition-[height]"
-                    }
-                    style={{
-                      backgroundColor: heat((l.min + l.max) / 2),
-                      opacity: activeName && !isActive ? 0.35 : 1,
-                      outline: isActive ? "1.5px solid var(--color-foreground)" : "none",
-                      outlineOffset: "1px",
-                    }}
-                  />
-                  <p
-                    className={`mt-1.5 truncate text-[10px] font-semibold leading-tight sm:text-[11px] ${
-                      isActive ? "text-foreground" : "text-muted-foreground"
-                    }`}
-                    title={l.name}
-                  >
-                    <span className="hidden sm:inline">{l.name}</span>
-                    <span className="sm:hidden">{l.short}</span>
-                  </p>
-                  <p className="truncate font-mono text-[10px] text-muted-foreground">
-                    {l.min}–{l.max}
-                  </p>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+                  <span className="hidden sm:inline">{l.name}</span>
+                  <span className="sm:hidden">{l.short}</span>
+                </p>
+                <p className="truncate font-mono text-[10px] text-muted-foreground">
+                  {l.min}–{l.max}
+                </p>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
       <p className="font-editorial mt-2 min-h-5 text-center text-xs italic text-muted-foreground">
         {inspected ? (
           <>
@@ -814,17 +755,13 @@ function SecuritySummaryCard() {
 
   return (
     <section
-      className="paper-sheet mt-5 rounded-sm p-4 sm:p-6"
+      className="paper-sheet mt-5 rounded-sm p-5 sm:p-6"
       aria-labelledby="f500-summary-title"
       aria-busy={m.isPending}
     >
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-            Editor&apos;s Briefing
-          </p>
-          <h3 id="f500-summary-title" className="mt-0.5 flex items-center gap-2 font-display text-xl font-bold tracking-[-0.015em]">
+          <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-bold tracking-[-0.015em]">
             <Sparkles className="size-4 shrink-0 text-ember" aria-hidden="true" /> What the security
             signals say
           </h3>
@@ -912,13 +849,8 @@ function SecuritySummaryCard() {
 function HowWeScore() {
   return (
     <details id="methodology" className="paper-sheet group mt-10 scroll-mt-28 rounded-sm p-4 sm:p-5 md:scroll-mt-24">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3">
-        <span>
-          <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-            Colophon &amp; Scoring Methodology
-          </span>
-          <span className="font-display text-xl font-bold text-foreground">How we score</span>
-        </span>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-display text-xl font-bold text-foreground">
+        How we score
         <ChevronDown className="size-5 shrink-0 transition group-open:rotate-180" />
       </summary>
       <div className="mt-4 space-y-3 text-sm text-muted-foreground">
@@ -1025,11 +957,7 @@ function FeedbackForm() {
       aria-labelledby="feedback-title"
       className="paper-sheet mx-auto mt-12 max-w-xl rounded-sm p-5 sm:p-6"
     >
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
-      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-        Letters to the Editor
-      </p>
-      <h2 id="feedback-title" className="mt-0.5 font-display text-2xl font-bold">
+      <h2 id="feedback-title" className="font-display text-2xl font-bold">
         Got feedback?
       </h2>
       <p className="font-editorial mt-1 text-sm text-muted-foreground">

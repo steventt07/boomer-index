@@ -167,7 +167,6 @@ function CompanyReportPage() {
                 aria-labelledby="hub-blast-radius-title"
                 className="paper-sheet rounded-sm p-5"
               >
-                <div className="paper-rule-double mb-4" aria-hidden="true" />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">

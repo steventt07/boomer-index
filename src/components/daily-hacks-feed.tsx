@@ -150,14 +150,14 @@ export function DailyHacksFeed({
   };
 
   return (
-    <section id="feed" className="mt-12 scroll-mt-28 md:scroll-mt-24" aria-labelledby="feed-title">
-      <div className="paper-rule-double mb-4" aria-hidden="true" />
+    <section
+      id="feed"
+      className="mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+      aria-labelledby="feed-title"
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-            Section IV · Breach Wire
-          </p>
-          <h2 id="feed-title" className="mt-0.5 font-display text-2xl font-bold sm:text-3xl">
+          <h2 id="feed-title" className="font-display text-2xl font-bold sm:text-3xl">
             Daily hacks &amp; live threat radar
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -197,7 +197,9 @@ export function DailyHacksFeed({
                 }}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
                 className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-xs px-1.5 py-1.5 text-center text-[11px] leading-tight font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
-                  active ? "paper-btn-ink" : "text-muted-foreground hover:text-foreground"
+                  active
+                    ? "paper-btn text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {t.id === "hack" && (
@@ -213,7 +215,7 @@ export function DailyHacksFeed({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
-          <span className="paper-stamp inline-flex items-center gap-1 rounded-xs bg-cooked/8 px-2.5 py-0.5 text-cooked">
+          <span className="inline-flex items-center gap-1 rounded-xs border border-cooked/35 bg-cooked/8 px-2 py-0.5 text-cooked">
             <ShieldAlert className="size-3" aria-hidden="true" />
             {hacks7d > 0 ? `${hacks7d} hacks (7d)` : `${hacks90d} hacks (90d)`}
           </span>
