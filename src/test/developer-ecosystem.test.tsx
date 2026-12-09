@@ -1,0 +1,144 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DeveloperEcosystemSection } from "@/components/developer-ecosystem";
+
+const mocks = vi.hoisted(() => ({
+  auditVendorStack: vi.fn(async () => ({
+    ok: true as const,
+    audit: {
+      requestedCount: 2,
+      scoredCount: 2,
+      unscoredCount: 0,
+      passCount: 1,
+      failCount: 1,
+      breachedCount: 1,
+      overallPass: false,
+      stackScore: 51,
+      worstScore: 88,
+      worstDomain: "okta.com",
+      policy: {
+        maxScore: 60,
+        blockBreached: true,
+        blockCriticalSubprocessor: false,
+        allowIncomplete: false,
+        failOnUnscored: false,
+      },
+      vendors: [
+        {
+          scored: true as const,
+          domain: "stripe.com",
+          companyName: "Stripe",
+          pass: true,
+          score: 14,
+          incomplete: false,
+          verdict: "Fresh",
+          breached: false,
+          methodVersion: "v8-hygiene-kev",
+          researchedAt: "2026-12-09T18:00:00Z",
+          reasons: [],
+          subprocessorCount: 4,
+          subprocessorPenaltyPoints: 0,
+          breachedSubprocessors: [],
+          reportUrl: "https://boomerindex.com/?company=stripe.com",
+        },
+        {
+          scored: true as const,
+          domain: "okta.com",
+          companyName: "Okta",
+          pass: false,
+          score: 88,
+          incomplete: false,
+          verdict: "Fully cooked",
+          breached: true,
+          methodVersion: "v8-hygiene-kev",
+          researchedAt: "2026-12-09T18:00:00Z",
+          reasons: ["Score 88/100 exceeds policy threshold maxScore=60."],
+          subprocessorCount: 3,
+          subprocessorPenaltyPoints: 0,
+          breachedSubprocessors: [],
+          reportUrl: "https://boomerindex.com/?company=okta.com",
+        },
+      ],
+      sharedSubprocessors: [
+        {
+          key: "cloudflare.com",
+          name: "Cloudflare",
+          domain: "cloudflare.com",
+          count: 2,
+          sharePct: 100,
+          usedBy: ["okta.com", "stripe.com"],
+          breached: false,
+          hackSeverity: null,
+          maxHackPoints: 0,
+        },
+      ],
+      markdownReport: "### Boomer Index Stack Audit (FAIL)",
+      generatedAt: "2026-12-09T18:00:00Z",
+    },
+  })),
+}));
+
+vi.mock("@tanstack/react-start", () => ({
+  useServerFn: (fn: unknown) => fn,
+}));
+
+vi.mock("@/lib/stack-audit.functions", () => ({
+  auditVendorStack: mocks.auditVendorStack,
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function renderStudio(activeDomain?: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const onSelect = vi.fn();
+  const onLookup = vi.fn();
+  render(
+    <QueryClientProvider client={qc}>
+      <DeveloperEcosystemSection
+        activeDomain={activeDomain}
+        onSelect={onSelect}
+        onLookup={onLookup}
+        loading={false}
+      />
+    </QueryClientProvider>,
+  );
+  return { onSelect, onLookup };
+}
+
+describe("DeveloperEcosystemSection", () => {
+  it("switches presets, runs cached stack audit, displays shared sub-processors, and navigates to reports", async () => {
+    const { onSelect } = renderStudio("vercel.com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enterprise SaaS" }));
+    const textarea = screen.getByLabelText(
+      /Domains \(comma or newline separated/i,
+    ) as HTMLTextAreaElement;
+    expect(textarea.value).toContain("okta.com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Run cached stack audit" }));
+    await waitFor(() => {
+      expect(screen.getByText(/Stack Policy Failed/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText("Cloudflare")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Stripe"));
+    expect(onSelect).toHaveBeenCalledWith("stripe.com");
+  });
+
+  it("switches across Badges & CI Gate and AI Agents & MCP tabs with live snippets", () => {
+    renderStudio("anthropic.com");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Badges & CI Gate" }));
+    expect(screen.getAllByText(/steventt07\/boomer-index@main/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByAltText("Boomer Index badge for anthropic.com")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "AI Agents & MCP" }));
+    expect(screen.getByText("Available MCP Tools (5)")).toBeInTheDocument();
+    expect(screen.getByText("audit_vendor_stack")).toBeInTheDocument();
+    expect(screen.getByText(/\/api\/public\/mcp/)).toBeInTheDocument();
+  });
+});

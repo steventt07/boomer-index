@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handleMcpJsonRpc, MCP_TOOLS, type McpServerDependencies } from "@/lib/mcp-server";
 import type { BoomerResult } from "@/lib/scoring";
 import { buildUnscoredBadgeSvg } from "@/lib/share-card";
+import { evaluateStackAudit, parseStackAuditPolicy, parseStackDomains } from "@/lib/stack-audit";
 import type { PublicSubprocessors } from "@/lib/subprocessors.server";
 import {
   evaluateTrustPolicy,
@@ -150,6 +151,22 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
       industries: ["Tech/Cloud"],
       lastUpdatedAt: "2026-12-09T00:00:00Z",
     }),
+    runStackAudit: async (rawDomains, policyParams = {}) => {
+      const domains = parseStackDomains(rawDomains);
+      if (!domains.length) {
+        return { ok: false, code: "invalid_domains", message: "Provide valid domains." };
+      }
+      const policy = parseStackAuditPolicy(policyParams);
+      const audit = evaluateStackAudit(
+        domains.map((domain) => ({
+          domain,
+          result: domain === "acme.test" ? makeSampleResult() : null,
+          subprocessors: domain === "acme.test" ? cleanSubs : null,
+        })),
+        policy,
+      );
+      return { ok: true, audit };
+    },
   };
 
   it("handles initialize, ping, notifications/initialized, and tools/list", async () => {
@@ -175,10 +192,11 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
       "verify_domain_trust",
       "get_subprocessor_blast_radius",
       "list_daily_hacks",
+      "audit_vendor_stack",
     ]);
   });
 
-  it("executes all 4 read-only tools and handles invalid inputs / unknown methods", async () => {
+  it("executes all 5 read-only tools and handles invalid inputs / unknown methods", async () => {
     const scoreRes = await handleMcpJsonRpc(
       {
         jsonrpc: "2.0",
@@ -241,6 +259,25 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
       (hacksRes?.result as { content: Array<{ text: string }> }).content[0]!.text,
     );
     expect(parsedHacks.items).toHaveLength(1);
+
+    const auditRes = await handleMcpJsonRpc(
+      {
+        jsonrpc: "2.0",
+        id: 130,
+        method: "tools/call",
+        params: {
+          name: "audit_vendor_stack",
+          arguments: { domains: ["acme.test", "unknown.test"], maxScore: 40 },
+        },
+      },
+      deps,
+    );
+    const parsedAudit = JSON.parse(
+      (auditRes?.result as { content: Array<{ text: string }> }).content[0]!.text,
+    );
+    expect(parsedAudit.overallPass).toBe(true);
+    expect(parsedAudit.scoredCount).toBe(1);
+    expect(parsedAudit.unscoredCount).toBe(1);
 
     const uncachedRes = await handleMcpJsonRpc(
       {

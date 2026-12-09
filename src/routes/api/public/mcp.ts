@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { readVulnerabilityFeed } from "@/lib/feeds.server";
 import { readCachedLookup } from "@/lib/leaderboard.server";
 import { handleMcpJsonRpc, MCP_PROTOCOL_VERSION, MCP_TOOLS } from "@/lib/mcp-server";
+import { runStackAudit } from "@/lib/stack-audit.server";
 import { readSubprocessors } from "@/lib/subprocessors.server";
 import { readVendorBlastRadius } from "@/lib/supply-chain.server";
 import { PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
@@ -51,6 +52,7 @@ export const Route = createFileRoute("/api/public/mcp")({
             readSubprocessors,
             readVendorBlastRadius,
             readVulnerabilityFeed,
+            runStackAudit,
           },
           origin,
         );

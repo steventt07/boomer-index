@@ -65,6 +65,44 @@
         }
       }
     },
+    "/api/public/v1/audit": {
+      "get": {
+        "summary": "Batch-audit up to 25 vendor domains and compute shared sub-processor concentration",
+        "parameters": [
+          { "name": "domains", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "maxScore", "in": "query", "required": false, "schema": { "type": "integer", "default": 60 } },
+          { "name": "blockBreached", "in": "query", "required": false, "schema": { "type": "boolean", "default": true } },
+          { "name": "blockCriticalSubprocessor", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } },
+          { "name": "failOnUnscored", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } },
+          { "name": "strictStatus", "in": "query", "required": false, "schema": { "type": "boolean", "default": false } }
+        ],
+        "responses": {
+          "200": { "description": "Stack audit result with Markdown report" },
+          "400": { "description": "No valid domains provided" },
+          "422": { "description": "Stack audit failed (only when strictStatus=true)" }
+        }
+      },
+      "post": {
+        "summary": "Batch-audit up to 25 vendor domains via JSON body",
+        "responses": {
+          "200": { "description": "Stack audit result with Markdown report" },
+          "400": { "description": "Invalid request payload" },
+          "422": { "description": "Stack audit failed (only when strictStatus=true)" }
+        }
+      }
+    },
+    "/api/public/v1/leaderboard": {
+      "get": {
+        "summary": "Bulk research dataset JSON of scored companies and industry averages",
+        "parameters": [
+          { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "default": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Scored companies array and industry averages" }
+        }
+      }
+    },
     "/api/public/mcp": {
       "get": {
         "summary": "Discover Boomer Index read-only MCP server tools",

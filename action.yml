@@ -1,0 +1,59 @@
+name: "Boomer Index Vendor Risk Gate"
+description: "Check vendor domains in CI against cached Boomer Index scores, recent breaches, and sub-processor risk."
+author: "Boomer Index contributors"
+branding:
+  icon: "shield"
+  color: "orange"
+inputs:
+  domains:
+    description: "Comma- or newline-separated list of vendor domains to audit (up to 25)."
+    required: true
+  max-score:
+    description: "Maximum acceptable Boomer Index score (0-100; lower = fresher)."
+    required: false
+    default: "60"
+  block-breached:
+    description: "Fail when a vendor has a confirmed 5-year security breach."
+    required: false
+    default: "true"
+  block-critical-subprocessor:
+    description: "Fail when a vendor depends on a critically breached sub-processor."
+    required: false
+    default: "false"
+  fail-on-unscored:
+    description: "Fail when a requested domain is not yet scored in Boomer Index."
+    required: false
+    default: "false"
+  api-base:
+    description: "Override the Boomer Index base URL."
+    required: false
+    default: "https://boomerindex.com"
+outputs:
+  pass:
+    description: "Whether the entire vendor stack passed policy ('true' or 'false')."
+    value: ${{ steps.gate.outputs.pass }}
+  stack-score:
+    description: "Average Boomer Index score across scored stack vendors."
+    value: ${{ steps.gate.outputs.stack-score }}
+  worst-score:
+    description: "Highest (most cooked) score among audited vendors."
+    value: ${{ steps.gate.outputs.worst-score }}
+  breached-count:
+    description: "Count of audited vendors with active first-party breaches."
+    value: ${{ steps.gate.outputs.breached-count }}
+  failed-domains:
+    description: "Comma-separated list of domains that failed the policy gate."
+    value: ${{ steps.gate.outputs.failed-domains }}
+runs:
+  using: "composite"
+  steps:
+    - id: gate
+      shell: bash
+      env:
+        INPUT_DOMAINS: ${{ inputs.domains }}
+        INPUT_MAX_SCORE: ${{ inputs.max-score }}
+        INPUT_BLOCK_BREACHED: ${{ inputs.block-breached }}
+        INPUT_BLOCK_CRITICAL_SUBPROCESSOR: ${{ inputs.block-critical-subprocessor }}
+        INPUT_FAIL_ON_UNSCORED: ${{ inputs.fail-on-unscored }}
+        INPUT_API_BASE: ${{ inputs.api-base }}
+      run: node "${{ github.action_path }}/scripts/boomer-gate.mjs"

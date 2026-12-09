@@ -1,0 +1,615 @@
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  AlertTriangle,
+  Bot,
+  Check,
+  CheckCircle2,
+  Code2,
+  Copy,
+  ExternalLink,
+  Layers,
+  Loader2,
+  ShieldCheck,
+  Terminal,
+  XCircle,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { heat } from "@/lib/levels";
+import { MCP_TOOLS } from "@/lib/mcp-server";
+import { STACK_PRESETS } from "@/lib/stack-audit";
+import { auditVendorStack } from "@/lib/stack-audit.functions";
+
+type TabId = "audit" | "badges" | "mcp";
+
+const TABS: ReadonlyArray<{ id: TabId; label: string; icon: typeof ShieldCheck }> = [
+  { id: "audit", label: "Stack Auditor", icon: Layers },
+  { id: "badges", label: "Badges & CI Gate", icon: Terminal },
+  { id: "mcp", label: "AI Agents & MCP", icon: Bot },
+];
+
+export function DeveloperEcosystemSection({
+  activeDomain,
+  onSelect,
+  onLookup,
+  loading,
+}: {
+  activeDomain?: string | undefined;
+  onSelect: (domain: string) => void;
+  onLookup: (domain: string) => void;
+  loading: boolean;
+}) {
+  const runAuditFn = useServerFn(auditVendorStack);
+  const [tab, setTab] = useState<TabId>("audit");
+
+  // Stack Auditor controls
+  const [domainsText, setDomainsText] = useState(STACK_PRESETS[0]!.domains.join(", "));
+  const [maxScore, setMaxScore] = useState(60);
+  const [blockBreached, setBlockBreached] = useState(true);
+  const [blockCriticalSubprocessor, setBlockCriticalSubprocessor] = useState(false);
+  const [failOnUnscored, setFailOnUnscored] = useState(false);
+
+  // Badges & CI Gate controls
+  const [badgeDomain, setBadgeDomain] = useState(activeDomain ?? "stripe.com");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (activeDomain) setBadgeDomain(activeDomain);
+  }, [activeDomain]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const origin =
+    typeof window !== "undefined"
+      ? window.location.origin.replace(/\/+$/, "")
+      : "https://boomerindex.com";
+
+  const cleanBadgeDomain = useMemo(() => {
+    const cleaned = badgeDomain
+      .trim()
+      .toLowerCase()
+      .replace(/^[a-z]+:\/\//, "")
+      .replace(/^www\./, "")
+      .split(/[/?#]/)[0];
+    return cleaned && cleaned.includes(".") ? cleaned : "stripe.com";
+  }, [badgeDomain]);
+
+  const auditMutation = useMutation({
+    mutationFn: () =>
+      runAuditFn({
+        data: {
+          domains: domainsText,
+          maxScore,
+          blockBreached,
+          blockCriticalSubprocessor,
+          failOnUnscored,
+        },
+      }),
+  });
+
+  const copySnippet = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedId(id);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      // Clipboard API unavailable in restricted contexts.
+    }
+  };
+
+  const badgeMarkdown = `[![Boomer Index](${origin}/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)})](${origin}/?company=${encodeURIComponent(cleanBadgeDomain)})`;
+
+  const actionYaml = `- name: Vendor risk gate
+  uses: steventt07/boomer-index@main
+  with:
+    domains: "${domainsText.replace(/[\r\n]+/g, ", ").replace(/"/g, "")}"
+    max-score: "${maxScore}"
+    block-breached: "${String(blockBreached)}"
+    block-critical-subprocessor: "${String(blockCriticalSubprocessor)}"`;
+
+  const curlGateCmd = `curl -fsS "${origin}/api/public/v1/verify?domain=${encodeURIComponent(cleanBadgeDomain)}&maxScore=${maxScore}&blockBreached=${String(blockBreached)}&strictStatus=true"`;
+
+  const mcpConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        "boomer-index": {
+          type: "http",
+          url: `${origin}/api/public/mcp`,
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  const auditData = auditMutation.data?.ok ? auditMutation.data.audit : null;
+  const auditError =
+    auditMutation.data && !auditMutation.data.ok
+      ? auditMutation.data.message
+      : auditMutation.isError
+        ? "Could not complete stack audit right now."
+        : null;
+
+  return (
+    <section
+      id="developers"
+      aria-labelledby="developers-title"
+      className="mx-auto mt-12 max-w-5xl scroll-mt-24 px-5"
+    >
+      <div className="rounded-2xl border-2 border-border bg-card p-5 shadow-xs sm:p-7">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-widest text-ember">
+              <Code2 className="size-3.5" aria-hidden="true" /> Open-Source Ecosystem
+            </p>
+            <h2
+              id="developers-title"
+              className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl"
+            >
+              Stack Auditor, CI Gate &amp; MCP Studio
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Audit up to 25 vendor domains against cached Boomer Index scores, generate GitHub
+              README badges and Action gates, or connect your coding agent over Streamable HTTP MCP.
+            </p>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Developer tools"
+            className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
+          >
+            {TABS.map(({ id, label, icon: Icon }) => {
+              const selected = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setTab(id)}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    selected
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {tab === "audit" && (
+          <div role="tabpanel" aria-label="Stack Auditor" className="mt-6 space-y-5">
+            <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Vendor stack presets
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {STACK_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setDomainsText(preset.domains.join(", "))}
+                      title={preset.description}
+                      className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:border-ember hover:text-foreground"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="block text-xs font-medium text-foreground">
+                Domains (comma or newline separated, up to 25)
+                <textarea
+                  rows={2}
+                  value={domainsText}
+                  onChange={(e) => setDomainsText(e.target.value)}
+                  placeholder="openai.com, anthropic.com, stripe.com, cloudflare.com"
+                  className="mt-1.5 w-full rounded-lg border border-input bg-background p-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:border-ember focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                  <label className="inline-flex items-center gap-2 font-medium text-foreground">
+                    <span>Max score</span>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={5}
+                      value={maxScore}
+                      onChange={(e) => setMaxScore(Number(e.target.value))}
+                      className="w-24 accent-ember"
+                    />
+                    <span className="w-8 font-mono font-bold tabular-nums">{maxScore}</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={blockBreached}
+                      onChange={(e) => setBlockBreached(e.target.checked)}
+                      className="size-3.5 accent-ember"
+                    />
+                    Block recent breach
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={blockCriticalSubprocessor}
+                      onChange={(e) => setBlockCriticalSubprocessor(e.target.checked)}
+                      className="size-3.5 accent-ember"
+                    />
+                    Block critical sub-processor
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={failOnUnscored}
+                      onChange={(e) => setFailOnUnscored(e.target.checked)}
+                      className="size-3.5 accent-ember"
+                    />
+                    Fail on unscored
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={auditMutation.isPending}
+                  onClick={() => auditMutation.mutate()}
+                  className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+                >
+                  {auditMutation.isPending ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck className="size-3.5" aria-hidden="true" />
+                  )}
+                  Run cached stack audit
+                </button>
+              </div>
+            </div>
+
+            {auditError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-cooked/30 bg-cooked/10 px-3 py-2 text-xs text-cooked"
+              >
+                {auditError}
+              </p>
+            )}
+
+            {auditData && (
+              <div className="space-y-4">
+                <div
+                  className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                    auditData.overallPass
+                      ? "border-fresh/35 bg-fresh/10"
+                      : "border-cooked/35 bg-cooked/10"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    {auditData.overallPass ? (
+                      <CheckCircle2
+                        className="mt-0.5 size-5 shrink-0 text-fresh"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <XCircle className="mt-0.5 size-5 shrink-0 text-cooked" aria-hidden="true" />
+                    )}
+                    <div>
+                      <p className="font-display text-base font-bold text-foreground">
+                        {auditData.overallPass ? "Stack Policy Passed" : "Stack Policy Failed"} ·{" "}
+                        {auditData.passCount}/{auditData.requestedCount} passed
+                      </p>
+                      <p className="font-mono text-xs text-muted-foreground">
+                        Stack average:{" "}
+                        <strong className="text-foreground">
+                          {auditData.stackScore !== null ? `${auditData.stackScore}/100` : "n/a"}
+                        </strong>{" "}
+                        · Worst:{" "}
+                        <strong className="text-foreground">
+                          {auditData.worstScore !== null && auditData.worstDomain
+                            ? `${auditData.worstDomain} (${auditData.worstScore})`
+                            : "n/a"}
+                        </strong>{" "}
+                        · Breached:{" "}
+                        <strong className="text-foreground">{auditData.breachedCount}</strong>
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void copySnippet("audit-md", auditData.markdownReport)}
+                    className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                  >
+                    {copiedId === "audit-md" ? (
+                      <Check className="size-3.5 text-fresh" aria-hidden="true" />
+                    ) : (
+                      <Copy className="size-3.5" aria-hidden="true" />
+                    )}
+                    {copiedId === "audit-md" ? "Copied Markdown" : "Copy Markdown Audit"}
+                  </button>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {auditData.vendors.map((v) => (
+                    <button
+                      key={v.domain}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => (v.scored ? onSelect(v.domain) : onLookup(v.domain))}
+                      className="flex flex-col justify-between rounded-xl border border-border bg-background/70 p-3.5 text-left transition hover:border-ember"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-sm text-foreground">
+                            {v.companyName}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-muted-foreground">
+                            {v.domain}
+                          </p>
+                        </div>
+                        <span
+                          className="shrink-0 font-mono text-lg font-bold tabular-nums"
+                          style={{ color: v.score !== null ? heat(v.score) : undefined }}
+                        >
+                          {v.score !== null ? v.score : "—"}
+                        </span>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-2 text-[11px]">
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono font-semibold ${
+                            v.pass ? "bg-fresh/15 text-fresh" : "bg-cooked/15 text-cooked"
+                          }`}
+                        >
+                          {v.pass ? "PASS" : "FAIL"}
+                        </span>
+                        <span className="truncate text-muted-foreground">
+                          {v.scored ? (v.verdict ?? "Incomplete") : "Click to research live"}
+                        </span>
+                      </div>
+                      {!v.pass && v.reasons.length > 0 && (
+                        <p className="mt-1.5 line-clamp-2 text-[11px] text-cooked">
+                          {v.reasons[0]}
+                        </p>
+                      )}
+                    </button>
+                  ))}
+                </div>
+
+                {auditData.sharedSubprocessors.length > 0 && (
+                  <div className="rounded-xl border border-border bg-background/60 p-4">
+                    <h3 className="flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <AlertTriangle className="size-3.5 text-ember" aria-hidden="true" />
+                      Shared sub-processor single points of failure
+                    </h3>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {auditData.sharedSubprocessors.slice(0, 8).map((sp) => (
+                        <div
+                          key={sp.key}
+                          className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                            sp.breached
+                              ? "border-cooked/40 bg-cooked/10 text-foreground"
+                              : "border-border bg-card text-foreground"
+                          }`}
+                        >
+                          <span className="font-semibold">{sp.name}</span>{" "}
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            · {sp.count}/{auditData.requestedCount} ({sp.sharePct}%)
+                          </span>
+                          {sp.breached && (
+                            <span className="ml-1.5 rounded bg-cooked/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cooked">
+                              {sp.hackSeverity ?? "breached"}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "badges" && (
+          <div
+            role="tabpanel"
+            aria-label="Badges and CI Gate"
+            className="mt-6 grid gap-5 lg:grid-cols-2"
+          >
+            <div className="space-y-4 rounded-xl border border-border bg-background/60 p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <label className="flex-1 text-xs font-medium text-foreground">
+                  Domain for README badge &amp; verify check
+                  <input
+                    type="text"
+                    value={badgeDomain}
+                    onChange={(e) => setBadgeDomain(e.target.value)}
+                    placeholder="stripe.com"
+                    className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
+                  />
+                </label>
+                <div className="shrink-0 rounded-lg border border-border bg-card px-3 py-1.5">
+                  <img
+                    src={`/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)}`}
+                    alt={`Boomer Index badge for ${cleanBadgeDomain}`}
+                    height={24}
+                    className="h-6 w-auto"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-foreground">Live GitHub README Badge</span>
+                  <button
+                    type="button"
+                    onClick={() => void copySnippet("readme-snippet", badgeMarkdown)}
+                    className="inline-flex items-center gap-1 font-mono text-[11px] text-ember hover:underline"
+                  >
+                    {copiedId === "readme-snippet" ? (
+                      <Check className="size-3" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    {copiedId === "readme-snippet" ? "Copied" : "Copy Markdown"}
+                  </button>
+                </div>
+                <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-muted-foreground">
+                  {badgeMarkdown}
+                </pre>
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-foreground">Strict HTTP Verify Check</span>
+                  <button
+                    type="button"
+                    onClick={() => void copySnippet("curl-snippet", curlGateCmd)}
+                    className="inline-flex items-center gap-1 font-mono text-[11px] text-ember hover:underline"
+                  >
+                    {copiedId === "curl-snippet" ? (
+                      <Check className="size-3" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    {copiedId === "curl-snippet" ? "Copied" : "Copy curl"}
+                  </button>
+                </div>
+                <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-muted-foreground">
+                  {curlGateCmd}
+                </pre>
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-foreground">
+                    Reusable GitHub Action (
+                    <code className="font-mono">steventt07/boomer-index@main</code>)
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Drops directly into PR workflows to gate risky vendors and print step summaries.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void copySnippet("action-yaml", actionYaml)}
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
+                >
+                  {copiedId === "action-yaml" ? (
+                    <Check className="size-3 text-fresh" />
+                  ) : (
+                    <Copy className="size-3" />
+                  )}
+                  {copiedId === "action-yaml" ? "Copied" : "Copy YAML"}
+                </button>
+              </div>
+              <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                {actionYaml}
+              </pre>
+            </div>
+          </div>
+        )}
+
+        {tab === "mcp" && (
+          <div
+            role="tabpanel"
+            aria-label="AI Agents and MCP"
+            className="mt-6 grid gap-5 lg:grid-cols-2"
+          >
+            <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-foreground">
+                    Stateless Streamable HTTP MCP Config
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Zero API key required. Paste into Claude Desktop, Cursor, or any MCP client.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void copySnippet("mcp-json", mcpConfigJson)}
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
+                >
+                  {copiedId === "mcp-json" ? (
+                    <Check className="size-3 text-fresh" />
+                  ) : (
+                    <Copy className="size-3" />
+                  )}
+                  {copiedId === "mcp-json" ? "Copied" : "Copy JSON"}
+                </button>
+              </div>
+              <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                {mcpConfigJson}
+              </pre>
+              <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
+                <a
+                  href="/openapi.json"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+                >
+                  OpenAPI 3.1 <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+                <a
+                  href="/llms.txt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+                >
+                  llms.txt <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+                <a
+                  href="/api/public/v1/leaderboard"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+                >
+                  Dataset JSON <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+                <a
+                  href="/.well-known/security.txt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
+                >
+                  security.txt <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-border bg-background/60 p-4">
+              <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Available MCP Tools ({MCP_TOOLS.length})
+              </h3>
+              <ul className="space-y-2">
+                {MCP_TOOLS.map((tool) => (
+                  <li key={tool.name} className="rounded-lg border border-border bg-card p-2.5">
+                    <p className="font-mono text-xs font-semibold text-ember">{tool.name}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{tool.description}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

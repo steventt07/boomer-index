@@ -69,9 +69,22 @@ All public developer endpoints read **only** from cached database records (`look
 - **Live SVG badge** (embed in GitHub READMEs): `GET https://boomerindex.com/api/public/badge?domain=stripe.com`
 - **Cached scorecard JSON**: `GET https://boomerindex.com/api/public/v1/score?domain=stripe.com`
 - **CI/CD & Procurement Policy Gate**: `GET https://boomerindex.com/api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
+- **Batch Stack Auditor**: `GET` / `POST https://boomerindex.com/api/public/v1/audit` (up to 25 vendor domains, shared sub-processor concentration, Markdown output)
+- **Research Dataset Export**: `GET https://boomerindex.com/api/public/v1/leaderboard?limit=100`
 - **Transitive Supply-Chain Blast Radius**: `GET https://boomerindex.com/api/public/v1/blast-radius?vendor=cloudflare.com&hops=4`
 - **Stateless Streamable HTTP MCP Server**: `POST https://boomerindex.com/api/public/mcp` (JSON-RPC 2.0) · Discovery: `GET https://boomerindex.com/api/public/mcp`
 - **Discovery specs**: [`public/openapi.json`](public/openapi.json) (`https://boomerindex.com/openapi.json`) · [`public/llms.txt`](public/llms.txt) (`https://boomerindex.com/llms.txt`)
+
+### GitHub Action (CI Vendor Gate)
+
+```yaml
+- name: Check SaaS vendor stack
+  uses: steventt07/boomer-index@main
+  with:
+    domains: "openai.com, stripe.com, cloudflare.com, supabase.com"
+    max-score: "60"
+    block-breached: "true"
+```
 
 ## Tech stack
 

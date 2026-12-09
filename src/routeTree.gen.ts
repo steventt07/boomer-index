@@ -16,7 +16,9 @@ import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedb
 import { Route as ApiPublicMcpRouteImport } from './routes/api/public/mcp'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
+import { Route as ApiPublicV1AuditRouteImport } from './routes/api/public/v1/audit'
 import { Route as ApiPublicV1BlastRadiusRouteImport } from './routes/api/public/v1/blast-radius'
+import { Route as ApiPublicV1LeaderboardRouteImport } from './routes/api/public/v1/leaderboard'
 import { Route as ApiPublicV1ScoreRouteImport } from './routes/api/public/v1/score'
 import { Route as ApiPublicV1VerifyRouteImport } from './routes/api/public/v1/verify'
 
@@ -57,9 +59,19 @@ const ApiPublicJobsIngestFeedsRoute =
     path: '/api/public/jobs/ingest-feeds',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicV1AuditRoute = ApiPublicV1AuditRouteImport.update({
+  id: '/api/public/v1/audit',
+  path: '/api/public/v1/audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicV1BlastRadiusRoute = ApiPublicV1BlastRadiusRouteImport.update({
   id: '/api/public/v1/blast-radius',
   path: '/api/public/v1/blast-radius',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1LeaderboardRoute = ApiPublicV1LeaderboardRouteImport.update({
+  id: '/api/public/v1/leaderboard',
+  path: '/api/public/v1/leaderboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicV1ScoreRoute = ApiPublicV1ScoreRouteImport.update({
@@ -81,7 +93,9 @@ export interface FileRoutesByFullPath {
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
@@ -93,7 +107,9 @@ export interface FileRoutesByTo {
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
@@ -106,7 +122,9 @@ export interface FileRoutesById {
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
@@ -120,7 +138,9 @@ export interface FileRouteTypes {
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
     | '/api/public/v1/verify'
   fileRoutesByTo: FileRoutesByTo
@@ -132,7 +152,9 @@ export interface FileRouteTypes {
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
     | '/api/public/v1/verify'
   id:
@@ -144,7 +166,9 @@ export interface FileRouteTypes {
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
     | '/api/public/v1/verify'
   fileRoutesById: FileRoutesById
@@ -157,7 +181,9 @@ export interface RootRouteChildren {
   ApiPublicMcpRoute: typeof ApiPublicMcpRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
+  ApiPublicV1AuditRoute: typeof ApiPublicV1AuditRoute
   ApiPublicV1BlastRadiusRoute: typeof ApiPublicV1BlastRadiusRoute
+  ApiPublicV1LeaderboardRoute: typeof ApiPublicV1LeaderboardRoute
   ApiPublicV1ScoreRoute: typeof ApiPublicV1ScoreRoute
   ApiPublicV1VerifyRoute: typeof ApiPublicV1VerifyRoute
 }
@@ -213,11 +239,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsIngestFeedsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/audit': {
+      id: '/api/public/v1/audit'
+      path: '/api/public/v1/audit'
+      fullPath: '/api/public/v1/audit'
+      preLoaderRoute: typeof ApiPublicV1AuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/blast-radius': {
       id: '/api/public/v1/blast-radius'
       path: '/api/public/v1/blast-radius'
       fullPath: '/api/public/v1/blast-radius'
       preLoaderRoute: typeof ApiPublicV1BlastRadiusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/leaderboard': {
+      id: '/api/public/v1/leaderboard'
+      path: '/api/public/v1/leaderboard'
+      fullPath: '/api/public/v1/leaderboard'
+      preLoaderRoute: typeof ApiPublicV1LeaderboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/v1/score': {
@@ -245,7 +285,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMcpRoute: ApiPublicMcpRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,
+  ApiPublicV1AuditRoute: ApiPublicV1AuditRoute,
   ApiPublicV1BlastRadiusRoute: ApiPublicV1BlastRadiusRoute,
+  ApiPublicV1LeaderboardRoute: ApiPublicV1LeaderboardRoute,
   ApiPublicV1ScoreRoute: ApiPublicV1ScoreRoute,
   ApiPublicV1VerifyRoute: ApiPublicV1VerifyRoute,
 }

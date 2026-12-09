@@ -15,7 +15,10 @@
 - Live README badge SVG: `GET /api/public/badge?domain=stripe.com`
 - Full scorecard JSON: `GET /api/public/v1/score?domain=stripe.com`
 - CI / Agent procurement guardrail: `GET /api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
+- Batch stack audit & shared sub-processor risk: `GET` / `POST /api/public/v1/audit` (`{ domains, maxScore?, blockBreached?, blockCriticalSubprocessor?, failOnUnscored? }`)
 - N-hop supply-chain blast radius: `GET /api/public/v1/blast-radius?vendor=cloudflare.com&hops=4`
+- Research dataset JSON: `GET /api/public/v1/leaderboard?industry=...&limit=100`
+- Reusable GitHub Action: `uses: steventt07/boomer-index@main` (`action.yml` / `scripts/boomer-gate.mjs`)
 - OpenAPI 3.1 spec: `/openapi.json`
 - RFC 9116 security policy: `/.well-known/security.txt`
 
@@ -26,3 +29,4 @@
   - `verify_domain_trust({ domain, maxScore?, blockBreached?, blockCriticalSubprocessor?, allowIncomplete? })`
   - `get_subprocessor_blast_radius({ vendor, maxHops? })`
   - `list_daily_hacks({ limit?, industry? })`
+  - `audit_vendor_stack({ domains, maxScore?, blockBreached?, blockCriticalSubprocessor?, failOnUnscored? })`

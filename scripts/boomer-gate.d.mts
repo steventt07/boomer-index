@@ -1,0 +1,26 @@
+export type BoomerGateConfig = {
+  apiBase: string;
+  domains: string[];
+  maxScore: number;
+  blockBreached: boolean;
+  blockCriticalSubprocessor: boolean;
+  failOnUnscored: boolean;
+  summaryFile: string;
+  outputFile: string;
+};
+
+export function parseGateConfig(
+  env?: Record<string, string | undefined>,
+  argv?: string[],
+): BoomerGateConfig;
+
+export function formatGateStepSummary(audit: { markdownReport?: string }): string;
+
+export function runBoomerGate(opts?: {
+  config?: BoomerGateConfig;
+  fetchImpl?: typeof globalThis.fetch;
+  writeSummary?: (file: string, text: string) => void;
+  writeOutput?: (file: string, text: string) => void;
+  log?: (msg: string) => void;
+  errorLog?: (msg: string) => void;
+}): Promise<{ exitCode: number; audit: unknown }>;

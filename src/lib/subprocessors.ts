@@ -43,6 +43,18 @@ export const VENDOR_DOMAINS: Record<string, string> = {
   openai: "openai.com", anthropic: "anthropic.com", slack: "slack.com", zoom: "zoom.us",
   docusign: "docusign.com", workday: "workday.com", servicenow: "servicenow.com",
   confluent: "confluent.io", "new relic": "newrelic.com", splunk: "splunk.com", mailchimp: "mailchimp.com",
+  vercel: "vercel.com", supabase: "supabase.com", linear: "linear.app", figma: "figma.com",
+  notion: "notion.so", intercom: "intercom.com", launchdarkly: "launchdarkly.com", algolia: "algolia.com",
+  braze: "braze.com", mixpanel: "mixpanel.com", amplitude: "amplitude.com", posthog: "posthog.com",
+  fullstory: "fullstory.com", adobe: "adobe.com", oracle: "oracle.com", ibm: "ibm.com",
+  cisco: "cisco.com", crowdstrike: "crowdstrike.com", snyk: "snyk.io", vanta: "vanta.com",
+  drata: "drata.com", netlify: "netlify.com", digitalocean: "digitalocean.com", render: "render.com",
+  neon: "neon.tech", upstash: "upstash.com", pinecone: "pinecone.io", cohere: "cohere.com",
+  mistral: "mistral.ai", "hugging face": "huggingface.co", huggingface: "huggingface.co", replicate: "replicate.com",
+  plaid: "plaid.com", adyen: "adyen.com", paypal: "paypal.com", box: "box.com",
+  dropbox: "dropbox.com", asana: "asana.com", gitlab: "gitlab.com", circleci: "circleci.com",
+  hashicorp: "hashicorp.com", grafana: "grafana.com", resend: "resend.com", planetscale: "planetscale.com",
+  "cockroach labs": "cockroachlabs.com", cockroachlabs: "cockroachlabs.com",
 };
 
 const ENTITIES: Record<string, string> = {

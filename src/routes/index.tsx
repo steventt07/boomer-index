@@ -31,6 +31,7 @@ import { DailyHacksBanner } from "@/components/daily-hacks-banner";
 import { DailyHacksFeed } from "@/components/daily-hacks-feed";
 import { DeepResearchSection } from "@/components/deep-research-section";
 import { DeepScanModal } from "@/components/deep-scan-modal";
+import { DeveloperEcosystemSection } from "@/components/developer-ecosystem";
 import { SupplyChainRadar } from "@/components/supply-chain-radar";
 import { TopNav } from "@/components/top-nav";
 import { CompanySearch } from "@/components/company-search";
@@ -574,6 +575,13 @@ function Index() {
 
         <SupplyChainRadar onSelect={openCached} loading={busy} />
 
+        <DeveloperEcosystemSection
+          activeDomain={res?.ok ? res.result.company.domain : undefined}
+          onSelect={openCached}
+          onLookup={lookupCompany}
+          loading={busy}
+        />
+
         <MethodologyChangelog />
         <HowWeScore />
         <FeedbackForm />
@@ -604,6 +612,7 @@ function Index() {
             <a href="#board" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">The board</a>
             <a href="#feed" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Daily hacks</a>
             <a href="#supply-chain" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Blast radius</a>
+            <a href="#developers" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">API &amp; tools</a>
             {monetizationEnabled && (
               <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
             )}

@@ -4,6 +4,8 @@ import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
 import type { LookupResponse } from "./boomer.server";
 import { evidenceSummary } from "./scoring";
 import type { PublicSubprocessors } from "./subprocessors.server";
+import type { StackAuditPolicyInput } from "./stack-audit.server";
+import type { StackAuditResult } from "./stack-audit";
 import type { SupplyChainBlastRadius } from "./supply-chain";
 import { evaluateTrustPolicy, normalizePublicDomain, parseTrustPolicyParams } from "./trust-policy";
 
@@ -17,6 +19,13 @@ export type McpServerDependencies = {
     maxHops?: number,
   ) => Promise<SupplyChainBlastRadius | null>;
   readVulnerabilityFeed: (industry?: IndustryFilter) => Promise<PublicFeedData>;
+  runStackAudit: (
+    rawDomains: string | readonly string[],
+    policyParams?: StackAuditPolicyInput,
+    origin?: string,
+  ) => Promise<
+    { ok: true; audit: StackAuditResult } | { ok: false; code: string; message: string }
+  >;
 };
 
 export const MCP_TOOLS = [
@@ -97,6 +106,40 @@ export const MCP_TOOLS = [
         industry: {
           type: "string",
           description: "Optional industry filter (defaults to All industries).",
+        },
+      },
+    },
+  },
+  {
+    name: "audit_vendor_stack",
+    description:
+      "Batch-evaluate a list of up to 25 vendor domains against Boomer Index risk guardrails, returning stack pass/fail, average score, worst offender, and shared sub-processor single points of failure. Database-only.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["domains"],
+      properties: {
+        domains: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "List of vendor domains (e.g. ['openai.com', 'stripe.com', 'cloudflare.com']).",
+        },
+        maxScore: {
+          type: "number",
+          description: "Maximum acceptable Boomer Index score (0-100, default 60).",
+        },
+        blockBreached: {
+          type: "boolean",
+          description: "Fail vendors with confirmed 5-year breaches (default true).",
+        },
+        blockCriticalSubprocessor: {
+          type: "boolean",
+          description: "Fail vendors using critically breached sub-processors (default false).",
+        },
+        failOnUnscored: {
+          type: "boolean",
+          description: "Fail domains that are not cached/scored yet (default false).",
         },
       },
     },
@@ -315,6 +358,41 @@ export async function handleMcpJsonRpc(
           stats: feed.stats,
           items: feed.items.slice(0, limit),
         }),
+      };
+    }
+
+    if (toolName === "audit_vendor_stack") {
+      const rawDomains = Array.isArray(args["domains"])
+        ? args["domains"].map((d) => String(d ?? ""))
+        : typeof args["domains"] === "string"
+          ? args["domains"]
+          : "";
+      const auditRes = await deps.runStackAudit(
+        rawDomains,
+        {
+          maxScore: typeof args["maxScore"] === "number" ? args["maxScore"] : undefined,
+          blockBreached:
+            typeof args["blockBreached"] === "boolean" ? args["blockBreached"] : undefined,
+          blockCriticalSubprocessor:
+            typeof args["blockCriticalSubprocessor"] === "boolean"
+              ? args["blockCriticalSubprocessor"]
+              : undefined,
+          failOnUnscored:
+            typeof args["failOnUnscored"] === "boolean" ? args["failOnUnscored"] : undefined,
+        },
+        origin,
+      );
+      if (!auditRes.ok) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: toolText({ error: auditRes.message }, true),
+        };
+      }
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: toolText(auditRes.audit),
       };
     }
 
