@@ -1,0 +1,43 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { readCachedLookup } from "@/lib/leaderboard.server";
+import { buildScoreCardSvg, buildUnscoredCardSvg } from "@/lib/share-card";
+import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
+
+export const Route = createFileRoute("/api/public/card")({
+  staticData: { sitemap: false },
+  server: {
+    handlers: {
+      OPTIONS: async () => new Response(null, { status: 204, headers: PUBLIC_CORS_HEADERS }),
+      GET: async ({ request }) => {
+        const url = new URL(request.url);
+        const domain = normalizePublicDomain(url.searchParams.get("domain"));
+        const theme = url.searchParams.get("theme") === "dark" ? "dark" : "light";
+
+        if (!domain) {
+          return new Response(buildUnscoredCardSvg("", { theme }), {
+            status: 400,
+            headers: {
+              ...PUBLIC_CORS_HEADERS,
+              "Content-Type": "image/svg+xml; charset=utf-8",
+              "Cache-Control": "public, max-age=60",
+            },
+          });
+        }
+
+        const lookup = await readCachedLookup(domain);
+        const svg = lookup.ok
+          ? buildScoreCardSvg(lookup.result, { theme })
+          : buildUnscoredCardSvg(domain, { theme });
+
+        return new Response(svg, {
+          status: 200,
+          headers: {
+            ...PUBLIC_CORS_HEADERS,
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            "Cache-Control": "public, max-age=300, s-maxage=3600",
+          },
+        });
+      },
+    },
+  },
+});

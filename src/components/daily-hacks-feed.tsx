@@ -1,5 +1,5 @@
-import { ExternalLink, Flame, Search, ShieldAlert, X } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { Check, Copy, ExternalLink, Flame, Rss, Search, ShieldAlert, X } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { IndustryFilterControl } from "@/components/industry-controls";
 import { displayDate } from "@/lib/display-date";
@@ -70,6 +70,34 @@ export function DailyHacksFeed({
   const [tab, setTab] = useState<RadarTab>("all");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const [copiedFeed, setCopiedFeed] = useState(false);
+  const copyFeedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedTimerRef.current) clearTimeout(copyFeedTimerRef.current);
+    };
+  }, []);
+
+  const origin =
+    typeof window !== "undefined"
+      ? window.location.origin.replace(/\/+$/, "")
+      : "https://boomerindex.com";
+  const industryQuery =
+    industry !== ALL_INDUSTRIES ? `?industry=${encodeURIComponent(industry)}` : "";
+  const rssHref = `/api/public/feed.xml${industryQuery}`;
+  const jsonFeedHref = `/api/public/feed.json${industryQuery}`;
+
+  const copySlackFeed = async () => {
+    try {
+      await navigator.clipboard?.writeText(`/feed subscribe ${origin}${rssHref}`);
+      setCopiedFeed(true);
+      if (copyFeedTimerRef.current) clearTimeout(copyFeedTimerRef.current);
+      copyFeedTimerRef.current = setTimeout(() => setCopiedFeed(false), 2000);
+    } catch {
+      // Clipboard unavailable.
+    }
+  };
 
   const withKind = items.map((item) => ({
     item,
@@ -195,6 +223,35 @@ export function DailyHacksFeed({
               Checked <time dateTime={lastUpdatedAt}>{displayDate(lastUpdatedAt)}</time>
             </span>
           )}
+          <a
+            href={rssHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 transition hover:border-ember hover:text-foreground"
+          >
+            <Rss className="size-3 text-ember" aria-hidden="true" />
+            RSS XML
+          </a>
+          <a
+            href={jsonFeedHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 transition hover:border-ember hover:text-foreground"
+          >
+            JSON Feed
+          </a>
+          <button
+            type="button"
+            onClick={() => void copySlackFeed()}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 transition hover:border-ember hover:text-foreground"
+          >
+            {copiedFeed ? (
+              <Check className="size-3 text-fresh" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3" aria-hidden="true" />
+            )}
+            {copiedFeed ? "Copied Slack /feed" : "Slack /feed"}
+          </button>
         </div>
       </div>
 

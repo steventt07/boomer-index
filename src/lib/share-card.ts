@@ -182,6 +182,50 @@ export function buildUnscoredBadgeSvg(domain: string): string {
 </svg>`;
 }
 
+export function buildUnscoredCardSvg(
+  domain: string,
+  opts: { theme?: "light" | "dark" } = {},
+): string {
+  const dark = opts.theme === "dark";
+  const palette = dark
+    ? {
+        bg: "#171411",
+        card: "#211c18",
+        fg: "#f6f1ea",
+        muted: "#aba095",
+        border: "#3b322b",
+        ember: "#ea6d35",
+      }
+    : {
+        bg: "#f8f4ec",
+        card: "#fffcf7",
+        fg: "#1d1712",
+        muted: "#6e6156",
+        border: "#dfd6ca",
+        ember: "#ea580c",
+      };
+  const clean =
+    domain
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, "") || "unknown-domain";
+  const label = escapeXml(truncateText(clean, 34));
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${label} Boomer Index score card">
+  <rect width="1200" height="630" fill="${palette.bg}" />
+  <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
+  <text x="88" y="130" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="38" font-weight="700" fill="${palette.fg}">${label}</text>
+  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">Public-signal software risk scorecard</text>
+  <text x="88" y="320" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="76" font-weight="700" fill="${palette.muted}">Unscored</text>
+  <text x="88" y="370" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">Not yet cached in Boomer Index. Search ${label} live at boomerindex.com.</text>
+  <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public signals only · DMARC/SPF/CAA · CISA KEV · SEC 8-K · HIBP</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · boomerindex.com
+  </text>
+</svg>`;
+}
+
 export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerindex.com"): string {
   const scored = !r.incomplete && r.score !== null;
   const level = scored ? cookedLevel(r.score!) : null;

@@ -6,6 +6,7 @@ import {
   buildScoreBadgeSvg,
   buildScoreCardSvg,
   buildStackScoreCardSvg,
+  buildUnscoredCardSvg,
   escapeXml,
 } from "@/lib/share-card";
 
@@ -147,6 +148,11 @@ describe("share card & badge generation", () => {
     expect(svg).toContain("Vendor Stack Risk Audit");
     expect(svg).toContain("POLICY FAIL");
     expect(svg).toContain("Stripe");
+
+    const unscoredCard = buildUnscoredCardSvg("newco<test>.com", { theme: "dark" });
+    expect(unscoredCard).toContain("<svg");
+    expect(unscoredCard).toContain("Unscored");
+    expect(unscoredCard).not.toContain("<test>");
   });
 });
 

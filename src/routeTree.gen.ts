@@ -12,6 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiPublicBadgeRouteImport } from './routes/api/public/badge'
+import { Route as ApiPublicCardRouteImport } from './routes/api/public/card'
+import { Route as ApiPublicFeedDotjsonRouteImport } from './routes/api/public/feed[.]json'
+import { Route as ApiPublicFeedDotxmlRouteImport } from './routes/api/public/feed[.]xml'
 import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedback'
 import { Route as ApiPublicMcpRouteImport } from './routes/api/public/mcp'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
@@ -35,6 +38,21 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const ApiPublicBadgeRoute = ApiPublicBadgeRouteImport.update({
   id: '/api/public/badge',
   path: '/api/public/badge',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCardRoute = ApiPublicCardRouteImport.update({
+  id: '/api/public/card',
+  path: '/api/public/card',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicFeedDotjsonRoute = ApiPublicFeedDotjsonRouteImport.update({
+  id: '/api/public/feed.json',
+  path: '/api/public/feed.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicFeedDotxmlRoute = ApiPublicFeedDotxmlRouteImport.update({
+  id: '/api/public/feed.xml',
+  path: '/api/public/feed.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicFeedbackRoute = ApiPublicFeedbackRouteImport.update({
@@ -89,6 +107,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
+  '/api/public/card': typeof ApiPublicCardRoute
+  '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
+  '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
@@ -103,6 +124,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
+  '/api/public/card': typeof ApiPublicCardRoute
+  '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
+  '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
@@ -118,6 +142,9 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
+  '/api/public/card': typeof ApiPublicCardRoute
+  '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
+  '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
@@ -134,6 +161,9 @@ export interface FileRouteTypes {
     | '/'
     | '/sitemap.xml'
     | '/api/public/badge'
+    | '/api/public/card'
+    | '/api/public/feed.json'
+    | '/api/public/feed.xml'
     | '/api/public/feedback'
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
@@ -148,6 +178,9 @@ export interface FileRouteTypes {
     | '/'
     | '/sitemap.xml'
     | '/api/public/badge'
+    | '/api/public/card'
+    | '/api/public/feed.json'
+    | '/api/public/feed.xml'
     | '/api/public/feedback'
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
@@ -162,6 +195,9 @@ export interface FileRouteTypes {
     | '/'
     | '/sitemap.xml'
     | '/api/public/badge'
+    | '/api/public/card'
+    | '/api/public/feed.json'
+    | '/api/public/feed.xml'
     | '/api/public/feedback'
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
@@ -177,6 +213,9 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiPublicBadgeRoute: typeof ApiPublicBadgeRoute
+  ApiPublicCardRoute: typeof ApiPublicCardRoute
+  ApiPublicFeedDotjsonRoute: typeof ApiPublicFeedDotjsonRoute
+  ApiPublicFeedDotxmlRoute: typeof ApiPublicFeedDotxmlRoute
   ApiPublicFeedbackRoute: typeof ApiPublicFeedbackRoute
   ApiPublicMcpRoute: typeof ApiPublicMcpRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
@@ -209,6 +248,27 @@ declare module '@tanstack/react-router' {
       path: '/api/public/badge'
       fullPath: '/api/public/badge'
       preLoaderRoute: typeof ApiPublicBadgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/card': {
+      id: '/api/public/card'
+      path: '/api/public/card'
+      fullPath: '/api/public/card'
+      preLoaderRoute: typeof ApiPublicCardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/feed.json': {
+      id: '/api/public/feed.json'
+      path: '/api/public/feed.json'
+      fullPath: '/api/public/feed.json'
+      preLoaderRoute: typeof ApiPublicFeedDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/feed.xml': {
+      id: '/api/public/feed.xml'
+      path: '/api/public/feed.xml'
+      fullPath: '/api/public/feed.xml'
+      preLoaderRoute: typeof ApiPublicFeedDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/feedback': {
@@ -281,6 +341,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiPublicBadgeRoute: ApiPublicBadgeRoute,
+  ApiPublicCardRoute: ApiPublicCardRoute,
+  ApiPublicFeedDotjsonRoute: ApiPublicFeedDotjsonRoute,
+  ApiPublicFeedDotxmlRoute: ApiPublicFeedDotxmlRoute,
   ApiPublicFeedbackRoute: ApiPublicFeedbackRoute,
   ApiPublicMcpRoute: ApiPublicMcpRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,

@@ -31,7 +31,7 @@ export function ShareModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const [cardTheme, setCardTheme] = useState<"light" | "dark">("light");
-  const [copiedType, setCopiedType] = useState<"md" | "badge" | "readme" | null>(null);
+  const [copiedType, setCopiedType] = useState<"md" | "badge" | "readme" | "cardurl" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [renderingPng, setRenderingPng] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
@@ -55,7 +55,7 @@ export function ShareModal({
 
   const safeSlug = result.company.domain.replace(/[^a-z0-9.-]+/gi, "-");
 
-  const copyText = async (type: "md" | "badge" | "readme") => {
+  const copyText = async (type: "md" | "badge" | "readme" | "cardurl") => {
     const origin = window.location.origin.replace(/\/+$/, "");
     const domain = encodeURIComponent(result.company.domain);
     const content =
@@ -63,7 +63,9 @@ export function ShareModal({
         ? buildMarkdownSummary(result, origin)
         : type === "badge"
           ? buildScoreBadgeSvg(result)
-          : `[![Boomer Index](${origin}/api/public/badge?domain=${domain})](${origin}/?company=${domain})`;
+          : type === "cardurl"
+            ? `${origin}/api/public/card?domain=${domain}&theme=${cardTheme}`
+            : `[![Boomer Index](${origin}/api/public/badge?domain=${domain})](${origin}/?company=${domain})`;
     try {
       await navigator.clipboard?.writeText(content);
       setCopiedType(type);
@@ -244,7 +246,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={() => void copyText("readme")}
-            className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >
             {copiedType === "readme" ? (
               <Check className="size-3.5 text-fresh" aria-hidden="true" />
@@ -252,6 +254,18 @@ export function ShareModal({
               <Code2 className="size-3.5" aria-hidden="true" />
             )}
             {copiedType === "readme" ? "Copied live README badge" : "Copy live README badge"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void copyText("cardurl")}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+          >
+            {copiedType === "cardurl" ? (
+              <Check className="size-3.5 text-fresh" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
+            {copiedType === "cardurl" ? "Copied live card URL" : "Copy live card URL"}
           </button>
         </div>
 
