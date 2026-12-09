@@ -4,22 +4,22 @@ import { cn } from "@/lib/utils";
 export type LevelArtworkSize = "xs" | "sm" | "md" | "lg";
 
 const SIZE_CLASSES: Record<LevelArtworkSize, string> = {
-  xs: "size-8",
-  sm: "size-10 sm:size-12",
-  md: "size-16 sm:size-20",
-  lg: "size-24 sm:size-28",
+  xs: "size-9",
+  sm: "size-12 sm:size-14",
+  md: "size-18 sm:size-20",
+  lg: "size-28 sm:size-32",
 };
 
 const SIZE_PX: Record<LevelArtworkSize, number> = {
-  xs: 32,
-  sm: 48,
+  xs: 36,
+  sm: 56,
   md: 80,
-  lg: 112,
+  lg: 128,
 };
 
 /**
- * Editorial copperplate spot illustration pairing light and dark newsprint
- * plates for a company's Boomer Index cooked level.
+ * Tactile 3D studio icon pairing light and dark transparent plates
+ * for a company's Boomer Index cooked level.
  */
 export function LevelArtwork({
   level,
@@ -52,7 +52,10 @@ export function LevelArtwork({
         height={px}
         loading={loading}
         decoding="async"
-        className={cn(sizeClass, "object-contain mix-blend-multiply select-none dark:hidden")}
+        className={cn(
+          sizeClass,
+          "object-contain select-none drop-shadow-[0_4px_10px_oklch(0.15_0.015_260/0.12)] dark:hidden",
+        )}
       />
       <img
         src={level.artworkDark}
@@ -61,7 +64,10 @@ export function LevelArtwork({
         height={px}
         loading={loading}
         decoding="async"
-        className={cn("hidden object-contain mix-blend-lighten select-none dark:block", sizeClass)}
+        className={cn(
+          "hidden object-contain select-none drop-shadow-[0_6px_14px_oklch(0_0_0/0.45)] dark:block",
+          sizeClass,
+        )}
       />
     </span>
   );

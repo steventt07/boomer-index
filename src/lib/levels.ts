@@ -27,7 +27,7 @@ export const COOKED_LEVELS: readonly CookedLevel[] = [
     artworkLight: "/levels/fresh-light.png",
     artworkDark: "/levels/fresh-dark.png",
     artworkAlt:
-      "Editorial engraving of a modern server blade module, intact padlock, botanical leaf, and cool green pressure gauge",
+      "3D studio icon of a sleek dark-slate frosted emerald-glass server cube crowned by a glossy green leaf",
   },
   {
     id: "toasted",
@@ -40,7 +40,7 @@ export const COOKED_LEVELS: readonly CookedLevel[] = [
     artworkLight: "/levels/toasted-light.png",
     artworkDark: "/levels/toasted-dark.png",
     artworkAlt:
-      "Editorial engraving of an early-2000s CRT workstation with a small golden-ochre dial gauge creeping upward and light steam wisps",
+      "3D studio icon of a rounded golden-amber desktop toaster-computer with golden toast popping out and warm waves above",
   },
   {
     id: "medium",
@@ -53,7 +53,7 @@ export const COOKED_LEVELS: readonly CookedLevel[] = [
     artworkLight: "/levels/medium-light.png",
     artworkDark: "/levels/medium-dark.png",
     artworkAlt:
-      "Editorial engraving of a 1990s enterprise tower PC and dial-up modem piping steam to a terracotta-orange pressure gauge",
+      "3D studio icon of a retro CRT workstation simmering inside a cast-iron pot with glowing orange heat bands and billowing steam clouds",
   },
   {
     id: "well-done",
@@ -66,7 +66,7 @@ export const COOKED_LEVELS: readonly CookedLevel[] = [
     artworkLight: "/levels/well-done-light.png",
     artworkDark: "/levels/well-done-dark.png",
     artworkAlt:
-      "Editorial engraving of a vintage reel-to-reel tape mainframe with smoking cracked vents, sparks, rotary handset, and high burnt-rust pressure gauge",
+      "3D studio icon of a dual-reel magnetic tape mainframe topped with a glowing scarlet emergency siren and billowing dark charcoal smoke",
   },
   {
     id: "cooked",
@@ -79,7 +79,7 @@ export const COOKED_LEVELS: readonly CookedLevel[] = [
     artworkLight: "/levels/cooked-light.png",
     artworkDark: "/levels/cooked-dark.png",
     artworkAlt:
-      "Editorial engraving of a punch-card mainframe engulfed in flames with a cracked crimson gauge pegged past maximum and a popped steam valve",
+      "3D studio icon of a roaring crimson and gold fireball engulfing a melting cracked punch-card computer",
   },
 ];
 
