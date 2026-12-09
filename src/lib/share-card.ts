@@ -1,0 +1,184 @@
+// Pure share-card SVG, shields-style SVG badge, and Markdown generator. No network, no I/O.
+import { displayDate } from "./display-date";
+import { CURRENT_METHOD_VERSION } from "./history";
+import { cookedLevel } from "./levels";
+import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
+
+const METRIC_LABELS: Record<MetricKey, string> = {
+  security: "Security posture",
+  vulnerabilities: "Vulnerabilities fixed",
+  deployment: "Time to deployment",
+  reliability: "Reliability",
+  agentic: "Agentic readiness",
+};
+
+export function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+// sRGB hex interpolation matching 0=fresh (green) -> 50=medium (ember) -> 100=cooked (red)
+// so standalone SVG rasterizers (Canvas/Slack/GitHub) render identically to CSS.
+export function heatHex(score: number): string {
+  const s = Math.max(0, Math.min(100, score));
+  const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
+  const hex = (r: number, g: number, b: number) =>
+    `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  if (s <= 50) {
+    const t = s / 50;
+    return hex(lerp(22, 234, t), lerp(163, 88, t), lerp(74, 12, t));
+  }
+  const t = (s - 50) / 50;
+  return hex(lerp(234, 220, t), lerp(88, 38, t), lerp(12, 38, t));
+}
+
+function truncateText(value: string, maxLen: number): string {
+  return value.length <= maxLen ? value : `${value.slice(0, maxLen - 1)}…`;
+}
+
+export function buildScoreCardSvg(
+  r: BoomerResult,
+  opts: { theme?: "light" | "dark" } = {},
+): string {
+  const dark = opts.theme === "dark";
+  const palette = dark
+    ? {
+        bg: "#171411",
+        card: "#211c18",
+        fg: "#f6f1ea",
+        muted: "#aba095",
+        border: "#3b322b",
+        track: "#302822",
+        ember: "#ea6d35",
+      }
+    : {
+        bg: "#f8f4ec",
+        card: "#fffdf9",
+        fg: "#231c16",
+        muted: "#6e6156",
+        border: "#e5ddd2",
+        track: "#ede6dc",
+        ember: "#df5b26",
+      };
+
+  const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
+  const accent = r.score !== null && !r.incomplete ? heatHex(r.score) : palette.muted;
+  const evidence = evidenceSummary(r);
+  const researchedDate = displayDate(r.researchedAt);
+  const methodLabel = r.methodVersion ?? CURRENT_METHOD_VERSION;
+  const name = escapeXml(truncateText(r.company.name, 30));
+  const domain = escapeXml(truncateText(r.company.domain, 42));
+  const industry = escapeXml(truncateText(r.industry ?? "Uncategorized", 28));
+  const initial = escapeXml(r.company.name.trim().slice(0, 1).toUpperCase() || "?");
+  const blurb = escapeXml(
+    truncateText(
+      level ? level.blurb : "Not enough public security data to assign an overall cooked score.",
+      74,
+    ),
+  );
+  const verdict = escapeXml(level ? `${level.emoji} ${level.name}` : "Incomplete");
+  const scoreDisplay = level && r.score !== null ? String(r.score) : "—";
+  const evidenceLine = escapeXml(
+    `${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} sourced signals${
+      evidence.officialSources.length ? ` · ${evidence.officialSources.slice(0, 5).join(", ")}` : ""
+    }`,
+  );
+
+  const barsSvg = r.metrics
+    .map((m, idx) => {
+      const y = 200 + idx * 62;
+      const barWidth = 420;
+      const fillWidth =
+        !m.noData && m.score !== null ? Math.max(8, Math.round((m.score / 100) * barWidth)) : 0;
+      const barColor = !m.noData && m.score !== null ? heatHex(m.score) : palette.muted;
+      const label = escapeXml(METRIC_LABELS[m.key]);
+      const weight = `${Number.isInteger(m.usedWeight) ? m.usedWeight : m.usedWeight.toFixed(1)}%`;
+      const valueText = m.noData || m.score === null ? "No data" : String(m.score);
+      return `
+        <g transform="translate(650, ${y})">
+          <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="600" fill="${palette.fg}">${label}</text>
+          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" font-weight="700" fill="${barColor}">${escapeXml(valueText)} <tspan font-weight="400" fill="${palette.muted}" font-size="14">(${escapeXml(weight)})</tspan></text>
+          <rect x="0" y="14" width="${barWidth}" height="12" rx="6" fill="${palette.track}" />
+          ${fillWidth > 0 ? `<rect x="0" y="14" width="${fillWidth}" height="12" rx="6" fill="${barColor}" />` : ""}
+        </g>
+      `;
+    })
+    .join("");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${name} Boomer Index score card">
+  <rect width="1200" height="630" fill="${palette.bg}" />
+  <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
+
+  <g transform="translate(88, 86)">
+    <rect width="64" height="64" rx="16" fill="${palette.track}" stroke="${palette.border}" stroke-width="1.5" />
+    <text x="32" y="42" text-anchor="middle" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="30" font-weight="700" fill="${palette.fg}">${initial}</text>
+    <text x="84" y="28" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${name}</text>
+    <text x="84" y="56" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">${domain} · ${industry}</text>
+  </g>
+
+  <g transform="translate(88, 200)">
+    <text x="0" y="112" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="136" font-weight="700" fill="${accent}">${scoreDisplay}</text>
+    <rect x="0" y="138" width="236" height="40" rx="20" fill="${accent}" />
+    <text x="118" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="#ffffff">${verdict}</text>
+    <text x="0" y="216" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
+    <text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>
+  </g>
+
+  <line x1="600" y1="185" x2="600" y2="505" stroke="${palette.border}" stroke-width="1.5" />
+  ${barsSvg}
+
+  <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">${evidenceLine}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodLabel)} · ${escapeXml(researchedDate)} · boomerindex.com
+  </text>
+</svg>`;
+}
+
+export function buildScoreBadgeSvg(r: BoomerResult): string {
+  const leftText = "Boomer Index";
+  const scored = !r.incomplete && r.score !== null;
+  const level = scored ? cookedLevel(r.score!) : null;
+  const rightText = scored && level ? `${r.score}/100 · ${level.name}` : "Incomplete";
+  const rightColor = scored ? heatHex(r.score!) : "#6e6156";
+  const leftWidth = 104;
+  const rightWidth = Math.max(96, rightText.length * 7.2 + 20);
+  const totalWidth = Math.round(leftWidth + rightWidth);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="24" viewBox="0 0 ${totalWidth} 24" role="img" aria-label="${escapeXml(leftText)}: ${escapeXml(rightText)}">
+  <rect width="${leftWidth}" height="24" rx="4" fill="#231c16" />
+  <rect x="${leftWidth - 4}" width="4" height="24" fill="#231c16" />
+  <rect x="${leftWidth}" width="${Math.round(rightWidth)}" height="24" rx="4" fill="${rightColor}" />
+  <rect x="${leftWidth}" width="4" height="24" fill="${rightColor}" />
+  <text x="${leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
+  <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
+</svg>`;
+}
+
+export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerindex.com"): string {
+  const scored = !r.incomplete && r.score !== null;
+  const level = scored ? cookedLevel(r.score!) : null;
+  const headline =
+    scored && level
+      ? `**${r.company.name}** (\`${r.company.domain}\`): **${r.score}/100** (${level.emoji} ${level.name})`
+      : `**${r.company.name}** (\`${r.company.domain}\`): Incomplete`;
+
+  const lines = r.metrics.map((m) => {
+    const label = METRIC_LABELS[m.key];
+    const score = m.noData || m.score === null ? "No data" : `${m.score}/100`;
+    const weight = `${Number.isInteger(m.usedWeight) ? m.usedWeight : m.usedWeight.toFixed(1)}%`;
+    return `- ${label} (${weight}): ${score}`;
+  });
+
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  const link = `${cleanOrigin}/?company=${encodeURIComponent(r.company.domain)}`;
+  return [
+    headline,
+    ...lines,
+    `Source report (public signals only, researched ${displayDate(r.researchedAt)}): ${link}`,
+  ].join("\n");
+}

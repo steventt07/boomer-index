@@ -103,7 +103,7 @@ async function resolveChangelog(url: string, key: string, now: number): Promise<
   return readChangelog(url, key);
 }
 
-export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean; queueJob?: boolean } = {}): Promise<LookupResponse> {
+export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean; queueJob?: boolean; refreshStale?: boolean } = {}): Promise<LookupResponse> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
 
@@ -114,6 +114,8 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
 
   const freshSince = new Date(Date.now() - CACHE_MS).toISOString();
   const aliasKey = `${input.kind}:${input.value.toLowerCase()}`;
+  const isCacheReusable = (saved: BoomerResult) =>
+    !options.refreshStale || saved.methodVersion === CURRENT_METHOD_VERSION;
 
   // Cache: exact input alias → domain → result
   let cachedDomain: string | null = input.kind === "domain" ? input.value : null;
@@ -125,14 +127,18 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const { data } = await supabaseAdmin.from("lookups").select("result").ilike("name", input.value.replace(/[%_\\]/g, "")).gte("created_at", freshSince).limit(1).maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
-      return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
+      if (isCacheReusable(saved)) {
+        return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
+      }
     }
   }
   if (!options.forceFresh && cachedDomain) {
     const { data } = await supabaseAdmin.from("lookups").select("result, created_at").eq("domain", cachedDomain).gte("created_at", freshSince).maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
-      return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
+      if (isCacheReusable(saved)) {
+        return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
+      }
     }
   }
 
@@ -174,12 +180,15 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     if (!options.forceFresh) {
       const { data: hit } = await supabaseAdmin.from("lookups").select("result").eq("domain", domain).gte("created_at", freshSince).maybeSingle();
       if (hit) {
-        const saved = { ...(hit.result as unknown as BoomerResult), industry };
-        await supabaseAdmin.from("lookups").update({
-          result: saved as never,
-          ...industryFields,
-        }).eq("domain", domain);
-        return { ok: true, result: { ...saved, cached: true } };
+        const rawHit = hit.result as unknown as BoomerResult;
+        if (isCacheReusable(rawHit)) {
+          const saved = { ...rawHit, industry };
+          await supabaseAdmin.from("lookups").update({
+            result: saved as never,
+            ...industryFields,
+          }).eq("domain", domain);
+          return { ok: true, result: { ...saved, cached: true } };
+        }
       }
     }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CHART_HEIGHT, CHART_WIDTH, changeBadge, historyChart } from "@/lib/history-chart";
 import type { computeChanges } from "@/lib/history";
 import { displayDate } from "@/lib/display-date";
@@ -37,6 +37,7 @@ export function HistoryLineChart({
   ariaLabel?: string;
 }) {
   const [activeDate, setActiveDate] = useState<string | null>(null);
+  const gradientId = `hist-area-${useId().replace(/:/g, "")}`;
   const activeDot = activeDate ? (chart.dots.find((dot) => dot.date === activeDate) ?? null) : null;
   const numbered = chart.markers.length > 3;
   const markerHeight = numbered
@@ -118,6 +119,19 @@ export function HistoryLineChart({
                 viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
                 preserveAspectRatio="none"
               >
+                <defs>
+                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="currentColor" stopOpacity={0.14} />
+                    <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                {chart.dots.length > 1 && (
+                  <path
+                    d={`${chart.path} L${chart.dots[chart.dots.length - 1]!.x},${CHART_HEIGHT} L${chart.dots[0]!.x},${CHART_HEIGHT} Z`}
+                    fill={`url(#${gradientId})`}
+                    className={chart.colorClass}
+                  />
+                )}
                 <path
                   d={chart.path}
                   fill="none"
@@ -129,29 +143,51 @@ export function HistoryLineChart({
                 />
               </svg>
             )}
+            {activeDot && (
+              <line
+                x1={`${(activeDot.x / CHART_WIDTH) * 100}%`}
+                x2={`${(activeDot.x / CHART_WIDTH) * 100}%`}
+                y1={0}
+                y2={CHART_HEIGHT}
+                className="stroke-foreground/30"
+                strokeWidth={1}
+                strokeDasharray="2 3"
+              />
+            )}
             {chart.dots.map((dot) => {
               const isActive = activeDate === dot.date;
               return (
-                <circle
-                  key={dot.date}
-                  cx={`${(dot.x / CHART_WIDTH) * 100}%`}
-                  cy={dot.y}
-                  r={isActive ? 5 : 3.5}
-                  fill="currentColor"
-                  tabIndex={0}
-                  aria-label={`${displayDate(dot.date)}: score ${dot.score}`}
-                  onMouseEnter={() => setActiveDate(dot.date)}
-                  onMouseLeave={() =>
-                    setActiveDate((current) => (current === dot.date ? null : current))
-                  }
-                  onFocus={() => setActiveDate(dot.date)}
-                  onBlur={() => setActiveDate((current) => (current === dot.date ? null : current))}
-                  className={`${chart.colorClass} cursor-pointer focus:outline-none`}
-                >
-                  <title>
-                    {displayDate(dot.date)}: {dot.score}
-                  </title>
-                </circle>
+                <g key={dot.date}>
+                  {isActive && (
+                    <circle
+                      cx={`${(dot.x / CHART_WIDTH) * 100}%`}
+                      cy={dot.y}
+                      r={9}
+                      fill="currentColor"
+                      fillOpacity={0.15}
+                      className={chart.colorClass}
+                    />
+                  )}
+                  <circle
+                    cx={`${(dot.x / CHART_WIDTH) * 100}%`}
+                    cy={dot.y}
+                    r={isActive ? 5 : 3.5}
+                    fill="currentColor"
+                    tabIndex={0}
+                    aria-label={`${displayDate(dot.date)}: score ${dot.score}`}
+                    onMouseEnter={() => setActiveDate(dot.date)}
+                    onMouseLeave={() =>
+                      setActiveDate((current) => (current === dot.date ? null : current))
+                    }
+                    onFocus={() => setActiveDate(dot.date)}
+                    onBlur={() => setActiveDate((current) => (current === dot.date ? null : current))}
+                    className={`${chart.colorClass} cursor-pointer focus:outline-none`}
+                  >
+                    <title>
+                      {displayDate(dot.date)}: {dot.score}
+                    </title>
+                  </circle>
+                </g>
               );
             })}
           </svg>

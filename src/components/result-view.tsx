@@ -1,0 +1,454 @@
+import { Check, ExternalLink, GitCompareArrows, Link2, RefreshCw, Share2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CompanyLogo } from "@/components/company-logo";
+import { ScoreHistory } from "@/components/score-history";
+import { ShareModal } from "@/components/share-modal";
+import { StickyReportBar } from "@/components/sticky-report-bar";
+import { SubprocessorsCard } from "@/components/subprocessors-card";
+import { displayDate } from "@/lib/display-date";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
+import { UNCATEGORIZED_LABEL } from "@/lib/industry";
+import { cookedLevel, heat, type CookedLevel } from "@/lib/levels";
+import { evidenceSummary, type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
+import { signalSourceTag } from "@/lib/signal-tags";
+import { hostLabel } from "@/lib/url-host";
+
+const INITIAL_SIGNALS = 5;
+
+const SHORT_METRIC_LABELS: Record<MetricKey, string> = {
+  security: "Security",
+  agentic: "Agentic",
+  deployment: "Deploy",
+  vulnerabilities: "Vulns",
+  reliability: "Reliability",
+};
+
+const fmtW = (w: number) => `${Number.isInteger(w) ? w : w.toFixed(1)}%`;
+
+function LevelLabel({ level }: { level: CookedLevel }) {
+  return (
+    <>
+      <span aria-hidden="true" className="mr-1">
+        {level.emoji}
+      </span>
+      {level.name}
+    </>
+  );
+}
+
+export function ResultView({
+  r,
+  onSelect,
+  loading,
+  onClear,
+  onCompare,
+  onRefreshStale,
+  comparing = false,
+}: {
+  r: BoomerResult;
+  onSelect: (domain: string) => void;
+  loading: boolean;
+  onClear: () => void;
+  onCompare?: (() => void) | undefined;
+  onRefreshStale?: ((domain: string) => void) | undefined;
+  comparing?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [heroOutOfView, setHeroOutOfView] = useState(false);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || !heroRef.current) return;
+    const target = heroRef.current;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        setHeroOutOfView(!entry.isIntersecting && entry.boundingClientRect.top < 120);
+      },
+      { threshold: 0 },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [r.company.domain]);
+
+  const copyLink = async () => {
+    const url = `${window.location.origin}/?company=${encodeURIComponent(r.company.domain)}`;
+    try {
+      await navigator.clipboard?.writeText(url);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+
+  const missingOthers = r.metrics.filter((m) => m.key !== "security" && m.noData);
+  const allOthersMissing = missingOthers.length === 4;
+  const evidence = evidenceSummary(r);
+  const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
+  const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
+
+  return (
+    <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
+      <StickyReportBar
+        result={r}
+        visible={heroOutOfView}
+        onShare={() => setShareOpen(true)}
+        onCompare={onCompare}
+        onClear={onClear}
+      />
+      <ShareModal result={r} open={shareOpen} onOpenChange={setShareOpen} />
+
+      <div ref={heroRef} className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
+            <CompanyLogo src={r.company.logo} name={r.company.name} size="xl" eager />
+            <div className="min-w-0">
+              <h2 className="break-words font-display text-2xl font-bold sm:truncate sm:text-3xl">
+                {r.company.name}
+              </h2>
+              <p className="break-all font-mono text-sm text-muted-foreground sm:truncate">
+                {r.company.domain}
+              </p>
+              <span className="mt-2 inline-block max-w-full rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              aria-label={`Share ${r.company.name} scorecard`}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              <Share2 className="size-3.5" aria-hidden="true" />
+              Share
+            </button>
+            {onCompare && (
+              <button
+                type="button"
+                onClick={onCompare}
+                aria-pressed={comparing}
+                aria-label={`Compare ${r.company.name} with another company`}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  comparing
+                    ? "border-ember bg-ember text-accent-foreground"
+                    : "border-border bg-background text-foreground hover:bg-muted"
+                }`}
+              >
+                <GitCompareArrows className="size-3.5" aria-hidden="true" />
+                {comparing ? "Comparing" : "Compare"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              aria-label={`Copy link to ${r.company.name} report`}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              {copied ? (
+                <Check className="size-3.5 text-fresh" aria-hidden="true" />
+              ) : (
+                <Link2 className="size-3.5" aria-hidden="true" />
+              )}
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label="Close company report"
+              className="inline-flex size-10 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-8 text-center">
+          {!level || r.score === null ? (
+            <p className="mx-auto max-w-md font-display text-2xl font-bold">
+              Incomplete — not enough public security data to score
+            </p>
+          ) : (
+            <>
+              <div
+                className="font-display text-[5.5rem] leading-none font-bold tabular-nums sm:text-[7.5rem]"
+                style={{ color: heat(r.score) }}
+              >
+                {r.score}
+              </div>
+              <div
+                className="mx-auto mt-3 inline-block rounded-full px-4 py-1 font-semibold text-primary-foreground"
+                style={{ backgroundColor: heat(r.score) }}
+              >
+                <LevelLabel level={level} />
+              </div>
+              <p className="mt-2.5 text-sm text-muted-foreground">{level.blurb}</p>
+            </>
+          )}
+
+          <div className="mx-auto mt-5 max-w-md">
+            <div
+              className="relative h-2.5 rounded-full"
+              style={{ background: "var(--gradient-heat)" }}
+            >
+              {r.score !== null && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 size-4.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-foreground shadow-xs"
+                  style={{ left: `${r.score}%` }}
+                />
+              )}
+            </div>
+            <div
+              aria-hidden="true"
+              className="mt-1.5 flex justify-between font-mono text-[10px] text-muted-foreground"
+            >
+              <span>0 · Fresh</span>
+              <span>20</span>
+              <span>40</span>
+              <span>60</span>
+              <span>80</span>
+              <span>100 · Cooked</span>
+            </div>
+            <p className="sr-only">0 = fresh · 100 = fully cooked</p>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {r.metrics.map((m) => (
+            <a
+              key={m.key}
+              href={`#metric-${m.key}`}
+              className="group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-background/70 p-2.5 text-left transition hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              <div className="flex items-baseline justify-between gap-1">
+                <span className="text-xs font-medium text-foreground">
+                  {SHORT_METRIC_LABELS[m.key]}
+                </span>
+                <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                  {fmtW(m.usedWeight)}
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between">
+                {m.noData || m.score === null ? (
+                  <span className="font-mono text-xs text-muted-foreground">No data</span>
+                ) : (
+                  <span
+                    className="font-mono text-lg font-bold tabular-nums"
+                    style={{ color: heat(m.score) }}
+                  >
+                    {m.score}
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted">
+                {!m.noData && m.score !== null && (
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.max(4, m.score)}%`,
+                      backgroundColor: heat(m.score),
+                    }}
+                  />
+                )}
+              </div>
+            </a>
+          ))}
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs text-muted-foreground">
+          <span>
+            Last researched <time dateTime={r.researchedAt}>{displayDate(r.researchedAt)}</time>
+          </span>
+          {r.cached && <span className="rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
+          {isCurrentMethod ? (
+            <span
+              title="Scored under the current v4-signals methodology"
+              className="rounded border border-fresh/30 bg-fresh/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-fresh"
+            >
+              v4
+            </span>
+          ) : (
+            <>
+              <span
+                title="Scored before v4-signals; queued automatically for refresh"
+                className="rounded border border-ember/30 bg-ember/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-ember"
+              >
+                pre-v4 · queued for refresh
+              </span>
+              {onRefreshStale && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onRefreshStale(r.company.domain)}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 font-medium text-foreground transition hover:border-ember hover:text-ember disabled:opacity-50"
+                >
+                  <RefreshCw className="size-3" aria-hidden="true" />
+                  Refresh to v4
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        <p className="mt-1.5 text-center text-xs text-muted-foreground">
+          {evidence.scoredMetrics} of {evidence.totalMetrics} metrics · {evidence.signalCount}{" "}
+          sourced {evidence.signalCount === 1 ? "signal" : "signals"}
+          {evidence.officialSources.length > 0 &&
+            ` · includes ${evidence.officialSources.join(", ")}`}
+        </p>
+      </div>
+
+      <ScoreHistory key={r.company.domain} domain={r.company.domain} />
+
+      {missingOthers.length > 0 && (
+        <p className="mt-4 rounded-xl border border-border bg-muted/60 p-4 text-sm text-muted-foreground">
+          {allOthersMissing
+            ? `No public data for ${missingOthers.map((m) => m.name).join(", ")} — the score is the security score alone.`
+            : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their weights were redistributed proportionally across all available metrics.`}
+        </p>
+      )}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        {r.metrics.map((m) => (
+          <MetricCard key={m.key} m={m} wide={m.key === "security"} />
+        ))}
+      </div>
+      <SubprocessorsCard
+        key={r.company.domain}
+        domain={r.company.domain}
+        onSelect={onSelect}
+        loading={loading}
+      />
+    </div>
+  );
+}
+
+export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
+  const [showAll, setShowAll] = useState(false);
+  const visibleSignals = showAll ? m.signals : m.signals.slice(0, INITIAL_SIGNALS);
+  const hiddenCount = Math.max(0, m.signals.length - INITIAL_SIGNALS);
+
+  return (
+    <article
+      id={`metric-${m.key}`}
+      className={`scroll-mt-24 rounded-xl border border-border bg-card p-5 ${wide ? "sm:col-span-2" : ""}`}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-xl font-bold">{m.name}</h3>
+          <p className="font-mono text-xs text-muted-foreground">
+            weight {fmtW(m.usedWeight)}
+            {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}
+          </p>
+        </div>
+        {m.noData || m.score === null ? (
+          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+            No data
+          </span>
+        ) : (
+          <span
+            className="font-mono text-2xl font-semibold tabular-nums"
+            style={{ color: heat(m.score) }}
+          >
+            {m.score}
+          </span>
+        )}
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">{m.explanation}</p>
+      {m.breakdown && m.breakdown.length > 0 && (
+        <div className="mt-3 grid gap-2.5 rounded-lg border border-border/70 bg-background/60 p-3 sm:grid-cols-2">
+          {m.breakdown.map((item) => {
+            const pct = item.maxPoints > 0 ? Math.round((item.points / item.maxPoints) * 100) : 0;
+            const tone = heat(pct);
+            return (
+              <div key={item.label} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-xs">
+                  <span className="font-medium text-foreground">{item.label}</span>
+                  <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
+                    {item.points}/{item.maxPoints} pts
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full"
+                    style={{ width: `${pct}%`, backgroundColor: tone }}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">{item.summary}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {m.signals.length > 0 && (
+        <div className="mt-3 border-t border-border pt-3">
+          <ul className="space-y-2">
+            {visibleSignals.map((s, i) => {
+              const tag = signalSourceTag(s);
+              return (
+                <li key={i} className="text-sm leading-relaxed">
+                  {tag && (
+                    <span className="mr-1.5 inline-block rounded border border-border bg-muted px-1.5 py-0.5 align-baseline font-mono text-[10px] font-semibold text-foreground">
+                      {tag.label}
+                    </span>
+                  )}
+                  <span>{s.text}</span>{" "}
+                  <a
+                    href={s.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+                  >
+                    {hostLabel(s.sourceUrl)} <ExternalLink className="size-3" />
+                  </a>{" "}
+                  {s.moreSources?.map((url) => (
+                    <a
+                      key={url}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mr-1 inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+                    >
+                      {hostLabel(url)} <ExternalLink className="size-3" />
+                    </a>
+                  ))}
+                  {s.evidenceUrl && (
+                    <a
+                      href={s.evidenceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+                    >
+                      {s.evidenceLabel ?? "Fix evidence"} <ExternalLink className="size-3" />
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((prev) => !prev)}
+              className="mt-3 inline-flex min-h-9 items-center rounded-lg border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              {showAll ? "Show fewer signals" : `Show ${hiddenCount} more signals`}
+            </button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}

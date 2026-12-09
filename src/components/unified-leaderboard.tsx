@@ -1,0 +1,292 @@
+import { Download, LayoutGrid, List } from "lucide-react";
+import { useState } from "react";
+import { CompanyLogo } from "@/components/company-logo";
+import { IndustryAverages, IndustryFilterControl } from "@/components/industry-controls";
+import { displayDate } from "@/lib/display-date";
+import { buildRowsCsv, downloadTextFile } from "@/lib/export-data";
+import { UNCATEGORIZED_LABEL } from "@/lib/industry";
+import type { IndustryFilter } from "@/lib/industry-stats";
+import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
+import { cookedLevel, heat } from "@/lib/levels";
+
+type BoardView = "freshest" | "cooked" | "recent" | "industry";
+
+export function UnifiedLeaderboard({
+  board,
+  industry,
+  pending,
+  filtered,
+  onIndustryChange,
+  onSelect,
+  loading,
+}: {
+  board: LeaderboardData;
+  industry: IndustryFilter;
+  pending: boolean;
+  filtered: boolean;
+  onIndustryChange: (value: IndustryFilter) => void;
+  onSelect: (domain: string) => void;
+  loading: boolean;
+}) {
+  const [tab, setTab] = useState<BoardView>("freshest");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+
+  const tabs: Array<{ id: BoardView; label: string }> = [
+    { id: "freshest", label: "Freshest" },
+    { id: "cooked", label: "Most cooked" },
+    { id: "recent", label: "Recently scored" },
+    { id: "industry", label: "By industry" },
+  ];
+
+  const rows: LeaderboardRow[] =
+    tab === "freshest"
+      ? board.leastCooked
+      : tab === "cooked"
+        ? board.mostCooked
+        : tab === "recent"
+          ? board.recent
+          : [];
+
+  const exportCsv = () => {
+    if (tab === "industry") {
+      const csv = buildRowsCsv(
+        ["Industry", "Average Score", "Companies"],
+        board.industryAverages.map((g) => [g.industry, g.average.toFixed(1), g.count]),
+      );
+      downloadTextFile("boomer-index-board-industry.csv", csv);
+      return;
+    }
+    const csv = buildRowsCsv(
+      ["Rank", "Company", "Domain", "Industry", "Score", "Incomplete", "Researched Date (UTC)"],
+      rows.map((row, idx) => [
+        idx + 1,
+        row.name,
+        row.domain,
+        row.industry ?? UNCATEGORIZED_LABEL,
+        row.score,
+        row.incomplete ? "yes" : "no",
+        displayDate(row.scoredAt),
+      ]),
+    );
+    downloadTextFile(`boomer-index-board-${tab}.csv`, csv);
+  };
+
+  const canExport = tab === "industry" ? board.industryAverages.length > 0 : rows.length > 0;
+
+  return (
+    <section
+      id="board"
+      className="mt-12 scroll-mt-24"
+      aria-labelledby="board-title"
+      aria-busy={loading || pending}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 id="board-title" className="font-display text-3xl font-bold">
+            The board
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Based on public signals from lookups run here. Lower is fresher.
+          </p>
+        </div>
+        <IndustryFilterControl
+          label="Leaderboard industry"
+          value={industry}
+          options={board.industries}
+          pending={pending}
+          onChange={onIndustryChange}
+        />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Leaderboard view"
+          className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1"
+        >
+          {tabs.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => setTab(item.id)}
+                className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  active
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {canExport && (
+            <button
+              type="button"
+              onClick={exportCsv}
+              aria-label="Export leaderboard CSV"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              Export CSV
+            </button>
+          )}
+          {tab !== "industry" && rows.length > 0 && (
+            <div className="flex shrink-0 gap-1 rounded-lg border border-border bg-card p-1">
+              {(
+                [
+                  { id: "grid", label: "Grid view", Icon: LayoutGrid },
+                  { id: "list", label: "List view", Icon: List },
+                ] as const
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setLayout(id)}
+                  aria-pressed={layout === id}
+                  aria-label={label}
+                  className={`inline-flex size-9 items-center justify-center rounded-md transition ${
+                    layout === id
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {tab === "industry" ? (
+        <IndustryAverages
+          groups={board.industryAverages}
+          activeIndustry={industry}
+          onSelectIndustry={(selected) => {
+            onIndustryChange(selected);
+            setTab("freshest");
+          }}
+        />
+      ) : rows.length === 0 ? (
+        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          {filtered
+            ? "No complete scores in this industry yet. Choose another industry or All industries."
+            : "Nobody's been scored yet. Look a company up and it'll land here."}
+        </div>
+      ) : layout === "list" ? (
+        <ol className="mt-5 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {rows.map((row, idx) => {
+            const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
+            const date = displayDate(row.scoredAt);
+            return (
+              <li key={row.domain}>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onSelect(row.domain)}
+                  aria-label={`${tab === "recent" ? "" : `Number ${idx + 1}: `}${row.name}, ${level ? `score ${row.score}, ${level.name}` : "Incomplete"}. Open saved breakdown.`}
+                  className="grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-3.5 text-left transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                >
+                  <span className="w-7 font-mono text-xs font-bold tabular-nums text-muted-foreground">
+                    #{idx + 1}
+                  </span>
+                  <CompanyLogo src={row.logo} name={row.name} size="md" />
+                  <span className="min-w-0">
+                    <span className="block break-words font-semibold leading-tight sm:truncate">
+                      {row.name}
+                    </span>
+                    <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
+                      {row.domain} · {row.industry ?? UNCATEGORIZED_LABEL}
+                    </span>
+                    <time
+                      dateTime={row.scoredAt}
+                      className="block font-mono text-[10px] text-muted-foreground"
+                    >
+                      {date}
+                    </time>
+                  </span>
+                  {level && row.score !== null ? (
+                    <span className="shrink-0 text-right">
+                      <span
+                        className="block font-mono text-lg font-semibold tabular-nums"
+                        style={{ color: heat(row.score) }}
+                      >
+                        {row.score}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        <span aria-hidden="true" className="mr-1">
+                          {level.emoji}
+                        </span>
+                        {level.name}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                      Incomplete
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <ol className="mt-5 grid gap-3 sm:grid-cols-2">
+          {rows.map((row, idx) => {
+            const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
+            const date = displayDate(row.scoredAt);
+            return (
+              <li key={row.domain}>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onSelect(row.domain)}
+                  aria-label={`${tab === "recent" ? "" : `Number ${idx + 1}: `}${row.name}, ${level ? `score ${row.score}, ${level.name}` : "Incomplete"}. Open saved breakdown.`}
+                  className="grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition hover:border-foreground/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                >
+                  <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold leading-tight">{row.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {row.industry ?? UNCATEGORIZED_LABEL}
+                    </span>
+                    <span className="mt-1 block font-mono text-[10px] uppercase text-muted-foreground">
+                      #{idx + 1} · {date}
+                    </span>
+                  </span>
+                  {level && row.score !== null ? (
+                    <span className="shrink-0 text-right">
+                      <span
+                        className="block font-mono text-2xl font-bold tabular-nums leading-none"
+                        style={{ color: heat(row.score) }}
+                      >
+                        {row.score}
+                      </span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        <span aria-hidden="true" className="mr-0.5">
+                          {level.emoji}
+                        </span>
+                        {level.short}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                      Incomplete
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

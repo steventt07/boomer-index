@@ -20,10 +20,10 @@ export function CompositeHistory() {
   if (!model?.chart) return null;
   const allBadge = changeBadge(model.changes.all?.delta ?? null);
   return (
-    <section aria-labelledby="composite-title" className="mt-14 min-w-0 border-y border-border py-6">
+    <section id="index" aria-labelledby="composite-title" className="mt-12 min-w-0 scroll-mt-24 border-y border-border py-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 id="composite-title" className="font-display text-3xl font-bold">Boomer Index</h2>
+          <h2 id="composite-title" className="font-display text-3xl font-bold">Index over time</h2>
           <p className="mt-1 text-sm text-muted-foreground">Boomer Index (average score of all scored companies)</p>
           <p className="mt-1 text-xs text-muted-foreground">All companies · <time dateTime={model.latest.date}>{displayDate(model.latest.date)}</time></p>
         </div>

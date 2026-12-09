@@ -1,0 +1,71 @@
+// Pure signal-source classifier for UI micro-badges. No network, no I/O.
+import type { Signal } from "./scoring";
+
+export type SignalTag = {
+  label: string;
+  official: boolean;
+};
+
+export function signalSourceTag(signal: Signal): SignalTag | null {
+  const url = signal.sourceUrl.toLowerCase();
+  const evidenceUrl = signal.evidenceUrl?.toLowerCase() ?? "";
+  const evidenceLabel = signal.evidenceLabel ?? "";
+  const text = signal.text;
+
+  if (/^SEC filing\b/.test(text) || url.includes("sec.gov")) {
+    return { label: "SEC 8-K", official: true };
+  }
+  if (/^CISA KEV\b/i.test(text) || url.includes("cisa.gov")) {
+    return { label: "CISA KEV", official: true };
+  }
+  if (/^FedRAMP Authorized\b/.test(text) || url.includes("marketplace.fedramp.gov")) {
+    return { label: "FedRAMP", official: true };
+  }
+  if (/\(Disclose\.io\)/.test(text) || url.includes("disclose.io")) {
+    return { label: "Disclose.io", official: true };
+  }
+  if (/^Vendor CSAF feed\b/.test(text) || evidenceLabel === "vendor CSAF advisory") {
+    return { label: "CSAF", official: true };
+  }
+  if (evidenceLabel === "OSV / GitHub fix" || evidenceUrl.includes("osv.dev")) {
+    return { label: "OSV", official: true };
+  }
+  if (evidenceLabel === "GitHub security advisory") {
+    return { label: "GHSA", official: true };
+  }
+  if (
+    evidenceLabel === "CVE.org timeline" ||
+    evidenceLabel === "advisory date" ||
+    url.includes("cve.org") ||
+    url.includes("cveawg.mitre.org")
+  ) {
+    return { label: "CVE.org", official: true };
+  }
+  if (/^NVD sample:/.test(text) || url.includes("nvd.nist.gov")) {
+    return { label: "NVD", official: true };
+  }
+  if (/EPSS \d+%/.test(text) || url.includes("first.org")) {
+    return { label: "EPSS", official: true };
+  }
+  if (/\(MCP Registry\)/.test(text) || url.includes("registry.modelcontextprotocol.io")) {
+    return { label: "MCP Registry", official: true };
+  }
+  if (/\(APIs\.guru\)/.test(text) || url.includes("api.apis.guru")) {
+    return { label: "APIs.guru", official: true };
+  }
+  if (
+    /^GitHub org\b/.test(text) ||
+    evidenceLabel.startsWith("GitHub") ||
+    text.includes("(GitHub org)") ||
+    url.includes("github.com")
+  ) {
+    return { label: "GitHub", official: true };
+  }
+  if (text.includes("(official feed checked)") || /^Status page:/i.test(text)) {
+    return { label: "Status", official: true };
+  }
+  if (/^Changelog feed:/.test(text)) {
+    return { label: "Changelog feed", official: true };
+  }
+  return null;
+}

@@ -1,0 +1,259 @@
+import { Flame, Loader2, Search, Sparkles, X } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import { CompanyLogo } from "@/components/company-logo";
+import { heat } from "@/lib/levels";
+import {
+  filterSearchSuggestions,
+  pickQuickTryCompanies,
+  type SearchCandidate,
+} from "@/lib/search-suggestions";
+
+export function CompanySearch({
+  query,
+  onQueryChange,
+  onSubmitQuery,
+  onSelectCached,
+  busy,
+  pendingLive,
+  searchIndex,
+  inputRef,
+}: {
+  query: string;
+  onQueryChange: (value: string) => void;
+  onSubmitQuery: (queryOrDomain: string) => void;
+  onSelectCached: (domain: string) => void;
+  busy: boolean;
+  pendingLive: boolean;
+  searchIndex: readonly SearchCandidate[];
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listboxId = useId();
+
+  const suggestions = useMemo(
+    () => filterSearchSuggestions(searchIndex, query, 7),
+    [searchIndex, query],
+  );
+  const quickTry = useMemo(() => pickQuickTryCompanies(searchIndex, 4), [searchIndex]);
+  const showDropdown = focused && !busy && query.trim().length > 0 && suggestions.length > 0;
+
+  useEffect(() => {
+    setActiveIdx(-1);
+  }, [query]);
+
+  useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, []);
+
+  const choose = (item: SearchCandidate) => {
+    setFocused(false);
+    setActiveIdx(-1);
+    onQueryChange(item.domain);
+    if (item.hasLookup) {
+      onSelectCached(item.domain);
+    } else {
+      onSubmitQuery(item.domain);
+    }
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || query.trim().length < 2) return;
+    setFocused(false);
+    onSubmitQuery(query.trim());
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!showDropdown) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIdx((idx) => (idx + 1 >= suggestions.length ? 0 : idx + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIdx((idx) => (idx <= 0 ? suggestions.length - 1 : idx - 1));
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setFocused(false);
+      setActiveIdx(-1);
+    } else if (event.key === "Enter" && activeIdx >= 0 && suggestions[activeIdx]) {
+      event.preventDefault();
+      choose(suggestions[activeIdx]!);
+    }
+  };
+
+  return (
+    <div id="search" ref={containerRef} className="mx-auto mt-8 max-w-xl scroll-mt-24 sm:mt-10">
+      <form onSubmit={handleSubmit} className="relative flex flex-col gap-2 sm:flex-row">
+        <label htmlFor="q" className="sr-only">
+          Company name or domain
+        </label>
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            ref={inputRef}
+            id="q"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={showDropdown}
+            aria-controls={showDropdown ? listboxId : undefined}
+            aria-activedescendant={
+              showDropdown && activeIdx >= 0 ? `${listboxId}-option-${activeIdx}` : undefined
+            }
+            value={query}
+            onFocus={() => setFocused(true)}
+            onChange={(event) => {
+              onQueryChange(event.target.value);
+              setFocused(true);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder='Search company or domain, e.g. "okta.com" or "OpenAI"'
+            autoComplete="off"
+            className="h-12 w-full rounded-xl border-2 border-foreground bg-card pl-10 pr-9 text-base shadow-xs outline-hidden transition focus:ring-3 focus:ring-ember/40"
+          />
+          {query.length > 0 && !busy && (
+            <button
+              type="button"
+              onClick={() => {
+                onQueryChange("");
+                inputRef.current?.focus();
+              }}
+              aria-label="Clear search query"
+              className="absolute right-2.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          )}
+
+          {showDropdown && (
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label="Matching companies"
+              className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+            >
+              {suggestions.map((item, idx) => {
+                const active = idx === activeIdx;
+                return (
+                  <li
+                    key={item.domain}
+                    id={`${listboxId}-option-${idx}`}
+                    role="option"
+                    aria-selected={active}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      choose(item);
+                    }}
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
+                      active ? "bg-muted text-foreground" : "hover:bg-muted/70"
+                    }`}
+                  >
+                    <CompanyLogo src={item.logo} name={item.name} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {item.name}
+                        </span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                          {item.tag}
+                        </span>
+                      </span>
+                      <span className="block truncate font-mono text-xs text-muted-foreground">
+                        {item.domain}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      {item.hasLookup && !item.incomplete && item.score !== null ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
+                          <span style={{ color: heat(item.score) }}>{item.score}</span>
+                          <span className="text-[10px] font-normal text-muted-foreground">
+                            Instant
+                          </span>
+                        </span>
+                      ) : item.hasLookup ? (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          Saved · Incomplete
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                          <Sparkles className="size-2.5 text-ember" aria-hidden="true" />
+                          Live ~30s
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={busy || query.trim().length < 2}
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-xs transition hover:bg-ember disabled:opacity-50"
+        >
+          {pendingLive ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Flame className="size-4" aria-hidden="true" />
+          )}
+          Check
+        </button>
+      </form>
+
+      {quickTry.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-xs">
+          <span className="mr-1 text-muted-foreground">Try:</span>
+          {quickTry.map((item) => {
+            const scored = item.hasLookup && !item.incomplete && item.score !== null;
+            return (
+              <button
+                key={item.domain}
+                type="button"
+                disabled={busy}
+                onClick={() => choose(item)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
+              >
+                <span className="font-mono text-[11px]">{item.domain}</span>
+                {scored && (
+                  <span
+                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums"
+                    style={{ color: heat(item.score!) }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: heat(item.score!) }}
+                    />
+                    {item.score}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

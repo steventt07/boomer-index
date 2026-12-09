@@ -10,10 +10,12 @@ import { generateSecuritySummary, readSecuritySummary } from "./security-summary
 import { industryFilterSchema } from "./industry-stats";
 
 export const boomerScore = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ query: z.string().trim().min(2).max(200) }).parse(d))
+  .inputValidator((d) =>
+    z.object({ query: z.string().trim().min(2).max(200), refreshStale: z.boolean().optional() }).parse(d),
+  )
   .handler(async ({ data }) => {
     const ip = getRequestIP({ xForwardedFor: true }) ?? "unknown";
-    return runLookup(data.query, ip);
+    return runLookup(data.query, ip, data.refreshStale ? { refreshStale: true } : undefined);
   });
 
 export const getLeaderboard = createServerFn({ method: "GET" })

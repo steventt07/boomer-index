@@ -1,0 +1,99 @@
+import { GitCompareArrows, Share2, X } from "lucide-react";
+import { CompanyLogo } from "@/components/company-logo";
+import { heat } from "@/lib/levels";
+import type { BoomerResult, MetricKey } from "@/lib/scoring";
+
+const MINI_LABELS: Record<MetricKey, string> = {
+  security: "Sec",
+  vulnerabilities: "Vulns",
+  deployment: "Deploy",
+  reliability: "Rel",
+  agentic: "Agentic",
+};
+
+export function StickyReportBar({
+  result,
+  visible,
+  onShare,
+  onCompare,
+  onClear,
+}: {
+  result: BoomerResult;
+  visible: boolean;
+  onShare: () => void;
+  onCompare?: (() => void) | undefined;
+  onClear: () => void;
+}) {
+  if (!visible) return null;
+  const scored = !result.incomplete && result.score !== null;
+
+  return (
+    <div
+      role="region"
+      aria-label={`${result.company.name} report bar`}
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-background/95 backdrop-blur-md animate-in fade-in-0 duration-150 motion-reduce:animate-none md:top-[57px] md:bottom-auto md:border-t-0 md:border-b"
+    >
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <CompanyLogo src={result.company.logo} name={result.company.name} size="sm" />
+          <span className="truncate font-display text-sm font-bold text-foreground">
+            {result.company.name}
+          </span>
+          {scored ? (
+            <span
+              className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
+              style={{ color: heat(result.score!) }}
+            >
+              {result.score}
+            </span>
+          ) : (
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              Incomplete
+            </span>
+          )}
+        </div>
+
+        <nav aria-label="Jump to metric" className="hidden items-center gap-1 lg:flex">
+          {result.metrics.map((m) => (
+            <a
+              key={m.key}
+              href={`#metric-${m.key}`}
+              className="rounded-md px-2 py-1 font-mono text-[11px] text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              {MINI_LABELS[m.key]}
+            </a>
+          ))}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onShare}
+            className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+          >
+            <Share2 className="size-3" aria-hidden="true" />
+            <span className="hidden sm:inline">Share</span>
+          </button>
+          {onCompare && (
+            <button
+              type="button"
+              onClick={onCompare}
+              className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+            >
+              <GitCompareArrows className="size-3" aria-hidden="true" />
+              <span className="hidden sm:inline">Compare</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClear}
+            aria-label="Close report"
+            className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

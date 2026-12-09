@@ -1,0 +1,183 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ResultView } from "@/components/result-view";
+import type { BoomerResult } from "@/lib/scoring";
+
+vi.mock("@/components/score-history", () => ({
+  ScoreHistory: ({ domain }: { domain: string }) => (
+    <div data-testid="score-history">history:{domain}</div>
+  ),
+}));
+
+vi.mock("@/components/subprocessors-card", () => ({
+  SubprocessorsCard: ({ domain }: { domain: string }) => (
+    <div data-testid="subprocessors">subprocessors:{domain}</div>
+  ),
+}));
+
+afterEach(() => {
+  cleanup();
+});
+
+const baseResult: BoomerResult = {
+  company: { name: "Acme Cloud", domain: "acme.test", logo: null },
+  industry: "Tech/Cloud",
+  score: 26,
+  incomplete: false,
+  methodVersion: "v4-signals",
+  researchedAt: "2026-12-08T12:00:00Z",
+  cached: true,
+  missingMetrics: ["Reliability"],
+  metrics: [
+    {
+      key: "security",
+      name: "Security posture",
+      baseWeight: 45,
+      usedWeight: 52.9,
+      score: 18,
+      noData: false,
+      explanation: "Strong disclosure and trust center.",
+      breakdown: [
+        { label: "Incident history", points: 10, maxPoints: 65, summary: "No recent incidents" },
+        {
+          label: "Disclosure & bounty",
+          points: 0,
+          maxPoints: 13,
+          summary: "Verified on Disclose.io",
+        },
+        { label: "Certifications & audits", points: 8, maxPoints: 14, summary: "SOC 2 reported" },
+        { label: "Trust transparency", points: 0, maxPoints: 8, summary: "Public trust center" },
+      ],
+      signals: [
+        { text: "Bug bounty policy listed (Disclose.io)", sourceUrl: "https://disclose.io/x" },
+        { text: "SEC filing (Form 8-K)", sourceUrl: "https://www.sec.gov/Archives/x" },
+        { text: "Trust page 3", sourceUrl: "https://acme.test/trust" },
+        { text: "Cert signal 4", sourceUrl: "https://acme.test/soc2" },
+        { text: "Signal 5", sourceUrl: "https://acme.test/5" },
+        { text: "Signal 6 hidden initially", sourceUrl: "https://acme.test/6" },
+        { text: "Signal 7 hidden initially", sourceUrl: "https://acme.test/7" },
+      ],
+    },
+    {
+      key: "vulnerabilities",
+      name: "Vulnerabilities fixed",
+      baseWeight: 15,
+      usedWeight: 17.6,
+      score: 20,
+      noData: false,
+      explanation: "All CVEs patched quickly.",
+      signals: [],
+    },
+    {
+      key: "deployment",
+      name: "Time to deployment",
+      baseWeight: 15,
+      usedWeight: 17.6,
+      score: 10,
+      noData: false,
+      explanation: "Ships weekly.",
+      signals: [],
+    },
+    {
+      key: "reliability",
+      name: "Reliability",
+      baseWeight: 15,
+      usedWeight: 0,
+      score: null,
+      noData: true,
+      explanation: "No status page data.",
+      signals: [],
+    },
+    {
+      key: "agentic",
+      name: "Agentic readiness",
+      baseWeight: 10,
+      usedWeight: 11.8,
+      score: 35,
+      noData: false,
+      explanation: "Public API & OpenAPI found.",
+      signals: [],
+    },
+  ],
+};
+
+describe("ResultView", () => {
+  it("renders 5-metric overview links, v4 badge, signal tags, collapsible signal lists, and toolbar callbacks", () => {
+    const onSelect = vi.fn();
+    const onClear = vi.fn();
+    const onCompare = vi.fn();
+
+    render(
+      <ResultView
+        r={baseResult}
+        onSelect={onSelect}
+        loading={false}
+        onClear={onClear}
+        onCompare={onCompare}
+      />,
+    );
+
+    expect(screen.getByText("26")).toBeInTheDocument();
+    expect(screen.getByText("v4")).toBeInTheDocument();
+    expect(screen.getByText("cached")).toBeInTheDocument();
+
+    // 5-metric strip links straight to each metric card
+    expect(screen.getByRole("link", { name: /Security/i })).toHaveAttribute(
+      "href",
+      "#metric-security",
+    );
+    expect(screen.getByRole("link", { name: /Vulns/i })).toHaveAttribute(
+      "href",
+      "#metric-vulnerabilities",
+    );
+    expect(screen.getByRole("link", { name: /Reliability/i })).toHaveAttribute(
+      "href",
+      "#metric-reliability",
+    );
+
+    // Official source tags render
+    expect(screen.getByText("Disclose.io")).toBeInTheDocument();
+    expect(screen.getByText("SEC 8-K")).toBeInTheDocument();
+
+    // Signals past 5 are collapsed until expanded
+    expect(screen.queryByText("Signal 6 hidden initially")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more signals" }));
+    expect(screen.getByText("Signal 6 hidden initially")).toBeInTheDocument();
+    expect(screen.getByText("Signal 7 hidden initially")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer signals" }));
+    expect(screen.queryByText("Signal 6 hidden initially")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Refresh to v4" })).not.toBeInTheDocument();
+
+    // Share button opens scorecard modal with PNG/SVG/Markdown export actions
+    fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
+    expect(screen.getByText("Share Acme Cloud scorecard")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PNG" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download SVG" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy Markdown" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy SVG badge" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close company report" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows pre-v4 queued badge and Refresh to v4 trigger when methodVersion is older or absent", () => {
+    const onRefreshStale = vi.fn();
+    const { methodVersion: _omitted, ...legacyResult } = baseResult;
+    render(
+      <ResultView
+        r={legacyResult}
+        onSelect={vi.fn()}
+        loading={false}
+        onClear={vi.fn()}
+        onRefreshStale={onRefreshStale}
+      />,
+    );
+    expect(screen.getByText("pre-v4 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v4" }));
+    expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
+  });
+});

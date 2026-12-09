@@ -3,6 +3,7 @@ import {
   FORTUNE_500,
   buildFortune500Rows,
   filterAndSortFortune500,
+  fortune500AverageScore,
   fortune500Coverage,
   fortune500MaxRank,
   fortune500Scope,
@@ -117,6 +118,7 @@ describe("fortune500Coverage and fortune500ToQueue", () => {
     const coverage = fortune500Coverage(rows);
     expect(coverage).toEqual({ total: 5, scored: 1, incomplete: 1, queued: 1, failed: 1, pending: 1 });
     expect(coverage.scored + coverage.incomplete + coverage.queued + coverage.failed + coverage.pending).toBe(coverage.total);
+    expect(fortune500AverageScore(rows)).toBe(10);
   });
 
   it("queues only companies with nothing saved and nothing queued, biggest first", () => {

@@ -607,6 +607,14 @@ export function fortune500Coverage(rows: readonly Fortune500Row[]): Fortune500Co
   return coverage;
 }
 
+export function fortune500AverageScore(rows: readonly Fortune500Row[]): number | null {
+  const scores = rows
+    .filter((row) => row.status === "scored" && typeof row.score === "number")
+    .map((row) => row.score!);
+  if (!scores.length) return null;
+  return Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
+}
+
 // Companies with no saved result and nothing in the queue, biggest first.
 export function fortune500ToQueue(rows: readonly Fortune500Row[]): string[] {
   return rows
