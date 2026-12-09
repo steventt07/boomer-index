@@ -117,7 +117,10 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Boomer Index" },
       { property: "og:description", content: "How cooked is their stack? Public signals, real sources." },
       { property: "og:type", content: "website" },
+      { property: "og:image", content: "/og-broadsheet.png" },
+      { property: "og:image:alt", content: "Boomer Index broadsheet editorial engraving" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/og-broadsheet.png" },
     ],
   }),
   component: Index,
@@ -402,6 +405,26 @@ function Index() {
         <div className="paper-frontpage relative overflow-hidden rounded-sm px-5 py-7 sm:px-10 sm:py-11">
           <div className="paper-rule-double mb-6" aria-hidden="true" />
           <header className="text-center">
+            <div className="mx-auto mb-3 flex justify-center sm:mb-4" aria-hidden="true">
+              <img
+                src="/masthead-engraving-light.png"
+                alt=""
+                width={380}
+                height={214}
+                loading="eager"
+                decoding="async"
+                className="h-20 w-auto max-w-[220px] object-contain mix-blend-multiply select-none dark:hidden sm:h-28 sm:max-w-[280px]"
+              />
+              <img
+                src="/masthead-engraving-dark.png"
+                alt=""
+                width={380}
+                height={214}
+                loading="eager"
+                decoding="async"
+                className="hidden h-20 w-auto max-w-[220px] object-contain mix-blend-lighten select-none dark:block sm:h-28 sm:max-w-[280px]"
+              />
+            </div>
             <h1 className="font-display text-4xl leading-none font-bold tracking-[-0.03em] text-foreground sm:text-6xl">
               Boomer <span className="text-ember">Index</span>
             </h1>
