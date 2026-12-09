@@ -65,10 +65,10 @@ afterEach(() => {
 });
 
 describe("runLookup with refreshStale", () => {
-  it("keeps cached result without spending credits or quota when methodVersion is already v4-signals", async () => {
+  it("keeps cached result without spending credits or quota when methodVersion is already v5-breach-floor", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(() => {
-      throw new Error("Should not fetch for current v4-signals cache");
+      throw new Error("Should not fetch for current v5-breach-floor cache");
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -77,7 +77,7 @@ describe("runLookup with refreshStale", () => {
       industry: "Tech/Cloud",
       score: 22,
       incomplete: false,
-      methodVersion: "v4-signals",
+      methodVersion: "v5-breach-floor",
       researchedAt: "2026-12-08T00:00:00Z",
       metrics: [],
       missingMetrics: [],
@@ -93,7 +93,7 @@ describe("runLookup with refreshStale", () => {
     expect(state.logInsertCount).toBe(0);
   });
 
-  it("bypasses stale cache, enforces lookup_log rate limits, and saves v4-signals when cached method is older", async () => {
+  it("bypasses stale cache, enforces lookup_log rate limits, and saves v5-breach-floor when cached method is older", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(
       async (url: string | URL | Request) =>
@@ -130,7 +130,7 @@ describe("runLookup with refreshStale", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("Expected fresh lookup");
     expect(res.result.cached).toBe(false);
-    expect(res.result.methodVersion).toBe("v4-signals");
+    expect(res.result.methodVersion).toBe("v5-breach-floor");
     expect(state.logInsertCount).toBe(1);
     expect(fetchMock).toHaveBeenCalled();
     expect(state.lookupUpserts).toHaveLength(1);

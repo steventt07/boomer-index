@@ -828,7 +828,11 @@ function HowWeScore() {
             (0–13 pts: 0 verified paid bounty/full safe harbor on Disclose.io, 4 basic VDP/bounty,
             13 otherwise), certifications &amp; audits (0–14 pts: −5 SOC 2, −4 ISO 27001, −8 FedRAMP
             Authorized, max 14 pts credit), and trust transparency (0–8 pts: 0 with a public
-            trust/security center).
+            trust/security center). Any confirmed security breach/hack or SEC 8-K Item 1.05
+            cybersecurity incident in the last 5 years triggers an automatic{" "}
+            <b className="text-foreground">🔥 Fully cooked (81–100)</b> floor on both Security and
+            the overall score, preserving relative ordering within 81–100 based on severity, security
+            controls, and other metrics (availability-only outages remain in Reliability).
           </li>
           <li>
             <b className="text-foreground">Vulnerabilities fixed — 15%.</b> Combines the unpatched

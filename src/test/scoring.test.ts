@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BREACH_AUTO_COOKED_REASON,
   buildScore,
   cadenceScore,
   evidenceSummary,
@@ -12,6 +13,7 @@ import {
   type BoomerResult,
   type CveOfficialRecord,
 } from "@/lib/scoring";
+import { cookedLevel } from "@/lib/levels";
 
 const NOW = Date.UTC(2026, 11, 3);
 const src = "https://example.com/a";
@@ -33,7 +35,7 @@ describe("Boomer Index scoring", () => {
     expect(r.incomplete).toBe(true);
   });
 
-  it("security: 4-pillar breakdown scores breach + basic VDP + trust page + SOC 2", () => {
+  it("security: 4-pillar breakdown scores breach + basic VDP + trust page + SOC 2 and triggers Fully cooked floor", () => {
     const m = scoreSecurity(
       {
         breaches: [{ date: "2026-01-01", summary: "x", source: src }],
@@ -42,8 +44,12 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    // 22 (recent breach) + 4 (basic VDP) + 9 (14 - 5 SOC 2) + 0 (trust) = 35
-    expect(m.score).toBe(35);
+    // Raw 4-pillar subtotal: 22 (recent breach) + 4 (basic VDP) + 9 (14 - 5 SOC 2) + 0 (trust) = 35
+    // Confirmed breach floor maps 35 into 81–100: 81 + round(0.35 * 19) = 88
+    expect(m.rawScore).toBe(35);
+    expect(m.breachFloor).toBe(true);
+    expect(m.score).toBe(88);
+    expect(m.explanation).toContain("automatic Fully cooked floor");
     expect(m.breakdown).toEqual([
       { label: "Incident history", points: 22, maxPoints: 65, summary: "1 incident in 5 years" },
       { label: "Disclosure & bounty", points: 4, maxPoints: 13, summary: "Public VDP / bug bounty" },
@@ -58,6 +64,18 @@ describe("Boomer Index scoring", () => {
   });
 
   it("missing non-security weights are redistributed proportionally across all available metrics", () => {
+    const clean = buildScore(
+      {
+        security_program: { trust_page_url: "https://t.example.com", sources: [src] },
+        agentic: { public_api: true, openapi_docs: true, mcp_server: true, sources: ["https://example.com/api-mcp-openapi"] },
+      },
+      [],
+      NOW,
+    );
+    // Clean company: 0 (incidents) + 13 (no bounty) + 14 (no certs) + 0 (trust) = 27; (45/55)*27 = 22.09 -> 22
+    expect(clean.score).toBe(22);
+    expect(clean.autoCookedReason).toBeUndefined();
+
     const r = buildScore(
       {
         breaches: [{ date: "2022-01-01", summary: "x", source: src }],
@@ -70,8 +88,9 @@ describe("Boomer Index scoring", () => {
     const ag = r.metrics.find((m) => m.key === "agentic")!;
     expect(sec.usedWeight).toBeCloseTo((100 * 45) / 55, 6);
     expect(ag.usedWeight).toBeCloseTo((100 * 10) / 55, 6);
-    // 8 (36-60m breach) + 35 (no program) = 43; (45/55) * 43 + (10/55) * 0 = 35.18 -> 35
-    expect(r.score).toBe(35);
+    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; raw weighted = (45/55) * 43 = 35.18 -> 81 + round(0.3518*19) = 88
+    expect(r.score).toBe(88);
+    expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
     const twoAvail = buildScore(
       {
@@ -90,19 +109,112 @@ describe("Boomer Index scoring", () => {
   it("all non-security missing → score equals security score", () => {
     const r = buildScore({ breaches: [{ date: "2022-01-01", summary: "x", source: src }] }, [], NOW);
     expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBe(100);
-    expect(r.score).toBe(43);
+    expect(r.score).toBe(89);
+    expect(r.score).toBe(r.metrics.find((m) => m.key === "security")?.score);
+    expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
   });
 
-  it("security enforces a 5-year breach cutoff and applies recency-weighted decay", () => {
+  it("security enforces a 5-year breach cutoff and applies recency-weighted decay inside Fully cooked", () => {
     const veryRecent = scoreSecurity({ breaches: [{ date: "2026-06-01", summary: "x", source: src }] }, [], NOW);
     const midWindow = scoreSecurity({ breaches: [{ date: "2024-06-01", summary: "x", source: src }] }, [], NOW);
     const olderWindow = scoreSecurity({ breaches: [{ date: "2022-06-01", summary: "x", source: src }] }, [], NOW);
     const expired = scoreSecurity({ breaches: [{ date: "2020-01-01", summary: "old", source: src }] }, [], NOW);
-    expect(veryRecent.score).toBe(57);
+    expect(veryRecent.score).toBe(92);
+    expect(veryRecent.rawScore).toBe(57);
     expect(veryRecent.explanation).toContain("recency-weighted (within 24 months)");
-    expect(midWindow.score).toBe(50);
-    expect(olderWindow.score).toBe(43);
+    expect(midWindow.score).toBe(91);
+    expect(olderWindow.score).toBe(89);
     expect(expired.noData).toBe(true);
+  });
+
+  it("automatically scores any hacked company Fully cooked (81–100) while preserving monotonic rank order", () => {
+    // 1. Even an old single breach + exemplary security controls + 0 on every other metric lands in 81–100.
+    const oldWithStrongControls = buildScore(
+      {
+        breaches: [{ date: "2022-06-01", summary: "Legacy token leak", source: src }],
+        security_program: { trust_page_url: "https://trust.example.com", certifications: ["SOC 2", "ISO 27001"], sources: [src] },
+        vulnerabilities: [{ id: "CVE-2026-0001", patched: true, days_to_fix: 2, source: src }],
+        deployment: { release_cadence: "weekly", source: src },
+        agentic: { public_api: true, openapi_docs: true, mcp_server: true, sources: ["https://example.com/api-mcp-openapi"] },
+      },
+      [],
+      NOW,
+      {
+        security: { vdp: { policyUrl: "https://example.com/vdp", offersBounty: true, safeHarbor: "full" } },
+      },
+    );
+    // rawSec = 8 (old breach) + 0 (bounty) + 5 (14 - 9 certs) + 0 (trust) = 13; deploy = 20 (weekly); avail weight = 85
+    // rawTotal = (45/85)*13 + (15/85)*20 = 10.41 -> 81 + round(0.1041 * 19) = 83
+    expect(oldWithStrongControls.score).toBe(83);
+    expect(cookedLevel(oldWithStrongControls.score!).name).toBe("Fully cooked");
+    expect(oldWithStrongControls.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
+
+    // 2. Recent breach + partial controls ranks strictly higher than old breach + strong controls.
+    const recentPartial = buildScore(
+      {
+        breaches: [{ date: "2026-06-01", summary: "Customer DB breach", source: src }],
+        security_program: { bug_bounty_or_vdp: true, trust_page_url: "https://trust.example.com", sources: [src] },
+      },
+      [],
+      NOW,
+    );
+    expect(recentPartial.score).toBeGreaterThan(oldWithStrongControls.score!);
+    expect(recentPartial.score).toBeLessThanOrEqual(100);
+
+    // 3. Multiple recent breaches + SEC 8-K + missing controls ranks higher still.
+    const severe = buildScore(
+      {
+        breaches: [
+          { date: "2026-06-01", summary: "Ransomware intrusion", source: src },
+          { date: "2026-08-01", summary: "Credential dump", source: "https://example.com/b" },
+        ],
+      },
+      [],
+      NOW,
+      { sec: [{ form: "8-K", filedAt: "2026-08-02", sourceUrl: "https://www.sec.gov/1" }] },
+    );
+    expect(severe.score).toBeGreaterThan(recentPartial.score!);
+    expect(severe.score).toBeLessThanOrEqual(100);
+
+    // 4. Filtered news breach alone and SEC 8-K Item 1.05 alone each trigger Fully cooked.
+    const newsOnly = buildScore({}, [{ title: "Acme hacked by extortion gang", url: "https://news.example.com/acme", published_at: "2026-05-01" }], NOW, {}, "Acme");
+    expect(newsOnly.score).toBeGreaterThanOrEqual(81);
+    expect(newsOnly.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
+
+    const secOnly = buildScore({}, [], NOW, { sec: [{ form: "8-K", filedAt: "2026-05-01", sourceUrl: "https://www.sec.gov/8k" }] });
+    expect(secOnly.score).toBeGreaterThanOrEqual(81);
+    expect(secOnly.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
+  });
+
+  it("ignores non-breach placeholder strings and stale news, while keeping real breaches with negative sub-clauses", () => {
+    const placeholders = buildScore(
+      {
+        breaches: [
+          { date: "2026-01-01", summary: "No publicly disclosed security breaches found.", source: src },
+          { date: "2026-01-01", summary: "None reported", source: "https://example.com/b" },
+          { date: "2026-01-01", summary: "N/A", source: "https://example.com/c" },
+        ],
+        security_program: { trust_page_url: "https://trust.example.com", sources: [src] },
+      },
+      [{ title: "Acme data breach in 2018", url: "https://news.example.com/old", published_at: "2018-01-01" }],
+      NOW,
+      {},
+      "Acme",
+    );
+    expect(placeholders.score).toBe(27);
+    expect(placeholders.autoCookedReason).toBeUndefined();
+    expect(placeholders.metrics.find((m) => m.key === "security")?.breachFloor).toBeUndefined();
+
+    // Real breach headline containing "no sign of customer data" later must STILL trigger the floor.
+    const realWithQualification = buildScore(
+      {
+        breaches: [{ date: "2026-03-01", summary: "SAP hit by cyberattack, says no sign of customer data being breached", source: src }],
+      },
+      [],
+      NOW,
+    );
+    expect(realWithQualification.score).toBe(92);
+    expect(realWithQualification.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
   });
 
   it("security supports 0 exemplary floor, 100 worst-case ceiling, and graduated certification credits", () => {

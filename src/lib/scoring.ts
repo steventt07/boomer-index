@@ -14,6 +14,8 @@ export type Metric = {
   explanation: string;
   signals: Signal[];
   breakdown?: MetricBreakdownItem[];
+  breachFloor?: boolean;
+  rawScore?: number;
 };
 export type BoomerResult = {
   company: { name: string; domain: string; logo: string | null };
@@ -25,6 +27,7 @@ export type BoomerResult = {
   researchedAt: string;
   cached: boolean;
   methodVersion?: string;
+  autoCookedReason?: string;
 };
 
 type Nullable<T> = T | null | undefined;
@@ -135,10 +138,19 @@ const NAMES: Record<MetricKey, string> = {
   reliability: "Reliability",
 };
 const BREACH_WORDS = ["breach", "hack", "hacked", "leak", "ransomware", "compromise", "stolen", "exposed", "cyberattack"];
+const NON_BREACH_SUMMARY =
+  /^\s*(?:no\s+(?:publicly\s+)?(?:disclosed|known|reported|confirmed|major|significant|recorded|recent|notable|verified|evidence\s+of(?:\s+any)?)\s+(?:security\s+|data\s+|cyber(?:security)?\s+)?(?:breach(?:es)?|incident(?:s)?|hack(?:s)?|cyberattack(?:s)?|compromise(?:s)?|leak(?:s)?)|none(?:\s+(?:found|reported|disclosed|known))?\.?$|n\/a\.?$)/i;
 const DAY = 86_400_000;
+
+export const FULLY_COOKED_FLOOR = 81;
+export const BREACH_AUTO_COOKED_REASON =
+  "Confirmed security breach or hack in the last 5 years — automatically scored Fully cooked (81–100).";
 
 export const isUrl = (s: unknown): s is string => typeof s === "string" && /^https?:\/\/[^\s]+\.[^\s]+/i.test(s.trim());
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
+export function applyBreachFloor(rawScore: number): number {
+  return FULLY_COOKED_FLOOR + Math.round((clamp(rawScore) / 100) * (100 - FULLY_COOKED_FLOOR));
+}
 const str = (s: unknown) => (typeof s === "string" && s.trim() ? s.trim() : null);
 const firstUrl = (arr: Nullable<Array<Nullable<string>>>) => (arr ?? []).find(isUrl) ?? null;
 const parseDate = (s: Nullable<string>) => {
@@ -183,6 +195,7 @@ function metric(
   explanation: string,
   signals: Signal[],
   breakdown?: MetricBreakdownItem[],
+  extras?: { breachFloor?: boolean; rawScore?: number },
 ): Metric {
   return {
     key,
@@ -194,6 +207,8 @@ function metric(
     explanation,
     signals,
     ...(breakdown?.length ? { breakdown } : {}),
+    ...(extras?.breachFloor ? { breachFloor: true } : {}),
+    ...(typeof extras?.rawScore === "number" ? { rawScore: Math.round(clamp(extras.rawScore)) } : {}),
   };
 }
 
@@ -210,7 +225,13 @@ export function scoreSecurity(
   news = split.news;
   const breaches = (r.breaches ?? []).filter((b) => {
     if (!b || !isUrl(b.source)) return false;
+    if (typeof b.summary === "string" && NON_BREACH_SUMMARY.test(b.summary)) return false;
     const t = parseDate(b.date);
+    return t === null || now - t <= 5 * 365 * DAY;
+  });
+  news = news.filter((a) => {
+    if (!a || !isUrl(a.url)) return false;
+    const t = parseDate(a.published_at);
     return t === null || now - t <= 5 * 365 * DAY;
   });
   const items: IncidentItem[] = [];
@@ -229,6 +250,10 @@ export function scoreSecurity(
   const hasOfficialVdp = vdp !== null;
   const hasOfficialFedramp = fedramp !== null;
   const hasProgram = trust !== null || bounty !== null || certs.length > 0 || hasOfficialVdp || hasOfficialFedramp;
+  const secInWindow = sec.filter((f) => {
+    const t = parseDate(f.filedAt);
+    return t === null || now - t <= 5 * 365 * DAY;
+  });
   const signals: Signal[] = [];
   for (const group of incidents) {
     const first = group[0];
@@ -239,7 +264,7 @@ export function scoreSecurity(
     const moreSources = [...new Set(group.map((item) => item.url))].filter((url) => url !== first.url);
     signals.push({ text: `${text}${group.length > 1 ? ` · ${group.length} sources` : ""}`, sourceUrl: first.url, ...(moreSources.length ? { moreSources } : {}) });
   }
-  for (const f of sec) {
+  for (const f of secInWindow) {
     signals.push({ text: `SEC filing ${f.form} (${f.filedAt}): Item 1.05 material cybersecurity incident${f.form === "8-K/A" ? " · amendment" : ""}`, sourceUrl: f.sourceUrl });
   }
   if (hasOfficialVdp) {
@@ -262,8 +287,8 @@ export function scoreSecurity(
   }
 
   // SEC: each original 8-K with Item 1.05 is one disclosed incident; amendments add no count.
-  const secIncidents = sec.filter((f) => f.form === "8-K");
-  if (!breaches.length && !incidents.length && !hasProgram && !sec.length) return metric("security", null, "No sourced public security signals found.", []);
+  const secIncidents = secInWindow.filter((f) => f.form === "8-K");
+  if (!breaches.length && !incidents.length && !hasProgram && !secInWindow.length) return metric("security", null, "No sourced public security signals found.", []);
 
   const incidentWeight = (t: number | null): number => {
     if (t === null) return 15;
@@ -302,7 +327,9 @@ export function scoreSecurity(
   const certPoints = 14 - certCredit;
 
   const trustPoints = trust !== null ? 0 : 8;
-  const s = incidentPoints + disclosurePoints + certPoints + trustPoints;
+  const rawSec = incidentPoints + disclosurePoints + certPoints + trustPoints;
+  const breachFloor = count >= 1;
+  const finalScore = breachFloor ? applyBreachFloor(rawSec) : rawSec;
 
   const disclosureSummary = hasStrongBounty
     ? vdp.offersBounty && vdp.safeHarbor === "full"
@@ -341,8 +368,11 @@ export function scoreSecurity(
     },
   ];
 
-  const exp = `${count} disclosed incident${count === 1 ? "" : "s"} in 5 years${recent ? ", recency-weighted (within 24 months)" : ""}${secIncidents.length ? ` (${secIncidents.length} reported to the SEC)` : ""}. Scored across incident history (0–65), disclosure/bounty (0–13), certifications (0–14), and trust transparency (0–8).`;
-  return metric("security", s, exp, signals, breakdown);
+  const baseExp = `${count} disclosed incident${count === 1 ? "" : "s"} in 5 years${recent ? ", recency-weighted (within 24 months)" : ""}${secIncidents.length ? ` (${secIncidents.length} reported to the SEC)` : ""}. Scored across incident history (0–65), disclosure/bounty (0–13), certifications (0–14), and trust transparency (0–8).`;
+  const exp = breachFloor
+    ? `${baseExp} Confirmed breach/hack triggers the automatic Fully cooked floor (${FULLY_COOKED_FLOOR}–100).`
+    : baseExp;
+  return metric("security", finalScore, exp, signals, breakdown, breachFloor ? { breachFloor: true, rawScore: rawSec } : undefined);
 }
 
 function medianNumber(values: number[]): number | null {
@@ -756,7 +786,12 @@ export function scoreAgentic(r: Research, officialAgentic: AgenticOfficialRecord
 }
 
 /** Applies fixed weights + all-metric proportional reweighting rule. Mutates usedWeight. */
-export function combine(metrics: Metric[]): { score: number | null; incomplete: boolean; missingMetrics: string[] } {
+export function combine(metrics: Metric[]): {
+  score: number | null;
+  incomplete: boolean;
+  missingMetrics: string[];
+  autoCookedReason?: string;
+} {
   const sec = metrics.find((m) => m.key === "security")!;
   const avail = metrics.filter((m) => !m.noData);
   const missingMetrics = metrics.filter((m) => m.noData).map((m) => m.name);
@@ -765,6 +800,19 @@ export function combine(metrics: Metric[]): { score: number | null; incomplete: 
     m.usedWeight = m.noData || availBaseSum === 0 ? 0 : (100 * m.baseWeight) / availBaseSum;
   }
   if (sec.noData || sec.score === null) return { score: null, incomplete: true, missingMetrics };
+  if (sec.breachFloor) {
+    // Combine using raw security sub-pillar score so other controls still preserve ordering inside 81–100.
+    const rawTotal = avail.reduce(
+      (acc, m) => acc + (m.usedWeight / 100) * (m.key === "security" ? (m.rawScore ?? m.score ?? 0) : (m.score ?? 0)),
+      0,
+    );
+    return {
+      score: applyBreachFloor(rawTotal),
+      incomplete: false,
+      missingMetrics,
+      autoCookedReason: BREACH_AUTO_COOKED_REASON,
+    };
+  }
   const total = avail.reduce((acc, m) => acc + (m.usedWeight / 100) * (m.score ?? 0), 0);
   return { score: Math.round(clamp(total)), incomplete: false, missingMetrics };
 }

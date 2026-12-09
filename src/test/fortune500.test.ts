@@ -28,7 +28,9 @@ const scope = fortune500Scope(5);
 describe("Fortune 500 reference list", () => {
   it("holds ranks 1-500 with one unique domain each", () => {
     expect(FORTUNE_500).toHaveLength(500);
-    expect(FORTUNE_500.map((c) => c.rank)).toEqual([...Array.from({ length: 500 }, (_, i) => i + 1)]);
+    expect(FORTUNE_500.map((c) => c.rank)).toEqual([
+      ...Array.from({ length: 500 }, (_, i) => i + 1),
+    ]);
     expect(new Set(FORTUNE_500.map((c) => c.domain)).size).toBe(500);
     for (const company of FORTUNE_500) {
       expect(company.domain).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
@@ -58,7 +60,20 @@ describe("fortune500MaxRank", () => {
 
 describe("buildFortune500Rows", () => {
   it("marks a complete saved lookup as scored and keeps its number", () => {
-    const rows = buildFortune500Rows(scope, [lookup({ domain: "amazon.com", score: 42, incomplete: false, scored_at: "2026-12-03T00:00:00Z", name: "Amazon.com", logo: "https://x/logo.png" })], []);
+    const rows = buildFortune500Rows(
+      scope,
+      [
+        lookup({
+          domain: "amazon.com",
+          score: 42,
+          incomplete: false,
+          scored_at: "2026-12-03T00:00:00Z",
+          name: "Amazon.com",
+          logo: "https://x/logo.png",
+        }),
+      ],
+      [],
+    );
     const amazon = rows.find((r) => r.domain === "amazon.com")!;
     expect(amazon.status).toBe("scored");
     expect(amazon.score).toBe(42);
@@ -68,7 +83,18 @@ describe("buildFortune500Rows", () => {
   });
 
   it("marks a saved lookup without security data as incomplete and shows no number", () => {
-    const rows = buildFortune500Rows(scope, [lookup({ domain: "apple.com", score: null, incomplete: true, scored_at: "2026-12-03T00:00:00Z" })], []);
+    const rows = buildFortune500Rows(
+      scope,
+      [
+        lookup({
+          domain: "apple.com",
+          score: null,
+          incomplete: true,
+          scored_at: "2026-12-03T00:00:00Z",
+        }),
+      ],
+      [],
+    );
     const apple = rows.find((r) => r.domain === "apple.com")!;
     expect(apple.status).toBe("incomplete");
     expect(apple.score).toBeNull();
@@ -96,9 +122,11 @@ describe("buildFortune500Rows", () => {
   });
 
   it("never invents a score for a company with no saved lookup", () => {
-    const rows = buildFortune500Rows(scope, [lookup({ domain: "amazon.com", score: 70, incomplete: false })], [
-      { domain: "walmart.com", status: "queued" },
-    ]);
+    const rows = buildFortune500Rows(
+      scope,
+      [lookup({ domain: "amazon.com", score: 70, incomplete: false })],
+      [{ domain: "walmart.com", status: "queued" }],
+    );
     for (const row of rows) {
       if (row.domain !== "amazon.com") expect(row.score).toBeNull();
     }
@@ -113,11 +141,23 @@ describe("fortune500Coverage and fortune500ToQueue", () => {
         lookup({ domain: "amazon.com", score: 10, incomplete: false }),
         lookup({ domain: "walmart.com", score: null, incomplete: true }),
       ],
-      [{ domain: "unitedhealthgroup.com", status: "queued" }, { domain: "abc.xyz", status: "failed" }],
+      [
+        { domain: "unitedhealthgroup.com", status: "queued" },
+        { domain: "abc.xyz", status: "failed" },
+      ],
     );
     const coverage = fortune500Coverage(rows);
-    expect(coverage).toEqual({ total: 5, scored: 1, incomplete: 1, queued: 1, failed: 1, pending: 1 });
-    expect(coverage.scored + coverage.incomplete + coverage.queued + coverage.failed + coverage.pending).toBe(coverage.total);
+    expect(coverage).toEqual({
+      total: 5,
+      scored: 1,
+      incomplete: 1,
+      queued: 1,
+      failed: 1,
+      pending: 1,
+    });
+    expect(
+      coverage.scored + coverage.incomplete + coverage.queued + coverage.failed + coverage.pending,
+    ).toBe(coverage.total);
     expect(fortune500AverageScore(rows)).toBe(10);
   });
 
@@ -139,15 +179,25 @@ describe("fortune500Coverage and fortune500ToQueue", () => {
       [
         lookup({ domain: "amazon.com", score: 10, incomplete: false, method_version: null }),
         lookup({ domain: "walmart.com", score: 20, incomplete: false, method_version: "v3-csaf" }),
-        lookup({ domain: "unitedhealthgroup.com", score: 25, incomplete: false, method_version: "v4-signals" }),
-        lookup({ domain: "apple.com", score: null, incomplete: true, method_version: "v4-signals" }),
+        lookup({
+          domain: "unitedhealthgroup.com",
+          score: 25,
+          incomplete: false,
+          method_version: "v5-breach-floor",
+        }),
+        lookup({
+          domain: "apple.com",
+          score: null,
+          incomplete: true,
+          method_version: "v5-breach-floor",
+        }),
         lookup({ domain: "abc.xyz", score: 30, incomplete: false, method_version: "v2-dedupe" }),
       ],
       [
         { domain: "amazon.com", status: "done" },
         { domain: "abc.xyz", status: "failed" },
       ],
-      "v4-signals",
+      "v5-breach-floor",
     );
     expect(stale).toEqual(["amazon.com", "walmart.com"]);
   });
@@ -155,21 +205,75 @@ describe("fortune500Coverage and fortune500ToQueue", () => {
 
 describe("filterAndSortFortune500", () => {
   const sampleRows: Fortune500Row[] = [
-    { rank: 1, company: "Amazon", domain: "amazon.com", status: "scored", name: "Amazon", logo: null, score: 50, scoredAt: "2026-12-01T00:00:00Z" },
-    { rank: 2, company: "Walmart", domain: "walmart.com", status: "incomplete", name: "Walmart", logo: null, score: null, scoredAt: "2026-12-01T00:00:00Z" },
-    { rank: 4, company: "Apple", domain: "apple.com", status: "scored", name: "Apple", logo: null, score: 20, scoredAt: "2026-12-01T00:00:00Z" },
-    { rank: 11, company: "Microsoft", domain: "microsoft.com", status: "scored", name: "Microsoft", logo: null, score: 75, scoredAt: "2026-12-01T00:00:00Z" },
+    {
+      rank: 1,
+      company: "Amazon",
+      domain: "amazon.com",
+      status: "scored",
+      name: "Amazon",
+      logo: null,
+      score: 50,
+      scoredAt: "2026-12-01T00:00:00Z",
+    },
+    {
+      rank: 2,
+      company: "Walmart",
+      domain: "walmart.com",
+      status: "incomplete",
+      name: "Walmart",
+      logo: null,
+      score: null,
+      scoredAt: "2026-12-01T00:00:00Z",
+    },
+    {
+      rank: 4,
+      company: "Apple",
+      domain: "apple.com",
+      status: "scored",
+      name: "Apple",
+      logo: null,
+      score: 20,
+      scoredAt: "2026-12-01T00:00:00Z",
+    },
+    {
+      rank: 11,
+      company: "Microsoft",
+      domain: "microsoft.com",
+      status: "scored",
+      name: "Microsoft",
+      logo: null,
+      score: 75,
+      scoredAt: "2026-12-01T00:00:00Z",
+    },
   ];
 
   it("filters by company, domain, or #rank", () => {
-    expect(filterAndSortFortune500(sampleRows, "apple", "rank").map((r) => r.domain)).toEqual(["apple.com"]);
-    expect(filterAndSortFortune500(sampleRows, "#11", "rank").map((r) => r.domain)).toEqual(["microsoft.com"]);
-    expect(filterAndSortFortune500(sampleRows, "walmart.com", "rank").map((r) => r.domain)).toEqual(["walmart.com"]);
+    expect(filterAndSortFortune500(sampleRows, "apple", "rank").map((r) => r.domain)).toEqual([
+      "apple.com",
+    ]);
+    expect(filterAndSortFortune500(sampleRows, "#11", "rank").map((r) => r.domain)).toEqual([
+      "microsoft.com",
+    ]);
+    expect(filterAndSortFortune500(sampleRows, "walmart.com", "rank").map((r) => r.domain)).toEqual(
+      ["walmart.com"],
+    );
   });
 
   it("sorts by rank, freshest, and cooked while keeping incomplete rows last", () => {
-    expect(filterAndSortFortune500(sampleRows, "", "rank").map((r) => r.rank)).toEqual([1, 2, 4, 11]);
-    expect(filterAndSortFortune500(sampleRows, "", "freshest").map((r) => r.domain)).toEqual(["apple.com", "amazon.com", "microsoft.com", "walmart.com"]);
-    expect(filterAndSortFortune500(sampleRows, "", "cooked").map((r) => r.domain)).toEqual(["microsoft.com", "amazon.com", "apple.com", "walmart.com"]);
+    expect(filterAndSortFortune500(sampleRows, "", "rank").map((r) => r.rank)).toEqual([
+      1, 2, 4, 11,
+    ]);
+    expect(filterAndSortFortune500(sampleRows, "", "freshest").map((r) => r.domain)).toEqual([
+      "apple.com",
+      "amazon.com",
+      "microsoft.com",
+      "walmart.com",
+    ]);
+    expect(filterAndSortFortune500(sampleRows, "", "cooked").map((r) => r.domain)).toEqual([
+      "microsoft.com",
+      "amazon.com",
+      "apple.com",
+      "walmart.com",
+    ]);
   });
 });

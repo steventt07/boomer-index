@@ -24,7 +24,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v4-signals",
+  methodVersion: "v5-breach-floor",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -118,7 +118,7 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v4")).toBeInTheDocument();
+    expect(screen.getByText("v5")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
 
     // 5-metric strip links straight to each metric card
@@ -149,7 +149,7 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v4" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh to v5" })).not.toBeInTheDocument();
 
     // Share button opens scorecard modal with PNG/SVG/Markdown export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
@@ -164,7 +164,7 @@ describe("ResultView", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v4 queued badge and Refresh to v4 trigger when methodVersion is older or absent", () => {
+  it("shows pre-v5 queued badge and Refresh to v5 trigger when methodVersion is older or absent", () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -176,8 +176,26 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v4 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v4" }));
+    expect(screen.getByText("pre-v5 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v5" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
+  });
+
+  it("renders the automatic Fully cooked breach floor callout and Security raw subtotal", () => {
+    const breached: BoomerResult = {
+      ...baseResult,
+      score: 88,
+      autoCookedReason:
+        "Confirmed security breach or hack in the last 5 years — automatically scored Fully cooked (81–100).",
+      metrics: baseResult.metrics.map((m) =>
+        m.key === "security" ? { ...m, score: 88, breachFloor: true, rawScore: 35 } : m,
+      ),
+    };
+    render(<ResultView r={breached} onSelect={vi.fn()} loading={false} onClear={vi.fn()} />);
+    expect(
+      screen.getByText(/Confirmed security breach or hack in the last 5 years/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sub-pillar subtotal:/i)).toBeInTheDocument();
+    expect(screen.getByText("35/100")).toBeInTheDocument();
   });
 });

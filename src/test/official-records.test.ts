@@ -63,12 +63,12 @@ describe("SEC filings in security posture", () => {
   it("counts each original 8-K as one incident (amendments don't add), with the recency and materiality bumps", () => {
     const m = scoreSecurity({}, [], NOW, sec);
     expect(m.noData).toBe(false);
-    expect(m.score).toBe(62);
+    expect(m.score).toBe(93);
     expect(m.signals).toHaveLength(2);
   });
   it("takes the max with web-research breaches, not the sum", () => {
     const r: Research = { breaches: [{ date: "2025-01-01", summary: "x", source: "https://news.example.com/1" }, { date: "2025-02-01", summary: "y", source: "https://news.example.com/2" }] };
-    expect(scoreSecurity(r, [], NOW, sec).score).toBe(70);
+    expect(scoreSecurity(r, [], NOW, sec).score).toBe(94);
   });
   it("no filings means no new evidence", () => {
     expect(scoreSecurity({}, [], NOW, []).noData).toBe(true);

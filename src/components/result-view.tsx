@@ -96,6 +96,7 @@ export function ResultView({
   const evidence = evidenceSummary(r);
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
+  const methodShort = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 
   return (
     <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
@@ -195,6 +196,14 @@ export function ResultView({
                 <LevelLabel level={level} />
               </div>
               <p className="mt-2.5 text-sm text-muted-foreground">{level.blurb}</p>
+              {r.autoCookedReason && (
+                <p
+                  role="note"
+                  className="mx-auto mt-3 max-w-lg rounded-xl border border-cooked/35 bg-cooked/10 px-3.5 py-2 text-xs font-medium text-cooked"
+                >
+                  🔥 {r.autoCookedReason}
+                </p>
+              )}
             </>
           )}
 
@@ -275,18 +284,18 @@ export function ResultView({
           {r.cached && <span className="rounded bg-muted px-1.5 py-0.5 font-mono">cached</span>}
           {isCurrentMethod ? (
             <span
-              title="Scored under the current v4-signals methodology"
+              title={`Scored under the current ${CURRENT_METHOD_VERSION} methodology`}
               className="rounded border border-fresh/30 bg-fresh/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-fresh"
             >
-              v4
+              {methodShort}
             </span>
           ) : (
             <>
               <span
-                title="Scored before v4-signals; queued automatically for refresh"
+                title={`Scored before ${CURRENT_METHOD_VERSION}; queued automatically for refresh`}
                 className="rounded border border-ember/30 bg-ember/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-ember"
               >
-                pre-v4 · queued for refresh
+                pre-{methodShort} · queued for refresh
               </span>
               {onRefreshStale && (
                 <button
@@ -296,7 +305,7 @@ export function ResultView({
                   className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 font-medium text-foreground transition hover:border-ember hover:text-ember disabled:opacity-50"
                 >
                   <RefreshCw className="size-3" aria-hidden="true" />
-                  Refresh to v4
+                  Refresh to {methodShort}
                 </button>
               )}
             </>
@@ -390,6 +399,14 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
               </div>
             );
           })}
+          {m.breachFloor && typeof m.rawScore === "number" && (
+            <p className="col-span-full border-t border-border/60 pt-2 text-xs text-muted-foreground">
+              Sub-pillar subtotal:{" "}
+              <span className="font-mono font-semibold text-foreground">{m.rawScore}/100</span> →{" "}
+              <span className="font-mono font-semibold text-cooked">{m.score}/100</span> (automatic
+              Fully cooked floor applied for confirmed breach/hack).
+            </p>
+          )}
         </div>
       )}
       {m.signals.length > 0 && (

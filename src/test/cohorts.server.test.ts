@@ -60,7 +60,7 @@ beforeEach(() => {
       score: 40,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v4-signals",
+      method_version: "v5-breach-floor",
     },
     {
       domain: "anthropic.com",
@@ -69,7 +69,7 @@ beforeEach(() => {
       score: 20,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v4-signals",
+      method_version: "v5-breach-floor",
     },
     {
       domain: "stripe.com",
@@ -78,7 +78,7 @@ beforeEach(() => {
       score: 14,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v4-signals",
+      method_version: "v5-breach-floor",
     },
   ];
   mock.queue = [
@@ -148,7 +148,7 @@ describe("cohorts.server batching and queue interleaving", () => {
     expect(domains.filter((d) => d === "replicate.com")).toHaveLength(1);
   });
 
-  it("re-queues stale pre-v4 cohort lookups after unscored pending cohorts with attempts=0 and skips v4/active/failed", async () => {
+  it("re-queues stale pre-v5 cohort lookups after unscored pending cohorts with attempts=0 and skips v5/active/failed", async () => {
     mock.lookups = [
       // Pre-v4 without queue row (eligible for fresh insert with ignoreDuplicates)
       {
@@ -170,7 +170,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         scored_at: "2026-12-02T00:00:00Z",
         method_version: "v3-csaf",
       },
-      // Already v4-signals complete & incomplete -> skipped
+      // Already v5-breach-floor complete & incomplete -> skipped
       {
         domain: "anthropic.com",
         name: "Anthropic",
@@ -178,7 +178,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: 20,
         incomplete: false,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v4-signals",
+        method_version: "v5-breach-floor",
       },
       {
         domain: "coinbase.com",
@@ -187,7 +187,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: null,
         incomplete: true,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v4-signals",
+        method_version: "v5-breach-floor",
       },
       // Pre-v4 but queued/running/failed -> skipped
       {

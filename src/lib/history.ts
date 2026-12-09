@@ -1,13 +1,13 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
-export const CURRENT_METHOD_VERSION = "v4-signals";
+export const CURRENT_METHOD_VERSION = "v5-breach-floor";
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-09T00:00:00Z",
-  title: "v4 scoring & expanded public sources",
+  effectiveAt: "2026-12-09T04:00:00Z",
+  title: "v5 automatic Fully cooked floor for hacked companies",
   description:
-    "Rebalances weights (45% Security, 15% Vulnerabilities/Deployment/Reliability, 10% Agentic) with all-metric proportional reweighting, breaks Security into 4 additive sub-pillars (incidents 0–65 with SEC materiality, disclosure 0–13, certs 0–14, trust 0–8) using Disclose.io & FedRAMP, uses EPSS-prioritized CVEs and median fix speed across CVE.org/GitHub/OSV/GHSA/CSAF, deduplicates outages with status feeds, measures per-repo GitHub & changelog feeds, and verifies Agentic/SEC/CNA evidence.",
+    "Any company with a confirmed, sourced security breach/hack or SEC Form 8-K Item 1.05 cybersecurity incident in the last 5 years is automatically placed in the Fully cooked band (81–100), preserving monotonic severity ranking within 81–100 while leaving clean companies and non-security availability outages unchanged.",
   impacts: [],
 };
 export function snapshotMethod(

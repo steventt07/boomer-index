@@ -77,9 +77,19 @@ describe("classifyIncident", () => {
     const sec = r.metrics.find((m) => m.key === "security")!;
     const rel = r.metrics.find((m) => m.key === "reliability")!;
     expect(sec.noData).toBe(true);
+    expect(r.autoCookedReason).toBeUndefined();
     expect(rel.signals.filter((s) => s.sourceUrl === recent)).toHaveLength(1);
     // 2023 outage is older than 24 months: does not change the score (30 + 15 - 15).
     expect(rel.score).toBe(30);
+
+    // Availability outages moved to Reliability do NOT trigger the breach floor even when Security is scored.
+    const withSecurityProgram = buildScore({
+      breaches: [{ date: "2026-03-01", summary: "Major outage and service disruption", source: recent }],
+      security_program: { trust_page_url: "https://www.github.com/security", sources: ["https://www.github.com/security"] },
+    }, [], now);
+    expect(withSecurityProgram.metrics.find((m) => m.key === "security")?.breachFloor).toBeUndefined();
+    expect(withSecurityProgram.autoCookedReason).toBeUndefined();
+    expect(withSecurityProgram.score).toBeLessThan(81);
   });
 });
 
@@ -198,7 +208,7 @@ describe("security incident grouping integration", () => {
       ], "GitHub"),
       Date.UTC(2026, 11, 5), [], "GitHub",
     );
-    expect(result.score).toBe(57);
+    expect(result.score).toBe(92);
     expect(result.explanation).toContain("1 disclosed incident in 5 years");
     expect(result.signals).toEqual([{
       text: `Disclosed incident (2026-05-20): ${breach.title} · 3 sources`,
@@ -219,7 +229,7 @@ describe("security incident grouping integration", () => {
         { form: "8-K/A", filedAt: "2026-08-02", sourceUrl: "https://sec.gov/amendment" },
       ], "GitHub",
     );
-    expect(result.score).toBe(84);
+    expect(result.score).toBe(97);
     expect(result.explanation).toContain("2 disclosed incidents");
     expect(result.signals[0]).toEqual({
       text: `News: ${news.title} (2026-05-20) · 2 sources`, sourceUrl: news.url, moreSources: [breach.url],
@@ -231,8 +241,8 @@ describe("security incident grouping integration", () => {
     const news = [{ title: "GitHub breach tokens payments invoices balances", url: "https://example.com/two", published_at: "2026-05-25" }];
     const withName = buildScore(research, news, Date.UTC(2026, 11, 5), {}, "GitHub");
     const withoutName = buildScore(research, news, Date.UTC(2026, 11, 5));
-    expect(withName.metrics.find((metric) => metric.key === "security")?.score).toBe(57);
-    expect(withoutName.metrics.find((metric) => metric.key === "security")?.score).toBe(57);
+    expect(withName.metrics.find((metric) => metric.key === "security")?.score).toBe(92);
+    expect(withoutName.metrics.find((metric) => metric.key === "security")?.score).toBe(92);
     expect(withName.metrics.find((metric) => metric.key === "security")?.signals).toHaveLength(2);
     expect(withoutName.metrics.find((metric) => metric.key === "security")?.signals).toHaveLength(1);
     expect(withName.metrics.filter((metric) => metric.key !== "security")).toEqual(withoutName.metrics.filter((metric) => metric.key !== "security"));
@@ -246,7 +256,7 @@ describe("security incident grouping integration", () => {
       [{ title: news.title, published_at: news.date, url: news.url }],
       Date.UTC(2026, 11, 5), [], "GitHub",
     );
-    expect(result.score).toBe(57);
+    expect(result.score).toBe(92);
     expect(result.explanation).toContain("1 disclosed incident in 5 years");
     expect(result.signals).toHaveLength(2);
     expect(result.signals.map((signal) => signal.sourceUrl)).toEqual([breach.url, news.url]);
