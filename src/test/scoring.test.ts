@@ -689,5 +689,24 @@ describe("evidenceSummary", () => {
       signalCount: 7,
       officialSources: ["SEC", "NVD", "CISA KEV", "CSAF", "Status feed", "APIs.guru", "MCP Registry"],
     });
+
+    const withHibp: BoomerResult = {
+      ...result,
+      metrics: result.metrics.map((m) =>
+        m.key === "security"
+          ? { ...m, signals: [...m.signals, { text: "Verified data breach", sourceUrl: "https://haveibeenpwned.com/PwnedWebsites#Ex" }] }
+          : m,
+      ),
+    };
+    expect(evidenceSummary(withHibp).officialSources).toEqual([
+      "SEC",
+      "HIBP",
+      "NVD",
+      "CISA KEV",
+      "CSAF",
+      "Status feed",
+      "APIs.guru",
+      "MCP Registry",
+    ]);
   });
 });

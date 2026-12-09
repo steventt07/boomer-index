@@ -10,15 +10,25 @@ export type PublicFeedRow = {
   moreCount: number;
   score: number | null;
   industry: string | null;
+  kind?: "hack" | "cve";
+  sourceLabel?: string;
+  rescorePending?: boolean;
 };
 
-export type PublicFeedData = { items: PublicFeedRow[]; industries: string[] };
+export type PublicFeedData = {
+  items: PublicFeedRow[];
+  industries: string[];
+  lastUpdatedAt?: string | null;
+  stats?: { hacksLast7d: number; hacksLast90d: number; cvesLast90d: number };
+};
 
 export type StoredFeedItem = {
   company_name: string;
   domain: string | null;
   headline: string;
   cve_id: string | null;
+  product?: string | null;
+  source?: string;
   published_on: string;
   source_url: string;
 };
@@ -49,7 +59,7 @@ const SKIPPED_VENDORS = new Set(
 );
 
 // Exact vendor names only: an unknown name is never guessed into a domain.
-const VENDOR_DOMAINS: Record<string, string> = {
+export const VENDOR_DOMAINS: Record<string, string> = {
   acronis: "acronis.com",
   adobe: "adobe.com",
   ahsay: "ahsay.com",
@@ -94,7 +104,7 @@ const VENDOR_DOMAINS: Record<string, string> = {
   zyxel: "zyxel.com",
 };
 
-const NEWS_ALIASES: Record<string, string> = {
+export const NEWS_ALIASES: Record<string, string> = {
   hpe: "Hewlett Packard Enterprise (HPE)",
   barracuda: "Barracuda Networks",
   zammad: "Zammad GmbH",

@@ -1,13 +1,13 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
-export const CURRENT_METHOD_VERSION = "v5-breach-floor";
+export const CURRENT_METHOD_VERSION = "v6-daily-hacks";
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-09T04:00:00Z",
-  title: "v5 automatic Fully cooked floor for hacked companies",
+  effectiveAt: "2026-12-09T06:00:00Z",
+  title: "v6 daily hacks radar (HIBP, SEC 8-K, security press)",
   description:
-    "Any company with a confirmed, sourced security breach/hack or SEC Form 8-K Item 1.05 cybersecurity incident in the last 5 years is automatically placed in the Fully cooked band (81–100), preserving monotonic severity ranking within 81–100 while leaving clean companies and non-security availability outages unchanged.",
+    "Integrates verified Have I Been Pwned breaches (5-year window), daily SEC Form 8-K Item 1.05 filings, and attributed security press RSS/news directly into company scoring and cache freshness checks, automatically placing newly hacked companies into Fully cooked (81–100).",
   impacts: [],
 };
 export function snapshotMethod(

@@ -1,0 +1,115 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DailyHacksFeed } from "@/components/daily-hacks-feed";
+import type { PublicFeedRow } from "@/lib/feeds";
+import { ALL_INDUSTRIES } from "@/lib/industry-stats";
+
+afterEach(() => {
+  cleanup();
+});
+
+const items: PublicFeedRow[] = [
+  {
+    companyName: "DoorDash",
+    domain: "doordash.com",
+    logo: null,
+    headline: "Verified data breach (273.9M accounts exposed; breached 2026-10-22)",
+    cveId: null,
+    date: "2026-12-07",
+    sourceUrl: "https://haveibeenpwned.com/PwnedWebsites#DoorDash2026",
+    moreCount: 0,
+    score: 38,
+    industry: "Consumer",
+    kind: "hack",
+    sourceLabel: "HIBP Verified",
+    rescorePending: true,
+  },
+  {
+    companyName: "Amgen",
+    domain: "amgen.com",
+    logo: null,
+    headline: "SEC Form 8-K (Item 1.05): Material cybersecurity incident disclosed",
+    cveId: null,
+    date: "2026-12-06",
+    sourceUrl: "https://www.sec.gov/Archives/edgar/data/318154/000031815426000119/amgn.htm",
+    moreCount: 1,
+    score: null,
+    industry: "Healthcare",
+    kind: "hack",
+    sourceLabel: "SEC 8-K",
+  },
+  {
+    companyName: "Cisco",
+    domain: "cisco.com",
+    logo: null,
+    headline: "Cisco IOS XE Command Injection Vulnerability",
+    cveId: "CVE-2026-1000",
+    date: "2026-12-04",
+    sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2026-1000",
+    moreCount: 0,
+    score: 25,
+    industry: "Networking",
+    kind: "cve",
+    sourceLabel: "CISA KEV",
+  },
+];
+
+describe("DailyHacksFeed", () => {
+  it("renders radar stats, filters tabs with keyboard navigation, and handles scored/unscored triggers", () => {
+    const onSelect = vi.fn();
+    const onLookup = vi.fn();
+
+    render(
+      <DailyHacksFeed
+        items={items}
+        stats={{ hacksLast7d: 2, hacksLast90d: 2, cvesLast90d: 1 }}
+        lastUpdatedAt="2026-12-08T12:00:00Z"
+        onSelect={onSelect}
+        onLookup={onLookup}
+        loading={false}
+        industry={ALL_INDUSTRIES}
+        industries={[ALL_INDUSTRIES, "Consumer", "Healthcare", "Networking"]}
+        onIndustryChange={vi.fn()}
+        filterPending={false}
+      />,
+    );
+
+    expect(screen.getByText("Daily hacks & live threat radar")).toBeInTheDocument();
+    expect(screen.getByText("2 hacks (7d)")).toBeInTheDocument();
+    expect(screen.getByText("1 exploited CVEs (90d)")).toBeInTheDocument();
+    expect(screen.getByText("HIBP Verified")).toBeInTheDocument();
+    expect(screen.getByText("SEC 8-K")).toBeInTheDocument();
+    expect(screen.getByText("CISA KEV")).toBeInTheDocument();
+    expect(screen.getByText("Queued → 🔥 Fully cooked")).toBeInTheDocument();
+    expect(screen.getAllByText("NEW")).toHaveLength(2);
+
+    // Filter to Confirmed hacks tab
+    fireEvent.click(screen.getByRole("tab", { name: /Confirmed hacks/i }));
+    expect(screen.getByText(/DoorDash/)).toBeInTheDocument();
+    expect(screen.getByText(/Amgen/)).toBeInTheDocument();
+    expect(screen.queryByText(/CVE-2026-1000/)).not.toBeInTheDocument();
+
+    // Keyboard ArrowRight switches to Exploited CVEs
+    const hacksTab = screen.getByRole("tab", { name: /Confirmed hacks/i });
+    fireEvent.keyDown(hacksTab, { key: "ArrowRight" });
+    expect(screen.getByText(/CVE-2026-1000/)).toBeInTheDocument();
+    expect(screen.queryByText(/DoorDash/)).not.toBeInTheDocument();
+
+    // Switch back to All and click scored vs unscored cards
+    fireEvent.click(screen.getByRole("tab", { name: /^All/i }));
+    fireEvent.click(screen.getByRole("button", { name: /DoorDash, score 38/i }));
+    expect(onSelect).toHaveBeenCalledWith("doordash.com");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Amgen \(amgen\.com\)\. Score company now/i }),
+    );
+    expect(onLookup).toHaveBeenCalledWith("amgen.com");
+
+    // Source link stays independent of buttons with safe rel attributes
+    const hibpLink = screen.getByRole("link", { name: /HIBP/i });
+    expect(hibpLink).toHaveAttribute(
+      "href",
+      "https://haveibeenpwned.com/PwnedWebsites#DoorDash2026",
+    );
+    expect(hibpLink).toHaveAttribute("rel", "noopener noreferrer");
+  });
+});

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runLookup } from "@/lib/boomer.server";
+import type { HibpBreachRecord } from "@/lib/daily-hacks";
+import { findHibpBreachesForDomain } from "@/lib/daily-hacks.server";
 import type { BoomerResult } from "@/lib/scoring";
 
 const state = vi.hoisted(() => ({
@@ -17,6 +19,9 @@ vi.mock("@/lib/agentic-registries.server", () => ({
 }));
 vi.mock("@/lib/security-registries.server", () => ({
   fetchSecurityOfficialRecords: vi.fn(async () => null),
+}));
+vi.mock("@/lib/daily-hacks.server", () => ({
+  findHibpBreachesForDomain: vi.fn(async (): Promise<HibpBreachRecord[]> => []),
 }));
 vi.mock("@/lib/history.server", () => ({
   recordScoreHistoryInBackground: vi.fn(),
@@ -65,10 +70,10 @@ afterEach(() => {
 });
 
 describe("runLookup with refreshStale", () => {
-  it("keeps cached result without spending credits or quota when methodVersion is already v5-breach-floor", async () => {
+  it("keeps cached result without spending credits or quota when methodVersion is already v6-daily-hacks", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(() => {
-      throw new Error("Should not fetch for current v5-breach-floor cache");
+      throw new Error("Should not fetch for current v6-daily-hacks cache");
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -77,7 +82,7 @@ describe("runLookup with refreshStale", () => {
       industry: "Tech/Cloud",
       score: 22,
       incomplete: false,
-      methodVersion: "v5-breach-floor",
+      methodVersion: "v6-daily-hacks",
       researchedAt: "2026-12-08T00:00:00Z",
       metrics: [],
       missingMetrics: [],
@@ -93,7 +98,7 @@ describe("runLookup with refreshStale", () => {
     expect(state.logInsertCount).toBe(0);
   });
 
-  it("bypasses stale cache, enforces lookup_log rate limits, and saves v5-breach-floor when cached method is older", async () => {
+  it("bypasses stale cache, enforces lookup_log rate limits, and saves v6-daily-hacks when cached method is older", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(
       async (url: string | URL | Request) =>
@@ -130,9 +135,56 @@ describe("runLookup with refreshStale", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("Expected fresh lookup");
     expect(res.result.cached).toBe(false);
-    expect(res.result.methodVersion).toBe("v5-breach-floor");
+    expect(res.result.methodVersion).toBe("v6-daily-hacks");
     expect(state.logInsertCount).toBe(1);
     expect(fetchMock).toHaveBeenCalled();
     expect(state.lookupUpserts).toHaveLength(1);
+  });
+
+  it("merges verified HIBP breaches into fresh research and automatically triggers Fully cooked (81–100)", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    vi.mocked(findHibpBreachesForDomain).mockResolvedValueOnce([
+      {
+        name: "Acme2026",
+        title: "Acme",
+        domain: "acme.test",
+        breachDate: new Date().toISOString().slice(0, 10),
+        addedDate: new Date().toISOString().slice(0, 10),
+        pwnCount: 2_500_000,
+        dataClasses: ["Email addresses", "Passwords"],
+        sourceUrl: "https://haveibeenpwned.com/PwnedWebsites#Acme2026",
+      },
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string | URL | Request) =>
+          new Response(
+            JSON.stringify(
+              String(url).endsWith("/brand/retrieve")
+                ? { brand: { domain: "acme.test", title: "Acme" } }
+                : String(url).endsWith("/web/answers")
+                  ? {
+                      json_content: {
+                        security_program: { trust_page_url: "https://acme.test/security" },
+                      },
+                    }
+                  : { data: [] },
+            ),
+            { status: 200 },
+          ),
+      ),
+    );
+
+    const res = await runLookup("acme.test", "1.2.3.4", { forceFresh: true, queueJob: true });
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("Expected lookup result");
+    expect(res.result.score).toBeGreaterThanOrEqual(81);
+    expect(res.result.autoCookedReason).toMatch(/Confirmed security breach/i);
+    expect(
+      res.result.metrics
+        .find((m) => m.key === "security")
+        ?.signals.some((s) => s.sourceUrl.includes("haveibeenpwned.com")),
+    ).toBe(true);
   });
 });

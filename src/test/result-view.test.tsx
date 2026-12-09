@@ -24,7 +24,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v5-breach-floor",
+  methodVersion: "v6-daily-hacks",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -118,7 +118,7 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v5")).toBeInTheDocument();
+    expect(screen.getByText("v6")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
 
     // 5-metric strip links straight to each metric card
@@ -149,7 +149,7 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v5" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh to v6" })).not.toBeInTheDocument();
 
     // Share button opens scorecard modal with PNG/SVG/Markdown export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
@@ -164,7 +164,7 @@ describe("ResultView", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v5 queued badge and Refresh to v5 trigger when methodVersion is older or absent", () => {
+  it("shows pre-v6 queued badge and Refresh to v6 trigger when methodVersion is older or absent", () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -176,9 +176,39 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v5 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v5" }));
+    expect(screen.getByText("pre-v6 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v6" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
+  });
+
+  it("renders pendingBreachAlert banner with source link and Rescore now button", () => {
+    const onRescore = vi.fn();
+    const withAlert: BoomerResult = {
+      ...baseResult,
+      pendingBreachAlert: {
+        headline: "Verified data breach (1M accounts exposed; breached 2026-12-08)",
+        date: "2026-12-08",
+        sourceUrl: "https://haveibeenpwned.com/PwnedWebsites#Acme2026",
+        sourceLabel: "HIBP Verified",
+      },
+    };
+    render(
+      <ResultView
+        r={withAlert}
+        onSelect={vi.fn()}
+        loading={false}
+        onClear={vi.fn()}
+        onRefreshStale={onRescore}
+      />,
+    );
+    expect(screen.getByText(/New hack detected/i)).toBeInTheDocument();
+    expect(screen.getByText(/HIBP Verified/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Source/i })).toHaveAttribute(
+      "href",
+      "https://haveibeenpwned.com/PwnedWebsites#Acme2026",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Rescore now" }));
+    expect(onRescore).toHaveBeenCalledWith("acme.test");
   });
 
   it("renders the automatic Fully cooked breach floor callout and Security raw subtotal", () => {

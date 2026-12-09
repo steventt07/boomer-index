@@ -1,3 +1,5 @@
+import { feedOriginLabel, isHackNewerThanLookup } from "./daily-hacks";
+import { readDomainFeedHacks } from "./feeds.server";
 import type { BoomerResult } from "./scoring";
 import { sortByScore, sortRecent, toLeaderboardRow, type LeaderboardData } from "./leaderboard";
 import { ALL_INDUSTRIES, availableIndustries, groupIndustryAverages, type IndustryFilter, type IndustryScoreRow } from "./industry-stats";
@@ -85,5 +87,23 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
   }
 
   const saved = data.result as unknown as BoomerResult;
-  return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
+  const hacks = await readDomainFeedHacks(domain);
+  const newestPending = hacks.find((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
+  const pendingBreachAlert = newestPending
+    ? {
+        headline: newestPending.headline,
+        date: newestPending.published_on,
+        sourceUrl: newestPending.source_url,
+        sourceLabel: feedOriginLabel(newestPending.product, null, newestPending.source_url).label,
+      }
+    : undefined;
+  return {
+    ok: true,
+    result: {
+      ...saved,
+      industry: saved.industry ?? null,
+      cached: true,
+      ...(pendingBreachAlert ? { pendingBreachAlert } : {}),
+    },
+  };
 }

@@ -13,7 +13,7 @@ const sampleResult: BoomerResult = {
   industry: "Tech/Software",
   score: 26,
   incomplete: false,
-  methodVersion: "v5-breach-floor",
+  methodVersion: "v6-daily-hacks",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: [],
@@ -80,7 +80,7 @@ describe("share card & badge generation", () => {
     expect(light).toContain(">26<");
     expect(light).toContain("acme.test");
     expect(light).toContain("Security posture");
-    expect(light).toContain("v5-breach-floor");
+    expect(light).toContain("v6-daily-hacks");
     expect(light).toContain("#f8f4ec");
 
     const dark = buildScoreCardSvg(sampleResult, { theme: "dark" });

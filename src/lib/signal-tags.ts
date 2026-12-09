@@ -15,6 +15,9 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   if (/^SEC filing\b/.test(text) || url.includes("sec.gov")) {
     return { label: "SEC 8-K", official: true };
   }
+  if (url.includes("haveibeenpwned.com")) {
+    return { label: "HIBP", official: true };
+  }
   if (/^CISA KEV\b/i.test(text) || url.includes("cisa.gov")) {
     return { label: "CISA KEV", official: true };
   }

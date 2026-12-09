@@ -7,6 +7,9 @@ import { fetchGithubRepoAdvisories } from "./vuln-enrichment.server";
 import { industryStorage } from "./industry";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
+import { extractHibpBreachDate, formatHibpHeadline, isHackNewerThanLookup } from "./daily-hacks";
+import { findHibpBreachesForDomain } from "./daily-hacks.server";
+import { readDomainFeedHacks } from "./feeds.server";
 import {
   CHANGELOG_MIN_DATES,
   buildScore,
@@ -116,6 +119,11 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
   const aliasKey = `${input.kind}:${input.value.toLowerCase()}`;
   const isCacheReusable = (saved: BoomerResult) =>
     !options.refreshStale || saved.methodVersion === CURRENT_METHOD_VERSION;
+  const hasPendingHack = async (targetDomain: string | undefined, saved: BoomerResult) => {
+    if (!targetDomain) return false;
+    const hacks = await readDomainFeedHacks(targetDomain);
+    return hacks.some((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
+  };
 
   // Cache: exact input alias → domain → result
   let cachedDomain: string | null = input.kind === "domain" ? input.value : null;
@@ -127,7 +135,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const { data } = await supabaseAdmin.from("lookups").select("result").ilike("name", input.value.replace(/[%_\\]/g, "")).gte("created_at", freshSince).limit(1).maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
-      if (isCacheReusable(saved)) {
+      if (isCacheReusable(saved) && !(await hasPendingHack(saved.company?.domain, saved))) {
         return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
       }
     }
@@ -136,7 +144,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const { data } = await supabaseAdmin.from("lookups").select("result, created_at").eq("domain", cachedDomain).gte("created_at", freshSince).maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
-      if (isCacheReusable(saved)) {
+      if (isCacheReusable(saved) && !(await hasPendingHack(cachedDomain, saved))) {
         return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
       }
     }
@@ -181,7 +189,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       const { data: hit } = await supabaseAdmin.from("lookups").select("result").eq("domain", domain).gte("created_at", freshSince).maybeSingle();
       if (hit) {
         const rawHit = hit.result as unknown as BoomerResult;
-        if (isCacheReusable(rawHit)) {
+        if (isCacheReusable(rawHit) && !(await hasPendingHack(domain, rawHit))) {
           const saved = { ...rawHit, industry };
           await supabaseAdmin.from("lookups").update({
             result: saved as never,
@@ -192,12 +200,14 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       }
     }
 
-    // 2 + 3 + public official registries in parallel
+    // 2 + 3 + public official registries + daily hack feeds in parallel
     const now = Date.now();
     const officialPromise = fetchOfficialRecords(domain, now, { ticker });
     const githubPromise = fetchGithubReleases(domain, title, now);
     const agenticPromise = fetchAgenticOfficialRecords(domain, now).catch(() => null);
     const securityOfficialPromise = fetchSecurityOfficialRecords(domain, now).catch(() => null);
+    const hibpPromise = findHibpBreachesForDomain(domain, now).catch(() => []);
+    const feedHacksPromise = readDomainFeedHacks(domain, now).catch(() => []);
     const [answers, news] = await Promise.allSettled([
       post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
@@ -217,13 +227,15 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     // Read the changelog page (declared RSS/Atom feed first, falling back to 1 credit scrape) and status feed in parallel.
     const changelogUrl = typeof research.deployment?.changelog_url === "string" && /^https?:\/\//i.test(research.deployment.changelog_url) ? research.deployment.changelog_url : null;
     const statusPageUrl = typeof research.reliability?.status_page_url === "string" && isUrl(research.reliability.status_page_url) ? research.reliability.status_page_url : null;
-    const [official, changelog, github, statusPage, agenticOfficial, securityOfficial] = await Promise.all([
+    const [official, changelog, github, statusPage, agenticOfficial, securityOfficial, hibpBreaches, feedHacks] = await Promise.all([
       officialPromise,
       changelogUrl ? resolveChangelog(changelogUrl, key, now) : Promise.resolve(null),
       githubPromise,
       statusPageUrl ? fetchStatusPageRecords(statusPageUrl, now).catch(() => null) : Promise.resolve(null),
       agenticPromise,
       securityOfficialPromise,
+      hibpPromise,
+      feedHacksPromise,
     ]);
 
     const existingDated = (official.cves ?? []).filter((cve) => cve.fixDate && typeof cve.daysToFix === "number").length;
@@ -258,7 +270,51 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     official.statusPage = statusPage;
     official.agentic = mergedAgentic;
     official.security = securityOfficial;
-    const scored = buildScore(research, filterNews(Array.isArray(articles) ? articles : [], title), now, official, title);
+
+    // Merge verified HIBP catalog breaches and stored daily hacks (SEC 8-K / RSS / news) into scoring inputs.
+    const existingBreaches = [...(research.breaches ?? [])];
+    const seenBreachUrls = new Set(
+      existingBreaches.map((b) => b?.source).filter((url): url is string => typeof url === "string"),
+    );
+    for (const h of hibpBreaches) {
+      if (seenBreachUrls.has(h.sourceUrl)) continue;
+      seenBreachUrls.add(h.sourceUrl);
+      existingBreaches.push({ date: h.breachDate, summary: formatHibpHeadline(h), source: h.sourceUrl });
+    }
+    for (const h of feedHacks) {
+      if (h.product === "hibp" && !seenBreachUrls.has(h.source_url)) {
+        seenBreachUrls.add(h.source_url);
+        existingBreaches.push({
+          date: extractHibpBreachDate(h.headline) ?? h.published_on,
+          summary: h.headline,
+          source: h.source_url,
+        });
+      }
+    }
+    const mergedResearch: Research = existingBreaches.length ? { ...research, breaches: existingBreaches } : research;
+
+    const secFromFeed = feedHacks.filter((h) => h.product === "sec_8k");
+    if (secFromFeed.length) {
+      const existingSec = [...(official.sec ?? [])];
+      const seenSecUrls = new Set(existingSec.map((f) => f.sourceUrl));
+      for (const h of secFromFeed) {
+        if (seenSecUrls.has(h.source_url)) continue;
+        seenSecUrls.add(h.source_url);
+        existingSec.push({ form: "8-K", filedAt: h.published_on, sourceUrl: h.source_url });
+      }
+      official.sec = existingSec;
+    }
+
+    const mergedArticles = filterNews(Array.isArray(articles) ? articles : [], title);
+    const seenNewsUrls = new Set(mergedArticles.map((a) => a.url));
+    for (const h of feedHacks) {
+      if (h.product === "hibp" || h.product === "sec_8k") continue;
+      if (!isUrl(h.source_url) || seenNewsUrls.has(h.source_url)) continue;
+      seenNewsUrls.add(h.source_url);
+      mergedArticles.push({ title: h.headline, url: h.source_url, published_at: h.published_on });
+    }
+
+    const scored = buildScore(mergedResearch, mergedArticles, now, official, title);
     const result: BoomerResult = { company: { name: title, domain, logo }, industry, ...scored, researchedAt: new Date(now).toISOString(), cached: false, methodVersion: CURRENT_METHOD_VERSION };
     const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,

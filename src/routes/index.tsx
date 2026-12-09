@@ -14,16 +14,13 @@ import {
   maintainFeeds,
   refreshSecuritySummary,
 } from "@/lib/boomer.functions";
-import { COOKED_LEVELS, cookedLevel, heat, type CookedLevel } from "@/lib/levels";
-import type { PublicFeedRow } from "@/lib/feeds";
-import { UNCATEGORIZED_LABEL } from "@/lib/industry";
+import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
 import { sendFeedback } from "@/lib/feedback.functions";
 import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/industry-stats";
-import { IndustryFilterControl } from "@/components/industry-controls";
 import { displayDate } from "@/lib/display-date";
 import { BiggestMovers, CompositeHistory, MethodologyChangelog } from "@/components/leaderboard-history";
-import { CompanyLogo } from "@/components/company-logo";
 import { CohortRankings } from "@/components/cohort-rankings";
+import { DailyHacksFeed } from "@/components/daily-hacks-feed";
 import { TopNav } from "@/components/top-nav";
 import { CompanySearch } from "@/components/company-search";
 import { LookupProgress } from "@/components/lookup-progress";
@@ -468,9 +465,12 @@ function Index() {
           loading={busy}
         />
 
-        <VulnerabilityFeed
+        <DailyHacksFeed
           items={feed.items}
+          stats={feed.stats}
+          lastUpdatedAt={feed.lastUpdatedAt}
           onSelect={openCached}
+          onLookup={lookupCompany}
           loading={busy || feedPending}
           industry={feedSelection}
           filterPending={feedPending}
@@ -503,159 +503,6 @@ function ErrorBox({ message }: { message: string }) {
     >
       {message}
     </div>
-  );
-}
-
-function VulnerabilityFeed({
-  items,
-  onSelect,
-  loading,
-  industry,
-  industries,
-  onIndustryChange,
-  filterPending,
-}: {
-  items: PublicFeedRow[];
-  onSelect: (domain: string) => void;
-  loading: boolean;
-  industry: IndustryFilter;
-  industries: string[];
-  onIndustryChange: (value: IndustryFilter) => void;
-  filterPending: boolean;
-}) {
-  return (
-    <section id="feed" className="mt-12 scroll-mt-24" aria-labelledby="feed-title">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 id="feed-title" className="font-display text-3xl font-bold">
-            Recently breached / vulnerable
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            From CISA’s Known Exploited Vulnerabilities catalog and public news. Based on lookups
-            and public feeds, not a complete list.
-          </p>
-        </div>
-        <IndustryFilterControl
-          label="Feed industry"
-          value={industry}
-          options={industries}
-          onChange={onIndustryChange}
-          pending={filterPending}
-        />
-      </div>
-      {items.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-          {industry === ALL_INDUSTRIES
-            ? "Nothing mappable in the latest public feeds yet."
-            : "No recent feed items in this industry. Choose another industry or All industries."}
-        </div>
-      ) : (
-        <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-          {items.map((item) => (
-            <FeedItem
-              key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`}
-              item={item}
-              onSelect={onSelect}
-              loading={loading}
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function FeedItem({
-  item,
-  onSelect,
-  loading,
-}: {
-  item: PublicFeedRow;
-  onSelect: (domain: string) => void;
-  loading: boolean;
-}) {
-  const date = displayDate(item.date);
-  const content = (
-    <>
-      <span className="flex items-center gap-3">
-        <CompanyLogo src={item.logo} name={item.companyName} size="md" />
-        <span className="min-w-0 flex-1">
-          <span className="block break-words font-semibold leading-tight sm:truncate">
-            {item.companyName}
-          </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
-            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
-              {item.cveId ? "CISA KEV" : "Public news"}
-            </span>
-            {item.cveId && <span>{item.cveId}</span>}
-          </span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">
-            {item.industry ?? UNCATEGORIZED_LABEL}
-          </span>
-        </span>
-        {item.score === null ? (
-          <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
-            Not scored yet
-          </span>
-        ) : (
-          <span className="shrink-0 text-right">
-            <span
-              className="block font-mono text-lg font-semibold tabular-nums"
-              style={{ color: heat(item.score) }}
-            >
-              {item.score}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              <LevelLabel level={cookedLevel(item.score)} />
-            </span>
-          </span>
-        )}
-      </span>
-      <span className="mt-3 block break-words text-sm font-medium leading-snug">
-        {item.headline}
-      </span>
-      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <time dateTime={item.date}>{date}</time>
-        {item.moreCount > 0 && <span>{item.moreCount} more in the last 90 days</span>}
-      </span>
-    </>
-  );
-
-  return (
-    <article className="min-w-0 rounded-xl border border-border bg-card p-4 transition hover:border-foreground/25">
-      {item.score === null ? (
-        <div>{content}</div>
-      ) : (
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => onSelect(item.domain!)}
-          aria-label={`${item.companyName}, score ${item.score}. Open saved breakdown.`}
-          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
-        >
-          {content}
-        </button>
-      )}
-      <a
-        href={item.sourceUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-3 inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
-      >
-        {item.cveId ? "NVD" : hostLabel(item.sourceUrl)} <ExternalLink className="size-3" />
-      </a>
-    </article>
-  );
-}
-
-function LevelLabel({ level }: { level: CookedLevel }) {
-  return (
-    <>
-      <span aria-hidden="true" className="mr-1">
-        {level.emoji}
-      </span>
-      {level.name}
-    </>
   );
 }
 
@@ -872,8 +719,16 @@ function HowWeScore() {
           proportionally to sum to 100%. No security data means no score at all.
         </p>
         <p>
-          Results are cached for 7 days. Scores saved before a rule change keep the old rules until
-          they're re-researched.
+          <b className="text-foreground">Daily hacks radar &amp; automatic rescoring.</b> Every feed
+          run monitors verified Have I Been Pwned (HIBP) breaches, daily SEC Form 8-K Item 1.05
+          filings, curated security press RSS feeds, breaking breach news, and CISA KEV across
+          Fortune 500, AI labs, YC companies, and previously looked-up domains. Newly hacked
+          companies jump to the front of the rescore queue and automatically refresh cached lookups
+          into 🔥 Fully cooked.
+        </p>
+        <p>
+          Results are cached for 7 days unless a newer confirmed hack invalidates the cache. Scores
+          saved before a rule change keep the old rules until they're re-researched.
         </p>
       </div>
     </details>

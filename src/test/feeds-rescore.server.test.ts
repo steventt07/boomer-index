@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { searchPublicNews } from "@/lib/boomer.server";
 import { drainScoreQueue, ingestPublicFeeds } from "@/lib/feeds.server";
 
 const state = vi.hoisted(() => ({
@@ -13,11 +14,36 @@ const state = vi.hoisted(() => ({
     vulnerabilityName: string;
     dateAdded: string;
   }>,
+  dailyHackItems: [] as Array<{
+    companyName: string;
+    domain: string | null;
+    headline: string;
+    publishedOn: string;
+    breachDate?: string;
+    sourceUrl: string;
+    origin:
+      | "hibp"
+      | "sec_8k"
+      | "rss:bleepingcomputer"
+      | "rss:thehackernews"
+      | "rss:krebs"
+      | "rss:securityweek"
+      | "rss:databreaches";
+  }>,
+  feedUpserts: [] as Array<Record<string, unknown>>,
   runLookupCalls: [] as string[],
 }));
 
 vi.mock("@/lib/cisa.server", () => ({
   loadCisaCatalog: vi.fn(async () => state.cisaItems),
+}));
+
+vi.mock("@/lib/daily-hacks.server", () => ({
+  fetchDailyHackFeeds: vi.fn(async () => ({
+    items: state.dailyHackItems,
+    counts: { hibp: state.dailyHackItems.length, sec8k: 0, rss: 0 },
+  })),
+  findHibpBreachesForDomain: vi.fn(async () => []),
 }));
 
 vi.mock("@/lib/boomer.server", () => ({
@@ -87,6 +113,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
     upsert(payload: Record<string, unknown> | Array<Record<string, unknown>>) {
       this.pendingUpsert = Array.isArray(payload) ? payload : [payload];
       if (this.table === "score_queue") state.queueUpserts.push(...this.pendingUpsert);
+      if (this.table === "feed_items") state.feedUpserts.push(...this.pendingUpsert);
       return this;
     }
     update(values: Record<string, unknown>) {
@@ -159,6 +186,8 @@ beforeEach(() => {
   state.queueUpserts = [];
   state.queueUpdates = [];
   state.cisaItems = [];
+  state.dailyHackItems = [];
+  state.feedUpserts = [];
   state.runLookupCalls = [];
 });
 
@@ -258,5 +287,93 @@ describe("event-driven feed re-scoring", () => {
     expect(
       state.queueUpdates.some((u) => u.domain === "adobe.com" && u.values["status"] === "done"),
     ).toBe(true);
+  });
+
+  it("ingests daily HIBP/SEC/RSS hacks under source='news', urgent-queues with 2019 epoch, and caps external HIBP domains at 25", async () => {
+    state.dailyHackItems = [
+      {
+        companyName: "Adobe",
+        domain: "adobe.com",
+        headline: "Verified data breach (1M accounts exposed; breached 2026-12-01)",
+        publishedOn: "2026-12-08",
+        breachDate: "2026-12-01",
+        sourceUrl: "https://haveibeenpwned.com/PwnedWebsites#Adobe2026",
+        origin: "hibp",
+      },
+      {
+        companyName: "Cisco",
+        domain: "cisco.com",
+        headline: "SEC Form 8-K (Item 1.05): Material cybersecurity incident disclosed",
+        publishedOn: "2026-12-08",
+        sourceUrl: "https://www.sec.gov/Archives/edgar/data/858877/000085887726000001/csco.htm",
+        origin: "sec_8k",
+      },
+      ...Array.from({ length: 30 }, (_, index) => ({
+        companyName: `External Co ${index}`,
+        domain: `ext-${String(index).padStart(2, "0")}.test`,
+        headline: "Verified data breach (10K accounts exposed; breached 2026-12-02)",
+        publishedOn: `2026-11-${String((index % 28) + 1).padStart(2, "0")}`,
+        breachDate: "2026-12-02",
+        sourceUrl: `https://haveibeenpwned.com/PwnedWebsites#Ext${index}`,
+        origin: "hibp" as const,
+      })),
+    ];
+
+    state.lookups = [
+      // Same-day lookup with low score (<81) must re-queue for breach floor!
+      {
+        domain: "adobe.com",
+        name: "Adobe",
+        incomplete: false,
+        score: 35,
+        scored_at: "2026-12-08T01:00:00.000Z",
+        created_at: "2026-12-08T01:00:00.000Z",
+      },
+      // Same-day lookup already >= 81 is already floored and skipped.
+      {
+        domain: "cisco.com",
+        name: "Cisco",
+        incomplete: false,
+        score: 92,
+        scored_at: "2026-12-08T01:00:00.000Z",
+        created_at: "2026-12-08T01:00:00.000Z",
+      },
+    ];
+
+    const summary = await ingestPublicFeeds();
+    expect(summary?.hackItems).toBe(32);
+
+    // feed_items keeps source="news" for Lovable schema compatibility and records origin in product
+    expect(state.feedUpserts[0]).toMatchObject({
+      source: "news",
+      domain: "adobe.com",
+      cve_id: null,
+      product: "hibp",
+    });
+
+    const queuedDomains = state.queueUpserts.map((row) => row["domain"]);
+    expect(queuedDomains).toContain("adobe.com");
+    expect(queuedDomains).not.toContain("cisco.com");
+    // 1 directory domain (adobe.com) + 25 capped external HIBP domains = 26
+    expect(state.queueUpserts).toHaveLength(26);
+    expect(String(state.queueUpserts[0]?.["created_at"])).toMatch(/^2019-01-01T00:00:/);
+    expect(state.queueUpserts[0]?.["attempts"]).toBe(0);
+  });
+
+  it("skips paid searchPublicNews when includePaidNews=false while still ingesting free daily hacks and CISA", async () => {
+    state.dailyHackItems = [
+      {
+        companyName: "Adobe",
+        domain: "adobe.com",
+        headline: "Verified data breach (1M accounts exposed; breached 2026-12-01)",
+        publishedOn: "2026-12-08",
+        breachDate: "2026-12-01",
+        sourceUrl: "https://haveibeenpwned.com/PwnedWebsites#AdobeFree",
+        origin: "hibp",
+      },
+    ];
+    const summary = await ingestPublicFeeds({ includePaidNews: false });
+    expect(summary?.hackItems).toBe(1);
+    expect(vi.mocked(searchPublicNews)).not.toHaveBeenCalled();
   });
 });

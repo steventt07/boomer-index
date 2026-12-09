@@ -1,0 +1,346 @@
+import { ExternalLink, Flame, ShieldAlert } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
+import { CompanyLogo } from "@/components/company-logo";
+import { IndustryFilterControl } from "@/components/industry-controls";
+import { displayDate } from "@/lib/display-date";
+import type { PublicFeedRow } from "@/lib/feeds";
+import { UNCATEGORIZED_LABEL } from "@/lib/industry";
+import type { IndustryFilter } from "@/lib/industry-stats";
+import { ALL_INDUSTRIES } from "@/lib/industry-stats";
+import { cookedLevel, heat } from "@/lib/levels";
+import { hostLabel } from "@/lib/url-host";
+
+type RadarTab = "all" | "hack" | "cve";
+
+const TABS: Array<{ id: RadarTab; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "hack", label: "Confirmed hacks" },
+  { id: "cve", label: "Exploited CVEs" },
+];
+
+function isRecentDay(dateIso: string, referenceIso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(dateIso) || !/^\d{4}-\d{2}-\d{2}/.test(referenceIso)) {
+    return false;
+  }
+  const dateMs = Date.parse(`${dateIso.slice(0, 10)}T00:00:00Z`);
+  const refMs = Date.parse(`${referenceIso.slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(dateMs) || !Number.isFinite(refMs)) return false;
+  return refMs - dateMs <= 2 * 86_400_000 && dateMs <= refMs + 86_400_000;
+}
+
+function sourceBadgeClass(kind: "hack" | "cve", label: string): string {
+  if (kind === "cve") return "bg-muted text-foreground";
+  if (label === "SEC 8-K" || label === "HIBP Verified") {
+    return "border border-cooked/35 bg-cooked/10 text-cooked";
+  }
+  return "border border-ember/35 bg-ember/10 text-ember";
+}
+
+function externalLinkLabel(item: PublicFeedRow, sourceLabel: string): string {
+  if (item.cveId) return "NVD";
+  if (sourceLabel === "SEC 8-K") return "SEC filing";
+  if (sourceLabel === "HIBP Verified") return "HIBP";
+  return hostLabel(item.sourceUrl);
+}
+
+export function DailyHacksFeed({
+  items,
+  stats,
+  lastUpdatedAt,
+  onSelect,
+  onLookup,
+  loading,
+  industry,
+  industries,
+  onIndustryChange,
+  filterPending,
+}: {
+  items: PublicFeedRow[];
+  stats?: { hacksLast7d: number; hacksLast90d: number; cvesLast90d: number } | undefined;
+  lastUpdatedAt?: string | null | undefined;
+  onSelect: (domain: string) => void;
+  onLookup?: ((domain: string) => void) | undefined;
+  loading: boolean;
+  industry: IndustryFilter;
+  industries: string[];
+  onIndustryChange: (value: IndustryFilter) => void;
+  filterPending: boolean;
+}) {
+  const [tab, setTab] = useState<RadarTab>("all");
+
+  const withKind = items.map((item) => ({
+    item,
+    kind: item.kind ?? (item.cveId ? ("cve" as const) : ("hack" as const)),
+  }));
+  const hackItems = withKind.filter((entry) => entry.kind === "hack").map((entry) => entry.item);
+  const cveItems = withKind.filter((entry) => entry.kind === "cve").map((entry) => entry.item);
+  const visibleItems =
+    tab === "hack" ? hackItems : tab === "cve" ? cveItems : withKind.map((entry) => entry.item);
+
+  const counts: Record<RadarTab, number> = {
+    all: items.length,
+    hack: hackItems.length,
+    cve: cveItems.length,
+  };
+
+  const hacks7d = stats?.hacksLast7d ?? 0;
+  const hacks90d = stats?.hacksLast90d ?? hackItems.length;
+  const cves90d = stats?.cvesLast90d ?? cveItems.length;
+  const referenceDay = lastUpdatedAt ?? items[0]?.date ?? "";
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex = index;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = TABS.length - 1;
+    else return;
+    event.preventDefault();
+    const target = TABS[nextIndex];
+    if (target) {
+      setTab(target.id);
+      document.getElementById(`radar-tab-${target.id}`)?.focus();
+    }
+  };
+
+  return (
+    <section id="feed" className="mt-12 scroll-mt-24" aria-labelledby="feed-title">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 id="feed-title" className="font-display text-3xl font-bold">
+            Daily hacks &amp; live threat radar
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Continuously updated from SEC Form 8-K Item 1.05 filings, Have I Been Pwned verified
+            breaches, security press RSS, breaking news, and CISA KEV. Newly hacked companies
+            automatically re-queue for scoring into 🔥 Fully cooked.
+          </p>
+        </div>
+        <IndustryFilterControl
+          label="Feed industry"
+          value={industry}
+          options={industries}
+          onChange={onIndustryChange}
+          pending={filterPending}
+        />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Threat feed filter"
+          className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1"
+        >
+          {TABS.map((t, index) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                id={`radar-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(t.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  active
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t.id === "hack" && <Flame className="size-3.5 text-cooked" aria-hidden="true" />}
+                {t.label}
+                <span className="font-mono text-[11px] opacity-80 tabular-nums">
+                  ({counts[t.id]})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1 rounded-full border border-cooked/30 bg-cooked/10 px-2.5 py-0.5 text-cooked">
+            <ShieldAlert className="size-3" aria-hidden="true" />
+            {hacks7d > 0 ? `${hacks7d} hacks (7d)` : `${hacks90d} hacks (90d)`}
+          </span>
+          <span className="rounded-full border border-border bg-card px-2.5 py-0.5">
+            {cves90d} exploited CVEs (90d)
+          </span>
+          {lastUpdatedAt && (
+            <span className="rounded-full border border-border bg-card px-2.5 py-0.5">
+              Checked <time dateTime={lastUpdatedAt}>{displayDate(lastUpdatedAt)}</time>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {visibleItems.length === 0 ? (
+        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          {industry === ALL_INDUSTRIES
+            ? tab === "hack"
+              ? "No confirmed daily hacks recorded in the latest feed window yet."
+              : tab === "cve"
+                ? "No CISA KEV items matched in the latest 90-day window."
+                : "Nothing mappable in the latest public feeds yet."
+            : "No recent feed items match this filter and industry. Try All industries or All."}
+        </div>
+      ) : (
+        <div role="list" className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+          {visibleItems.map((item) => (
+            <RadarCard
+              key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`}
+              item={item}
+              referenceDay={referenceDay}
+              onSelect={onSelect}
+              onLookup={onLookup}
+              loading={loading}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RadarCard({
+  item,
+  referenceDay,
+  onSelect,
+  onLookup,
+  loading,
+}: {
+  item: PublicFeedRow;
+  referenceDay: string;
+  onSelect: (domain: string) => void;
+  onLookup?: ((domain: string) => void) | undefined;
+  loading: boolean;
+}) {
+  const kind = item.kind ?? (item.cveId ? "cve" : "hack");
+  const sourceLabel = item.sourceLabel ?? (kind === "cve" ? "CISA KEV" : "Public news");
+  const isNew = isRecentDay(item.date, referenceDay);
+  const date = displayDate(item.date);
+
+  const cardBody = (
+    <>
+      <span className="flex items-center gap-3">
+        <CompanyLogo src={item.logo} name={item.companyName} size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="block break-words font-semibold leading-tight sm:truncate">
+            {item.companyName}
+          </span>
+          <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+            <span
+              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${sourceBadgeClass(kind, sourceLabel)}`}
+            >
+              {sourceLabel}
+            </span>
+            {item.cveId && <span>{item.cveId}</span>}
+            {isNew && (
+              <span className="rounded bg-cooked px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
+                NEW
+              </span>
+            )}
+          </span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            {item.industry ?? UNCATEGORIZED_LABEL}
+          </span>
+        </span>
+        {item.rescorePending ? (
+          <span className="shrink-0 text-right">
+            {item.score !== null && (
+              <span
+                className="block font-mono text-base font-semibold tabular-nums line-through opacity-60"
+                style={{ color: heat(item.score) }}
+              >
+                {item.score}
+              </span>
+            )}
+            <span className="mt-0.5 inline-block rounded-full border border-cooked/35 bg-cooked/15 px-2.5 py-0.5 text-[11px] font-semibold text-cooked">
+              Queued → 🔥 Fully cooked
+            </span>
+          </span>
+        ) : item.score !== null ? (
+          <span className="shrink-0 text-right">
+            <span
+              className="block font-mono text-lg font-semibold tabular-nums"
+              style={{ color: heat(item.score) }}
+            >
+              {item.score}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {(() => {
+                const level = cookedLevel(item.score);
+                return (
+                  <>
+                    <span aria-hidden="true" className="mr-1">
+                      {level.emoji}
+                    </span>
+                    {level.name}
+                  </>
+                );
+              })()}
+            </span>
+          </span>
+        ) : item.domain && onLookup ? (
+          <span className="shrink-0 rounded-full border border-ember/35 bg-ember/10 px-2.5 py-1 text-xs font-semibold text-ember">
+            Queued · Click to score
+          </span>
+        ) : (
+          <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+            Not scored yet
+          </span>
+        )}
+      </span>
+      <span className="mt-3 block break-words text-sm font-medium leading-snug">
+        {item.headline}
+      </span>
+    </>
+  );
+
+  return (
+    <article
+      role="listitem"
+      className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-card p-4 transition hover:border-foreground/25"
+    >
+      {item.score !== null && item.domain ? (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => onSelect(item.domain!)}
+          aria-label={`${item.companyName}, score ${item.score}. Open saved breakdown.`}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+        >
+          {cardBody}
+        </button>
+      ) : item.domain && onLookup ? (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => onLookup(item.domain!)}
+          aria-label={`${item.companyName} (${item.domain}). Score company now.`}
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+        >
+          {cardBody}
+        </button>
+      ) : (
+        <div>{cardBody}</div>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <time dateTime={item.date}>{date}</time>
+          {item.moreCount > 0 && <span>{item.moreCount} more in the last 90 days</span>}
+        </span>
+        <a
+          href={item.sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+        >
+          {externalLinkLabel(item, sourceLabel)} <ExternalLink className="size-3" />
+        </a>
+      </div>
+    </article>
+  );
+}

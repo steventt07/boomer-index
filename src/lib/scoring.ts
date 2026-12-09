@@ -1,6 +1,7 @@
 // Deterministic Boomer Index scoring. Pure: no network, no I/O.
 import { classifyIncident, groupIncidents, isIncidentSubject, type IncidentItem } from "./incidents";
 import { csafSummaryText, type CsafSummary } from "./csaf";
+import type { PendingBreachAlert } from "./daily-hacks";
 export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string; moreSources?: string[] };
 export type MetricKey = "security" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
 export type MetricBreakdownItem = { label: string; points: number; maxPoints: number; summary: string };
@@ -28,6 +29,7 @@ export type BoomerResult = {
   cached: boolean;
   methodVersion?: string;
   autoCookedReason?: string;
+  pendingBreachAlert?: PendingBreachAlert;
 };
 
 type Nullable<T> = T | null | undefined;
@@ -841,6 +843,7 @@ export function evidenceSummary(r: BoomerResult): {
     signalCount += m.signals.length;
     for (const s of m.signals) {
       if (/^SEC filing\b/.test(s.text) || s.sourceUrl.includes("sec.gov")) found.add("SEC");
+      if (s.sourceUrl.includes("haveibeenpwned.com")) found.add("HIBP");
       if (/\(Disclose\.io\)/.test(s.text)) found.add("Disclose.io");
       if (/^FedRAMP Authorized\b/.test(s.text) || s.sourceUrl.includes("marketplace.fedramp.gov")) found.add("FedRAMP");
       if (/^NVD sample:/.test(s.text) || s.sourceUrl.includes("nvd.nist.gov")) found.add("NVD");
@@ -859,6 +862,7 @@ export function evidenceSummary(r: BoomerResult): {
   }
   const order = [
     "SEC",
+    "HIBP",
     "Disclose.io",
     "FedRAMP",
     "NVD",

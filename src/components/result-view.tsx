@@ -207,6 +207,40 @@ export function ResultView({
             </>
           )}
 
+          {r.pendingBreachAlert && (
+            <div
+              role="status"
+              className="mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xl border border-cooked/40 bg-cooked/10 px-4 py-2.5 text-xs text-foreground"
+            >
+              <span>
+                <strong className="text-cooked">New hack detected</strong> (
+                <time dateTime={r.pendingBreachAlert.date}>
+                  {displayDate(r.pendingBreachAlert.date)}
+                </time>{" "}
+                · {r.pendingBreachAlert.sourceLabel}): {r.pendingBreachAlert.headline}
+              </span>
+              <a
+                href={r.pendingBreachAlert.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-mono font-semibold text-cooked underline-offset-2 hover:underline"
+              >
+                Source <ExternalLink className="size-3" aria-hidden="true" />
+              </a>
+              {onRefreshStale && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onRefreshStale(r.company.domain)}
+                  className="inline-flex items-center gap-1 rounded-md border border-cooked/40 bg-background px-2.5 py-1 font-semibold text-cooked transition hover:bg-cooked hover:text-primary-foreground disabled:opacity-50"
+                >
+                  <RefreshCw className="size-3" aria-hidden="true" />
+                  Rescore now
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="mx-auto mt-5 max-w-md">
             <div
               className="relative h-2.5 rounded-full"
