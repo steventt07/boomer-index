@@ -111,7 +111,13 @@ export function TopNav({
             href="#top"
             className="inline-flex shrink-0 items-center gap-2 rounded-xs py-0.5 pr-1 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:pr-2"
           >
-            <img src="/favicon.svg" alt="" width={20} height={20} className="size-5 shrink-0" />
+            <img
+              src="/favicon.svg"
+              alt=""
+              width={24}
+              height={24}
+              className="size-6 shrink-0 rounded-md"
+            />
             <span>
               Boomer <span className="text-ember">Index</span>
             </span>

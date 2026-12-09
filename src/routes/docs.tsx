@@ -373,7 +373,13 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
               to="/"
               className="inline-flex items-center gap-2 rounded-xs py-0.5 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember"
             >
-              <img src="/favicon.svg" alt="" width={20} height={20} className="size-5" />
+              <img
+                src="/favicon.svg"
+                alt=""
+                width={24}
+                height={24}
+                className="size-6 shrink-0 rounded-md"
+              />
               <span>
                 Boomer <span className="text-ember">Index</span>
               </span>

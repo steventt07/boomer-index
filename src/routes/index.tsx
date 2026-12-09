@@ -122,7 +122,7 @@ export const Route = createFileRoute("/")({
       { property: "og:description", content: "How cooked is their stack? Public signals, real sources." },
       { property: "og:type", content: "website" },
       { property: "og:image", content: "/og-broadsheet.png" },
-      { property: "og:image:alt", content: "Boomer Index broadsheet editorial engraving" },
+      { property: "og:image:alt", content: "Boomer Index — how cooked is their stack?" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:image", content: "/og-broadsheet.png" },
     ],
@@ -410,22 +410,22 @@ function Index() {
           <header className="text-center">
             <div className="mx-auto mb-3 flex justify-center sm:mb-4" aria-hidden="true">
               <img
-                src="/masthead-engraving-light.png"
+                src="/brand-mark-light.png"
                 alt=""
-                width={380}
-                height={214}
+                width={112}
+                height={112}
                 loading="eager"
                 decoding="async"
-                className="h-20 w-auto max-w-[220px] object-contain mix-blend-multiply brightness-105 contrast-110 select-none dark:hidden sm:h-28 sm:max-w-[280px]"
+                className="size-20 object-contain select-none drop-shadow-[0_6px_16px_oklch(0.15_0.015_260/0.14)] dark:hidden sm:size-24"
               />
               <img
-                src="/masthead-engraving-dark.png"
+                src="/brand-mark-dark.png"
                 alt=""
-                width={380}
-                height={214}
+                width={112}
+                height={112}
                 loading="eager"
                 decoding="async"
-                className="hidden h-20 w-auto max-w-[220px] object-contain mix-blend-lighten brightness-95 contrast-125 select-none dark:block sm:h-28 sm:max-w-[280px]"
+                className="hidden size-20 object-contain select-none drop-shadow-[0_8px_18px_oklch(0_0_0/0.5)] dark:block sm:size-24"
               />
             </div>
             <h1 className="font-display text-4xl leading-none font-bold tracking-[-0.03em] text-foreground sm:text-6xl">
