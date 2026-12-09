@@ -132,10 +132,10 @@ export function resolveNewsCompany(title: string, recentVendors: string[]): Vend
   return resolution.skipped ? null : resolution;
 }
 
-export const AUTO_SCORE_MAX = 100;
+export const AUTO_SCORE_MAX = 500;
 
 export function autoScoreDailyCap(raw: string | undefined): number {
-  // Hard max: the env value can only lower the cap, never raise it above 100.
+  // Hard max: the env value can only lower the cap, never raise it above 500.
   if (raw === undefined || raw.trim() === "") return AUTO_SCORE_MAX;
   const value = Number(raw);
   return Number.isInteger(value) && value >= 0 ? Math.min(AUTO_SCORE_MAX, value) : AUTO_SCORE_MAX;
