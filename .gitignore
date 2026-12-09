@@ -30,3 +30,22 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Proposed additions to .gitignore (append to the existing file).
+# Note: the tracked `.env` is managed by Lovable and holds only publishable
+# Supabase values, so it is NOT added here (ignoring a tracked file does
+# nothing, and Lovable expects it). These lines stop real secrets from being
+# committed in local copies.
+
+# Local environment files with real secrets (.env.local and .env.*.local
+# are already covered by the existing `*.local` rule)
+.env.development
+.env.production
+.env.test
+!.env.example
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Test coverage output
+coverage/
