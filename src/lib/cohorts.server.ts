@@ -16,6 +16,7 @@ import {
   type CohortQueueEntry,
 } from "./cohorts";
 import { CURRENT_METHOD_VERSION } from "./history";
+import { isBrokenLogoUrl, resolveDisplayLogo } from "./logos";
 import { readBrandLogos } from "./logos.server";
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
@@ -79,9 +80,10 @@ function buildCohortData(
 ): CohortData {
   const meta = COHORTS[key];
   const built = buildCohortRows(meta.companies, lookups, queue);
-  const rows = built.map((row) =>
-    row.logo ? row : { ...row, logo: brandLogos.get(row.domain) ?? null },
-  );
+  const rows = built.map((row) => ({
+    ...row,
+    logo: resolveDisplayLogo(row.logo, brandLogos.get(row.domain)),
+  }));
   return {
     key,
     title: meta.title,
@@ -96,7 +98,9 @@ export async function readAllCohorts(): Promise<{ aiLabs: CohortData; yc: Cohort
   const allDomains = [...AI_LABS, ...YC_COMPANIES].map((c) => c.domain);
   const supabase = await admin();
   const { lookups, queue } = await readState(supabase, allDomains);
-  const lookupLogos = new Set(lookups.filter((row) => !!row.logo).map((row) => row.domain));
+  const lookupLogos = new Set(
+    lookups.filter((row) => !!row.logo && !isBrokenLogoUrl(row.logo)).map((row) => row.domain),
+  );
   const missingLogoDomains = [...new Set(allDomains)].filter((domain) => !lookupLogos.has(domain));
   const brandLogos = await readBrandLogos(missingLogoDomains);
 

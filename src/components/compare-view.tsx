@@ -87,7 +87,7 @@ export function CompareView({
     return (
       <section
         aria-label="Compare companies"
-        className="rounded-2xl border-2 border-foreground bg-card p-5 sm:p-8"
+        className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -130,10 +130,15 @@ export function CompareView({
             />
             <input
               id="compare-q"
+              inputMode="search"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder='Search second company, e.g. "anthropic.com" or "Stripe"'
-              className="h-11 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-hidden focus:ring-2 focus:ring-ember/40"
+              className="h-11 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-base outline-hidden focus:ring-2 focus:ring-ember/40 sm:text-sm"
             />
           </div>
           <button
@@ -211,9 +216,9 @@ export function CompareView({
   return (
     <section
       aria-label="Side-by-side comparison"
-      className="rounded-2xl border-2 border-foreground bg-card p-5 sm:p-8"
+      className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
             Side-by-side comparison
@@ -222,18 +227,18 @@ export function CompareView({
             {deltaCopy(primary, secondary)}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
           <button
             type="button"
             onClick={onClearSecondary}
-            className="inline-flex min-h-9 items-center rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+            className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
           >
             Change second
           </button>
           <button
             type="button"
             onClick={onSwap}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+            className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
           >
             <ArrowLeftRight className="size-3.5" aria-hidden="true" />
             Swap
@@ -241,7 +246,7 @@ export function CompareView({
           <button
             type="button"
             onClick={() => void copyCompareLink()}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+            className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
           >
             {copied ? (
               <Check className="size-3.5 text-fresh" aria-hidden="true" />
@@ -253,7 +258,7 @@ export function CompareView({
           <button
             type="button"
             onClick={onCloseCompare}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            className="inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
           >
             <X className="size-3.5" aria-hidden="true" />
             Exit
@@ -261,41 +266,42 @@ export function CompareView({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-4">
         {[primary, secondary].map((company) => {
           const level =
             !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
           return (
             <div
               key={company.company.domain}
-              className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 p-4"
+              className="flex flex-col justify-between gap-2.5 rounded-xl border border-border bg-background/70 p-3 sm:flex-row sm:items-center sm:p-4"
             >
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                 <CompanyLogo src={company.company.logo} name={company.company.name} size="lg" />
                 <div className="min-w-0">
-                  <h2 className="truncate font-display text-lg font-bold">
+                  <h2 className="truncate font-display text-sm font-bold sm:text-lg">
                     {company.company.name}
                   </h2>
-                  <p className="truncate font-mono text-xs text-muted-foreground">
+                  <p className="truncate font-mono text-[11px] text-muted-foreground sm:text-xs">
                     {company.company.domain}
                   </p>
                 </div>
               </div>
               {level && company.score !== null ? (
-                <div className="shrink-0 text-right">
+                <div className="flex items-baseline justify-between gap-2 sm:block sm:shrink-0 sm:text-right">
                   <span
-                    className="block font-mono text-3xl font-bold tabular-nums leading-none"
+                    className="block font-mono text-2xl font-bold tabular-nums leading-none sm:text-3xl"
                     style={{ color: heat(company.score) }}
                   >
                     {company.score}
                   </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
+                  <span className="block truncate text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
                     <span aria-hidden="true">{level.emoji} </span>
-                    {level.name}
+                    <span className="sm:hidden">{level.short}</span>
+                    <span className="hidden sm:inline">{level.name}</span>
                   </span>
                 </div>
               ) : (
-                <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                <span className="self-start rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:self-auto">
                   Incomplete
                 </span>
               )}

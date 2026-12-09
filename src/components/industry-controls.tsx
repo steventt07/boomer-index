@@ -78,7 +78,7 @@ export function IndustryAverages({
           <button
             type="button"
             onClick={() => onSelectIndustry(ALL_INDUSTRIES)}
-            className="text-xs font-medium text-ember underline-offset-2 hover:underline"
+            className="inline-flex min-h-9 items-center text-xs font-medium text-ember underline-offset-2 hover:underline"
           >
             Reset to all industries
           </button>
@@ -91,9 +91,9 @@ export function IndustryAverages({
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
               <tr>
-                <th className="px-4 py-2.5 font-medium">Industry</th>
-                <th className="px-3 py-2.5 text-right font-medium">Average</th>
-                <th className="px-4 py-2.5 text-right font-medium">Companies</th>
+                <th className="px-3 py-2.5 font-medium sm:px-4">Industry</th>
+                <th className="px-2.5 py-2.5 text-right font-medium sm:px-3">Average</th>
+                <th className="px-3 py-2.5 text-right font-medium sm:px-4">Companies</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -107,12 +107,12 @@ export function IndustryAverages({
                     key={group.industry}
                     className={selected ? "bg-muted/70" : selectable ? "hover:bg-muted/40" : undefined}
                   >
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2 sm:px-4">
                       {selectable && parsed.success ? (
                         <button
                           type="button"
                           onClick={() => onSelectIndustry!(parsed.data.industry)}
-                          className="text-left font-medium text-foreground underline-offset-2 hover:text-ember hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                          className="inline-flex min-h-10 items-center py-1 text-left font-medium text-foreground underline-offset-2 hover:text-ember hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
                         >
                           {group.industry}
                         </button>
@@ -120,9 +120,9 @@ export function IndustryAverages({
                         group.industry
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <div className="inline-flex items-center justify-end gap-2.5">
-                        <span className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:inline-block">
+                    <td className="px-2.5 py-2.5 text-right sm:px-3">
+                      <div className="inline-flex items-center justify-end gap-2 sm:gap-2.5">
+                        <span className="inline-block h-1.5 w-10 overflow-hidden rounded-full bg-muted sm:w-20">
                           <span
                             className="block h-full rounded-full"
                             style={{
@@ -139,7 +139,7 @@ export function IndustryAverages({
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground sm:px-4">
                       {group.count}
                     </td>
                   </tr>

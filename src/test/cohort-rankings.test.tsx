@@ -133,9 +133,13 @@ describe("CohortRankings", () => {
     expect(screen.getByText("1 of 2 scored")).toBeInTheDocument();
     expect(screen.getByText("S09")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Filter YC Companies"), { target: { value: "W20" } });
+    const ycFilterInput = screen.getByLabelText("Filter YC Companies");
+    expect(ycFilterInput).toHaveClass("text-base", "sm:text-sm");
+    fireEvent.change(ycFilterInput, { target: { value: "W20" } });
     fireEvent.click(screen.getByRole("button", { name: /PostHog/i }));
     expect(onLookup).toHaveBeenCalledWith("posthog.com");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(ycFilterInput).toHaveValue("");
 
     fireEvent.click(screen.getByRole("tab", { name: /Fortune 500/i }));
     expect(screen.getByTestId("f500-summary")).toBeInTheDocument();

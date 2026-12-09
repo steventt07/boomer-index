@@ -1,5 +1,6 @@
 // Fortune 500 coverage: service-role reads of saved lookups plus queue writes.
 // No scores are invented here — a row only shows a number when a real lookup saved one.
+import { isBrokenLogoUrl, resolveDisplayLogo } from "./logos";
 import { readBrandLogos } from "./logos.server";
 import {
   buildFortune500Rows,
@@ -71,8 +72,13 @@ export async function readFortune500(): Promise<Fortune500Data> {
     scope.map((company) => company.domain),
   );
   const built = buildFortune500Rows(scope, lookups, queue);
-  const brandLogos = await readBrandLogos(built.filter((r) => !r.logo).map((r) => r.domain));
-  const rows = built.map((r) => (r.logo ? r : { ...r, logo: brandLogos.get(r.domain) ?? null }));
+  const brandLogos = await readBrandLogos(
+    built.filter((r) => !r.logo || isBrokenLogoUrl(r.logo)).map((r) => r.domain),
+  );
+  const rows = built.map((r) => ({
+    ...r,
+    logo: resolveDisplayLogo(r.logo, brandLogos.get(r.domain)),
+  }));
   return {
     coverage: fortune500Coverage(rows),
     rows: rows.filter((row) => row.status !== "pending"),

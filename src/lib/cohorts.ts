@@ -77,7 +77,7 @@ export const AI_LABS: readonly CohortCompany[] = [
   { rank: 14, company: "Poolside", domain: "poolside.ai", meta: "AI Coding" },
   { rank: 15, company: "ElevenLabs", domain: "elevenlabs.io", meta: "Voice & Audio" },
   { rank: 16, company: "Suno", domain: "suno.com", meta: "Audio & Music" },
-  { rank: 17, company: "Runway", domain: "runway.com", meta: "Video" },
+  { rank: 17, company: "Runway", domain: "runwayml.com", meta: "Video" },
   { rank: 18, company: "Luma AI", domain: "lumalabs.ai", meta: "Video & 3D" },
   { rank: 19, company: "Pika", domain: "pika.art", meta: "Video" },
   { rank: 20, company: "Midjourney", domain: "midjourney.com", meta: "Image" },

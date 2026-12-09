@@ -132,8 +132,8 @@ export function ResultView({
             />
           </>
         )}
-        <div className="relative flex flex-wrap items-start justify-between gap-3">
-          <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-12 sm:gap-4 sm:pr-0">
             <CompanyLogo src={r.company.logo} name={r.company.name} size="xl" eager />
             <div className="min-w-0">
               <h2 className="break-words font-display text-2xl font-bold sm:truncate sm:text-3xl">
@@ -158,15 +158,19 @@ export function ResultView({
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <div
+            className={`grid w-full gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:items-center ${
+              onCompare ? "grid-cols-3" : "grid-cols-2"
+            }`}
+          >
             <button
               type="button"
               onClick={() => setShareOpen(true)}
               aria-label={`Share ${r.company.name} scorecard`}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
             >
-              <Share2 className="size-3.5" aria-hidden="true" />
-              Share
+              <Share2 className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Share</span>
             </button>
             {onCompare && (
               <button
@@ -174,41 +178,41 @@ export function ResultView({
                 onClick={onCompare}
                 aria-pressed={comparing}
                 aria-label={`Compare ${r.company.name} with another company`}
-                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3 ${
                   comparing
                     ? "border-ember bg-ember text-accent-foreground"
                     : "border-border bg-background text-foreground hover:bg-muted"
                 }`}
               >
-                <GitCompareArrows className="size-3.5" aria-hidden="true" />
-                {comparing ? "Comparing" : "Compare"}
+                <GitCompareArrows className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{comparing ? "Comparing" : "Compare"}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => void copyLink()}
               aria-label={`Copy link to ${r.company.name} report`}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
             >
               {copied ? (
-                <Check className="size-3.5 text-fresh" aria-hidden="true" />
+                <Check className="size-3.5 shrink-0 text-fresh" aria-hidden="true" />
               ) : (
-                <Link2 className="size-3.5" aria-hidden="true" />
+                <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
               )}
-              {copied ? "Copied" : "Copy link"}
+              <span>{copied ? "Copied" : "Copy link"}</span>
             </button>
             <button
               type="button"
               onClick={onClear}
               aria-label="Close company report"
-              className="inline-flex size-10 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className="absolute top-0 right-0 inline-flex size-10 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:static"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        <div className="mt-8 text-center">
+        <div className="mt-5 text-center sm:mt-8">
           {!level || r.score === null ? (
             <p className="mx-auto max-w-md font-display text-2xl font-bold">
               Incomplete — not enough public security data to score
@@ -216,7 +220,7 @@ export function ResultView({
           ) : (
             <>
               <div
-                className="font-display text-[5.5rem] leading-none font-bold tabular-nums sm:text-[7.5rem]"
+                className="font-display text-[4.75rem] leading-none font-bold tabular-nums sm:text-[7.5rem]"
                 style={{ color: heat(r.score) }}
               >
                 {r.score}
@@ -255,7 +259,7 @@ export function ResultView({
                 href={r.pendingBreachAlert.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-mono font-semibold text-cooked underline-offset-2 hover:underline"
+                className="inline-flex min-h-9 items-center gap-1 px-2 font-mono font-semibold text-cooked underline-offset-2 hover:underline"
               >
                 Source <ExternalLink className="size-3" aria-hidden="true" />
               </a>
@@ -264,7 +268,7 @@ export function ResultView({
                   type="button"
                   disabled={loading}
                   onClick={() => onRefreshStale(r.company.domain)}
-                  className="inline-flex items-center gap-1 rounded-md border border-cooked/40 bg-background px-2.5 py-1 font-semibold text-cooked transition hover:bg-cooked hover:text-primary-foreground disabled:opacity-50"
+                  className="inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-md border border-cooked/40 bg-background px-2.5 py-1 font-semibold text-cooked transition hover:bg-cooked hover:text-primary-foreground disabled:opacity-50 sm:w-auto"
                 >
                   <RefreshCw className="size-3" aria-hidden="true" />
                   Rescore now
@@ -306,7 +310,9 @@ export function ResultView({
             <a
               key={m.key}
               href={`#metric-${m.key}`}
-              className="group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-background/70 p-2.5 text-left transition hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-background/70 p-3 text-left transition hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-2.5 ${
+                m.key === "security" ? "col-span-2 sm:col-span-1" : ""
+              }`}
             >
               <div className="flex items-baseline justify-between gap-1">
                 <span className="text-xs font-medium text-foreground">
@@ -424,7 +430,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
   return (
     <article
       id={`metric-${m.key}`}
-      className={`scroll-mt-24 rounded-xl border border-border bg-card p-5 ${wide ? "sm:col-span-2" : ""}`}
+      className={`scroll-mt-28 rounded-xl border border-border bg-card p-4 sm:p-5 md:scroll-mt-24 ${wide ? "sm:col-span-2" : ""}`}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0">
@@ -500,7 +506,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                     setOfficialOnly(false);
                     setShowAll(false);
                   }}
-                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  className={`min-h-8 rounded-md px-2.5 py-1 font-medium transition ${
                     !officialOnly
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -515,7 +521,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                     setOfficialOnly(true);
                     setShowAll(false);
                   }}
-                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  className={`min-h-8 rounded-md px-2.5 py-1 font-medium transition ${
                     officialOnly
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -530,7 +536,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
             {visibleSignals.map((s, i) => {
               const tag = signalSourceTag(s);
               return (
-                <li key={i} className="text-sm leading-relaxed">
+                <li key={i} className="break-words text-sm leading-relaxed">
                   {tag && (
                     <span className="mr-1.5 inline-block rounded border border-border bg-muted px-1.5 py-0.5 align-baseline font-mono text-[10px] font-semibold text-foreground">
                       {tag.label}
@@ -574,7 +580,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
             <button
               type="button"
               onClick={() => setShowAll((prev) => !prev)}
-              className="mt-3 inline-flex min-h-9 items-center rounded-lg border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className="mt-3 inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
             >
               {showAll ? "Show fewer signals" : `Show ${hiddenCount} more signals`}
             </button>

@@ -5,6 +5,7 @@ import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchGithubRepoAdvisories } from "./vuln-enrichment.server";
 import { industryStorage } from "./industry";
+import { inspectLogoSvg, isUsableBrandDomain, rankBrandLogos, type BrandLogoCandidate } from "./logos";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
 import { extractHibpBreachDate, formatHibpHeadline, isHackNewerThanLookup } from "./daily-hacks";
@@ -78,7 +79,42 @@ const researchTask = (title: string, domain: string) =>
   `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server, with specific URLs (public_api_url, openapi_url, mcp_server_url) when found. Use null when unknown. Every signal must cite a source URL.`;
 const answersBody = (task: string) => ({ mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT });
 
-type Brand = { domain?: string; title?: string; logos?: Array<{ type?: string; url?: string }>; stock?: unknown; industries?: { eic?: unknown } | null };
+type Brand = { domain?: string; title?: string; logos?: BrandLogoCandidate[]; stock?: unknown; industries?: { eic?: unknown } | null };
+
+async function inspectRemoteSvgLogo(url: string): Promise<{ ok: boolean; whiteOnly?: boolean }> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(4_000) });
+    if (!res.ok) return { ok: true };
+    const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+    const body = await res.text();
+    if (!ct.includes("svg") && !/^\s*(?:<\?xml\b|<svg\b)/i.test(body)) return { ok: true };
+    return inspectLogoSvg(body);
+  } catch {
+    return { ok: true };
+  }
+}
+
+export async function pickBrandLogo(
+  logos: readonly BrandLogoCandidate[] | null | undefined,
+  excludeUrls?: ReadonlySet<string>,
+): Promise<string | null> {
+  const ranked = rankBrandLogos(logos, excludeUrls);
+  let whiteFallback: string | null = null;
+  for (const candidate of ranked.slice(0, 4)) {
+    const url = candidate.url;
+    if (!url) continue;
+    if (/\.svg(?:$|\?)/i.test(url)) {
+      const check = await inspectRemoteSvgLogo(url);
+      if (!check.ok) continue;
+      if (check.whiteOnly) {
+        if (!whiteFallback) whiteFallback = url;
+        continue;
+      }
+    }
+    return url;
+  }
+  return whiteFallback;
+}
 
 export async function retrieveBrand(body: unknown, timeout = 20_000) {
   const key = process.env["CONTEXT_DEV_API_KEY"];
@@ -178,7 +214,7 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     }
     const domain = brand.domain.toLowerCase().replace(/^www\./, "");
     const title = brand.title?.trim() || domain;
-    const logo = brand.logos?.find((l) => (l.type === "icon" || l.type === "logo") && l.url)?.url ?? null;
+    const logo = await pickBrandLogo(brand.logos);
     const industryFields = industryStorage(brand.industries?.eic);
     const { industry } = industryFields;
     const ticker = extractStockTicker(brand.stock);
@@ -354,13 +390,19 @@ export async function searchPublicNews(query: string, from: number, to: number, 
 }
 
 // Logo-only brand lookup by exact domain (one context.dev credit). Never scores anything.
-export async function fetchBrandLogo(domain: string): Promise<{ status: number; logo: string | null }> {
+export async function fetchBrandLogo(
+  domain: string,
+  options?: { excludeUrls?: ReadonlySet<string> | undefined },
+): Promise<{ status: number; logo: string | null }> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { status: 503, logo: null };
   try {
     const res = await post("/brand/retrieve", key, { type: "by_domain", domain, maxSpeed: true }, 15_000);
-    const brand = (res.json?.["brand"] ?? null) as { logos?: Array<{ type?: string; url?: string }> } | null;
-    const logo = brand?.logos?.find((l) => (l.type === "icon" || l.type === "logo") && l.url?.startsWith("https://"))?.url ?? null;
+    const brand = (res.json?.["brand"] ?? null) as { domain?: string; logos?: BrandLogoCandidate[] } | null;
+    if (brand?.domain && !isUsableBrandDomain(brand.domain)) {
+      return { status: res.status, logo: null };
+    }
+    const logo = await pickBrandLogo(brand?.logos, options?.excludeUrls);
     return { status: res.status, logo };
   } catch {
     return { status: 0, logo: null };

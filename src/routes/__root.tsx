@@ -81,7 +81,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { name: "theme-color", content: "#f8f4ec", media: "(prefers-color-scheme: light)" },
+      { name: "theme-color", content: "#211c17", media: "(prefers-color-scheme: dark)" },
       { title: "Boomer Index — how cooked is their stack?" },
       { name: "description", content: "A sourced 0–100 score of how cooked a company's software stack is, from public signals only." },
       { name: "author", content: "Boomer Index" },

@@ -88,7 +88,7 @@ export function CommandPalette({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-hidden bg-popover p-0 text-popover-foreground">
+      <DialogContent className="top-3 translate-y-0 overflow-hidden bg-popover p-0 text-popover-foreground sm:top-[50%] sm:-translate-y-1/2">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">
           Search companies, run live lookups, jump to page sections, or change theme.
@@ -100,6 +100,9 @@ export function CommandPalette({
           <CommandInput
             value={input}
             onValueChange={setInput}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="Search any company, domain, batch, or command…"
           />
           <CommandList>

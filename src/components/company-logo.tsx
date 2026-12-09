@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isBrokenLogoUrl, needsDarkLogoTile } from "@/lib/logos";
 
 const SIZE_CLASSES = {
   sm: "size-8",
@@ -32,7 +33,8 @@ export function CompanyLogo({
     shape === "circle" ? "rounded-full" : size === "sm" ? "rounded-md" : "rounded-lg";
   const sizeClass = SIZE_CLASSES[size];
 
-  if (src && failedSrc !== src) {
+  if (src && !isBrokenLogoUrl(src) && failedSrc !== src) {
+    const tileClass = needsDarkLogoTile(src) ? "bg-logo-tile-dark" : "bg-logo-tile";
     return (
       <img
         src={src}
@@ -41,7 +43,7 @@ export function CompanyLogo({
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailedSrc(src)}
-        className={`${sizeClass} shrink-0 ${shapeClass} bg-logo-tile object-contain ${IMAGE_PADDING[size]}`}
+        className={`${sizeClass} shrink-0 ${shapeClass} ${tileClass} object-contain ${IMAGE_PADDING[size]}`}
       />
     );
   }

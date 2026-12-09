@@ -91,13 +91,13 @@ export function UnifiedLeaderboard({
   return (
     <section
       id="board"
-      className="mt-12 scroll-mt-24"
+      className="mt-12 scroll-mt-28 md:scroll-mt-24"
       aria-labelledby="board-title"
       aria-busy={loading || pending}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 id="board-title" className="font-display text-3xl font-bold">
+          <h2 id="board-title" className="font-display text-2xl font-bold sm:text-3xl">
             The board
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -113,11 +113,11 @@ export function UnifiedLeaderboard({
         />
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <div
           role="tablist"
           aria-label="Leaderboard view"
-          className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1"
+          className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:flex sm:w-auto"
         >
           {tabs.map((item, index) => {
             const active = tab === item.id;
@@ -131,7 +131,7 @@ export function UnifiedLeaderboard({
                 tabIndex={active ? 0 : -1}
                 onClick={() => setTab(item.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
-                className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                className={`min-h-10 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 ${
                   active
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground"
@@ -143,7 +143,7 @@ export function UnifiedLeaderboard({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
           {canExport && (
             <button
               type="button"
@@ -210,9 +210,9 @@ export function UnifiedLeaderboard({
                   disabled={loading}
                   onClick={() => onSelect(row.domain)}
                   aria-label={`${tab === "recent" ? "" : `Number ${idx + 1}: `}${row.name}, ${level ? `score ${row.score}, ${level.name}` : "Incomplete"}. Open saved breakdown.`}
-                  className="grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-3.5 text-left transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2.5 p-3 text-left transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60 sm:gap-3 sm:p-3.5"
                 >
-                  <span className="w-7 font-mono text-xs font-bold tabular-nums text-muted-foreground">
+                  <span className="w-6 font-mono text-xs font-bold tabular-nums text-muted-foreground sm:w-7">
                     #{idx + 1}
                   </span>
                   <CompanyLogo src={row.logo} name={row.name} size="md" />

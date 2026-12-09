@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { displayDate } from "@/lib/display-date";
 import { cookedLevel, heat } from "@/lib/levels";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
@@ -95,7 +95,7 @@ export function SubprocessorsCard({
   return (
     <section
       aria-labelledby="subprocessors-title"
-      className="mt-6 rounded-xl border border-border bg-card p-5"
+      className="mt-6 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="subprocessors-title" className="font-display text-xl font-bold">
@@ -166,17 +166,30 @@ export function SubprocessorsCard({
               )}
 
               {vendors.length > INITIAL_VISIBLE && (
-                <div className="mt-4">
+                <div className="relative mt-4 sm:max-w-xs">
                   <label htmlFor="subprocessor-filter" className="sr-only">
                     Filter sub-processors
                   </label>
                   <input
                     id="subprocessor-filter"
+                    type="search"
+                    inputMode="search"
+                    enterKeyHint="search"
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
                     placeholder="Filter sub-processors…"
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-hidden focus:ring-2 focus:ring-ember/40 sm:max-w-xs"
+                    className="h-11 w-full rounded-lg border border-input bg-background pl-3 pr-10 text-base outline-hidden focus:ring-2 focus:ring-ember/40 sm:h-10 sm:text-sm"
                   />
+                  {filter.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setFilter("")}
+                      aria-label="Clear sub-processor filter"
+                      className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -222,7 +235,7 @@ export function SubprocessorsCard({
                 <button
                   type="button"
                   onClick={() => setExpanded((prev) => !prev)}
-                  className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                  className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
                 >
                   {expanded ? "Show fewer" : `Show all ${vendors.length} sub-processors`}
                 </button>

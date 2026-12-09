@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CHART_HEIGHT, CHART_WIDTH, changeBadge, historyChart } from "@/lib/history-chart";
 import type { computeChanges } from "@/lib/history";
 import { displayDate } from "@/lib/display-date";
@@ -11,14 +11,14 @@ export function HistoryChangeBadges({ changes }: { changes: ReturnType<typeof co
     { label: "All", change: changes.all },
   ];
   return (
-    <dl className="grid grid-cols-4 gap-2">
+    <dl className="grid grid-cols-4 gap-1.5 sm:gap-2">
       {windows.map(({ label, change }) => {
         const badge = changeBadge(change?.delta ?? null);
         return (
           <div
             key={label}
             title={badge.title}
-            className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md bg-muted/50 px-2.5 py-2 font-mono text-xs tabular-nums sm:text-sm"
+            className="flex min-w-0 flex-col items-start gap-0.5 rounded-md bg-muted/50 px-2 py-2 font-mono text-xs tabular-nums sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2 sm:gap-y-1 sm:px-2.5 sm:text-sm"
           >
             <dt className="text-muted-foreground">{label}</dt>
             <dd className={`whitespace-nowrap font-semibold ${badge.colorClass}`}>{badge.text}</dd>
@@ -37,8 +37,26 @@ export function HistoryLineChart({
   ariaLabel?: string;
 }) {
   const [activeDate, setActiveDate] = useState<string | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const gradientId = `hist-area-${useId().replace(/:/g, "")}`;
   const activeDot = activeDate ? (chart.dots.find((dot) => dot.date === activeDate) ?? null) : null;
+  const pickNearestDot = (clientX: number) => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!Number.isFinite(clientX) || !rect || rect.width <= 0 || chart.dots.length === 0) {
+      return null;
+    }
+    const relX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * CHART_WIDTH;
+    let best = chart.dots[0]!;
+    let bestDist = Math.abs(best.x - relX);
+    for (const dot of chart.dots) {
+      const dist = Math.abs(dot.x - relX);
+      if (dist < bestDist) {
+        best = dot;
+        bestDist = dist;
+      }
+    }
+    return best;
+  };
   const numbered = chart.markers.length > 3;
   const markerHeight = numbered
     ? chart.markers.length * 18
@@ -80,9 +98,20 @@ export function HistoryLineChart({
             </div>
           )}
           <svg
+            ref={svgRef}
             role="img"
             aria-label={ariaLabel ?? chart.ariaLabel}
-            className="block h-[120px] w-full overflow-visible"
+            onPointerDown={(e) => {
+              const dot = pickNearestDot(e.clientX);
+              if (dot) setActiveDate(dot.date);
+            }}
+            onPointerMove={(e) => {
+              if (e.pointerType !== "mouse" || e.buttons > 0) {
+                const dot = pickNearestDot(e.clientX);
+                if (dot) setActiveDate(dot.date);
+              }
+            }}
+            className="block h-[120px] w-full touch-pan-y select-none overflow-visible"
           >
             {chart.grid.map((line) => (
               <line

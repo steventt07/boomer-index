@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const NAV_LINKS = [
@@ -20,6 +20,8 @@ export function TopNav({
   hacksLast7d?: number | undefined;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  const mobileLinkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -64,12 +66,26 @@ export function TopNav({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (!activeId) return;
+    const nav = mobileNavRef.current;
+    const link = mobileLinkRefs.current[activeId];
+    if (!nav || !link || typeof nav.scrollTo !== "function") return;
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    nav.scrollTo({
+      left: Math.max(0, link.offsetLeft - (nav.clientWidth - link.clientWidth) / 2),
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }, [activeId]);
+
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5">
         <a
           href="#top"
-          className="inline-flex shrink-0 items-center gap-2 rounded-lg py-1 pr-2 font-display text-sm font-bold tracking-tight text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg py-1 pr-1 font-display text-sm font-bold tracking-tight text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:gap-2 sm:pr-2"
         >
           <img src="/favicon.svg" alt="" width={22} height={22} className="size-5.5 shrink-0" />
           <span>
@@ -102,11 +118,11 @@ export function TopNav({
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onOpenPalette}
-            className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:gap-2 sm:px-2.5"
             aria-label="Open command search (Command+K)"
           >
             <Search className="size-3.5" aria-hidden="true" />
@@ -120,17 +136,21 @@ export function TopNav({
       </div>
 
       <nav
+        ref={mobileNavRef}
         aria-label="Mobile section navigation"
-        className="flex items-center gap-1 overflow-x-auto border-t border-border/50 px-4 py-1.5 md:hidden"
+        className="no-scrollbar flex snap-x snap-proximity items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-border/50 px-3 py-1.5 md:hidden"
       >
         {NAV_LINKS.map((link) => {
           const active = activeId === link.id;
           return (
             <a
               key={link.href}
+              ref={(el) => {
+                mobileLinkRefs.current[link.id] = el;
+              }}
               href={link.href}
               aria-current={active ? "location" : undefined}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs transition ${
+              className={`inline-flex min-h-9 shrink-0 snap-start items-center gap-1 rounded-md px-3 py-1.5 text-xs transition ${
                 active
                   ? "bg-muted font-semibold text-foreground"
                   : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground"

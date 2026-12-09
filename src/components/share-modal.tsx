@@ -1,4 +1,4 @@
-import { Check, Code2, Copy, Download, ImageDown, Moon, Sun } from "lucide-react";
+import { Check, Code2, Copy, Download, ImageDown, Moon, Share2, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
@@ -34,9 +34,11 @@ export function ShareModal({
   const [copiedType, setCopiedType] = useState<"md" | "badge" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [renderingPng, setRenderingPng] = useState(false);
+  const [canNativeShare, setCanNativeShare] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    setCanNativeShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
@@ -112,6 +114,26 @@ export function ShareModal({
     img.src = previewSrc;
   };
 
+  const nativeShare = async () => {
+    setExportError(null);
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
+    const url = `${window.location.origin}/?company=${encodeURIComponent(result.company.domain)}`;
+    const text =
+      result.score !== null && !result.incomplete
+        ? `${result.company.name} scored ${result.score}/100 on Boomer Index.`
+        : `${result.company.name} on Boomer Index`;
+    try {
+      await navigator.share({
+        title: `${result.company.name} — Boomer Index`,
+        text,
+        url,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setExportError("Device share sheet isn't available here.");
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl bg-card text-foreground">
@@ -138,7 +160,7 @@ export function ShareModal({
                 type="button"
                 aria-pressed={cardTheme === id}
                 onClick={() => setCardTheme(id)}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                className={`inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
                   cardTheme === id
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground"
@@ -159,12 +181,26 @@ export function ShareModal({
           />
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-2">
+          {canNativeShare && (
+            <button
+              type="button"
+              onClick={() => void nativeShare()}
+              className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember"
+            >
+              <Share2 className="size-3.5" aria-hidden="true" />
+              Share via device
+            </button>
+          )}
           <button
             type="button"
             disabled={renderingPng}
             onClick={downloadPng}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+              canNativeShare
+                ? "border border-border bg-background text-foreground hover:bg-muted"
+                : "bg-primary text-primary-foreground hover:bg-ember"
+            }`}
           >
             <ImageDown className="size-3.5" aria-hidden="true" />
             {renderingPng ? "Rendering PNG…" : "Download PNG"}
@@ -172,7 +208,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={downloadSvg}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >
             <Download className="size-3.5" aria-hidden="true" />
             Download SVG
@@ -180,7 +216,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={() => void copyText("md")}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >
             {copiedType === "md" ? (
               <Check className="size-3.5 text-fresh" aria-hidden="true" />
@@ -192,7 +228,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={() => void copyText("badge")}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >
             {copiedType === "badge" ? (
               <Check className="size-3.5 text-fresh" aria-hidden="true" />

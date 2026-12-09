@@ -1,4 +1,4 @@
-import { Download, Search } from "lucide-react";
+import { Download, Search, X } from "lucide-react";
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   CohortDistributionHistogram,
@@ -106,7 +106,7 @@ function StatusFilterGroup({
   ];
   return (
     <div
-      className="flex shrink-0 gap-1 rounded-lg border border-border bg-card p-1"
+      className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1 sm:flex sm:w-auto sm:shrink-0"
       role="group"
       aria-label={label}
     >
@@ -116,7 +116,7 @@ function StatusFilterGroup({
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`min-h-9 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+          className={`min-h-10 rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
             value === option.value
               ? "bg-primary text-primary-foreground"
               : "text-muted-foreground hover:text-foreground"
@@ -219,21 +219,36 @@ function CohortPanel({
       />
 
       <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <label htmlFor={filterId} className="sr-only">
-          Filter {data.title}
-        </label>
-        <input
-          id={filterId}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={
-            data.key === "yc"
-              ? "Filter YC by name, domain, batch (e.g. W20), or #rank…"
-              : "Filter AI labs by name, domain, category, or #rank…"
-          }
-          className="h-11 w-full min-w-[200px] rounded-lg border border-input bg-card px-3 text-sm outline-hidden focus:ring-2 focus:ring-ember/40 sm:flex-1"
-        />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:min-w-[200px] sm:flex-1">
+          <label htmlFor={filterId} className="sr-only">
+            Filter {data.title}
+          </label>
+          <input
+            id={filterId}
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={
+              data.key === "yc"
+                ? "Filter YC by name, domain, batch (e.g. W20), or #rank…"
+                : "Filter AI labs by name, domain, category, or #rank…"
+            }
+            className="h-11 w-full rounded-lg border border-input bg-card pl-3 pr-10 text-base outline-hidden focus:ring-2 focus:ring-ember/40 sm:text-sm"
+          />
+          {search.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear filter"
+              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           <StatusFilterGroup
             value={statusFilter}
             onChange={(next) => {
@@ -244,7 +259,7 @@ function CohortPanel({
             label={`Filter ${data.title} status`}
           />
           <div
-            className="flex shrink-0 gap-1 rounded-lg border border-border bg-card p-1"
+            className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1 sm:flex sm:w-auto sm:shrink-0"
             role="group"
             aria-label={`Sort ${data.title}`}
           >
@@ -254,7 +269,7 @@ function CohortPanel({
                 type="button"
                 aria-pressed={sort === option.value}
                 onClick={() => setSort(option.value)}
-                className={`min-h-9 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`min-h-10 rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
                   sort === option.value
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground"
@@ -269,7 +284,7 @@ function CohortPanel({
               type="button"
               onClick={exportCsv}
               aria-label={`Export ${data.title} CSV`}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
             >
               <Download className="size-3.5" aria-hidden="true" />
               Export CSV
@@ -317,7 +332,7 @@ function CohortPanel({
               <button
                 type="button"
                 onClick={() => setExpanded((prev) => !prev)}
-                className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
               >
                 {expanded ? "Show fewer" : `Show all ${filteredMain.length} companies`}
               </button>
@@ -561,17 +576,32 @@ function Fortune500Panel({
       {summaryCard}
 
       <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <label htmlFor="f500-filter" className="sr-only">
-          Filter Fortune 500 companies
-        </label>
-        <input
-          id="f500-filter"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filter Fortune 500 by name, domain, or #rank…"
-          className="h-11 w-full min-w-[200px] rounded-lg border border-input bg-card px-3 text-sm outline-hidden focus:ring-2 focus:ring-ember/40 sm:flex-1"
-        />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:min-w-[200px] sm:flex-1">
+          <label htmlFor="f500-filter" className="sr-only">
+            Filter Fortune 500 companies
+          </label>
+          <input
+            id="f500-filter"
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter Fortune 500 by name, domain, or #rank…"
+            className="h-11 w-full rounded-lg border border-input bg-card pl-3 pr-10 text-base outline-hidden focus:ring-2 focus:ring-ember/40 sm:text-sm"
+          />
+          {search.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear filter"
+              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           <StatusFilterGroup
             value={statusFilter}
             onChange={(next) => {
@@ -582,7 +612,7 @@ function Fortune500Panel({
             label="Filter Fortune 500 status"
           />
           <div
-            className="flex shrink-0 gap-1 rounded-lg border border-border bg-card p-1"
+            className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1 sm:flex sm:w-auto sm:shrink-0"
             role="group"
             aria-label="Sort Fortune 500"
           >
@@ -592,7 +622,7 @@ function Fortune500Panel({
                 type="button"
                 aria-pressed={sort === option.value}
                 onClick={() => setSort(option.value)}
-                className={`min-h-9 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`min-h-10 rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
                   sort === option.value
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground"
@@ -607,7 +637,7 @@ function Fortune500Panel({
               type="button"
               onClick={exportCsv}
               aria-label="Export Fortune 500 CSV"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
             >
               <Download className="size-3.5" aria-hidden="true" />
               Export CSV
@@ -653,7 +683,7 @@ function Fortune500Panel({
               <button
                 type="button"
                 onClick={() => setExpanded((prev) => !prev)}
-                className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
               >
                 {expanded ? "Show fewer" : `Show all ${filtered.length} companies`}
               </button>
@@ -862,9 +892,13 @@ export function CohortRankings({
   };
 
   return (
-    <section id="rankings" className="mt-12 scroll-mt-24" aria-labelledby={`${baseId}-title`}>
+    <section
+      id="rankings"
+      className="mt-12 scroll-mt-28 md:scroll-mt-24"
+      aria-labelledby={`${baseId}-title`}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`${baseId}-title`} className="font-display text-3xl font-bold">
+        <h2 id={`${baseId}-title`} className="font-display text-2xl font-bold sm:text-3xl">
           Company Rankings
         </h2>
         <p className="text-xs text-muted-foreground">
@@ -875,7 +909,7 @@ export function CohortRankings({
       <div
         role="tablist"
         aria-label="Company cohorts"
-        className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"
+        className="mt-4 grid grid-cols-3 gap-2 sm:gap-3"
       >
         {tabs.map((item, idx) => {
           const active = tab === item.id;
@@ -894,37 +928,37 @@ export function CohortRankings({
               aria-controls={`${baseId}-panel-${item.id}`}
               onClick={() => setTab(item.id)}
               onKeyDown={(event) => handleTabKeyDown(event, idx)}
-              className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+              className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-3.5 ${
                 active
                   ? "border-foreground bg-card shadow-xs"
                   : "border-border bg-card/60 hover:border-foreground/30 hover:bg-card"
               }`}
             >
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-display text-base font-bold text-foreground">
+              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
+                <span className="font-display text-xs leading-tight font-bold text-foreground sm:text-base">
                   {item.label}
                 </span>
                 {item.average !== null ? (
                   <span
-                    className="rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
+                    className="rounded-full border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums sm:px-2 sm:text-xs"
                     style={{ color: heat(item.average) }}
                   >
                     {item.average} mean
                   </span>
                 ) : (
-                  <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:px-2 sm:text-[11px]">
                     Pending
                   </span>
                 )}
               </div>
-              <div className="mt-3 flex items-center gap-2">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+              <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:items-center sm:gap-2">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted sm:flex-1">
                   <div
                     className="h-full rounded-full bg-primary transition-[width]"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                <span className="font-mono text-[10px] tabular-nums text-muted-foreground sm:text-xs">
                   {item.scored}/{item.total}
                 </span>
               </div>

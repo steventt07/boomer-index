@@ -1,16 +1,21 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DailyHacksBanner } from "@/components/daily-hacks-banner";
+import { HistoryLineChart } from "@/components/history-chart";
+import { ShareModal } from "@/components/share-modal";
 import { UnifiedLeaderboard } from "@/components/unified-leaderboard";
 import { companyCohortBadges } from "@/lib/company-badges";
 import type { PublicFeedRow } from "@/lib/feeds";
+import { historyChart } from "@/lib/history-chart";
 import { ALL_INDUSTRIES } from "@/lib/industry-stats";
 import type { LeaderboardData } from "@/lib/leaderboard";
 import { clearRecentSearches, readRecentSearches, recordRecentSearch } from "@/lib/recent-searches";
+import type { BoomerResult } from "@/lib/scoring";
 
 afterEach(() => {
   cleanup();
   clearRecentSearches();
+  vi.restoreAllMocks();
 });
 
 describe("companyCohortBadges", () => {
@@ -187,5 +192,97 @@ describe("UnifiedLeaderboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "List view" }));
     fireEvent.click(screen.getByRole("button", { name: /Breached Corp/i }));
     expect(onSelect).toHaveBeenCalledWith("breached.test");
+  });
+});
+
+describe("mobile ergonomics", () => {
+  it("supports touch/pointer scrubbing on HistoryLineChart", () => {
+    const chart = historyChart(
+      [
+        { date: "2026-12-01", score: 42, methodVersion: "v6-daily-hacks", restated: false },
+        { date: "2026-12-08", score: 25, methodVersion: "v6-daily-hacks", restated: false },
+      ],
+      [],
+    )!;
+    render(<HistoryLineChart chart={chart} ariaLabel="Score history chart" />);
+
+    const svg = screen.getByRole("img", { name: "Score history chart" });
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 120,
+      width: 300,
+      height: 120,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const downEvent = Object.assign(new MouseEvent("pointerdown", { bubbles: true, clientX: 5 }), {
+      pointerType: "touch",
+    });
+    fireEvent(svg, downEvent);
+    expect(screen.getByText(/Dec 1, 2026 · 42/)).toBeInTheDocument();
+
+    const moveEvent = Object.assign(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 295 }),
+      { pointerType: "touch" },
+    );
+    fireEvent(svg, moveEvent);
+    expect(screen.getByText(/Dec 8, 2026 · 25/)).toBeInTheDocument();
+  });
+
+  it("shows native Share via device action in ShareModal only when navigator.share is available", async () => {
+    const sampleResult: BoomerResult = {
+      company: { name: "Acme Cloud", domain: "acme.test", logo: null },
+      industry: "Tech/Cloud",
+      score: 26,
+      incomplete: false,
+      methodVersion: "v6-daily-hacks",
+      researchedAt: "2026-12-08T12:00:00Z",
+      cached: true,
+      missingMetrics: [],
+      metrics: [],
+    };
+    const originalShare = navigator.share;
+
+    try {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      });
+      render(<ShareModal result={sampleResult} open={true} onOpenChange={vi.fn()} />);
+      expect(screen.queryByRole("button", { name: /Share via device/i })).not.toBeInTheDocument();
+      cleanup();
+
+      const shareMock = vi.fn(async () => undefined);
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        writable: true,
+        value: shareMock,
+      });
+      render(<ShareModal result={sampleResult} open={true} onOpenChange={vi.fn()} />);
+
+      const nativeBtn = await waitFor(() =>
+        screen.getByRole("button", { name: /Share via device/i }),
+      );
+      fireEvent.click(nativeBtn);
+      await waitFor(() => {
+        expect(shareMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Acme Cloud — Boomer Index",
+            text: "Acme Cloud scored 26/100 on Boomer Index.",
+          }),
+        );
+      });
+    } finally {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        writable: true,
+        value: originalShare,
+      });
+    }
   });
 });

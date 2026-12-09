@@ -20,14 +20,14 @@ export function CompositeHistory() {
   if (!model?.chart) return null;
   const allBadge = changeBadge(model.changes.all?.delta ?? null);
   return (
-    <section id="index" aria-labelledby="composite-title" className="mt-12 min-w-0 scroll-mt-24 border-y border-border py-6">
+    <section id="index" aria-labelledby="composite-title" className="mt-12 min-w-0 scroll-mt-28 border-y border-border py-6 md:scroll-mt-24">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 id="composite-title" className="font-display text-3xl font-bold">Index over time</h2>
+          <h2 id="composite-title" className="font-display text-2xl font-bold sm:text-3xl">Index over time</h2>
           <p className="mt-1 text-sm text-muted-foreground">Boomer Index (average score of all scored companies)</p>
           <p className="mt-1 text-xs text-muted-foreground">All companies · <time dateTime={model.latest.date}>{displayDate(model.latest.date)}</time></p>
         </div>
-        <p aria-label={`Current Boomer Index: ${model.latest.average.toFixed(1)}`} className="font-display text-5xl font-bold tabular-nums">{model.latest.average.toFixed(1)}</p>
+        <p aria-label={`Current Boomer Index: ${model.latest.average.toFixed(1)}`} className="font-display text-4xl font-bold tabular-nums sm:text-5xl">{model.latest.average.toFixed(1)}</p>
       </div>
       <div className="mt-5"><HistoryChangeBadges changes={model.changes} /></div>
       <HistoryLineChart chart={model.chart} ariaLabel={`Boomer Index history. Latest average ${model.latest.average.toFixed(1)} out of 100 on ${model.latest.date}. All change: ${allBadge.title}.`} />

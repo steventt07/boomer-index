@@ -1,7 +1,9 @@
 // Fills in logos for companies shown on the page that have no saved lookup yet.
 // One context.dev brand lookup per domain, ever; results (including "none found") are cached in brand_logos.
 import { fetchBrandLogo } from "./boomer.server";
+import { AI_LABS, YC_COMPANIES } from "./cohorts";
 import { FORTUNE_500 } from "./fortune500";
+import { isBrokenLogoUrl, isLogoNeedingRepair } from "./logos";
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 
@@ -41,7 +43,9 @@ export async function readBrandLogos(domains: string[]): Promise<Map<string, str
       console.error("brand_logos read failed", error);
       continue;
     }
-    for (const row of data ?? []) if (row.logo) out.set(row.domain, row.logo);
+    for (const row of data ?? []) {
+      if (row.logo && !isBrokenLogoUrl(row.logo)) out.set(row.domain, row.logo);
+    }
   }
   return out;
 }
@@ -51,31 +55,81 @@ export async function fillMissingLogos(limit = 10): Promise<number> {
   if (!boundedLimit || !process.env["CONTEXT_DEV_API_KEY"]) return 0;
   const supabase = await admin();
   const [lookups, known, feed] = await Promise.all([
-    readAllPages((from, to) =>
-      supabase.from("lookups").select("domain").not("logo", "is", null).order("domain").range(from, to),
+    readAllPages<{ domain: string; logo?: string | null }>((from, to) =>
+      supabase.from("lookups").select("domain, logo").not("logo", "is", null).order("domain").range(from, to),
     ),
-    readAllPages((from, to) =>
-      supabase.from("brand_logos").select("domain").order("domain").range(from, to),
+    readAllPages<{ domain: string; logo?: string | null }>((from, to) =>
+      supabase.from("brand_logos").select("domain, logo").order("domain").range(from, to),
     ),
-    readAllPages((from, to) =>
+    readAllPages<{ domain: string | null }>((from, to) =>
       supabase.from("feed_items").select("domain").not("domain", "is", null).order("id").range(from, to),
     ),
   ]);
   if (!lookups || !known || !feed) return 0;
+
+  const badUrlByDomain = new Map<string, Set<string>>();
+  const lookupNeedsLogoUpdate = new Set<string>();
+  const addBad = (domain: string, url: string | null | undefined) => {
+    if (!url || !isLogoNeedingRepair(url)) return;
+    let set = badUrlByDomain.get(domain);
+    if (!set) {
+      set = new Set();
+      badUrlByDomain.set(domain, set);
+    }
+    set.add(url);
+  };
+  for (const row of lookups) {
+    if (isLogoNeedingRepair(row.logo)) {
+      lookupNeedsLogoUpdate.add(row.domain);
+      addBad(row.domain, row.logo);
+    }
+  }
+  for (const row of known) {
+    if (isLogoNeedingRepair(row.logo)) {
+      addBad(row.domain, row.logo);
+    }
+  }
+
+  const repairDomains = [...badUrlByDomain.keys()];
+  const repairSet = new Set(repairDomains);
   const skip = new Set([...lookups, ...known].map((r) => r.domain));
   const wanted = [
     ...new Set([
       ...feed.map((r) => r.domain).filter((domain): domain is string => typeof domain === "string" && domain.length > 0),
+      ...AI_LABS.map((c) => c.domain),
+      ...YC_COMPANIES.map((c) => c.domain),
       ...FORTUNE_500.map((c) => c.domain),
     ]),
   ];
-  const todo = wanted.filter((d) => !skip.has(d)).slice(0, boundedLimit);
+  const todo = [
+    ...repairDomains,
+    ...wanted.filter((d) => !skip.has(d) && !repairSet.has(d)),
+  ].slice(0, boundedLimit);
+
   let filled = 0;
   for (let i = 0; i < todo.length; i += 5) {
     const batch = todo.slice(i, i + 5);
-    const results = await Promise.all(batch.map(async (domain) => ({ domain, ...(await fetchBrandLogo(domain)) })));
-    const rows = results.filter((r) => r.status === 200 || r.status === 404).map((r) => ({ domain: r.domain, logo: r.logo, fetched_at: new Date().toISOString() }));
+    const results = await Promise.all(
+      batch.map(async (domain) => {
+        const excludeUrls = badUrlByDomain.get(domain);
+        const fetched = excludeUrls?.size
+          ? await fetchBrandLogo(domain, { excludeUrls })
+          : await fetchBrandLogo(domain);
+        return { domain, ...fetched };
+      }),
+    );
+    const rows = results
+      .filter((r) => r.status === 200 || r.status === 404)
+      .map((r) => ({ domain: r.domain, logo: r.logo, fetched_at: new Date().toISOString() }));
     if (rows.length) await supabase.from("brand_logos").upsert(rows);
+    for (const r of results) {
+      if ((r.status === 200 || r.status === 404) && lookupNeedsLogoUpdate.has(r.domain)) {
+        const table = supabase.from("lookups");
+        if ("update" in table && typeof table.update === "function") {
+          await table.update({ logo: r.logo }).eq("domain", r.domain);
+        }
+      }
+    }
     filled += rows.filter((r) => r.logo).length;
     if (results.some((r) => r.status === 402 || r.status === 429)) break;
   }

@@ -121,11 +121,10 @@ describe("ResultView", () => {
     expect(screen.getByText("v6")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
 
-    // 5-metric strip links straight to each metric card
-    expect(screen.getByRole("link", { name: /Security/i })).toHaveAttribute(
-      "href",
-      "#metric-security",
-    );
+    // 5-metric strip links straight to each metric card (Security spans full width on mobile)
+    const securityLink = screen.getByRole("link", { name: /Security/i });
+    expect(securityLink).toHaveAttribute("href", "#metric-security");
+    expect(securityLink).toHaveClass("col-span-2", "sm:col-span-1");
     expect(screen.getByRole("link", { name: /Vulns/i })).toHaveAttribute(
       "href",
       "#metric-vulnerabilities",

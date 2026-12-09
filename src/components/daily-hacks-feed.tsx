@@ -122,10 +122,10 @@ export function DailyHacksFeed({
   };
 
   return (
-    <section id="feed" className="mt-12 scroll-mt-24" aria-labelledby="feed-title">
+    <section id="feed" className="mt-12 scroll-mt-28 md:scroll-mt-24" aria-labelledby="feed-title">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 id="feed-title" className="font-display text-3xl font-bold">
+          <h2 id="feed-title" className="font-display text-2xl font-bold sm:text-3xl">
             Daily hacks &amp; live threat radar
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -143,11 +143,11 @@ export function DailyHacksFeed({
         />
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <div
           role="tablist"
           aria-label="Threat feed filter"
-          className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1"
+          className="grid w-full grid-cols-3 rounded-xl border border-border bg-card p-1 sm:inline-flex sm:w-auto"
         >
           {TABS.map((t, index) => {
             const active = tab === t.id;
@@ -164,15 +164,17 @@ export function DailyHacksFeed({
                   setLimit(PAGE_SIZE);
                 }}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center text-[11px] leading-tight font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
                   active
                     ? "bg-foreground text-background"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t.id === "hack" && <Flame className="size-3.5 text-cooked" aria-hidden="true" />}
-                {t.label}
-                <span className="font-mono text-[11px] opacity-80 tabular-nums">
+                {t.id === "hack" && (
+                  <Flame className="size-3.5 shrink-0 text-cooked" aria-hidden="true" />
+                )}
+                <span>{t.label}</span>
+                <span className="font-mono text-[10px] opacity-80 tabular-nums sm:text-[11px]">
                   ({counts[t.id]})
                 </span>
               </button>
@@ -208,13 +210,15 @@ export function DailyHacksFeed({
           <input
             id="radar-search"
             type="search"
+            inputMode="search"
+            enterKeyHint="search"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setLimit(PAGE_SIZE);
             }}
             placeholder="Filter by company, domain, CVE, or source…"
-            className="h-10 w-full rounded-xl border border-input bg-card pl-9 pr-9 text-sm outline-hidden transition focus:ring-2 focus:ring-ember/40"
+            className="h-11 w-full rounded-xl border border-input bg-card pl-9 pr-11 text-base outline-hidden transition focus:ring-2 focus:ring-ember/40 sm:h-10 sm:text-sm"
           />
           {search.length > 0 && (
             <button
@@ -224,9 +228,9 @@ export function DailyHacksFeed({
                 setLimit(PAGE_SIZE);
               }}
               aria-label="Clear radar filter"
-              className="absolute right-2.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="absolute right-1.5 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <X className="size-3.5" aria-hidden="true" />
+              <X className="size-4" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -263,7 +267,7 @@ export function DailyHacksFeed({
               <button
                 type="button"
                 onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
-                className="inline-flex min-h-9 items-center rounded-lg border border-border bg-card px-4 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border border-border bg-card px-4 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:flex-initial"
               >
                 Show {Math.min(PAGE_SIZE, remainingCount)} more ({remainingCount} remaining)
               </button>
@@ -271,7 +275,7 @@ export function DailyHacksFeed({
                 <button
                   type="button"
                   onClick={() => setLimit(filteredItems.length)}
-                  className="inline-flex min-h-9 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground"
+                  className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground sm:flex-initial"
                 >
                   Show all ({filteredItems.length})
                 </button>
@@ -304,7 +308,7 @@ function RadarCard({
 
   const cardBody = (
     <>
-      <span className="flex items-center gap-3">
+      <span className="flex items-start gap-2.5 sm:items-center sm:gap-3">
         <CompanyLogo src={item.logo} name={item.companyName} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block break-words font-semibold leading-tight sm:truncate">
@@ -417,7 +421,7 @@ function RadarCard({
           href={item.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+          className="-mr-2 inline-flex min-h-9 items-center gap-1 rounded-md px-2 font-mono text-xs text-ember underline-offset-2 hover:underline"
         >
           {externalLinkLabel(item, sourceLabel)} <ExternalLink className="size-3" />
         </a>

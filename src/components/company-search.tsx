@@ -58,13 +58,13 @@ export function CompanySearch({
   }, [query]);
 
   useEffect(() => {
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: PointerEvent) => {
       if (!containerRef.current?.contains(event.target as Node)) {
         setFocused(false);
       }
     };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
   }, []);
 
   const choose = (item: SearchCandidate) => {
@@ -104,7 +104,11 @@ export function CompanySearch({
   };
 
   return (
-    <div id="search" ref={containerRef} className="mx-auto mt-8 max-w-xl scroll-mt-24 sm:mt-10">
+    <div
+      id="search"
+      ref={containerRef}
+      className="mx-auto mt-6 max-w-xl scroll-mt-28 sm:mt-10 md:scroll-mt-24"
+    >
       <form onSubmit={handleSubmit} className="relative flex flex-col gap-2 sm:flex-row">
         <label htmlFor="q" className="sr-only">
           Company name or domain
@@ -118,6 +122,11 @@ export function CompanySearch({
             ref={inputRef}
             id="q"
             role="combobox"
+            inputMode="search"
+            enterKeyHint="search"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             aria-autocomplete="list"
             aria-expanded={showDropdown}
             aria-controls={showDropdown ? listboxId : undefined}
@@ -133,7 +142,7 @@ export function CompanySearch({
             onKeyDown={handleKeyDown}
             placeholder='Search company or domain, e.g. "okta.com" or "OpenAI"'
             autoComplete="off"
-            className="h-12 w-full rounded-xl border-2 border-foreground bg-card pl-10 pr-10 text-base shadow-xs outline-hidden transition focus:ring-3 focus:ring-ember/40"
+            className="h-12 w-full rounded-xl border-2 border-foreground bg-card pl-10 pr-11 text-base shadow-xs outline-hidden transition focus:ring-3 focus:ring-ember/40"
           />
           {query.length === 0 && !busy && (
             <kbd
@@ -151,9 +160,9 @@ export function CompanySearch({
                 inputRef.current?.focus();
               }}
               aria-label="Clear search query"
-              className="absolute right-2.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+              className="absolute right-1.5 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
             >
-              <X className="size-3.5" aria-hidden="true" />
+              <X className="size-4" aria-hidden="true" />
             </button>
           )}
 
@@ -162,7 +171,7 @@ export function CompanySearch({
               id={listboxId}
               role="listbox"
               aria-label="Matching companies"
-              className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+              className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 max-h-[min(22rem,48dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 shadow-lg"
             >
               {suggestions.map((item, idx) => {
                 const active = idx === activeIdx;
@@ -177,7 +186,7 @@ export function CompanySearch({
                       choose(item);
                     }}
                     onMouseEnter={() => setActiveIdx(idx)}
-                    className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
+                    className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
                       active ? "bg-muted text-foreground" : "hover:bg-muted/70"
                     }`}
                   >
@@ -236,8 +245,8 @@ export function CompanySearch({
       </form>
 
       {quickTry.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-xs">
-          <span className="mr-1 text-muted-foreground">Try:</span>
+        <div className="no-scrollbar mt-3 flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 text-xs sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
+          <span className="mr-1 shrink-0 text-muted-foreground">Try:</span>
           {quickTry.map((item) => {
             const scored = item.hasLookup && !item.incomplete && item.score !== null;
             return (
@@ -246,7 +255,7 @@ export function CompanySearch({
                 type="button"
                 disabled={busy}
                 onClick={() => choose(item)}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
               >
                 <span className="font-mono text-[11px]">{item.domain}</span>
                 {scored && (
@@ -268,8 +277,8 @@ export function CompanySearch({
         </div>
       )}
       {recentSearches.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-xs">
-          <span className="inline-flex items-center gap-1 text-muted-foreground">
+        <div className="no-scrollbar mt-2.5 flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 text-xs sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
+          <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground">
             <History className="size-3" aria-hidden="true" />
             <span>Recent:</span>
           </span>
@@ -282,7 +291,7 @@ export function CompanySearch({
                 onQueryChange(item.domain);
                 onSelectCached(item.domain);
               }}
-              className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-0.5 text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-1 text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
             >
               <span className="font-mono text-[11px]">{item.domain}</span>
               {!item.incomplete && item.score !== null && (
@@ -300,7 +309,7 @@ export function CompanySearch({
               type="button"
               onClick={onClearRecent}
               aria-label="Clear recent searches"
-              className="px-1.5 py-0.5 text-[11px] text-muted-foreground transition hover:text-foreground"
+              className="inline-flex min-h-9 shrink-0 items-center px-2 py-1 text-[11px] text-muted-foreground transition hover:text-foreground"
             >
               Clear
             </button>

@@ -347,6 +347,7 @@ function Index() {
     : compareRes && !compareRes.ok
       ? compareRes.message
       : null;
+  const showingReport = Boolean(res?.ok && !busy && !(compareOpen && compareRes?.ok));
 
   return (
     <div id="top" className="min-h-screen flex flex-col">
@@ -371,7 +372,7 @@ function Index() {
         }}
       />
 
-      <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-8 pb-16 sm:px-6 sm:pt-14 sm:pb-20">
+      <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-6 pb-14 sm:px-6 sm:pt-14 sm:pb-20">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80"
@@ -384,18 +385,18 @@ function Index() {
             alt=""
             width={52}
             height={52}
-            className="mx-auto mb-3.5 size-11 sm:size-13"
+            className="mx-auto mb-2.5 size-10 sm:mb-3.5 sm:size-13"
           />
           <p className="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">
             In an era of mass breaches
           </p>
-          <h1 className="mt-3 font-display text-5xl font-bold tracking-tight text-foreground sm:text-7xl">
+          <h1 className="mt-2.5 font-display text-4xl leading-[1.05] font-bold tracking-tight text-foreground sm:mt-3 sm:text-7xl">
             Boomer <span className="text-ember">Index</span>
           </h1>
-          <p className="mt-3.5 text-base text-muted-foreground sm:text-lg">
+          <p className="mt-2.5 text-[15px] text-muted-foreground sm:mt-3.5 sm:text-lg">
             How cooked is their stack? Public signals, real sources.
           </p>
-          <div className="mx-auto mt-7 max-w-xl">
+          <div className="mx-auto mt-5 max-w-xl sm:mt-7">
             <CookedScale />
           </div>
         </header>
@@ -416,11 +417,22 @@ function Index() {
           inputRef={searchInputRef}
         />
 
-        <p className="mt-3 text-center font-mono text-[11px] text-muted-foreground tabular-nums">
-          {totalScoredCompanies} scored companies · {cohorts.aiLabs.coverage.scored}/
-          {cohorts.aiLabs.coverage.total} AI Labs · {cohorts.yc.coverage.scored}/
-          {cohorts.yc.coverage.total} YC · {fortune500.coverage.scored}/
-          {fortune500.coverage.total} Fortune 500 · 100% public sources
+        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center font-mono text-[11px] text-muted-foreground tabular-nums">
+          <span>{totalScoredCompanies} scored companies</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {cohorts.aiLabs.coverage.scored}/{cohorts.aiLabs.coverage.total} AI Labs
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {cohorts.yc.coverage.scored}/{cohorts.yc.coverage.total} YC
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {fortune500.coverage.scored}/{fortune500.coverage.total} Fortune 500
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>100% public sources</span>
         </p>
 
         <DailyHacksBanner
@@ -431,7 +443,7 @@ function Index() {
           loading={busy}
         />
 
-        <section ref={resultRef} className="mt-10 scroll-mt-24" aria-live="polite">
+        <section ref={resultRef} className="mt-8 scroll-mt-28 sm:mt-10 md:scroll-mt-24" aria-live="polite">
           {busy && (
             <LookupProgress
               mode={m.isPending ? "fresh" : "cached"}
@@ -533,16 +545,22 @@ function Index() {
         <FeedbackForm />
       </main>
 
-      <BackToTop />
+      <BackToTop bottomDockVisible={showingReport} />
 
-      <footer className="border-t border-border bg-card/40 px-5 py-8 text-center text-sm text-muted-foreground">
+      <footer
+        className={`border-t border-border bg-card/40 px-5 pt-8 text-center text-sm text-muted-foreground md:pb-8 ${
+          showingReport
+            ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
+            : "pb-[calc(2rem+env(safe-area-inset-bottom))]"
+        }`}
+      >
         <div className="mx-auto max-w-4xl space-y-3">
-          <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-xs font-medium">
-            <a href="#rankings" className="transition hover:text-foreground">Rankings</a>
-            <a href="#index" className="transition hover:text-foreground">Index</a>
-            <a href="#board" className="transition hover:text-foreground">The board</a>
-            <a href="#feed" className="transition hover:text-foreground">Daily hacks</a>
-            <a href="#methodology" className="transition hover:text-foreground">How we score</a>
+          <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium sm:gap-x-5">
+            <a href="#rankings" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Rankings</a>
+            <a href="#index" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Index</a>
+            <a href="#board" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">The board</a>
+            <a href="#feed" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Daily hacks</a>
+            <a href="#methodology" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">How we score</a>
           </nav>
           <p className="font-mono text-[11px] text-muted-foreground/90">
             Data sources: SEC EDGAR · HIBP · CISA KEV · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry
@@ -579,20 +597,21 @@ function CookedScale({ score }: { score?: number | null }) {
 
   return (
     <div>
-      <ol className="grid grid-cols-5 gap-1.5" aria-label="Cooked levels">
+      <ol className="grid grid-cols-5 gap-1 sm:gap-1.5" aria-label="Cooked levels">
         {COOKED_LEVELS.map((l) => {
           const isActive = activeName === l.name;
           return (
             <li key={l.name} className="min-w-0">
               <button
                 type="button"
+                aria-label={`${l.name} (${l.min}–${l.max})`}
                 aria-pressed={pinned === l.name}
                 onMouseEnter={() => setHovered(l.name)}
                 onMouseLeave={() => setHovered(null)}
                 onFocus={() => setHovered(l.name)}
                 onBlur={() => setHovered(null)}
                 onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
-                className="w-full rounded-lg p-1 text-center transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                className="min-h-11 w-full rounded-lg p-1 text-center transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
               >
                 <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
                   {l.emoji}
@@ -607,12 +626,13 @@ function CookedScale({ score }: { score?: number | null }) {
                   }}
                 />
                 <p
-                  className={`mt-1.5 break-words text-[10px] font-semibold leading-tight sm:text-[11px] ${
+                  className={`mt-1.5 truncate text-[10px] font-semibold leading-tight sm:text-[11px] ${
                     isActive ? "text-foreground" : "text-muted-foreground"
                   }`}
                   title={l.name}
                 >
-                  {l.name}
+                  <span className="hidden sm:inline">{l.name}</span>
+                  <span className="sm:hidden">{l.short}</span>
                 </p>
                 <p className="truncate font-mono text-[10px] text-muted-foreground">
                   {l.min}–{l.max}
@@ -657,7 +677,7 @@ function SecuritySummaryCard() {
 
   return (
     <section
-      className="mt-4 rounded-xl border-2 border-foreground bg-card p-5"
+      className="mt-4 rounded-xl border-2 border-foreground bg-card p-4 sm:p-5"
       aria-labelledby="f500-summary-title"
       aria-busy={m.isPending}
     >
@@ -677,7 +697,7 @@ function SecuritySummaryCard() {
             type="button"
             onClick={() => m.mutate()}
             disabled={m.isPending}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50 sm:py-2"
+            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50 sm:w-auto sm:py-2"
           >
             {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {summary ? "Update summary" : "Summarize"}
@@ -750,8 +770,8 @@ function SecuritySummaryCard() {
 
 function HowWeScore() {
   return (
-    <details id="methodology" className="group mt-10 scroll-mt-24 rounded-xl border border-border bg-card p-5">
-      <summary className="flex cursor-pointer list-none items-center justify-between font-display text-xl font-bold">
+    <details id="methodology" className="group mt-10 scroll-mt-28 rounded-xl border border-border bg-card p-4 sm:p-5 md:scroll-mt-24">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-display text-xl font-bold">
         How we score
         <ChevronDown className="size-5 transition group-open:rotate-180" />
       </summary>
@@ -846,7 +866,7 @@ function FeedbackForm() {
   return (
     <section
       aria-labelledby="feedback-title"
-      className="mx-auto mt-12 max-w-xl rounded-2xl border border-border bg-card p-5"
+      className="mx-auto mt-12 max-w-xl rounded-2xl border border-border bg-card p-4 sm:p-5"
     >
       <h2 id="feedback-title" className="font-display text-2xl font-bold">
         Got feedback?
@@ -864,7 +884,7 @@ function FeedbackForm() {
             rows={4}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-sm"
+            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-base sm:text-sm"
           />
         </label>
         <label className="block text-sm font-medium">
@@ -874,13 +894,13 @@ function FeedbackForm() {
             maxLength={200}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-sm"
+            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-base sm:text-sm"
           />
         </label>
         <button
           type="submit"
           disabled={m.isPending}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60 sm:w-auto"
         >
           {m.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Send feedback
         </button>

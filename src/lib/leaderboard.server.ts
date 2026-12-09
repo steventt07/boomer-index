@@ -1,5 +1,7 @@
 import { feedOriginLabel, isHackNewerThanLookup } from "./daily-hacks";
 import { readDomainFeedHacks } from "./feeds.server";
+import { isBrokenLogoUrl, resolveDisplayLogo } from "./logos";
+import { readBrandLogos } from "./logos.server";
 import type { BoomerResult } from "./scoring";
 import { sortByScore, sortRecent, toLeaderboardRow, type LeaderboardData } from "./leaderboard";
 import { ALL_INDUSTRIES, availableIndustries, groupIndustryAverages, type IndustryFilter, type IndustryScoreRow } from "./industry-stats";
@@ -56,10 +58,16 @@ export async function readLeaderboard(industry: IndustryFilter = ALL_INDUSTRIES)
     throw new Error("The board is unavailable right now.");
   }
 
+  const allRows = [...(least.data ?? []), ...(most.data ?? []), ...(recent.data ?? [])];
+  const brokenDomains = [...new Set(allRows.filter((row) => isBrokenLogoUrl(row.logo)).map((row) => row.domain))];
+  const brandLogos = brokenDomains.length ? await readBrandLogos(brokenDomains).catch(() => new Map<string, string>()) : new Map<string, string>();
+  const fixRowLogo = <T extends { domain: string; logo: string | null }>(row: T): T =>
+    isBrokenLogoUrl(row.logo) ? { ...row, logo: resolveDisplayLogo(row.logo, brandLogos.get(row.domain)) } : row;
+
   return {
-    leastCooked: sortByScore((least.data ?? []).map(toLeaderboardRow), "asc"),
-    mostCooked: sortByScore((most.data ?? []).map(toLeaderboardRow), "desc"),
-    recent: sortRecent((recent.data ?? []).map(toLeaderboardRow)),
+    leastCooked: sortByScore((least.data ?? []).map((r) => toLeaderboardRow(fixRowLogo(r))), "asc"),
+    mostCooked: sortByScore((most.data ?? []).map((r) => toLeaderboardRow(fixRowLogo(r))), "desc"),
+    recent: sortRecent((recent.data ?? []).map((r) => toLeaderboardRow(fixRowLogo(r)))),
     industryAverages,
     industries: availableIndustries(industryAverages.map((group) => group.industry)),
   };
@@ -87,6 +95,13 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
   }
 
   const saved = data.result as unknown as BoomerResult;
+  const fallbackLogos =
+    saved.company && isBrokenLogoUrl(saved.company.logo)
+      ? await readBrandLogos([domain]).catch(() => new Map<string, string>())
+      : new Map<string, string>();
+  const normalizedCompany = saved.company
+    ? { ...saved.company, logo: resolveDisplayLogo(saved.company.logo, fallbackLogos.get(domain)) }
+    : saved.company;
   const hacks = await readDomainFeedHacks(domain);
   const newestPending = hacks.find((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
   const pendingBreachAlert = newestPending
@@ -101,6 +116,7 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
     ok: true,
     result: {
       ...saved,
+      ...(normalizedCompany ? { company: normalizedCompany } : {}),
       industry: saved.industry ?? null,
       cached: true,
       ...(pendingBreachAlert ? { pendingBreachAlert } : {}),

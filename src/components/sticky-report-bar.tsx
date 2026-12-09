@@ -31,9 +31,9 @@ export function StickyReportBar({
     <div
       role="region"
       aria-label={`${result.company.name} report bar`}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-background/95 backdrop-blur-md animate-in fade-in-0 duration-150 motion-reduce:animate-none md:top-[57px] md:bottom-auto md:border-t-0 md:border-b"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_-8px_rgb(0_0_0/0.18)] backdrop-blur-md animate-in fade-in-0 duration-150 motion-reduce:animate-none md:top-[57px] md:bottom-auto md:border-t-0 md:border-b md:pb-0 md:shadow-none"
     >
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <CompanyLogo src={result.company.logo} name={result.company.name} size="sm" />
           <span className="truncate font-display text-sm font-bold text-foreground">
@@ -83,18 +83,20 @@ export function StickyReportBar({
           <button
             type="button"
             onClick={onShare}
-            className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+            aria-label={`Share ${result.company.name} scorecard`}
+            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted md:min-h-8 md:min-w-0"
           >
-            <Share2 className="size-3" aria-hidden="true" />
+            <Share2 className="size-3.5 md:size-3" aria-hidden="true" />
             <span className="hidden sm:inline">Share</span>
           </button>
           {onCompare && (
             <button
               type="button"
               onClick={onCompare}
-              className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+              aria-label={`Compare ${result.company.name}`}
+              className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted md:min-h-8 md:min-w-0"
             >
-              <GitCompareArrows className="size-3" aria-hidden="true" />
+              <GitCompareArrows className="size-3.5 md:size-3" aria-hidden="true" />
               <span className="hidden sm:inline">Compare</span>
             </button>
           )}
@@ -102,9 +104,9 @@ export function StickyReportBar({
             type="button"
             onClick={onClear}
             aria-label="Close report"
-            className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            className="inline-flex size-10 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground md:size-8"
           >
-            <X className="size-3.5" aria-hidden="true" />
+            <X className="size-4 md:size-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>

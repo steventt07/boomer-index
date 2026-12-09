@@ -26,6 +26,7 @@ describe("cohort catalogs", () => {
         ),
       ).toBe(true);
     }
+    expect(AI_LABS.find((c) => c.company === "Runway")?.domain).toBe("runwayml.com");
   });
 });
 

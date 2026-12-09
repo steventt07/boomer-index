@@ -1,3 +1,4 @@
+import { resolveDisplayLogo } from "./logos";
 import { readBrandLogos } from "./logos.server";
 import { runLookup, searchPublicNews } from "./boomer.server";
 import { classifyIncident } from "./incidents";
@@ -606,7 +607,7 @@ export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUS
     return {
       companyName: item.company_name,
       domain: item.domain,
-      logo: cached?.logo ?? (item.domain ? brandLogos.get(item.domain) : undefined) ?? null,
+      logo: resolveDisplayLogo(cached?.logo, item.domain ? brandLogos.get(item.domain) : undefined),
       headline: item.headline,
       cveId: item.cve_id,
       date: item.published_on,

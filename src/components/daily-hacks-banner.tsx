@@ -36,7 +36,7 @@ export function DailyHacksBanner({
     <div
       role="region"
       aria-label="Daily Hacks Radar"
-      className="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-center gap-x-2.5 gap-y-2 rounded-2xl border border-cooked/30 bg-cooked/5 px-3.5 py-2 text-xs"
+      className="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-between gap-x-2.5 gap-y-2 rounded-2xl border border-cooked/30 bg-cooked/5 px-3.5 py-2.5 text-xs sm:justify-center sm:py-2"
     >
       <div className="flex items-center gap-2">
         <span
@@ -49,7 +49,7 @@ export function DailyHacksBanner({
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
+      <div className="no-scrollbar order-3 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 sm:order-2 sm:w-auto sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
         {recentChips.map((item) => {
           const originShort = SHORT_ORIGIN_LABELS[item.sourceLabel ?? "Public news"] ?? "Hack";
           const chipKey = `${item.domain ?? item.companyName}:${item.sourceUrl}`;
@@ -58,7 +58,7 @@ export function DailyHacksBanner({
               <a
                 key={chipKey}
                 href="#feed"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-foreground transition hover:border-cooked/50"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
               >
                 <span className="max-w-[120px] truncate">{item.companyName}</span>
                 <span className="font-mono text-[10px] text-cooked">{originShort}</span>
@@ -74,7 +74,7 @@ export function DailyHacksBanner({
               onClick={() =>
                 item.score !== null ? onSelect(item.domain!) : onLookup(item.domain!)
               }
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-foreground transition hover:border-cooked/50 hover:bg-muted disabled:opacity-50"
+              className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 hover:bg-muted disabled:opacity-50"
             >
               <span className="max-w-[120px] truncate">{item.companyName}</span>
               <span className="font-mono text-[10px] text-cooked">{originShort}</span>
@@ -93,7 +93,7 @@ export function DailyHacksBanner({
 
       <a
         href="#feed"
-        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-cooked underline-offset-2 hover:underline"
+        className="order-2 ml-auto inline-flex min-h-8 items-center gap-1 font-mono text-[11px] font-semibold text-cooked underline-offset-2 hover:underline sm:order-3 sm:ml-0"
       >
         <span>View radar</span>
         <ArrowDown className="size-3" aria-hidden="true" />
