@@ -121,6 +121,15 @@ describe("ResultView", () => {
     expect(screen.getByText("v8")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
 
+    const toastedArtwork = document.querySelector('[data-level-artwork="toasted"]');
+    expect(toastedArtwork).toBeInTheDocument();
+    expect(
+      toastedArtwork?.querySelector('img[src="/levels/toasted-light.png"]'),
+    ).toBeInTheDocument();
+    expect(
+      toastedArtwork?.querySelector('img[src="/levels/toasted-dark.png"]'),
+    ).toBeInTheDocument();
+
     // Overview metric links jump straight to each metric card
     const securityLink = screen.getByRole("link", { name: /Security/i });
     expect(securityLink).toHaveAttribute("href", "#metric-security");
@@ -226,6 +235,11 @@ describe("ResultView", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Sub-pillar subtotal:/i)).toBeInTheDocument();
     expect(screen.getByText("35/100")).toBeInTheDocument();
+
+    const cookedArtwork = document.querySelector('[data-level-artwork="cooked"]');
+    expect(cookedArtwork).toBeInTheDocument();
+    expect(cookedArtwork?.querySelector('img[src="/levels/cooked-light.png"]')).toBeInTheDocument();
+    expect(cookedArtwork?.querySelector('img[src="/levels/cooked-dark.png"]')).toBeInTheDocument();
   });
 
   it("renders cohort membership badges and Official vs All evidence filter toggle on MetricCard", () => {

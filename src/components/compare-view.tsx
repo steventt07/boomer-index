@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
+import { LevelArtwork } from "@/components/level-artwork";
 import { comparePagePath } from "@/lib/compare-seo";
 import { cookedLevel, heat } from "@/lib/levels";
 import type { BoomerResult, MetricKey } from "@/lib/scoring";
@@ -299,18 +300,21 @@ export function CompareView({
                 </div>
               </div>
               {level && company.score !== null ? (
-                <div className="flex items-baseline justify-between gap-2 sm:block sm:shrink-0 sm:text-right">
-                  <span
-                    className="block font-mono text-2xl font-bold tabular-nums leading-none sm:text-3xl"
-                    style={{ color: heat(company.score) }}
-                  >
-                    {company.score}
-                  </span>
-                  <span className="block truncate text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
-                    <span aria-hidden="true">{level.emoji} </span>
-                    <span className="sm:hidden">{level.short}</span>
-                    <span className="hidden sm:inline">{level.name}</span>
-                  </span>
+                <div className="flex items-center justify-between gap-2.5 sm:shrink-0">
+                  <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
+                  <div className="flex w-full items-baseline justify-between gap-2 sm:block sm:w-auto sm:text-right">
+                    <span
+                      className="block font-mono text-2xl font-bold tabular-nums leading-none sm:text-3xl"
+                      style={{ color: heat(company.score) }}
+                    >
+                      {company.score}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
+                      <span aria-hidden="true">{level.emoji} </span>
+                      <span className="sm:hidden">{level.short}</span>
+                      <span className="hidden sm:inline">{level.name}</span>
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <span className="self-start rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:self-auto">

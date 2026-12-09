@@ -37,6 +37,7 @@ import { TopNav } from "@/components/top-nav";
 import { CompanySearch } from "@/components/company-search";
 import { LookupProgress } from "@/components/lookup-progress";
 import { ResultView } from "@/components/result-view";
+import { LevelArtwork } from "@/components/level-artwork";
 import { CompareView } from "@/components/compare-view";
 import { UnifiedLeaderboard } from "@/components/unified-leaderboard";
 import { CommandPalette } from "@/components/command-palette";
@@ -719,9 +720,14 @@ function CookedScale({ score }: { score?: number | null }) {
                     : "border-transparent hover:border-border/80 hover:bg-muted/40"
                 }`}
               >
-                <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
-                  {l.emoji}
-                </span>
+                <LevelArtwork
+                  level={l}
+                  size="sm"
+                  eager
+                  className={`mx-auto mb-1 transition-all duration-200 ${
+                    isActive ? "scale-105 opacity-100" : activeName ? "opacity-50" : "opacity-90"
+                  }`}
+                />
                 <div
                   className={isActive ? "h-2.5 rounded-xs transition-[height]" : "h-1.5 rounded-xs transition-[height]"}
                   style={{
@@ -748,18 +754,28 @@ function CookedScale({ score }: { score?: number | null }) {
           );
         })}
       </ol>
-      <p className="font-editorial mt-2 min-h-5 text-center text-xs italic text-muted-foreground">
-        {inspected ? (
-          <>
-            <strong className="not-italic text-foreground">
-              {inspected.emoji} {inspected.name}:
-            </strong>{" "}
-            {inspected.blurb}
-          </>
-        ) : (
-          "Hover or tap a tier to inspect"
-        )}
-      </p>
+      {inspected ? (
+        <div className="paper-clipping mx-auto mt-3 flex max-w-md items-center gap-3.5 rounded-sm px-3.5 py-2.5 text-left">
+          <LevelArtwork level={inspected} size="md" eager />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="font-display text-sm font-bold text-foreground">
+                {inspected.emoji} {inspected.name}
+              </strong>
+              <Badge variant="outline" size="xs" className="font-mono">
+                {inspected.min}–{inspected.max}
+              </Badge>
+            </div>
+            <p className="font-editorial mt-0.5 text-xs italic text-muted-foreground">
+              {inspected.blurb}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <p className="font-editorial mt-2 min-h-5 text-center text-xs italic text-muted-foreground">
+          Hover or tap a tier to inspect
+        </p>
+      )}
     </div>
   );
 }
@@ -888,6 +904,24 @@ function HowWeScore() {
       <div className="mt-4 space-y-3 text-sm text-muted-foreground">
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
         <p>The scale: {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {COOKED_LEVELS.map((l) => (
+            <div
+              key={l.id}
+              className="paper-clipping flex flex-col items-center gap-1 rounded-xs px-2 py-2 text-center"
+            >
+              <LevelArtwork level={l} size="xs" />
+              <span className="font-display text-xs font-bold leading-tight text-foreground">
+                <span aria-hidden="true">{l.emoji} </span>
+                <span className="hidden sm:inline">{l.name}</span>
+                <span className="sm:hidden">{l.short}</span>
+              </span>
+              <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                {l.min}–{l.max}
+              </span>
+            </div>
+          ))}
+        </div>
         <ul className="list-disc space-y-1 pl-5">
           <li>
             <b className="text-foreground">Security posture — 40%.</b> Broken into additive

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
+import { LevelArtwork } from "@/components/level-artwork";
 import { ScoreHistory } from "@/components/score-history";
 import { ShareModal } from "@/components/share-modal";
 import { StickyReportBar } from "@/components/sticky-report-bar";
@@ -259,20 +260,25 @@ export function ResultView({
             </p>
           ) : (
             <>
-              <div
-                className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums [text-shadow:0_1px_0_var(--paper-edge)] sm:text-[7.5rem]"
-                style={{ color: heat(r.score) }}
-              >
-                {r.score}
-              </div>
-              <div
-                className="paper-stamp mx-auto mt-3 inline-block rounded-xs px-4 py-1.5 font-mono text-sm font-bold"
-                style={{
-                  color: heat(r.score),
-                  backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
-                }}
-              >
-                <LevelLabel level={level} />
+              <div className="mx-auto inline-flex flex-col items-center gap-2 sm:flex-row sm:items-center sm:gap-6">
+                <LevelArtwork level={level} size="lg" eager />
+                <div className="text-center sm:text-left">
+                  <div
+                    className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums [text-shadow:0_1px_0_var(--paper-edge)] sm:text-[7.5rem]"
+                    style={{ color: heat(r.score) }}
+                  >
+                    {r.score}
+                  </div>
+                  <div
+                    className="paper-stamp mt-2.5 inline-block rounded-xs px-4 py-1.5 font-mono text-sm font-bold"
+                    style={{
+                      color: heat(r.score),
+                      backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
+                    }}
+                  >
+                    <LevelLabel level={level} />
+                  </div>
+                </div>
               </div>
               <p className="font-editorial mt-2.5 text-sm italic text-muted-foreground">
                 {level.blurb}

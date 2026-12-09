@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
+import { LevelArtwork } from "@/components/level-artwork";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getComparePageData } from "@/lib/compare-page.functions";
 import {
@@ -364,16 +365,24 @@ function ComparePage() {
                       </div>
                     </div>
                     {level && company.score !== null ? (
-                      <div className="shrink-0 text-right">
-                        <span
-                          className="block font-mono text-3xl font-bold leading-none tabular-nums"
-                          style={{ color: heat(company.score) }}
-                        >
-                          {company.score}
-                        </span>
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          {level.emoji} {level.name}
-                        </span>
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <LevelArtwork
+                          level={level}
+                          size="xs"
+                          eager
+                          className="hidden sm:inline-flex"
+                        />
+                        <div className="text-right">
+                          <span
+                            className="block font-mono text-3xl font-bold leading-none tabular-nums"
+                            style={{ color: heat(company.score) }}
+                          >
+                            {company.score}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {level.emoji} {level.name}
+                          </span>
+                        </div>
                       </div>
                     ) : (
                       <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">

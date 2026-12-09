@@ -1,3 +1,5 @@
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { COOKED_LEVELS, cookedLevel } from "@/lib/levels";
 
@@ -36,5 +38,28 @@ describe("cooked levels", () => {
     expect(emojis).toEqual(["🥬", "🍞", "🍲", "🥩", "🔥"]);
     expect(new Set(emojis).size).toBe(COOKED_LEVELS.length);
     expect(cookedLevel(42).emoji).toBe("🍲");
+  });
+
+  it("pairs every level with verified light and dark Nano Banana 3 engraving assets on disk", () => {
+    expect(COOKED_LEVELS.map((l) => l.id)).toEqual([
+      "fresh",
+      "toasted",
+      "medium",
+      "well-done",
+      "cooked",
+    ]);
+
+    for (const level of COOKED_LEVELS) {
+      expect(level.artworkLight).toBe(`/levels/${level.id}-light.png`);
+      expect(level.artworkDark).toBe(`/levels/${level.id}-dark.png`);
+      expect(level.artworkAlt.trim().length).toBeGreaterThan(15);
+
+      const lightFile = path.resolve(process.cwd(), "public", level.artworkLight.slice(1));
+      const darkFile = path.resolve(process.cwd(), "public", level.artworkDark.slice(1));
+      expect(existsSync(lightFile)).toBe(true);
+      expect(existsSync(darkFile)).toBe(true);
+      expect(statSync(lightFile).size).toBeGreaterThan(10_000);
+      expect(statSync(darkFile).size).toBeGreaterThan(10_000);
+    }
   });
 });
