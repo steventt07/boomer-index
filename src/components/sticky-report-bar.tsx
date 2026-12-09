@@ -1,4 +1,6 @@
 import { GitCompareArrows, Share2, X } from "lucide-react";
+import { LevelArtwork } from "@/components/level-artwork";
+import { cookedLevel } from "@/lib/levels";
 import { CompanyLogo } from "@/components/company-logo";
 import { heat } from "@/lib/levels";
 import type { BoomerResult, MetricKey } from "@/lib/scoring";
@@ -32,7 +34,7 @@ export function StickyReportBar({
     <div
       role="region"
       aria-label={`${result.company.name} report bar`}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_-8px_rgb(0_0_0/0.18)] backdrop-blur-md animate-in fade-in-0 duration-150 motion-reduce:animate-none md:top-[57px] md:bottom-auto md:border-t-0 md:border-b md:pb-0 md:shadow-none"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_-8px_rgb(0_0_0/0.18)] backdrop-blur-xl animate-in fade-in-0 duration-150 motion-reduce:animate-none md:top-14 md:bottom-auto md:border-t-0 md:border-b md:pb-0 md:shadow-none"
     >
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -42,6 +44,11 @@ export function StickyReportBar({
           </span>
           {scored ? (
             <>
+              <LevelArtwork
+                level={cookedLevel(result.score!)}
+                size="xs"
+                className="[&_img]:size-6"
+              />
               <span
                 className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
                 style={{ color: heat(result.score!) }}
@@ -55,9 +62,9 @@ export function StickyReportBar({
                       ? "New hack detected since last snapshot"
                       : "Confirmed security breach — Fully cooked floor applied"
                   }
-                  className="shrink-0 rounded-full bg-cooked/15 px-1.5 py-0.5 text-[11px] font-semibold text-cooked"
+                  className="hidden shrink-0 rounded-full bg-cooked/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-cooked sm:inline-flex"
                 >
-                  🔥
+                  {result.pendingBreachAlert ? "New hack" : "Breached"}
                 </span>
               )}
             </>

@@ -5,9 +5,11 @@ import {
   GitCompareArrows,
   Info,
   Link2,
+  MoreHorizontal,
   RefreshCw,
   Share2,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -20,6 +22,13 @@ import { StickyReportBar } from "@/components/sticky-report-bar";
 import { SubprocessorsCard } from "@/components/subprocessors-card";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Frame, FramePanel } from "@/components/ui/frame";
 import { companyCohortBadges } from "@/lib/company-badges";
 import { companyPagePath } from "@/lib/company-seo";
@@ -66,6 +75,7 @@ export function ResultView({
   onRefreshStale,
   onOpenDeepScan,
   comparing = false,
+  inDrawer = false,
 }: {
   r: BoomerResult;
   onSelect: (domain: string) => void;
@@ -76,6 +86,7 @@ export function ResultView({
   onRefreshStale?: ((domain: string) => void) | undefined;
   onOpenDeepScan?: ((result: BoomerResult) => void) | undefined;
   comparing?: boolean;
+  inDrawer?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -90,6 +101,10 @@ export function ResultView({
   }, []);
 
   useEffect(() => {
+    if (inDrawer) {
+      setHeroOutOfView(false);
+      return;
+    }
     if (typeof IntersectionObserver === "undefined" || !heroRef.current) return;
     const target = heroRef.current;
     const observer = new IntersectionObserver(
@@ -101,7 +116,7 @@ export function ResultView({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [r.company.domain]);
+  }, [inDrawer, r.company.domain]);
 
   const copyLink = async () => {
     const url = `${window.location.origin}/?company=${encodeURIComponent(r.company.domain)}`;
@@ -124,22 +139,27 @@ export function ResultView({
   const cohortBadges = companyCohortBadges(r.company.domain);
   const heroTone = level && r.score !== null ? heat(r.score) : null;
   const playbook = useMemo(() => computeFixPlaybook(r), [r]);
-  const actionCount = 2 + (onCompare ? 1 : 0) + (onOpenDeepScan ? 1 : 0) + (onAddToStack ? 1 : 0);
 
   return (
     <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
-      <StickyReportBar
-        result={r}
-        visible={heroOutOfView}
-        onShare={() => setShareOpen(true)}
-        onCompare={onCompare}
-        onClear={onClear}
-      />
+      {!inDrawer && (
+        <StickyReportBar
+          result={r}
+          visible={heroOutOfView}
+          onShare={() => setShareOpen(true)}
+          onCompare={onCompare}
+          onClear={onClear}
+        />
+      )}
       <ShareModal result={r} open={shareOpen} onOpenChange={setShareOpen} />
 
       <div
         ref={heroRef}
-        className="paper-frontpage relative overflow-hidden rounded-sm p-4 pt-6 sm:p-8 sm:pt-9"
+        className={
+          inDrawer
+            ? "paper-sheet relative overflow-hidden rounded-2xl p-4 pt-5 sm:p-6"
+            : "paper-frontpage relative overflow-hidden rounded-2xl p-4 pt-6 sm:p-8 sm:pt-9"
+        }
       >
         {heroTone && (
           <div
@@ -180,17 +200,13 @@ export function ResultView({
             </div>
           </div>
 
-          <div
-            className={`grid w-full gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:items-center ${
-              actionCount === 3 ? "grid-cols-3" : "grid-cols-2"
-            }`}
-          >
+          <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
             {onOpenDeepScan && (
               <button
                 type="button"
                 onClick={() => onOpenDeepScan(r)}
                 aria-label={`Open Deep Research dossier for ${r.company.name}`}
-                className="paper-btn-ink inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+                className="paper-btn-ink inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
               >
                 <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>Deep Research</span>
@@ -200,7 +216,7 @@ export function ResultView({
               type="button"
               onClick={() => setShareOpen(true)}
               aria-label={`Share ${r.company.name} scorecard`}
-              className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+              className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
             >
               <Share2 className="size-3.5 shrink-0" aria-hidden="true" />
               <span>Share</span>
@@ -211,7 +227,7 @@ export function ResultView({
                 onClick={onCompare}
                 aria-pressed={comparing}
                 aria-label={`Compare ${r.company.name} with another company`}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3 ${
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
                   comparing ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
                 }`}
               >
@@ -219,34 +235,45 @@ export function ResultView({
                 <span>{comparing ? "Comparing" : "Compare"}</span>
               </button>
             )}
-            {onAddToStack && (
-              <button
-                type="button"
-                onClick={() => onAddToStack(r.company.domain)}
-                aria-label={`Add ${r.company.name} to vendor stack audit`}
-                className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
-              >
-                <span>Audit stack</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void copyLink()}
-              aria-label={`Copy link to ${r.company.name} report`}
-              className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
-            >
-              {copied ? (
-                <Check className="size-3.5 shrink-0 text-fresh" aria-hidden="true" />
-              ) : (
-                <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>{copied ? "Copied" : "Copy link"}</span>
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="More report actions"
+                  className="paper-btn inline-flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                >
+                  <MoreHorizontal className="size-4" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52 rounded-xl">
+                <DropdownMenuItem onSelect={() => void copyLink()}>
+                  {copied ? (
+                    <Check className="mr-2 size-3.5 text-fresh" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="mr-2 size-3.5" aria-hidden="true" />
+                  )}
+                  <span>{copied ? "Copied link" : "Copy link"}</span>
+                </DropdownMenuItem>
+                {onAddToStack && (
+                  <DropdownMenuItem onSelect={() => onAddToStack(r.company.domain)}>
+                    <ShieldCheck className="mr-2 size-3.5" aria-hidden="true" />
+                    <span>Audit stack</span>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <a href={companyPagePath(r.company.domain)}>
+                    <ExternalLink className="mr-2 size-3.5" aria-hidden="true" />
+                    <span>Open full page</span>
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <button
               type="button"
               onClick={onClear}
               aria-label="Close company report"
-              className="paper-btn absolute top-0 right-0 inline-flex size-10 items-center justify-center rounded-sm text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:static"
+              className="paper-btn absolute top-0 right-0 inline-flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:static"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -367,7 +394,7 @@ export function ResultView({
             <a
               key={m.key}
               href={`#metric-${m.key}`}
-              className="paper-clipping group relative flex flex-col justify-between overflow-hidden rounded-sm p-3 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-2.5"
+              className="paper-clipping group relative flex flex-col justify-between overflow-hidden rounded-xl p-3 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-2.5"
             >
               <div className="flex items-baseline justify-between gap-1">
                 <span className="text-xs font-medium text-foreground">
@@ -387,6 +414,17 @@ export function ResultView({
                   >
                     {m.score}
                   </span>
+                )}
+              </div>
+              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted">
+                {!m.noData && m.score !== null && (
+                  <div
+                    className="h-full rounded-full transition-[width]"
+                    style={{
+                      width: `${Math.max(4, Math.min(100, m.score))}%`,
+                      backgroundColor: heat(m.score),
+                    }}
+                  />
                 )}
               </div>
             </a>
@@ -497,7 +535,7 @@ export function ResultView({
                 <button
                   type="button"
                   onClick={() => onOpenDeepScan(r)}
-                  className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+                  className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
                 >
                   <Sparkles className="size-3.5" aria-hidden="true" />
                   Open Dossier &amp; Playbook
@@ -531,7 +569,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
   return (
     <article
       id={`metric-${m.key}`}
-      className={`paper-clipping scroll-mt-28 rounded-sm p-4 sm:p-5 md:scroll-mt-24 ${wide ? "sm:col-span-2" : ""}`}
+      className={`paper-clipping scroll-mt-28 rounded-xl p-4 sm:p-5 md:scroll-mt-24 ${wide ? "sm:col-span-2" : ""}`}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border/70 pb-2.5">
         <div className="min-w-0">

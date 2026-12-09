@@ -186,11 +186,7 @@ export function SupplyChainRadar({
   }, [focus, activeHop]);
 
   return (
-    <section
-      id="supply-chain"
-      aria-labelledby="supply-chain-title"
-      className="mx-auto mt-16 max-w-5xl scroll-mt-24 px-5"
-    >
+    <section id="supply-chain" aria-labelledby="supply-chain-title" className="mt-6 scroll-mt-24">
       <Frame>
         <FramePanel className="paper-sheet p-5 sm:p-7">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

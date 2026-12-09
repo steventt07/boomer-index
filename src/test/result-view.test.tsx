@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResultView } from "@/components/result-view";
 import type { BoomerResult } from "@/lib/scoring";
@@ -259,5 +259,76 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "All (7)" }));
     expect(screen.getByText("Trust page 3")).toBeInTheDocument();
+  });
+
+  it("opens the overflow actions menu and suppresses StickyReportBar when inDrawer is true", () => {
+    const onAddToStack = vi.fn();
+    let ioCallback: IntersectionObserverCallback | null = null;
+    class FakeIntersectionObserver {
+      constructor(cb: IntersectionObserverCallback) {
+        ioCallback = cb;
+      }
+      observe = vi.fn();
+      disconnect = vi.fn();
+      unobserve = vi.fn();
+    }
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+
+    try {
+      const { rerender } = render(
+        <ResultView
+          r={baseResult}
+          onSelect={vi.fn()}
+          loading={false}
+          onClear={vi.fn()}
+          onAddToStack={onAddToStack}
+        />,
+      );
+
+      const initialShareButtons = screen.getAllByRole("button", {
+        name: /Share Acme Cloud scorecard/i,
+      }).length;
+      expect(initialShareButtons).toBe(1);
+
+      act(() => {
+        ioCallback?.(
+          [
+            {
+              isIntersecting: false,
+              boundingClientRect: { top: -40 } as DOMRectReadOnly,
+            } as IntersectionObserverEntry,
+          ],
+          {} as IntersectionObserver,
+        );
+      });
+
+      expect(screen.getAllByRole("button", { name: /Share Acme Cloud scorecard/i }).length).toBe(2);
+
+      rerender(
+        <ResultView
+          r={baseResult}
+          onSelect={vi.fn()}
+          loading={false}
+          onClear={vi.fn()}
+          onAddToStack={onAddToStack}
+          inDrawer
+        />,
+      );
+
+      expect(screen.getAllByRole("button", { name: /Share Acme Cloud scorecard/i }).length).toBe(1);
+
+      const moreButton = screen.getByRole("button", { name: "More report actions" });
+      fireEvent.keyDown(moreButton, { key: "Enter" });
+
+      expect(screen.getByRole("menuitem", { name: /Copy link/i })).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: /Open full page/i })).toHaveAttribute(
+        "href",
+        "/company/acme.test",
+      );
+      fireEvent.click(screen.getByRole("menuitem", { name: /Audit stack/i }));
+      expect(onAddToStack).toHaveBeenCalledWith("acme.test");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

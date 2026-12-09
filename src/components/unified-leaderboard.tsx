@@ -20,6 +20,7 @@ export function UnifiedLeaderboard({
   onIndustryChange,
   onSelect,
   loading,
+  embedded = false,
 }: {
   board: LeaderboardData;
   industry: IndustryFilter;
@@ -28,6 +29,7 @@ export function UnifiedLeaderboard({
   onIndustryChange: (value: IndustryFilter) => void;
   onSelect: (domain: string) => void;
   loading: boolean;
+  embedded?: boolean;
 }) {
   const [tab, setTab] = useState<BoardView>("freshest");
   const [layout, setLayout] = useState<"grid" | "list">("grid");
@@ -92,7 +94,11 @@ export function UnifiedLeaderboard({
   return (
     <section
       id="board"
-      className="mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+      className={
+        embedded
+          ? "mt-6 scroll-mt-24"
+          : "mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+      }
       aria-labelledby="board-title"
       aria-busy={loading || pending}
     >
@@ -194,13 +200,17 @@ export function UnifiedLeaderboard({
           }}
         />
       ) : rows.length === 0 ? (
-        <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
+        <div className="paper-sheet mt-5 rounded-xl border-dashed p-6 text-center text-sm text-muted-foreground">
           {filtered
             ? "No complete scores in this industry yet. Choose another industry or All industries."
             : "Nobody's been scored yet. Look a company up and it'll land here."}
         </div>
       ) : layout === "list" ? (
-        <ol className="paper-sheet mt-5 divide-y divide-border overflow-hidden rounded-sm">
+        <ol
+          className={`paper-sheet mt-5 divide-y divide-border overflow-hidden rounded-xl transition-opacity ${
+            pending ? "opacity-60" : ""
+          }`}
+        >
           {rows.map((row, idx) => {
             const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
             const date = displayDate(row.scoredAt);
@@ -262,7 +272,11 @@ export function UnifiedLeaderboard({
           })}
         </ol>
       ) : (
-        <ol className="mt-5 grid gap-3 sm:grid-cols-2">
+        <ol
+          className={`mt-5 grid gap-3 sm:grid-cols-2 transition-opacity ${
+            pending ? "opacity-60" : ""
+          }`}
+        >
           {rows.map((row, idx) => {
             const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
             const date = displayDate(row.scoredAt);
@@ -273,7 +287,7 @@ export function UnifiedLeaderboard({
                   disabled={loading}
                   onClick={() => onSelect(row.domain)}
                   aria-label={`${tab === "recent" ? "" : `Number ${idx + 1}: `}${row.name}, ${level ? `score ${row.score}, ${level.name}` : "Incomplete"}. Open saved breakdown.`}
-                  className="paper-clipping relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-sm p-4 pb-5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="paper-clipping relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl p-4 pb-5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
                   <span className="min-w-0">

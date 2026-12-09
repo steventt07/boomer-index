@@ -252,11 +252,7 @@ export function DeveloperEcosystemSection({
         : null;
 
   return (
-    <section
-      id="developers"
-      aria-labelledby="developers-title"
-      className="mx-auto mt-12 max-w-5xl scroll-mt-24 px-5"
-    >
+    <section id="developers" aria-labelledby="developers-title" className="mt-6 scroll-mt-24">
       <Frame>
         <FramePanel className="paper-sheet p-5 sm:p-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

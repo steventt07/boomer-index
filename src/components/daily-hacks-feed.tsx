@@ -56,6 +56,7 @@ export function DailyHacksFeed({
   industries,
   onIndustryChange,
   filterPending,
+  embedded = false,
 }: {
   items: PublicFeedRow[];
   stats?: { hacksLast7d: number; hacksLast90d: number; cvesLast90d: number } | undefined;
@@ -67,6 +68,7 @@ export function DailyHacksFeed({
   industries: string[];
   onIndustryChange: (value: IndustryFilter) => void;
   filterPending: boolean;
+  embedded?: boolean;
 }) {
   const [tab, setTab] = useState<RadarTab>("all");
   const [search, setSearch] = useState("");
@@ -153,7 +155,11 @@ export function DailyHacksFeed({
   return (
     <section
       id="feed"
-      className="mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+      className={
+        embedded
+          ? "mt-6 scroll-mt-24"
+          : "mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+      }
       aria-labelledby="feed-title"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -180,7 +186,7 @@ export function DailyHacksFeed({
         <div
           role="tablist"
           aria-label="Threat feed filter"
-          className="paper-well grid w-full grid-cols-3 rounded-sm p-1 sm:inline-flex sm:w-auto"
+          className="paper-well grid w-full grid-cols-3 rounded-xl p-1 sm:inline-flex sm:w-auto"
         >
           {TABS.map((t, index) => {
             const active = tab === t.id;
@@ -197,7 +203,7 @@ export function DailyHacksFeed({
                   setLimit(PAGE_SIZE);
                 }}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
-                className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-xs px-1.5 py-1.5 text-center text-[11px] leading-tight font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
+                className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center text-[11px] leading-tight font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
                   active
                     ? "paper-btn text-foreground"
                     : "text-muted-foreground hover:text-foreground"
@@ -232,7 +238,7 @@ export function DailyHacksFeed({
             href={rssHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="paper-btn inline-flex items-center gap-1 rounded-xs px-2.5 py-0.5 text-foreground transition"
+            className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
           >
             <Rss className="size-3 text-ember" aria-hidden="true" />
             RSS XML
@@ -241,14 +247,14 @@ export function DailyHacksFeed({
             href={jsonFeedHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="paper-btn inline-flex items-center gap-1 rounded-xs px-2.5 py-0.5 text-foreground transition"
+            className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
           >
             JSON Feed
           </a>
           <button
             type="button"
             onClick={() => void copySlackFeed()}
-            className="paper-btn inline-flex items-center gap-1 rounded-xs px-2.5 py-0.5 text-foreground transition"
+            className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
           >
             {copiedFeed ? (
               <Check className="size-3 text-fresh" aria-hidden="true" />
@@ -280,7 +286,7 @@ export function DailyHacksFeed({
               setLimit(PAGE_SIZE);
             }}
             placeholder="Filter by company, domain, CVE, or source…"
-            className="paper-well h-11 w-full rounded-sm pl-9 pr-11 text-base outline-hidden transition focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:h-10 sm:text-sm"
+            className="paper-well h-11 w-full rounded-xl pl-9 pr-11 text-base outline-hidden transition focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:h-10 sm:text-sm"
           />
           {search.length > 0 && (
             <button
@@ -290,7 +296,7 @@ export function DailyHacksFeed({
                 setLimit(PAGE_SIZE);
               }}
               aria-label="Clear radar filter"
-              className="absolute right-1.5 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="absolute right-1.5 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -299,7 +305,7 @@ export function DailyHacksFeed({
       )}
 
       {visibleItems.length === 0 ? (
-        <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
+        <div className="paper-sheet mt-5 rounded-xl border-dashed p-6 text-center text-sm text-muted-foreground">
           {q
             ? "No threat radar items match that filter."
             : industry === ALL_INDUSTRIES
@@ -312,7 +318,12 @@ export function DailyHacksFeed({
         </div>
       ) : (
         <>
-          <div role="list" className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div
+            role="list"
+            className={`mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 transition-opacity ${
+              filterPending ? "opacity-60" : ""
+            }`}
+          >
             {visibleItems.map((item) => (
               <RadarCard
                 key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`}
@@ -384,7 +395,7 @@ function RadarCard({
             </span>
             {item.cveId && <span>{item.cveId}</span>}
             {isNew && (
-              <Badge variant="destructive-light" size="xs" className="paper-stamp font-bold">
+              <Badge variant="destructive-light" size="xs" radius="full" className="font-bold">
                 NEW
               </Badge>
             )}
@@ -453,7 +464,7 @@ function RadarCard({
   return (
     <article
       role="listitem"
-      className="paper-clipping flex min-w-0 flex-col justify-between rounded-sm p-4 transition hover:border-foreground/45"
+      className="paper-clipping flex min-w-0 flex-col justify-between rounded-xl p-4 transition hover:border-foreground/45"
     >
       {item.score !== null && item.domain ? (
         <button

@@ -10,7 +10,8 @@ import {
   type RefObject,
 } from "react";
 import { CompanyLogo } from "@/components/company-logo";
-import { heat } from "@/lib/levels";
+import { LevelArtwork } from "@/components/level-artwork";
+import { cookedLevel, heat } from "@/lib/levels";
 import type { RecentSearch } from "@/lib/recent-searches";
 import {
   filterSearchSuggestions,
@@ -167,66 +168,82 @@ export function CompanySearch({
           )}
 
           {showDropdown && (
-            <ul
-              id={listboxId}
-              role="listbox"
-              aria-label="Matching companies"
-              className="paper-sheet absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 max-h-[min(22rem,48dvh)] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-xl bg-popover p-1.5 shadow-xl"
-            >
-              {suggestions.map((item, idx) => {
-                const active = idx === activeIdx;
-                return (
-                  <li
-                    key={item.domain}
-                    id={`${listboxId}-option-${idx}`}
-                    role="option"
-                    aria-selected={active}
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                      choose(item);
-                    }}
-                    onMouseEnter={() => setActiveIdx(idx)}
-                    className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
-                      active ? "bg-muted text-foreground" : "hover:bg-muted/70"
-                    }`}
-                  >
-                    <CompanyLogo src={item.logo} name={item.name} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-semibold text-foreground">
-                          {item.name}
-                        </span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                          {item.tag}
-                        </span>
-                      </span>
-                      <span className="block truncate font-mono text-xs text-muted-foreground">
-                        {item.domain}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      {item.hasLookup && !item.incomplete && item.score !== null ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
-                          <span style={{ color: heat(item.score) }}>{item.score}</span>
-                          <span className="text-[10px] font-normal text-muted-foreground">
-                            Instant
+            <div className="paper-sheet absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 overflow-hidden rounded-xl bg-popover shadow-xl">
+              <ul
+                id={listboxId}
+                role="listbox"
+                aria-label="Matching companies"
+                className="max-h-[min(22rem,48dvh)] divide-y divide-border/60 overflow-y-auto overscroll-contain p-1.5"
+              >
+                {suggestions.map((item, idx) => {
+                  const active = idx === activeIdx;
+                  return (
+                    <li
+                      key={item.domain}
+                      id={`${listboxId}-option-${idx}`}
+                      role="option"
+                      aria-selected={active}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        choose(item);
+                      }}
+                      onMouseEnter={() => setActiveIdx(idx)}
+                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
+                        active ? "bg-muted text-foreground" : "hover:bg-muted/70"
+                      }`}
+                    >
+                      <CompanyLogo src={item.logo} name={item.name} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {item.name}
+                          </span>
+                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            {item.tag}
                           </span>
                         </span>
-                      ) : item.hasLookup ? (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          Saved · Incomplete
+                        <span className="block truncate font-mono text-xs text-muted-foreground">
+                          {item.domain}
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-                          <Sparkles className="size-2.5 text-ember" aria-hidden="true" />
-                          Live ~30s
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        {item.hasLookup && !item.incomplete && item.score !== null ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
+                            <LevelArtwork
+                              level={cookedLevel(item.score)}
+                              size="xs"
+                              className="[&_img]:size-4"
+                            />
+                            <span style={{ color: heat(item.score) }}>{item.score}</span>
+                            <span className="text-[10px] font-normal text-muted-foreground">
+                              Instant
+                            </span>
+                          </span>
+                        ) : item.hasLookup ? (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            Saved · Incomplete
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                            <Sparkles className="size-2.5 text-ember" aria-hidden="true" />
+                            Live ~30s
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div
+                aria-hidden="true"
+                className="hidden items-center justify-between border-t border-border/70 bg-muted/40 px-3 py-1.5 font-mono text-[10px] text-muted-foreground sm:flex"
+              >
+                <span>↑↓ navigate · ↵ open · Esc close</span>
+                <span>
+                  {suggestions.length} match{suggestions.length === 1 ? "" : "es"}
+                </span>
+              </div>
+            </div>
           )}
         </div>
 

@@ -3,17 +3,20 @@ import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 
+export type HomeWorkspace = "rankings" | "radar" | "supply-chain" | "developers";
+
 type NavLink = {
   href: string;
   id: string;
   label: string;
+  section?: HomeWorkspace;
 };
 
 const BASE_NAV_LINKS: readonly NavLink[] = [
-  { href: "#rankings", id: "rankings", label: "Rankings" },
-  { href: "#board", id: "board", label: "Board" },
-  { href: "#feed", id: "feed", label: "Daily Hacks" },
-  { href: "#supply-chain", id: "supply-chain", label: "Blast Radius" },
+  { href: "#rankings", id: "rankings", label: "Rankings", section: "rankings" },
+  { href: "#feed", id: "feed", label: "Daily Hacks", section: "radar" },
+  { href: "#supply-chain", id: "supply-chain", label: "Blast Radius", section: "supply-chain" },
+  { href: "#developers", id: "developers", label: "API & Tools", section: "developers" },
   { href: "/compare", id: "page-compare", label: "Compare" },
   { href: "/docs", id: "page-docs", label: "Docs" },
 ];
@@ -32,11 +35,15 @@ export function TopNav({
   onOpenPalette,
   hacksLast7d,
   showDeepResearchNav = false,
+  activeSection,
+  onSelectSection,
 }: {
   onSearchFocus: () => void;
   onOpenPalette: () => void;
   hacksLast7d?: number | undefined;
   showDeepResearchNav?: boolean;
+  activeSection?: HomeWorkspace;
+  onSelectSection?: (section: HomeWorkspace) => void;
 }) {
   const navLinks = buildNavLinks(showDeepResearchNav);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -64,7 +71,7 @@ export function TopNav({
   }, [onSearchFocus]);
 
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
+    if (activeSection !== undefined || typeof IntersectionObserver === "undefined") return;
     const activeList = buildNavLinks(showDeepResearchNav).filter((link) =>
       link.href.startsWith("#"),
     );
@@ -87,12 +94,17 @@ export function TopNav({
     );
     for (const el of elements) observer.observe(el);
     return () => observer.disconnect();
-  }, [showDeepResearchNav]);
+  }, [activeSection, showDeepResearchNav]);
+
+  const currentActiveId =
+    activeSection !== undefined
+      ? (navLinks.find((link) => link.section === activeSection)?.id ?? null)
+      : activeId;
 
   useEffect(() => {
-    if (!activeId) return;
+    if (!currentActiveId) return;
     const nav = mobileNavRef.current;
-    const link = mobileLinkRefs.current[activeId];
+    const link = mobileLinkRefs.current[currentActiveId];
     if (!nav || !link || typeof nav.scrollTo !== "function") return;
     const reduced =
       typeof window.matchMedia === "function" &&
@@ -101,12 +113,12 @@ export function TopNav({
       left: Math.max(0, link.offsetLeft - (nav.clientWidth - link.clientWidth) / 2),
       behavior: reduced ? "auto" : "smooth",
     });
-  }, [activeId]);
+  }, [currentActiveId]);
 
   return (
     <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="mx-auto max-w-5xl">
-        <div className="flex items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-2">
+        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
           <a
             href="#top"
             className="inline-flex shrink-0 items-center gap-2 rounded-xs py-0.5 pr-1 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:pr-2"
@@ -125,12 +137,20 @@ export function TopNav({
 
           <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
             {navLinks.map((link) => {
-              const active = activeId === link.id;
+              const active = currentActiveId === link.id;
               return (
                 <a
                   key={link.href}
                   href={link.href}
                   aria-current={active ? "location" : undefined}
+                  onClick={
+                    link.section && onSelectSection
+                      ? (event) => {
+                          event.preventDefault();
+                          onSelectSection(link.section!);
+                        }
+                      : undefined
+                  }
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
                     active
                       ? "bg-muted font-semibold text-foreground"
@@ -176,7 +196,7 @@ export function TopNav({
           className="no-scrollbar flex snap-x snap-proximity items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-border/80 px-3 py-1.5 md:hidden"
         >
           {navLinks.map((link) => {
-            const active = activeId === link.id;
+            const active = currentActiveId === link.id;
             return (
               <a
                 key={link.href}
@@ -185,6 +205,14 @@ export function TopNav({
                 }}
                 href={link.href}
                 aria-current={active ? "location" : undefined}
+                onClick={
+                  link.section && onSelectSection
+                    ? (event) => {
+                        event.preventDefault();
+                        onSelectSection(link.section!);
+                      }
+                    : undefined
+                }
                 className={`inline-flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full px-2.5 py-1 text-xs transition ${
                   active
                     ? "paper-btn font-semibold text-foreground"

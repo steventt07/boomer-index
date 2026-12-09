@@ -819,6 +819,7 @@ export function CohortRankings({
   onSelect,
   onLookup,
   loading,
+  embedded = false,
 }: {
   aiLabs: CohortData;
   yc: CohortData;
@@ -827,6 +828,7 @@ export function CohortRankings({
   onSelect: (domain: string) => void;
   onLookup: (domain: string) => void;
   loading: boolean;
+  embedded?: boolean;
 }) {
   const [tab, setTab] = useState<TabId>("ai-labs");
   const baseId = useId();
@@ -905,7 +907,11 @@ export function CohortRankings({
   return (
     <section
       id="rankings"
-      className="mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+      className={
+        embedded
+          ? "mt-6 scroll-mt-24"
+          : "mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+      }
       aria-labelledby={`${baseId}-title`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">

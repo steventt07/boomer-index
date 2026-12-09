@@ -20,12 +20,14 @@ export function DailyHacksBanner({
   onSelect,
   onLookup,
   loading,
+  onViewRadar,
 }: {
   items: readonly PublicFeedRow[];
   hacksLast7d: number;
   onSelect: (domain: string) => void;
   onLookup: (domain: string) => void;
   loading: boolean;
+  onViewRadar?: () => void;
 }) {
   const hacks = items.filter((item) => (item.kind ?? (item.cveId ? "cve" : "hack")) === "hack");
   if (hacks.length === 0) return null;
@@ -37,7 +39,7 @@ export function DailyHacksBanner({
     <div
       role="region"
       aria-label="Daily Hacks Radar"
-      className="mx-auto mt-5 flex max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-2 border-y border-border/90 bg-card/55 px-3 py-2 text-xs sm:justify-center"
+      className="mx-auto mt-4 flex max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border border-border/80 bg-card/75 px-3.5 py-2 text-xs shadow-xs sm:px-4"
     >
       <div className="flex items-center gap-2">
         <span
@@ -65,7 +67,7 @@ export function DailyHacksBanner({
               <a
                 key={chipKey}
                 href="#feed"
-                className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs border border-border/80 bg-card px-2 py-1 font-medium text-foreground transition hover:border-cooked/50"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
               >
                 <span className="max-w-[120px] truncate">{item.companyName}</span>
                 <span className="font-mono text-[10px] text-cooked">{originShort}</span>
@@ -81,7 +83,7 @@ export function DailyHacksBanner({
               onClick={() =>
                 item.score !== null ? onSelect(item.domain!) : onLookup(item.domain!)
               }
-              className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs border border-border/80 bg-card px-2 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
+              className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
             >
               <span className="max-w-[120px] truncate">{item.companyName}</span>
               <span className="font-mono text-[10px] text-cooked">{originShort}</span>
@@ -100,6 +102,14 @@ export function DailyHacksBanner({
 
       <a
         href="#feed"
+        onClick={
+          onViewRadar
+            ? (event) => {
+                event.preventDefault();
+                onViewRadar();
+              }
+            : undefined
+        }
         className="order-2 ml-auto inline-flex min-h-8 items-center gap-1 font-mono text-[11px] font-semibold text-cooked underline-offset-2 hover:underline sm:order-3 sm:ml-0"
       >
         <span>View radar</span>
