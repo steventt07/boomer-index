@@ -82,8 +82,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { name: "theme-color", content: "#f5f0e7", media: "(prefers-color-scheme: light)" },
-      { name: "theme-color", content: "#1f1814", media: "(prefers-color-scheme: dark)" },
+      { name: "theme-color", content: "#ece4d4", media: "(prefers-color-scheme: light)" },
+      { name: "theme-color", content: "#1b1713", media: "(prefers-color-scheme: dark)" },
       { title: "Boomer Index — how cooked is their stack?" },
       { name: "description", content: "A sourced 0–100 score of how cooked a company's software stack is, from public signals only." },
       { name: "author", content: "Boomer Index" },
@@ -101,7 +101,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600..900;1,600..800&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap",
       },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
       { rel: "alternate", type: "application/rss+xml", title: "Boomer Index Daily Hacks (RSS)", href: "/api/public/feed.xml" },

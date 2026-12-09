@@ -188,15 +188,16 @@ export function SupplyChainRadar({
       aria-labelledby="supply-chain-title"
       className="mx-auto mt-16 max-w-5xl scroll-mt-24 px-5"
     >
-      <div className="rounded-2xl border-2 border-border bg-card p-5 shadow-xs sm:p-7">
+      <div className="paper-sheet rounded-sm p-5 sm:p-7">
+        <div className="paper-rule-double mb-4" aria-hidden="true" />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-widest text-ember">
+            <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
               <Network className="size-3.5" aria-hidden="true" /> Supply-Chain Shockwave Map
             </p>
             <h2
               id="supply-chain-title"
-              className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl"
+              className="mt-0.5 font-display text-2xl font-bold tracking-tight sm:text-3xl"
             >
               N-Hop Transitive Blast Radius
             </h2>
@@ -207,11 +208,11 @@ export function SupplyChainRadar({
           </div>
           {overview && (
             <div className="flex flex-wrap gap-2 font-mono text-xs">
-              <span className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-muted-foreground">
+              <span className="rounded-xs border border-border bg-background/70 px-2.5 py-1.5 text-muted-foreground">
                 <strong className="text-foreground">{overview.companiesWithLists}</strong> mapped
                 lists
               </span>
-              <span className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-muted-foreground">
+              <span className="rounded-xs border border-border bg-background/70 px-2.5 py-1.5 text-muted-foreground">
                 <strong className="text-foreground">{overview.verifiedVendorEdges}</strong> vendor
                 edges
               </span>
@@ -220,11 +221,11 @@ export function SupplyChainRadar({
         </div>
 
         {isPending && !overview ? (
-          <div className="mt-6 rounded-xl border border-border/70 bg-background/50 p-6 text-center text-sm text-muted-foreground">
+          <div className="paper-well mt-6 rounded-sm p-6 text-center text-sm text-muted-foreground">
             Mapping sub-processor dependencies across indexed companies…
           </div>
         ) : !overview || overview.topHubs.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-dashed border-border bg-background/50 p-6 text-center text-sm text-muted-foreground">
+          <div className="paper-well mt-6 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
             Sub-processor lists are still draining. As public trust-center lists land, upstream
             concentration hubs and shockwave paths appear here automatically without extra API
             calls.
@@ -248,7 +249,7 @@ export function SupplyChainRadar({
                     onChange={(e) => setFilterQuery(e.target.value)}
                     placeholder="Filter vendor (e.g. cloudflare)"
                     aria-label="Filter sub-processor vendors"
-                    className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-ember focus:outline-none"
+                    className="paper-well h-9 w-full rounded-sm pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
                   />
                 </label>
               </div>
@@ -265,10 +266,8 @@ export function SupplyChainRadar({
                             setSelectedVendor(v.domain);
                             setActiveHop(1);
                           }}
-                          className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                            active
-                              ? "border-ember bg-ember/15 text-foreground"
-                              : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                          className={`inline-flex min-h-8 items-center gap-1.5 rounded-xs px-2.5 py-1 text-xs font-medium transition ${
+                            active ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
                           }`}
                         >
                           <span>{v.name}</span>
@@ -288,10 +287,8 @@ export function SupplyChainRadar({
                             setSelectedVendor(hub.domain);
                             setActiveHop(1);
                           }}
-                          className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                            active
-                              ? "border-ember bg-ember/15 text-foreground"
-                              : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                          className={`inline-flex min-h-8 items-center gap-1.5 rounded-xs px-2.5 py-1 text-xs font-medium transition ${
+                            active ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
                           }`}
                         >
                           {hub.breached && (

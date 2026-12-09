@@ -398,29 +398,61 @@ function Index() {
         }}
       />
 
-      <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-4 pb-14 sm:px-6 sm:pt-8 sm:pb-20">
-        <div className="jog-hero-stage relative overflow-hidden rounded-3xl px-4 py-7 sm:px-10 sm:py-11">
-          <header className="text-center">
-            <img
-              src="/favicon.svg"
-              alt=""
-              width={48}
-              height={48}
-              className="mx-auto mb-3 size-10 sm:mb-4 sm:size-12"
-            />
-            <div className="jog-glass-pill mx-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium text-foreground/90">
-              <span className="size-1.5 rounded-full bg-ember" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-semibold">{CURRENT_METHOD_VERSION}</span>
-              <span className="text-muted-foreground">·</span>
-              <span>In an era of mass breaches</span>
+      <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-4 pb-14 sm:px-6 sm:pt-7 sm:pb-20">
+        <div className="paper-frontpage relative overflow-hidden rounded-sm px-4 py-6 sm:px-9 sm:py-9">
+          <div className="paper-rule-double mb-4 sm:mb-5" aria-hidden="true" />
+          <header>
+            <div className="grid items-center gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_10rem]">
+              <div className="hidden rounded-xs border border-border bg-background/55 px-2.5 py-2 text-center shadow-[inset_0_1px_0_var(--paper-edge)] sm:block">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Public Signals
+                </p>
+                <p className="mt-0.5 font-editorial text-xs font-medium text-foreground">
+                  100% Public Sources
+                </p>
+                <p className="font-mono text-[10px] text-muted-foreground">Zero Active Scans</p>
+              </div>
+
+              <div className="text-center">
+                <div className="inline-flex items-center justify-center gap-2">
+                  <img
+                    src="/favicon.svg"
+                    alt=""
+                    width={32}
+                    height={32}
+                    className="size-7 shrink-0 sm:size-8"
+                  />
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                    Est. 2026 · Software Stack Ledger
+                  </span>
+                </div>
+                <h1 className="mt-1.5 font-display text-4xl leading-[0.98] font-black tracking-[-0.03em] text-foreground sm:text-6xl">
+                  Boomer <span className="text-ember">Index</span>
+                </h1>
+                <p className="font-editorial mx-auto mt-2 max-w-lg text-base italic text-muted-foreground sm:text-lg">
+                  How cooked is their stack? Public signals, real sources.
+                </p>
+              </div>
+
+              <div className="hidden rounded-xs border border-border bg-background/55 px-2.5 py-2 text-center shadow-[inset_0_1px_0_var(--paper-edge)] sm:block">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Methodology
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-semibold text-foreground">
+                  {CURRENT_METHOD_VERSION}
+                </p>
+                <p className="font-mono text-[10px] text-muted-foreground">Deterministic Ledger</p>
+              </div>
             </div>
-            <h1 className="mt-4 font-display text-4xl leading-[1.04] font-medium tracking-[-0.025em] text-foreground sm:mt-5 sm:text-6xl">
-              Boomer <span className="text-ember">Index</span>
-            </h1>
-            <p className="mx-auto mt-3 max-w-xl text-[15px] text-muted-foreground sm:mt-4 sm:text-lg">
-              How cooked is their stack? Public signals, real sources.
-            </p>
-            <div className="mx-auto mt-5 max-w-xl sm:mt-7">
+
+            <div className="paper-rule-thin mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 py-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground sm:mt-5 sm:justify-between sm:text-[11px]">
+              <span>{feed.lastUpdatedAt ? displayDate(feed.lastUpdatedAt) : "LIVE EDITION"}</span>
+              <span className="font-semibold text-foreground/85">In an era of mass breaches</span>
+              <span className="sm:hidden">{CURRENT_METHOD_VERSION}</span>
+              <span>{totalScoredCompanies} scored companies</span>
+            </div>
+
+            <div className="mx-auto mt-4 max-w-xl sm:mt-5">
               <CookedScale />
             </div>
           </header>
@@ -442,19 +474,19 @@ function Index() {
           />
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-center font-mono text-[11px] tabular-nums">
-            <span className="inline-flex items-center rounded-full border border-fresh/30 bg-fresh/12 px-2.5 py-1 font-semibold text-fresh">
+            <span className="inline-flex items-center rounded-xs border border-fresh/45 bg-fresh/10 px-2.5 py-1 font-semibold text-fresh shadow-[inset_0_1px_0_var(--paper-edge)]">
               {totalScoredCompanies} scored companies
             </span>
-            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
               {cohorts.aiLabs.coverage.scored}/{cohorts.aiLabs.coverage.total} AI Labs
             </span>
-            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
               {cohorts.yc.coverage.scored}/{cohorts.yc.coverage.total} YC
             </span>
-            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
               {fortune500.coverage.scored}/{fortune500.coverage.total} Fortune 500
             </span>
-            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+            <span className="inline-flex items-center rounded-xs border border-border bg-background/70 px-2.5 py-1 text-muted-foreground shadow-[inset_0_1px_0_var(--paper-edge)]">
               100% public sources
             </span>
           </div>
@@ -619,13 +651,14 @@ function Index() {
       <BackToTop bottomDockVisible={showingReport} />
 
       <footer
-        className={`border-t border-border bg-card/40 px-5 pt-8 text-center text-sm text-muted-foreground md:pb-8 ${
+        className={`border-t border-border bg-card/75 px-5 pt-6 text-center text-sm text-muted-foreground md:pb-8 ${
           showingReport
             ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
             : "pb-[calc(2rem+env(safe-area-inset-bottom))]"
         }`}
       >
         <div className="mx-auto max-w-4xl space-y-3">
+          <div className="paper-rule-double mx-auto mb-3 max-w-2xl" aria-hidden="true" />
           <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium sm:gap-x-5">
             <a href="#rankings" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Rankings</a>
             <a href="#index" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Index</a>
@@ -659,9 +692,9 @@ function Index() {
           <p className="font-mono text-[11px] text-muted-foreground/90">
             Data sources: SEC EDGAR · HIBP · CISA KEV · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry
           </p>
-          <p className="text-xs">
+          <p className="font-editorial text-xs">
             Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.{" "}
-            <span className="ml-1 inline-block rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
+            <span className="ml-1 inline-block rounded-xs border border-border bg-background px-1.5 py-0.5 font-mono text-[10px]">
               {CURRENT_METHOD_VERSION}
             </span>
           </p>
@@ -675,7 +708,7 @@ function ErrorBox({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="mx-auto max-w-xl rounded-xl border-2 border-cooked/40 bg-card p-5 text-center text-foreground"
+      className="paper-sheet mx-auto max-w-xl rounded-sm border-2 border-cooked/60 p-5 text-center text-foreground"
     >
       {message}
     </div>
@@ -691,55 +724,65 @@ function CookedScale({ score }: { score?: number | null }) {
 
   return (
     <div>
-      <ol className="grid grid-cols-5 gap-1 sm:gap-1.5" aria-label="Cooked levels">
-        {COOKED_LEVELS.map((l) => {
-          const isActive = activeName === l.name;
-          return (
-            <li key={l.name} className="min-w-0">
-              <button
-                type="button"
-                aria-label={`${l.name} (${l.min}–${l.max})`}
-                aria-pressed={pinned === l.name}
-                onMouseEnter={() => setHovered(l.name)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(l.name)}
-                onBlur={() => setHovered(null)}
-                onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
-                className="min-h-11 w-full rounded-lg p-1 text-center transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
-              >
-                <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
-                  {l.emoji}
-                </span>
-                <div
-                  className={isActive ? "h-3 rounded-full transition-[height]" : "h-2 rounded-full transition-[height]"}
-                  style={{
-                    backgroundColor: heat((l.min + l.max) / 2),
-                    opacity: activeName && !isActive ? 0.35 : 1,
-                    outline: isActive ? "2px solid var(--color-foreground)" : "none",
-                    outlineOffset: "2px",
-                  }}
-                />
-                <p
-                  className={`mt-1.5 truncate text-[10px] font-semibold leading-tight sm:text-[11px] ${
-                    isActive ? "text-foreground" : "text-muted-foreground"
+      <div className="paper-well rounded-sm p-2 sm:p-2.5">
+        <ol className="grid grid-cols-5 gap-1 sm:gap-1.5" aria-label="Cooked levels">
+          {COOKED_LEVELS.map((l) => {
+            const isActive = activeName === l.name;
+            return (
+              <li key={l.name} className="min-w-0">
+                <button
+                  type="button"
+                  aria-label={`${l.name} (${l.min}–${l.max})`}
+                  aria-pressed={pinned === l.name}
+                  onMouseEnter={() => setHovered(l.name)}
+                  onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(l.name)}
+                  onBlur={() => setHovered(null)}
+                  onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
+                  className={`min-h-11 w-full rounded-xs p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                    isActive
+                      ? "paper-btn text-foreground ring-1 ring-foreground/25"
+                      : "hover:bg-card/55"
                   }`}
-                  title={l.name}
                 >
-                  <span className="hidden sm:inline">{l.name}</span>
-                  <span className="sm:hidden">{l.short}</span>
-                </p>
-                <p className="truncate font-mono text-[10px] text-muted-foreground">
-                  {l.min}–{l.max}
-                </p>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="mt-2 min-h-5 text-center text-xs text-muted-foreground">
+                  <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
+                    {l.emoji}
+                  </span>
+                  <div
+                    className={
+                      isActive
+                        ? "h-3 rounded-xs shadow-[inset_0_1px_0_oklch(1_0_0/0.35)] transition-[height]"
+                        : "h-2 rounded-xs shadow-[inset_0_1px_0_oklch(1_0_0/0.25)] transition-[height]"
+                    }
+                    style={{
+                      backgroundColor: heat((l.min + l.max) / 2),
+                      opacity: activeName && !isActive ? 0.35 : 1,
+                      outline: isActive ? "1.5px solid var(--color-foreground)" : "none",
+                      outlineOffset: "1px",
+                    }}
+                  />
+                  <p
+                    className={`mt-1.5 truncate text-[10px] font-semibold leading-tight sm:text-[11px] ${
+                      isActive ? "text-foreground" : "text-muted-foreground"
+                    }`}
+                    title={l.name}
+                  >
+                    <span className="hidden sm:inline">{l.name}</span>
+                    <span className="sm:hidden">{l.short}</span>
+                  </p>
+                  <p className="truncate font-mono text-[10px] text-muted-foreground">
+                    {l.min}–{l.max}
+                  </p>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <p className="font-editorial mt-2 min-h-5 text-center text-xs italic text-muted-foreground">
         {inspected ? (
           <>
-            <strong className="text-foreground">
+            <strong className="not-italic text-foreground">
               {inspected.emoji} {inspected.name}:
             </strong>{" "}
             {inspected.blurb}
@@ -771,13 +814,17 @@ function SecuritySummaryCard() {
 
   return (
     <section
-      className="jog-card mt-4 rounded-2xl p-4 sm:p-6"
+      className="paper-sheet mt-5 rounded-sm p-4 sm:p-6"
       aria-labelledby="f500-summary-title"
       aria-busy={m.isPending}
     >
+      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
-          <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-medium tracking-[-0.015em]">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
+            Editor&apos;s Briefing
+          </p>
+          <h3 id="f500-summary-title" className="mt-0.5 flex items-center gap-2 font-display text-xl font-bold tracking-[-0.015em]">
             <Sparkles className="size-4 shrink-0 text-ember" aria-hidden="true" /> What the security
             signals say
           </h3>
@@ -791,7 +838,7 @@ function SecuritySummaryCard() {
             type="button"
             onClick={() => m.mutate()}
             disabled={m.isPending}
-            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50 sm:w-auto sm:py-2"
+            className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-3 py-2.5 text-sm font-semibold transition disabled:opacity-50 sm:w-auto sm:py-2"
           >
             {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {summary ? "Update summary" : "Summarize"}
@@ -831,8 +878,8 @@ function SecuritySummaryCard() {
           <p className="font-medium">{summary.headline}</p>
           <ul className="mt-3 space-y-3">
             {summary.themes.map((theme) => (
-              <li key={theme.title} className="rounded-lg border border-border bg-background p-3">
-                <p className="font-semibold">{theme.title}</p>
+              <li key={theme.title} className="paper-clipping rounded-xs p-3.5">
+                <p className="font-display font-bold text-foreground">{theme.title}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{theme.summary}</p>
                 <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                   {theme.sources.map((url) => (
@@ -864,10 +911,15 @@ function SecuritySummaryCard() {
 
 function HowWeScore() {
   return (
-    <details id="methodology" className="group mt-10 scroll-mt-28 rounded-xl border border-border bg-card p-4 sm:p-5 md:scroll-mt-24">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-display text-xl font-bold">
-        How we score
-        <ChevronDown className="size-5 transition group-open:rotate-180" />
+    <details id="methodology" className="paper-sheet group mt-10 scroll-mt-28 rounded-sm p-4 sm:p-5 md:scroll-mt-24">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3">
+        <span>
+          <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
+            Colophon &amp; Scoring Methodology
+          </span>
+          <span className="font-display text-xl font-bold text-foreground">How we score</span>
+        </span>
+        <ChevronDown className="size-5 shrink-0 transition group-open:rotate-180" />
       </summary>
       <div className="mt-4 space-y-3 text-sm text-muted-foreground">
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
@@ -971,12 +1023,16 @@ function FeedbackForm() {
   return (
     <section
       aria-labelledby="feedback-title"
-      className="mx-auto mt-12 max-w-xl rounded-2xl border border-border bg-card p-4 sm:p-5"
+      className="paper-sheet mx-auto mt-12 max-w-xl rounded-sm p-5 sm:p-6"
     >
-      <h2 id="feedback-title" className="font-display text-2xl font-bold">
+      <div className="paper-rule-double mb-4" aria-hidden="true" />
+      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
+        Letters to the Editor
+      </p>
+      <h2 id="feedback-title" className="mt-0.5 font-display text-2xl font-bold">
         Got feedback?
       </h2>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="font-editorial mt-1 text-sm text-muted-foreground">
         Ideas, bugs, wrong data — tell us and we'll cook up a fix.
       </p>
       <form onSubmit={submit} className="mt-4 space-y-3">
@@ -989,7 +1045,7 @@ function FeedbackForm() {
             rows={4}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-base sm:text-sm"
+            className="paper-well mt-1 w-full rounded-sm p-3 text-base outline-hidden focus:border-foreground sm:text-sm"
           />
         </label>
         <label className="block text-sm font-medium">
@@ -999,13 +1055,13 @@ function FeedbackForm() {
             maxLength={200}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-input bg-background p-3 text-base sm:text-sm"
+            className="paper-well mt-1 w-full rounded-sm p-3 text-base outline-hidden focus:border-foreground sm:text-sm"
           />
         </label>
         <button
           type="submit"
           disabled={m.isPending}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60 sm:w-auto"
+          className="paper-btn-ink inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm px-4 py-2 text-sm font-semibold disabled:opacity-60 sm:w-auto"
         >
           {m.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Send feedback
         </button>

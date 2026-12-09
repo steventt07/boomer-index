@@ -254,15 +254,16 @@ export function DeveloperEcosystemSection({
       aria-labelledby="developers-title"
       className="mx-auto mt-12 max-w-5xl scroll-mt-24 px-5"
     >
-      <div className="jog-card rounded-3xl p-5 sm:p-7">
+      <div className="paper-sheet rounded-sm p-5 sm:p-7">
+        <div className="paper-rule-double mb-4" aria-hidden="true" />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-widest text-ember">
+            <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
               <Code2 className="size-3.5" aria-hidden="true" /> Open-Source Ecosystem
             </p>
             <h2
               id="developers-title"
-              className="mt-1 font-display text-2xl font-medium tracking-[-0.02em] sm:text-3xl"
+              className="mt-0.5 font-display text-2xl font-bold tracking-tight sm:text-3xl"
             >
               Stack Auditor, CI Gate &amp; MCP Studio
             </h2>
@@ -279,7 +280,7 @@ export function DeveloperEcosystemSection({
           <div
             role="tablist"
             aria-label="Developer tools"
-            className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
+            className="paper-well inline-flex flex-wrap gap-1 rounded-sm p-1"
           >
             {TABS.map(({ id, label, icon: Icon }) => {
               const selected = tab === id;
@@ -290,10 +291,8 @@ export function DeveloperEcosystemSection({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setTab(id)}
-                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    selected
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:text-foreground"
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-xs px-3 py-1.5 text-xs font-semibold transition ${
+                    selected ? "paper-btn-ink" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Icon className="size-3.5" aria-hidden="true" />
@@ -306,7 +305,7 @@ export function DeveloperEcosystemSection({
 
         {tab === "audit" && (
           <div role="tabpanel" aria-label="Stack Auditor" className="mt-6 space-y-5">
-            <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+            <div className="paper-clipping space-y-3 rounded-sm p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Vendor stack presets
@@ -318,7 +317,7 @@ export function DeveloperEcosystemSection({
                       type="button"
                       onClick={() => setDomainsText(preset.domains.join(", "))}
                       title={preset.description}
-                      className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:border-ember hover:text-foreground"
+                      className="paper-btn rounded-xs px-2.5 py-1 text-xs font-medium text-foreground transition"
                     >
                       {preset.label}
                     </button>
@@ -333,7 +332,7 @@ export function DeveloperEcosystemSection({
                   value={domainsText}
                   onChange={(e) => setDomainsText(e.target.value)}
                   placeholder="openai.com, anthropic.com, stripe.com, cloudflare.com"
-                  className="mt-1.5 w-full rounded-lg border border-input bg-background p-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:border-ember focus:outline-none"
+                  className="paper-well mt-1.5 w-full rounded-sm p-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
                 />
               </label>
 
@@ -449,7 +448,7 @@ export function DeveloperEcosystemSection({
                   type="button"
                   disabled={auditMutation.isPending}
                   onClick={() => auditMutation.mutate(undefined)}
-                  className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+                  className="paper-btn-ink inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition disabled:opacity-50"
                 >
                   {auditMutation.isPending ? (
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -489,7 +488,7 @@ export function DeveloperEcosystemSection({
                       <XCircle className="mt-0.5 size-5 shrink-0 text-cooked" aria-hidden="true" />
                     )}
                     <div>
-                      <p className="font-display text-base font-medium tracking-[-0.01em] text-foreground">
+                      <p className="font-display text-base font-bold tracking-[-0.01em] text-foreground">
                         {auditData.overallPass ? "Stack Policy Passed" : "Stack Policy Failed"} ·{" "}
                         {auditData.passCount}/{auditData.requestedCount} passed
                       </p>

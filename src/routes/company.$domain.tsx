@@ -81,12 +81,12 @@ function CompanyReportPage() {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(seo.jsonLd) }}
       />
 
-      <header className="sticky top-0 z-40 px-2.5 pt-[calc(0.55rem+env(safe-area-inset-top))] pb-1 sm:px-4">
-        <div className="jog-nav-pill mx-auto flex max-w-5xl items-center justify-between gap-2 rounded-2xl px-3 py-2 backdrop-blur-md sm:px-4">
+      <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-4">
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="inline-flex items-center gap-2 rounded-lg py-0.5 font-display text-base font-medium tracking-tight text-foreground transition hover:text-ember"
+              className="inline-flex items-center gap-2 rounded-xs py-0.5 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember"
             >
               <img src="/favicon.svg" alt="" width={20} height={20} className="size-5" />
               <span>
@@ -95,7 +95,7 @@ function CompanyReportPage() {
             </Link>
             <Link
               to="/"
-              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-xs px-2 py-1 text-xs font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               All rankings
@@ -106,7 +106,7 @@ function CompanyReportPage() {
             <Link
               to="/compare"
               search={{ a: data.domain }}
-              className="hidden items-center gap-1 rounded-full border border-border bg-card/90 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground sm:inline-flex"
+              className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
             >
               <ArrowLeftRight className="size-3" aria-hidden="true" />
               Compare
@@ -115,7 +115,7 @@ function CompanyReportPage() {
               href={`/api/public/v1/score?domain=${encodeURIComponent(data.domain)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1 rounded-full border border-border bg-card/90 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground sm:inline-flex"
+              className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
             >
               <Code2 className="size-3" aria-hidden="true" />
               JSON
@@ -124,7 +124,7 @@ function CompanyReportPage() {
               href={`/api/public/badge?domain=${encodeURIComponent(data.domain)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1 rounded-full border border-border bg-card/90 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground sm:inline-flex"
+              className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
             >
               Badge
             </a>
@@ -165,22 +165,23 @@ function CompanyReportPage() {
             {data.blastRadius && data.blastRadius.totalAffected > 0 && (
               <section
                 aria-labelledby="hub-blast-radius-title"
-                className="jog-card rounded-2xl p-5"
+                className="paper-sheet rounded-sm p-5"
               >
+                <div className="paper-rule-double mb-4" aria-hidden="true" />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-ember">
+                    <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
                       <Network className="size-3.5" aria-hidden="true" /> Supply-Chain Hub Exposure
                     </p>
                     <h2
                       id="hub-blast-radius-title"
-                      className="mt-1 font-display text-xl font-medium tracking-[-0.015em]"
+                      className="mt-1 font-display text-xl font-bold tracking-[-0.015em]"
                     >
                       {data.blastRadius.totalAffected} downstream companies rely on{" "}
                       {data.blastRadius.root.name}
                     </h2>
                   </div>
-                  <span className="rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                  <span className="rounded-xs border border-border bg-background/70 px-2.5 py-1 font-mono text-xs text-muted-foreground">
                     Hop 1:{" "}
                     <strong className="text-foreground">{data.blastRadius.directCount}</strong> ·
                     Hop 2+:{" "}
@@ -196,7 +197,7 @@ function CompanyReportPage() {
                         key={dep.domain}
                         to="/company/$domain"
                         params={{ domain: dep.domain }}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-3 py-2 text-xs transition hover:border-ember"
+                        className="paper-clipping flex items-center justify-between gap-2 rounded-xs px-3 py-2 text-xs transition hover:border-ember"
                       >
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-foreground">{dep.name}</p>
@@ -220,11 +221,12 @@ function CompanyReportPage() {
           </div>
         ) : (
           <div className="mx-auto max-w-2xl space-y-5">
-            <div className="jog-card rounded-3xl p-6 text-center sm:p-8">
-              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-ember">
+            <div className="paper-frontpage rounded-sm p-6 text-center sm:p-8">
+              <div className="paper-rule-double mb-5" aria-hidden="true" />
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ember">
                 Unscored Domain
               </p>
-              <h1 className="mt-2 font-display text-2xl font-medium tracking-[-0.02em] sm:text-3xl">
+              <h1 className="mt-2 font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
                 {data.domain}
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
@@ -236,7 +238,7 @@ function CompanyReportPage() {
                   type="button"
                   disabled={hygieneMutation.isPending}
                   onClick={() => hygieneMutation.mutate()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-ember/45 bg-ember/10 px-5 py-2 text-sm font-medium text-foreground transition hover:border-ember hover:bg-ember/15 disabled:opacity-50"
+                  className="paper-btn inline-flex min-h-11 items-center gap-2 rounded-sm border-ember/55 px-5 py-2 text-sm font-semibold text-foreground transition hover:border-ember disabled:opacity-50"
                 >
                   {hygieneMutation.isPending ? (
                     <Loader2 className="size-4 animate-spin text-ember" aria-hidden="true" />
@@ -248,14 +250,14 @@ function CompanyReportPage() {
                 <Link
                   to="/"
                   search={{ company: data.domain }}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-ember"
+                  className="paper-btn-ink inline-flex min-h-11 items-center gap-2 rounded-sm px-5 py-2.5 text-sm font-semibold transition"
                 >
                   <Search className="size-4" aria-hidden="true" />
                   Research {data.domain} live
                 </Link>
                 <Link
                   to="/"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition hover:bg-muted"
+                  className="paper-btn inline-flex min-h-11 items-center gap-1.5 rounded-sm px-4 py-2.5 text-sm font-medium text-foreground transition"
                 >
                   Back to leaderboard
                   <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -272,7 +274,7 @@ function CompanyReportPage() {
             {hygieneAudit && (
               <section
                 aria-label="Free passive hygiene results"
-                className="space-y-4 rounded-2xl border border-border bg-card p-5 text-left sm:p-6"
+                className="paper-sheet space-y-4 rounded-sm p-5 text-left sm:p-6"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                   <div>
@@ -304,7 +306,7 @@ function CompanyReportPage() {
                     return (
                       <div
                         key={item.check}
-                        className="flex flex-col justify-between rounded-xl border border-border bg-background/60 p-3 text-xs"
+                        className="paper-clipping flex flex-col justify-between rounded-xs p-3 text-xs"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">

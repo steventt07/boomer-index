@@ -95,9 +95,13 @@ export function UnifiedLeaderboard({
       aria-labelledby="board-title"
       aria-busy={loading || pending}
     >
+      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 id="board-title" className="font-display text-2xl font-bold sm:text-3xl">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
+            Section III · The Board
+          </p>
+          <h2 id="board-title" className="mt-0.5 font-display text-2xl font-bold sm:text-3xl">
             The board
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -117,7 +121,7 @@ export function UnifiedLeaderboard({
         <div
           role="tablist"
           aria-label="Leaderboard view"
-          className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:flex sm:w-auto"
+          className="paper-well grid w-full grid-cols-2 gap-1 rounded-sm p-1 sm:flex sm:w-auto"
         >
           {tabs.map((item, index) => {
             const active = tab === item.id;
@@ -131,9 +135,9 @@ export function UnifiedLeaderboard({
                 tabIndex={active ? 0 : -1}
                 onClick={() => setTab(item.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
-                className={`min-h-10 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 ${
+                className={`min-h-10 rounded-xs px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 ${
                   active
-                    ? "bg-primary text-primary-foreground"
+                    ? "paper-btn-ink font-semibold"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -149,14 +153,14 @@ export function UnifiedLeaderboard({
               type="button"
               onClick={exportCsv}
               aria-label="Export leaderboard CSV"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              className="paper-btn inline-flex min-h-9 items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
             >
               <Download className="size-3.5" aria-hidden="true" />
               Export CSV
             </button>
           )}
           {tab !== "industry" && rows.length > 0 && (
-            <div className="flex shrink-0 gap-1 rounded-lg border border-border bg-card p-1">
+            <div className="paper-well flex shrink-0 gap-1 rounded-sm p-1">
               {(
                 [
                   { id: "grid", label: "Grid view", Icon: LayoutGrid },
@@ -169,9 +173,9 @@ export function UnifiedLeaderboard({
                   onClick={() => setLayout(id)}
                   aria-pressed={layout === id}
                   aria-label={label}
-                  className={`inline-flex size-9 items-center justify-center rounded-md transition ${
+                  className={`inline-flex size-9 items-center justify-center rounded-xs transition ${
                     layout === id
-                      ? "bg-primary text-primary-foreground"
+                      ? "paper-btn text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -193,13 +197,13 @@ export function UnifiedLeaderboard({
           }}
         />
       ) : rows.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+        <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
           {filtered
             ? "No complete scores in this industry yet. Choose another industry or All industries."
             : "Nobody's been scored yet. Look a company up and it'll land here."}
         </div>
       ) : layout === "list" ? (
-        <ol className="mt-5 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        <ol className="paper-sheet mt-5 divide-y divide-border overflow-hidden rounded-sm">
           {rows.map((row, idx) => {
             const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
             const date = displayDate(row.scoredAt);
@@ -267,7 +271,7 @@ export function UnifiedLeaderboard({
                   disabled={loading}
                   onClick={() => onSelect(row.domain)}
                   aria-label={`${tab === "recent" ? "" : `Number ${idx + 1}: `}${row.name}, ${level ? `score ${row.score}, ${level.name}` : "Incomplete"}. Open saved breakdown.`}
-                  className="relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 pb-5 text-left transition hover:border-foreground/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="paper-clipping relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-sm p-4 pb-5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
                   <span className="min-w-0">

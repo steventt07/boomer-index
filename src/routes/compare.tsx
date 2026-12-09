@@ -160,12 +160,12 @@ function ComparePage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 px-2.5 pt-[calc(0.55rem+env(safe-area-inset-top))] pb-1 sm:px-4">
-        <div className="jog-nav-pill mx-auto flex max-w-5xl items-center justify-between gap-2 rounded-2xl px-3 py-2 backdrop-blur-md sm:px-4">
+      <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-4">
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="inline-flex items-center gap-2 rounded-lg py-0.5 font-display text-base font-medium tracking-tight text-foreground transition hover:text-ember"
+              className="inline-flex items-center gap-2 rounded-xs py-0.5 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember"
             >
               <img src="/favicon.svg" alt="" width={20} height={20} className="size-5" />
               <span>
@@ -174,14 +174,14 @@ function ComparePage() {
             </Link>
             <Link
               to="/"
-              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-xs px-2 py-1 text-xs font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               All rankings
             </Link>
             <Link
               to="/docs"
-              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-xs px-2 py-1 text-xs font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
             >
               <Code2 className="size-3.5" aria-hidden="true" />
               API Docs
@@ -192,11 +192,12 @@ function ComparePage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-        <section className="jog-hero-stage rounded-3xl p-5 sm:p-7">
-          <p className="font-mono text-xs font-semibold uppercase tracking-widest text-ember">
+        <section className="paper-frontpage rounded-sm p-5 sm:p-7">
+          <div className="paper-rule-double mb-4" aria-hidden="true" />
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
             Head-to-Head Risk Comparison
           </p>
-          <h1 className="mt-1.5 font-display text-2xl font-medium tracking-[-0.02em] sm:text-3xl">
+          <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight sm:text-3xl">
             Compare Two Companies Side by Side
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -217,10 +218,8 @@ function ComparePage() {
                     setInputB(preset.b);
                     navigatePair(preset.a, preset.b);
                   }}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                    active
-                      ? "border-ember bg-ember/10 text-foreground"
-                      : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                  className={`rounded-xs px-2.5 py-1 text-xs font-medium transition ${
+                    active ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
                   }`}
                 >
                   {preset.label}
@@ -244,7 +243,7 @@ function ComparePage() {
                 value={inputA}
                 onChange={(e) => setInputA(e.target.value)}
                 placeholder="openai.com"
-                className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm text-foreground focus:border-ember focus:outline-none"
+                className="paper-well mt-1 h-11 w-full rounded-sm px-3 font-mono text-sm text-foreground focus:border-foreground focus:outline-none"
               />
             </label>
 
@@ -252,7 +251,7 @@ function ComparePage() {
               type="button"
               onClick={handleSwap}
               aria-label="Swap domains"
-              className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
+              className="paper-btn inline-flex h-11 items-center justify-center rounded-sm px-3 text-xs font-medium text-foreground transition"
             >
               <ArrowLeftRight className="size-4" aria-hidden="true" />
             </button>
@@ -268,13 +267,13 @@ function ComparePage() {
                 value={inputB}
                 onChange={(e) => setInputB(e.target.value)}
                 placeholder="anthropic.com"
-                className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm text-foreground focus:border-ember focus:outline-none"
+                className="paper-well mt-1 h-11 w-full rounded-sm px-3 font-mono text-sm text-foreground focus:border-foreground focus:outline-none"
               />
             </label>
 
             <button
               type="submit"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:bg-ember"
+              className="paper-btn-ink inline-flex h-11 items-center justify-center gap-1.5 rounded-sm px-5 text-sm font-semibold transition"
             >
               <Search className="size-4" aria-hidden="true" />
               Compare
@@ -283,17 +282,18 @@ function ComparePage() {
         </section>
 
         {!hasBothDomains ? (
-          <section className="rounded-2xl border border-border bg-card p-6 text-center">
+          <section className="paper-sheet rounded-sm p-6 text-center">
             <p className="text-sm text-muted-foreground">
               Pick a rivalry preset above or enter two public company domains to view their cached
               side-by-side Boomer Index breakdown and shareable VS card.
             </p>
           </section>
         ) : bothCached && resultA && resultB ? (
-          <section className="jog-card space-y-6 rounded-3xl p-5 sm:p-7">
+          <section className="paper-sheet space-y-6 rounded-sm p-5 sm:p-7">
+            <div className="paper-rule-double mb-2" aria-hidden="true" />
             <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
                   Verified cached comparison
                 </p>
                 <p className="mt-0.5 text-base font-semibold text-foreground">
@@ -304,7 +304,7 @@ function ComparePage() {
                 <button
                   type="button"
                   onClick={() => void copyText("link", shareUrl)}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                  className="paper-btn inline-flex min-h-9 items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold text-foreground transition"
                 >
                   {copiedId === "link" ? (
                     <Check className="size-3.5 text-fresh" aria-hidden="true" />
@@ -316,7 +316,7 @@ function ComparePage() {
                 <button
                   type="button"
                   onClick={() => void copyText("card", cardUrl)}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                  className="paper-btn inline-flex min-h-9 items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold text-foreground transition"
                 >
                   {copiedId === "card" ? (
                     <Check className="size-3.5 text-fresh" aria-hidden="true" />
@@ -328,7 +328,7 @@ function ComparePage() {
                 <button
                   type="button"
                   onClick={downloadCompareSvg}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
+                  className="paper-btn inline-flex min-h-9 items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold text-foreground transition"
                 >
                   <Download className="size-3.5" aria-hidden="true" />
                   Download VS SVG
@@ -344,7 +344,7 @@ function ComparePage() {
                   <Link
                     key={company.company.domain}
                     to={companyPagePath(company.company.domain)}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 p-4 transition hover:border-ember"
+                    className="paper-clipping flex items-center justify-between gap-3 rounded-sm p-4 transition hover:border-ember"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <CompanyLogo
@@ -353,7 +353,7 @@ function ComparePage() {
                         size="lg"
                       />
                       <div className="min-w-0">
-                        <h2 className="truncate font-display text-lg font-medium tracking-[-0.015em]">
+                        <h2 className="truncate font-display text-lg font-bold tracking-[-0.015em]">
                           {company.company.name}
                         </h2>
                         <p className="truncate font-mono text-xs text-muted-foreground">
@@ -385,7 +385,7 @@ function ComparePage() {
             </div>
 
             <div className="space-y-3">
-              <h2 className="font-display text-lg font-medium tracking-[-0.015em]">
+              <h2 className="font-display text-lg font-bold tracking-[-0.015em]">
                 6-pillar breakdown (lower = fresher)
               </h2>
               {METRIC_ORDER.map((key) => {
@@ -448,7 +448,7 @@ function ComparePage() {
 
             {bothHaveSecBreakdown && (
               <div className="space-y-2.5">
-                <h2 className="font-display text-lg font-medium tracking-[-0.015em]">
+                <h2 className="font-display text-lg font-bold tracking-[-0.015em]">
                   Security sub-pillars (0–100 penalty breakdown)
                 </h2>
                 <div className="grid gap-2.5 sm:grid-cols-2">
@@ -499,11 +499,11 @@ function ComparePage() {
             ].map(
               ({ domain, result }) =>
                 domain && (
-                  <div key={domain} className="jog-card rounded-2xl p-5 text-left">
+                  <div key={domain} className="paper-sheet rounded-sm p-5 text-left">
                     <p className="font-mono text-xs text-muted-foreground">{domain}</p>
                     {result ? (
                       <div className="mt-2 space-y-2">
-                        <p className="font-display text-xl font-medium tracking-[-0.015em]">
+                        <p className="font-display text-xl font-bold tracking-[-0.015em]">
                           {result.company.name}:{" "}
                           {result.score !== null && !result.incomplete
                             ? `${result.score}/100`

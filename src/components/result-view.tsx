@@ -132,18 +132,18 @@ export function ResultView({
 
       <div
         ref={heroRef}
-        className="jog-card relative overflow-hidden rounded-3xl p-4 pt-5 sm:p-8 sm:pt-9"
+        className="paper-frontpage relative overflow-hidden rounded-sm p-4 pt-6 sm:p-8 sm:pt-9"
       >
         {heroTone && (
           <>
             <div
               aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1.5"
+              className="absolute inset-x-0 top-0 h-1.5 border-b border-border/70"
               style={{ backgroundColor: heroTone }}
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-1.5 h-56 opacity-10"
+              className="pointer-events-none absolute inset-x-0 top-1.5 h-48 opacity-[0.07]"
               style={{
                 background: `radial-gradient(ellipse 60% 70% at 50% 20%, ${heroTone}, transparent 75%)`,
               }}
@@ -154,20 +154,20 @@ export function ResultView({
           <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-12 sm:gap-4 sm:pr-0">
             <CompanyLogo src={r.company.logo} name={r.company.name} size="xl" eager />
             <div className="min-w-0">
-              <h2 className="break-words font-display text-2xl font-medium tracking-[-0.02em] sm:truncate sm:text-4xl">
+              <h2 className="break-words font-display text-2xl font-extrabold tracking-[-0.025em] sm:truncate sm:text-4xl">
                 {r.company.name}
               </h2>
               <p className="break-all font-mono text-sm text-muted-foreground sm:truncate">
                 {r.company.domain}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="inline-block max-w-full rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                <span className="inline-block max-w-full rounded-xs border border-border bg-background/70 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                   {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
                 </span>
                 {cohortBadges.map((badge) => (
                   <span
                     key={badge.label}
-                    className="inline-block rounded-full border border-ember/30 bg-ember/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-ember"
+                    className="inline-block rounded-xs border border-ember/40 bg-ember/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-ember"
                   >
                     {badge.label}
                   </span>
@@ -186,7 +186,7 @@ export function ResultView({
                 type="button"
                 onClick={() => onOpenDeepScan(r)}
                 aria-label={`Open Deep Research dossier for ${r.company.name}`}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-ember/40 bg-ember/10 px-2.5 py-1.5 text-xs font-semibold text-ember transition hover:bg-ember hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+                className="paper-btn-ink inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
               >
                 <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>Deep Research</span>
@@ -196,7 +196,7 @@ export function ResultView({
               type="button"
               onClick={() => setShareOpen(true)}
               aria-label={`Share ${r.company.name} scorecard`}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+              className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
             >
               <Share2 className="size-3.5 shrink-0" aria-hidden="true" />
               <span>Share</span>
@@ -207,10 +207,8 @@ export function ResultView({
                 onClick={onCompare}
                 aria-pressed={comparing}
                 aria-label={`Compare ${r.company.name} with another company`}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3 ${
-                  comparing
-                    ? "border-ember bg-ember text-accent-foreground"
-                    : "border-border bg-background text-foreground hover:bg-muted"
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3 ${
+                  comparing ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
                 }`}
               >
                 <GitCompareArrows className="size-3.5 shrink-0" aria-hidden="true" />
@@ -222,7 +220,7 @@ export function ResultView({
                 type="button"
                 onClick={() => onAddToStack(r.company.domain)}
                 aria-label={`Add ${r.company.name} to vendor stack audit`}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+                className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
               >
                 <span>Audit stack</span>
               </button>
@@ -231,7 +229,7 @@ export function ResultView({
               type="button"
               onClick={() => void copyLink()}
               aria-label={`Copy link to ${r.company.name} report`}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
+              className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:px-3"
             >
               {copied ? (
                 <Check className="size-3.5 shrink-0 text-fresh" aria-hidden="true" />
@@ -244,7 +242,7 @@ export function ResultView({
               type="button"
               onClick={onClear}
               aria-label="Close company report"
-              className="absolute top-0 right-0 inline-flex size-10 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:static"
+              className="paper-btn absolute top-0 right-0 inline-flex size-10 items-center justify-center rounded-sm text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:static"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -253,28 +251,33 @@ export function ResultView({
 
         <div className="mt-5 text-center sm:mt-8">
           {!level || r.score === null ? (
-            <p className="mx-auto max-w-md font-display text-2xl font-medium tracking-[-0.015em]">
+            <p className="mx-auto max-w-md font-display text-2xl font-bold tracking-[-0.015em]">
               Incomplete — not enough public security data to score
             </p>
           ) : (
             <>
               <div
-                className="font-display text-[4.75rem] leading-none font-medium tracking-[-0.03em] tabular-nums sm:text-[7.5rem]"
+                className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums [text-shadow:0_1px_0_var(--paper-edge)] sm:text-[7.5rem]"
                 style={{ color: heat(r.score) }}
               >
                 {r.score}
               </div>
               <div
-                className="mx-auto mt-3 inline-block rounded-full px-4 py-1 font-semibold text-primary-foreground"
-                style={{ backgroundColor: heat(r.score) }}
+                className="paper-stamp mx-auto mt-3 inline-block -rotate-1 rounded-xs px-4 py-1.5 font-mono text-sm font-bold"
+                style={{
+                  color: heat(r.score),
+                  backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
+                }}
               >
                 <LevelLabel level={level} />
               </div>
-              <p className="mt-2.5 text-sm text-muted-foreground">{level.blurb}</p>
+              <p className="font-editorial mt-2.5 text-sm italic text-muted-foreground">
+                {level.blurb}
+              </p>
               {r.autoCookedReason && (
                 <p
                   role="note"
-                  className="mx-auto mt-3 max-w-lg rounded-xl border border-cooked/35 bg-cooked/10 px-3.5 py-2 text-xs font-medium text-cooked"
+                  className="mx-auto mt-3 max-w-lg rounded-xs border-y-2 border-cooked/60 bg-cooked/8 px-3.5 py-2 text-xs font-medium text-cooked"
                 >
                   🔥 {r.autoCookedReason}
                 </p>
@@ -285,7 +288,7 @@ export function ResultView({
           {r.pendingBreachAlert && (
             <div
               role="status"
-              className="mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xl border border-cooked/40 bg-cooked/10 px-4 py-2.5 text-xs text-foreground"
+              className="mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xs border-y-2 border-cooked/60 bg-cooked/8 px-4 py-2.5 text-xs text-foreground"
             >
               <span>
                 <strong className="text-cooked">New hack detected</strong> (
@@ -307,7 +310,7 @@ export function ResultView({
                   type="button"
                   disabled={loading}
                   onClick={() => onRefreshStale(r.company.domain)}
-                  className="inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-md border border-cooked/40 bg-background px-2.5 py-1 font-semibold text-cooked transition hover:bg-cooked hover:text-primary-foreground disabled:opacity-50 sm:w-auto"
+                  className="paper-btn inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-xs px-2.5 py-1 font-semibold text-cooked transition hover:border-cooked disabled:opacity-50 sm:w-auto"
                 >
                   <RefreshCw className="size-3" aria-hidden="true" />
                   Rescore now
@@ -318,13 +321,13 @@ export function ResultView({
 
           <div className="mx-auto mt-5 max-w-md">
             <div
-              className="relative h-2.5 rounded-full"
+              className="paper-meter-track relative h-3 rounded-xs"
               style={{ background: "var(--gradient-heat)" }}
             >
               {r.score !== null && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1/2 size-4.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-foreground shadow-xs"
+                  className="absolute top-1/2 size-4.5 -translate-x-1/2 -translate-y-1/2 rounded-xs border-2 border-card bg-foreground shadow-sm"
                   style={{ left: `${r.score}%` }}
                 />
               )}
@@ -349,7 +352,7 @@ export function ResultView({
             <a
               key={m.key}
               href={`#metric-${m.key}`}
-              className="group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-background/70 p-3 text-left transition hover:border-foreground/30 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-2.5"
+              className="paper-clipping group relative flex flex-col justify-between overflow-hidden rounded-sm p-3 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-2.5"
             >
               <div className="flex items-baseline justify-between gap-1">
                 <span className="text-xs font-medium text-foreground">
@@ -371,10 +374,10 @@ export function ResultView({
                   </span>
                 )}
               </div>
-              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted">
+              <div className="paper-meter-track mt-2 h-1.5 w-full overflow-hidden rounded-xs">
                 {!m.noData && m.score !== null && (
                   <div
-                    className="h-full rounded-full"
+                    className="h-full rounded-xs"
                     style={{
                       width: `${Math.max(4, m.score)}%`,
                       backgroundColor: heat(m.score),
@@ -450,18 +453,18 @@ export function ResultView({
         ))}
       </div>
       {onOpenDeepScan && playbook.actions.length > 0 && (
-        <aside className="mt-6 rounded-xl border border-ember/35 bg-card p-4 sm:p-5">
+        <aside className="paper-sheet mt-6 rounded-sm border-ember/40 p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-ember/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ember">
+                <span className="inline-flex items-center gap-1 rounded-xs border border-ember/35 bg-ember/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ember">
                   <Sparkles className="size-3" aria-hidden="true" /> Deep Research Preview
                 </span>
                 <span className="font-mono text-xs text-muted-foreground">
                   {playbook.actions.length} Fix{playbook.actions.length === 1 ? "" : "es"} found
                 </span>
               </div>
-              <p className="mt-1.5 font-display text-lg font-medium tracking-[-0.015em] text-foreground">
+              <p className="mt-1.5 font-display text-lg font-bold tracking-[-0.015em] text-foreground">
                 {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
                   ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}/100)`
                   : `Score remediation roadmap for ${r.company.name}`}
@@ -477,7 +480,7 @@ export function ResultView({
             <button
               type="button"
               onClick={() => onOpenDeepScan(r)}
-              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+              className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
               Open Dossier &amp; Playbook
@@ -509,32 +512,32 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
   return (
     <article
       id={`metric-${m.key}`}
-      className={`scroll-mt-28 rounded-xl border border-border bg-card p-4 sm:p-5 md:scroll-mt-24 ${wide ? "sm:col-span-2" : ""}`}
+      className={`paper-clipping scroll-mt-28 rounded-sm p-4 sm:p-5 md:scroll-mt-24 ${wide ? "sm:col-span-2" : ""}`}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border/70 pb-2.5">
         <div className="min-w-0">
-          <h3 className="font-display text-xl font-medium tracking-[-0.015em]">{m.name}</h3>
+          <h3 className="font-display text-xl font-bold tracking-[-0.015em]">{m.name}</h3>
           <p className="font-mono text-xs text-muted-foreground">
             weight {fmtW(m.usedWeight)}
             {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}
           </p>
         </div>
         {m.noData || m.score === null ? (
-          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+          <span className="rounded-xs border border-border bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
             No data
           </span>
         ) : (
           <span
-            className="font-mono text-2xl font-semibold tabular-nums"
+            className="font-mono text-2xl font-bold tabular-nums"
             style={{ color: heat(m.score) }}
           >
             {m.score}
           </span>
         )}
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">{m.explanation}</p>
+      <p className="mt-2.5 text-sm text-muted-foreground">{m.explanation}</p>
       {m.breakdown && m.breakdown.length > 0 && (
-        <div className="mt-3 grid gap-2.5 rounded-lg border border-border/70 bg-background/60 p-3 sm:grid-cols-2">
+        <div className="paper-well mt-3 grid gap-2.5 rounded-xs p-3 sm:grid-cols-2">
           {m.breakdown.map((item) => {
             const pct = item.maxPoints > 0 ? Math.round((item.points / item.maxPoints) * 100) : 0;
             const tone = heat(pct);
@@ -544,7 +547,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                 key={item.label}
                 className={`space-y-1 ${
                   isSubHack
-                    ? "rounded-lg border border-cooked/25 bg-cooked/5 p-2.5 sm:col-span-2"
+                    ? "rounded-xs border border-cooked/30 bg-cooked/6 p-2.5 sm:col-span-2"
                     : ""
                 }`}
               >
@@ -554,9 +557,9 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                     {item.points}/{item.maxPoints} pts
                   </span>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="paper-meter-track h-2 overflow-hidden rounded-xs">
                   <div
-                    className="h-full rounded-full"
+                    className="h-full rounded-xs"
                     style={{ width: `${pct}%`, backgroundColor: tone }}
                   />
                 </div>
@@ -584,7 +587,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
               <div
                 role="group"
                 aria-label={`Filter ${m.name} evidence`}
-                className="inline-flex rounded-lg border border-border bg-background p-0.5 text-[11px]"
+                className="paper-well inline-flex rounded-sm p-0.5 text-[11px]"
               >
                 <button
                   type="button"
@@ -593,9 +596,9 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                     setOfficialOnly(false);
                     setShowAll(false);
                   }}
-                  className={`min-h-8 rounded-md px-2.5 py-1 font-medium transition ${
+                  className={`min-h-8 rounded-xs px-2.5 py-1 font-medium transition ${
                     !officialOnly
-                      ? "bg-muted text-foreground"
+                      ? "paper-btn text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -608,9 +611,9 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
                     setOfficialOnly(true);
                     setShowAll(false);
                   }}
-                  className={`min-h-8 rounded-md px-2.5 py-1 font-medium transition ${
+                  className={`min-h-8 rounded-xs px-2.5 py-1 font-medium transition ${
                     officialOnly
-                      ? "bg-muted text-foreground"
+                      ? "paper-btn text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >

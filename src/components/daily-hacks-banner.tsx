@@ -36,15 +36,17 @@ export function DailyHacksBanner({
     <div
       role="region"
       aria-label="Daily Hacks Radar"
-      className="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-between gap-x-2.5 gap-y-2 rounded-2xl border border-cooked/30 bg-cooked/5 px-3.5 py-2.5 text-xs sm:justify-center sm:py-2"
+      className="paper-sheet mx-auto mt-5 flex max-w-3xl flex-wrap items-center justify-between gap-x-2.5 gap-y-2 rounded-sm border-y-2 border-cooked/65 px-3.5 py-2.5 text-xs sm:justify-center sm:py-2"
     >
       <div className="flex items-center gap-2">
         <span
           aria-hidden="true"
           className="size-2 rounded-full bg-cooked animate-pulse motion-reduce:animate-none"
         />
-        <span className="font-semibold text-foreground">Daily Hacks Radar</span>
-        <span className="rounded-full border border-cooked/35 bg-cooked/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cooked tabular-nums">
+        <span className="font-display font-bold tracking-[-0.01em] text-foreground">
+          Daily Hacks Radar
+        </span>
+        <span className="paper-stamp rounded-xs bg-cooked/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cooked tabular-nums">
           {countLabel}
         </span>
       </div>
@@ -58,7 +60,7 @@ export function DailyHacksBanner({
               <a
                 key={chipKey}
                 href="#feed"
-                className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
+                className="paper-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
               >
                 <span className="max-w-[120px] truncate">{item.companyName}</span>
                 <span className="font-mono text-[10px] text-cooked">{originShort}</span>
@@ -74,7 +76,7 @@ export function DailyHacksBanner({
               onClick={() =>
                 item.score !== null ? onSelect(item.domain!) : onLookup(item.domain!)
               }
-              className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 hover:bg-muted disabled:opacity-50"
+              className="paper-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-xs px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
             >
               <span className="max-w-[120px] truncate">{item.companyName}</span>
               <span className="font-mono text-[10px] text-cooked">{originShort}</span>

@@ -142,7 +142,7 @@ export function CompanySearch({
             onKeyDown={handleKeyDown}
             placeholder='Search company or domain, e.g. "okta.com" or "OpenAI"'
             autoComplete="off"
-            className="h-12 w-full rounded-xl border border-border bg-card/95 pl-10 pr-11 text-base shadow-xs outline-hidden transition focus:border-foreground/45 focus:ring-3 focus:ring-ember/25"
+            className="paper-well h-12 w-full rounded-sm pl-10 pr-11 text-base outline-hidden transition focus:border-foreground focus:ring-2 focus:ring-ember/30"
           />
           {query.length === 0 && !busy && (
             <kbd
@@ -171,7 +171,7 @@ export function CompanySearch({
               id={listboxId}
               role="listbox"
               aria-label="Matching companies"
-              className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 max-h-[min(22rem,48dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+              className="paper-sheet absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 max-h-[min(22rem,48dvh)] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-sm bg-popover p-1.5"
             >
               {suggestions.map((item, idx) => {
                 const active = idx === activeIdx;
@@ -233,7 +233,7 @@ export function CompanySearch({
         <button
           type="submit"
           disabled={busy || query.trim().length < 2}
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-50"
+          className="paper-btn-ink inline-flex h-12 items-center justify-center gap-2 rounded-sm px-5 font-semibold transition disabled:opacity-50"
         >
           {pendingLive ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -255,7 +255,7 @@ export function CompanySearch({
                 type="button"
                 disabled={busy}
                 onClick={() => choose(item)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
+                className="paper-btn inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium text-foreground transition disabled:opacity-50"
               >
                 <span className="font-mono text-[11px]">{item.domain}</span>
                 {scored && (

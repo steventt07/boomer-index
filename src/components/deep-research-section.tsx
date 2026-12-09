@@ -68,24 +68,25 @@ export function DeepResearchSection({
     <section
       id="deep-research"
       aria-labelledby="deep-research-title"
-      className="jog-card mt-12 scroll-mt-28 rounded-3xl p-5 sm:p-8 md:scroll-mt-24"
+      className="paper-sheet mt-12 scroll-mt-28 rounded-sm p-5 sm:p-8 md:scroll-mt-24"
     >
+      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="jog-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-medium text-ember">
+            <span className="paper-stamp inline-flex items-center gap-1.5 rounded-xs bg-ember/8 px-3 py-1 font-mono text-[11px] font-bold text-ember">
               <Sparkles className="size-3" aria-hidden="true" /> On-Demand Work Credits
             </span>
-            <span className="rounded-full border border-fresh/30 bg-fresh/12 px-3 py-1 font-mono text-[11px] font-semibold text-fresh">
+            <span className="rounded-xs border border-fresh/45 bg-fresh/10 px-3 py-1 font-mono text-[11px] font-semibold text-fresh">
               0 credits for routine tracking
             </span>
-            <span className="hidden rounded-full border border-border bg-secondary/70 px-2.5 py-1 font-mono text-[11px] text-muted-foreground sm:inline-flex">
+            <span className="hidden rounded-xs border border-border bg-background/70 px-2.5 py-1 font-mono text-[11px] text-muted-foreground sm:inline-flex">
               No forced subscription
             </span>
           </div>
           <h2
             id="deep-research-title"
-            className="mt-3 font-display text-2xl font-medium tracking-[-0.02em] sm:text-3xl"
+            className="mt-3 font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl"
           >
             Deep Research &amp; Continuous Monitoring
           </h2>
@@ -100,7 +101,7 @@ export function DeepResearchSection({
           type="button"
           disabled={previewLoading || !previewTarget}
           onClick={() => onPreviewDossier(previewTarget)}
-          className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-background/80 px-4 py-2 text-xs font-semibold text-foreground shadow-xs transition hover:border-ember hover:text-ember disabled:opacity-50 sm:w-auto"
+          className="paper-btn inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold text-foreground transition hover:border-ember disabled:opacity-50 sm:w-auto"
         >
           {previewLoading ? (
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -116,9 +117,9 @@ export function DeepResearchSection({
       </div>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <div className="jog-plan-sage rounded-2xl p-5 sm:p-6">
+        <div className="paper-plan-sage rounded-sm p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-xl font-medium tracking-[-0.015em]">
+            <h3 className="font-display text-xl font-bold tracking-[-0.015em]">
               Custom Monitoring + Monthly Credits
             </h3>
             <span className="font-mono text-xs text-muted-foreground">
@@ -142,16 +143,16 @@ export function DeepResearchSection({
                     setCadence(preset.cadence);
                   }}
                   aria-pressed={active}
-                  className={`min-h-11 rounded-xl border p-2.5 text-left transition ${
+                  className={`min-h-11 rounded-sm p-2.5 text-left transition ${
                     active
-                      ? "border-ember bg-ember/10"
-                      : "border-border bg-card hover:border-foreground/30"
+                      ? "paper-btn border-ember bg-ember/10 ring-1 ring-ember/40"
+                      : "paper-clipping hover:border-foreground/45"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-xs font-semibold text-foreground">{preset.title}</span>
                     {preset.badge && (
-                      <span className="rounded bg-ember px-1.5 py-0.5 font-mono text-[9px] font-semibold text-accent-foreground">
+                      <span className="rounded-xs bg-ember px-1.5 py-0.5 font-mono text-[9px] font-semibold text-accent-foreground">
                         Popular
                       </span>
                     )}
@@ -210,7 +211,7 @@ export function DeepResearchSection({
               <div
                 role="group"
                 aria-label="Monitoring scan cadence"
-                className="mt-2 grid grid-cols-3 gap-1 rounded-full border border-border bg-secondary/80 p-1"
+                className="paper-well mt-2 grid grid-cols-3 gap-1 rounded-sm p-1"
               >
                 {(["weekly", "every_other_day", "daily"] as const).map((key) => {
                   const active = cadence === key;
@@ -223,9 +224,9 @@ export function DeepResearchSection({
                         setSelectedPackId(null);
                         setCadence(key);
                       }}
-                      className={`min-h-9 rounded-full px-2 py-1 text-xs font-semibold transition ${
+                      className={`min-h-9 rounded-xs px-2 py-1 text-xs font-semibold transition ${
                         active
-                          ? "bg-card text-foreground shadow-xs ring-1 ring-border/75"
+                          ? "paper-btn text-foreground"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -239,13 +240,13 @@ export function DeepResearchSection({
 
             <div
               data-testid="live-plan-quote"
-              className="flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+              className="paper-clipping flex flex-col gap-3 rounded-sm p-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                   Live Plan Quote
                 </p>
-                <p className="mt-0.5 font-display text-4xl font-medium tracking-tight text-foreground tabular-nums">
+                <p className="mt-0.5 font-display text-4xl font-black tracking-tight text-foreground tabular-nums">
                   ${quote.monthlyPriceUsd}
                   <span className="ml-1 font-sans text-sm font-normal text-muted-foreground">
                     / month
@@ -263,7 +264,7 @@ export function DeepResearchSection({
                   setSelectedPackId(null);
                   setCheckoutRequested(true);
                 }}
-                className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition hover:opacity-90 sm:w-auto"
+                className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition sm:w-auto"
               >
                 <Zap className="size-3.5" aria-hidden="true" />
                 Start {quote.companyCount}-Co Monitor
@@ -272,9 +273,9 @@ export function DeepResearchSection({
           </div>
         </div>
 
-        <div className="jog-plan-ember flex flex-col justify-between gap-4 rounded-2xl p-5 sm:p-6">
+        <div className="paper-plan-ember flex flex-col justify-between gap-4 rounded-sm p-5 sm:p-6">
           <div>
-            <h3 className="font-display text-xl font-medium tracking-[-0.015em]">
+            <h3 className="font-display text-xl font-bold tracking-[-0.015em]">
               On-Demand Work Credit Packs
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -293,17 +294,17 @@ export function DeepResearchSection({
                       setSelectedPackId(pack.id);
                       setCheckoutRequested(true);
                     }}
-                    className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
+                    className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-sm p-3 text-left transition ${
                       active
-                        ? "border-ember bg-ember/10"
-                        : "border-border bg-card/90 hover:border-foreground/30"
+                        ? "paper-btn border-ember bg-ember/10 ring-1 ring-ember/40"
+                        : "paper-clipping hover:border-foreground/45"
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-foreground">{pack.name}</span>
                         {pack.savingsBadge && (
-                          <span className="rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-fresh">
+                          <span className="rounded-xs border border-fresh/45 bg-fresh/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-fresh">
                             {pack.savingsBadge}
                           </span>
                         )}
@@ -311,7 +312,7 @@ export function DeepResearchSection({
                       <p className="mt-0.5 text-xs text-muted-foreground">{pack.description}</p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <span className="block font-display text-2xl font-medium tracking-tight text-foreground tabular-nums">
+                      <span className="block font-display text-2xl font-extrabold tracking-tight text-foreground tabular-nums">
                         ${pack.priceUsd}
                       </span>
                       <span className="block font-mono text-[10px] text-muted-foreground">
@@ -324,7 +325,7 @@ export function DeepResearchSection({
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-card/90 p-3.5 text-xs">
+          <div className="paper-clipping rounded-sm p-3.5 text-xs">
             <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Work Credit Metering
             </p>
@@ -366,7 +367,7 @@ export function DeepResearchSection({
       </div>
 
       {checkoutRequested && (
-        <div className="mt-5 rounded-xl border border-ember/40 bg-ember/5 p-4">
+        <div className="paper-well mt-5 rounded-sm p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-foreground">
@@ -397,7 +398,7 @@ export function DeepResearchSection({
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Work email (e.g. sec@company.com)"
               aria-label="Work email for Deep Research activation"
-              className="min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm"
+              className="paper-well min-h-11 rounded-sm px-3 py-2 text-base sm:text-sm"
             />
             <input
               type="text"
@@ -407,12 +408,12 @@ export function DeepResearchSection({
                 activeDomain ? `Target domain (${activeDomain})` : "Target domain (e.g. okta.com)"
               }
               aria-label="Target company domain"
-              className="min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm"
+              className="paper-well min-h-11 rounded-sm px-3 py-2 text-base sm:text-sm"
             />
             <button
               type="submit"
               disabled={reserveMutation.isPending}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+              className="paper-btn-ink inline-flex min-h-11 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition disabled:opacity-50"
             >
               {reserveMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
               Reserve &amp; Notify Me

@@ -52,7 +52,7 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label="Color theme"
-      className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary/85 p-0.5 shadow-inner"
+      className="paper-well inline-flex items-center gap-0.5 rounded-sm p-0.5"
     >
       {MODES.map((item) => {
         const { Icon, label } = icons[item];
@@ -66,10 +66,8 @@ export function ThemeToggle() {
             aria-checked={active}
             aria-label={label}
             title={label}
-            className={`inline-flex size-7 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
-              active
-                ? "bg-card text-foreground shadow-xs ring-1 ring-border/75"
-                : "text-muted-foreground hover:text-foreground"
+            className={`inline-flex size-7 items-center justify-center rounded-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+              active ? "paper-btn text-foreground" : "text-muted-foreground hover:text-foreground"
             }`}
           >
             <Icon className="size-3.5" aria-hidden="true" />

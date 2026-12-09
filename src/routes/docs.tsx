@@ -364,12 +364,12 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 px-2.5 pt-[calc(0.55rem+env(safe-area-inset-top))] pb-1 sm:px-4">
-        <div className="jog-nav-pill mx-auto flex max-w-5xl items-center justify-between gap-2 rounded-2xl px-3 py-2 backdrop-blur-md sm:px-4">
+      <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-4">
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="inline-flex items-center gap-2 rounded-lg py-0.5 font-display text-base font-medium tracking-tight text-foreground transition hover:text-ember"
+              className="inline-flex items-center gap-2 rounded-xs py-0.5 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember"
             >
               <img src="/favicon.svg" alt="" width={20} height={20} className="size-5" />
               <span>
@@ -378,14 +378,14 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
             </Link>
             <Link
               to="/"
-              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-xs px-2 py-1 text-xs font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               Leaderboard
             </Link>
             <Link
               to="/compare"
-              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-xs px-2 py-1 text-xs font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
             >
               <ArrowLeftRight className="size-3.5" aria-hidden="true" />
               Compare
@@ -397,7 +397,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
               href="/openapi.json"
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1 rounded-full border border-border bg-card/90 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground sm:inline-flex"
+              className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
             >
               OpenAPI 3.1 <ExternalLink className="size-3" aria-hidden="true" />
             </a>
@@ -405,7 +405,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
               href="/llms.txt"
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1 rounded-full border border-border bg-card/90 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground sm:inline-flex"
+              className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
             >
               llms.txt <ExternalLink className="size-3" aria-hidden="true" />
             </a>
@@ -415,11 +415,12 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
       </header>
 
       <main className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6 sm:py-10">
-        <section className="jog-hero-stage rounded-3xl p-5 sm:p-7">
-          <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-widest text-ember">
+        <section className="paper-frontpage rounded-sm p-5 sm:p-7">
+          <div className="paper-rule-double mb-4" aria-hidden="true" />
+          <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
             <BookOpen className="size-3.5" aria-hidden="true" /> Open-Source Public API &amp; Spec
           </p>
-          <h1 className="mt-1.5 font-display text-2xl font-medium tracking-[-0.02em] sm:text-4xl">
+          <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight sm:text-4xl">
             Developer Docs &amp; <span className="font-mono">{CURRENT_METHOD_VERSION}</span>{" "}
             Methodology
           </h1>
@@ -436,7 +437,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                 value={rawDomain}
                 onChange={(e) => setRawDomain(e.target.value)}
                 placeholder="stripe.com"
-                className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
+                className="paper-well mt-1 h-10 w-full rounded-sm px-3 font-mono text-xs text-foreground focus:border-foreground focus:outline-none"
               />
             </label>
             <label className="text-xs font-medium text-foreground">
@@ -446,7 +447,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                 value={rawCompareDomain}
                 onChange={(e) => setRawCompareDomain(e.target.value)}
                 placeholder="paypal.com"
-                className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
+                className="paper-well mt-1 h-10 w-full rounded-sm px-3 font-mono text-xs text-foreground focus:border-foreground focus:outline-none"
               />
             </label>
           </div>
@@ -456,7 +457,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2
               id="api-explorer-heading"
-              className="font-display text-2xl font-medium tracking-[-0.015em]"
+              className="font-display text-2xl font-bold tracking-[-0.015em]"
             >
               Interactive Endpoint Explorer ({ENDPOINTS.length})
             </h2>
@@ -473,18 +474,18 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
               return (
                 <article
                   key={spec.id}
-                  className="flex flex-col justify-between rounded-xl border border-border bg-card p-4"
+                  className="paper-clipping flex flex-col justify-between rounded-sm p-4"
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded bg-foreground px-2 py-0.5 font-mono text-[10px] font-bold text-background">
+                      <span className="rounded-xs bg-foreground px-2 py-0.5 font-mono text-[10px] font-bold text-background">
                         {spec.method}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        className={`rounded-xs px-2 py-0.5 font-mono text-[10px] font-semibold ${
                           spec.tag === "Passive DNS"
-                            ? "bg-fresh/15 text-fresh"
-                            : "bg-muted text-muted-foreground"
+                            ? "border border-fresh/45 bg-fresh/10 text-fresh"
+                            : "border border-border bg-muted text-muted-foreground"
                         }`}
                       >
                         {spec.tag}
@@ -494,7 +495,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                       {spec.path}
                     </h3>
                     <p className="mt-1 text-xs text-muted-foreground">{spec.summary}</p>
-                    <p className="mt-2 truncate rounded border border-border/70 bg-background px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
+                    <p className="mt-2 truncate rounded-xs border border-border/70 bg-background/70 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
                       {builtPath}
                     </p>
                   </div>
@@ -504,7 +505,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                       type="button"
                       disabled={result?.loading}
                       onClick={() => void runEndpoint(spec)}
-                      className="inline-flex min-h-8 items-center gap-1.5 rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground transition hover:bg-ember disabled:opacity-50"
+                      className="paper-btn-ink inline-flex min-h-8 items-center gap-1.5 rounded-xs px-3 py-1 text-xs font-semibold transition disabled:opacity-50"
                     >
                       {result?.loading ? (
                         <Loader2 className="size-3 animate-spin" aria-hidden="true" />
@@ -516,7 +517,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                     <button
                       type="button"
                       onClick={() => void copyText(`ep-${spec.id}`, fullUrl)}
-                      className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-foreground transition hover:border-ember"
+                      className="paper-btn inline-flex min-h-8 items-center gap-1 rounded-xs px-2.5 py-1 font-mono text-[11px] text-foreground transition hover:border-ember"
                     >
                       {copiedId === `ep-${spec.id}` ? (
                         <Check className="size-3 text-fresh" aria-hidden="true" />
@@ -563,12 +564,13 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
           </div>
         </section>
 
-        <section aria-labelledby="quickstart-heading" className="jog-card rounded-2xl p-5 sm:p-6">
+        <section aria-labelledby="quickstart-heading" className="paper-sheet rounded-sm p-5 sm:p-6">
+          <div className="paper-rule-double mb-4" aria-hidden="true" />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2
                 id="quickstart-heading"
-                className="font-display text-xl font-medium tracking-[-0.015em]"
+                className="font-display text-xl font-bold tracking-[-0.015em]"
               >
                 Quickstart Code Snippets
               </h2>
@@ -576,7 +578,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                 Drop Boomer Index verification into CI pipelines, scripts, or coding agents.
               </p>
             </div>
-            <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-background p-1">
+            <div className="paper-well flex flex-wrap gap-1 rounded-sm p-1">
               {(
                 [
                   ["curl", "cURL"],
@@ -590,9 +592,9 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                   key={lang}
                   type="button"
                   onClick={() => setSnippetLang(lang)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  className={`rounded-xs px-2.5 py-1 text-xs font-semibold transition ${
                     snippetLang === lang
-                      ? "bg-foreground text-background"
+                      ? "paper-btn-ink"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -606,7 +608,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
             <button
               type="button"
               onClick={() => void copyText(`lang-${snippetLang}`, snippets[snippetLang])}
-              className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
+              className="paper-btn absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-xs px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
             >
               {copiedId === `lang-${snippetLang}` ? (
                 <Check className="size-3 text-fresh" aria-hidden="true" />
@@ -615,18 +617,19 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
               )}
               {copiedId === `lang-${snippetLang}` ? "Copied" : "Copy"}
             </button>
-            <pre className="overflow-x-auto rounded-xl border border-border bg-background p-4 pr-24 font-mono text-xs leading-relaxed text-muted-foreground">
+            <pre className="paper-well overflow-x-auto rounded-sm p-4 pr-24 font-mono text-xs leading-relaxed text-muted-foreground">
               {snippets[snippetLang]}
             </pre>
           </div>
         </section>
 
-        <section aria-labelledby="mcp-ref-heading" className="jog-card rounded-2xl p-5 sm:p-6">
+        <section aria-labelledby="mcp-ref-heading" className="paper-sheet rounded-sm p-5 sm:p-6">
+          <div className="paper-rule-double mb-4" aria-hidden="true" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2
                 id="mcp-ref-heading"
-                className="font-display text-xl font-medium tracking-[-0.015em]"
+                className="font-display text-xl font-bold tracking-[-0.015em]"
               >
                 Streamable HTTP MCP Tools ({MCP_TOOLS.length})
               </h2>
@@ -639,10 +642,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {MCP_TOOLS.map((tool) => (
-              <div
-                key={tool.name}
-                className="rounded-xl border border-border bg-background/70 p-3.5"
-              >
+              <div key={tool.name} className="paper-clipping rounded-xs p-3.5">
                 <p className="font-mono text-xs font-bold text-ember">{tool.name}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{tool.description}</p>
               </div>
@@ -652,16 +652,17 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
 
         <section
           aria-labelledby="methodology-spec-heading"
-          className="jog-card rounded-2xl p-5 sm:p-6"
+          className="paper-sheet rounded-sm p-5 sm:p-6"
         >
+          <div className="paper-rule-double mb-4" aria-hidden="true" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-ember">
+              <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
                 <ShieldCheck className="size-3.5" aria-hidden="true" /> Deterministic Scoring Spec
               </p>
               <h2
                 id="methodology-spec-heading"
-                className="mt-1 font-display text-xl font-medium tracking-[-0.015em]"
+                className="mt-1 font-display text-xl font-bold tracking-[-0.015em]"
               >
                 <span className="font-mono">{CURRENT_METHOD_VERSION}</span> Weighting &amp;
                 Guardrails

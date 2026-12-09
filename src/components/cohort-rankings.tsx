@@ -48,7 +48,7 @@ function CoverageCard({
 }) {
   const pct = total > 0 ? Math.round((scored / total) * 100) : 0;
   return (
-    <div className="mt-4 rounded-xl border border-border bg-card p-4">
+    <div className="paper-sheet mt-4 rounded-sm p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <p className="font-display text-xl font-bold tabular-nums">
           {scored} of {total} scored
@@ -62,10 +62,10 @@ function CoverageCard({
           <span className="text-muted-foreground">{pct}%</span>
         </div>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+      <div className="paper-meter-track mt-2 h-2.5 overflow-hidden rounded-xs">
         <div
           data-testid="coverage-progress-bar"
-          className="h-full rounded-full bg-primary transition-[width]"
+          className="h-full rounded-xs bg-primary transition-[width]"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -106,7 +106,7 @@ function StatusFilterGroup({
   ];
   return (
     <div
-      className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1 sm:flex sm:w-auto sm:shrink-0"
+      className="paper-well grid w-full grid-cols-3 gap-1 rounded-sm p-1 sm:flex sm:w-auto sm:shrink-0"
       role="group"
       aria-label={label}
     >
@@ -116,9 +116,9 @@ function StatusFilterGroup({
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`min-h-10 rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
+          className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
             value === option.value
-              ? "bg-primary text-primary-foreground"
+              ? "paper-btn-ink font-semibold"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -235,14 +235,14 @@ function CohortPanel({
                 ? "Filter YC by name, domain, batch (e.g. W20), or #rank…"
                 : "Filter AI labs by name, domain, category, or #rank…"
             }
-            className="h-11 w-full rounded-lg border border-input bg-card pl-3 pr-10 text-base outline-hidden focus:ring-2 focus:ring-ember/40 sm:text-sm"
+            className="paper-well h-11 w-full rounded-sm pl-3 pr-10 text-base outline-hidden focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:text-sm"
           />
           {search.length > 0 && (
             <button
               type="button"
               onClick={() => setSearch("")}
               aria-label="Clear filter"
-              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>
@@ -259,7 +259,7 @@ function CohortPanel({
             label={`Filter ${data.title} status`}
           />
           <div
-            className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1 sm:flex sm:w-auto sm:shrink-0"
+            className="paper-well grid w-full grid-cols-3 gap-1 rounded-sm p-1 sm:flex sm:w-auto sm:shrink-0"
             role="group"
             aria-label={`Sort ${data.title}`}
           >
@@ -269,9 +269,9 @@ function CohortPanel({
                 type="button"
                 aria-pressed={sort === option.value}
                 onClick={() => setSort(option.value)}
-                className={`min-h-10 rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
+                className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
                   sort === option.value
-                    ? "bg-primary text-primary-foreground"
+                    ? "paper-btn-ink font-semibold"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -284,7 +284,7 @@ function CohortPanel({
               type="button"
               onClick={exportCsv}
               aria-label={`Export ${data.title} CSV`}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+              className="paper-btn inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
             >
               <Download className="size-3.5" aria-hidden="true" />
               Export CSV
@@ -294,13 +294,13 @@ function CohortPanel({
       </div>
 
       {basePool.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+        <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
           {statusFilter === "scored"
             ? `None of the ${data.title} cohort has been scored here yet. Pick one below to score it right away.`
             : `Every ${data.title} company is already scored.`}
         </div>
       ) : visible.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+        <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
           <p>No {data.title} companies match your active filters.</p>
           <button
             type="button"
@@ -308,7 +308,7 @@ function CohortPanel({
               setSearch("");
               setActiveBand(null);
             }}
-            className="mt-3 inline-flex min-h-10 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
+            className="paper-btn mt-3 inline-flex min-h-10 items-center rounded-sm px-3 py-1.5 text-xs font-medium text-foreground transition"
           >
             Clear filters
           </button>
@@ -332,7 +332,7 @@ function CohortPanel({
               <button
                 type="button"
                 onClick={() => setExpanded((prev) => !prev)}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+                className="paper-btn inline-flex min-h-11 w-full items-center justify-center rounded-sm px-4 py-2 text-sm font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
               >
                 {expanded ? "Show fewer" : `Show all ${filteredMain.length} companies`}
               </button>
@@ -342,7 +342,7 @@ function CohortPanel({
       )}
 
       {quickLookup.length > 0 && (
-        <div className="mt-6 rounded-xl border border-border bg-card p-4">
+        <div className="paper-sheet mt-6 rounded-sm p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">Not scored yet</h3>
             <p className="text-xs text-muted-foreground">
@@ -356,7 +356,7 @@ function CohortPanel({
                   type="button"
                   disabled={loading}
                   onClick={() => onLookup(row.domain)}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <CompanyLogo src={row.logo} name={row.name} size="sm" />
                   <span>{row.company}</span>
@@ -404,7 +404,7 @@ function CohortRowItem({
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
         aria-label={`${row.company} (${row.meta}), #${displayPos}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
-        className="h-full w-full rounded-xl border border-border bg-card p-3.5 text-left transition hover:border-foreground/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+        className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
@@ -588,14 +588,14 @@ function Fortune500Panel({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter Fortune 500 by name, domain, or #rank…"
-            className="h-11 w-full rounded-lg border border-input bg-card pl-3 pr-10 text-base outline-hidden focus:ring-2 focus:ring-ember/40 sm:text-sm"
+            className="paper-well h-11 w-full rounded-sm pl-3 pr-10 text-base outline-hidden focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:text-sm"
           />
           {search.length > 0 && (
             <button
               type="button"
               onClick={() => setSearch("")}
               aria-label="Clear filter"
-              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>
@@ -612,7 +612,7 @@ function Fortune500Panel({
             label="Filter Fortune 500 status"
           />
           <div
-            className="grid w-full grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1 sm:flex sm:w-auto sm:shrink-0"
+            className="paper-well grid w-full grid-cols-3 gap-1 rounded-sm p-1 sm:flex sm:w-auto sm:shrink-0"
             role="group"
             aria-label="Sort Fortune 500"
           >
@@ -622,9 +622,9 @@ function Fortune500Panel({
                 type="button"
                 aria-pressed={sort === option.value}
                 onClick={() => setSort(option.value)}
-                className={`min-h-10 rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
+                className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
                   sort === option.value
-                    ? "bg-primary text-primary-foreground"
+                    ? "paper-btn-ink font-semibold"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -637,7 +637,7 @@ function Fortune500Panel({
               type="button"
               onClick={exportCsv}
               aria-label="Export Fortune 500 CSV"
-              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+              className="paper-btn inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
             >
               <Download className="size-3.5" aria-hidden="true" />
               Export CSV
@@ -647,12 +647,12 @@ function Fortune500Panel({
       </div>
 
       {basePool.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+        <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
           None of the Fortune 500 has been scored here yet. They get scored a few a day — or look
           one up yourself.
         </div>
       ) : visible.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+        <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
           <p>No Fortune 500 companies match your active filters.</p>
           <button
             type="button"
@@ -660,7 +660,7 @@ function Fortune500Panel({
               setSearch("");
               setActiveBand(null);
             }}
-            className="mt-3 inline-flex min-h-10 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
+            className="paper-btn mt-3 inline-flex min-h-10 items-center rounded-sm px-3 py-1.5 text-xs font-medium text-foreground transition"
           >
             Clear filters
           </button>
@@ -683,7 +683,7 @@ function Fortune500Panel({
               <button
                 type="button"
                 onClick={() => setExpanded((prev) => !prev)}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+                className="paper-btn inline-flex min-h-11 w-full items-center justify-center rounded-sm px-4 py-2 text-sm font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
               >
                 {expanded ? "Show fewer" : `Show all ${filtered.length} companies`}
               </button>
@@ -693,7 +693,7 @@ function Fortune500Panel({
       )}
 
       {quickLookup.length > 0 && (
-        <div className="mt-6 rounded-xl border border-border bg-card p-4">
+        <div className="paper-sheet mt-6 rounded-sm p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">
               Not scored yet matching &ldquo;{search.trim()}&rdquo;
@@ -707,7 +707,7 @@ function Fortune500Panel({
                   type="button"
                   disabled={loading}
                   onClick={() => onLookup(row.domain)}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <span>#{row.rank}</span>
                   <span>{row.company}</span>
@@ -748,7 +748,7 @@ function Fortune500RowItem({
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
         aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
-        className="h-full w-full rounded-xl border border-border bg-card p-3.5 text-left transition hover:border-foreground/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+        className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
@@ -897,10 +897,16 @@ export function CohortRankings({
       className="mt-12 scroll-mt-28 md:scroll-mt-24"
       aria-labelledby={`${baseId}-title`}
     >
+      <div className="paper-rule-double mb-4" aria-hidden="true" />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`${baseId}-title`} className="font-display text-2xl font-bold sm:text-3xl">
-          Company Rankings
-        </h2>
+        <div>
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
+            Section I · Cohort Ledger
+          </p>
+          <h2 id={`${baseId}-title`} className="mt-0.5 font-display text-2xl font-bold sm:text-3xl">
+            Company Rankings
+          </h2>
+        </div>
         <p className="text-xs text-muted-foreground">
           Compare cohort averages across AI labs, YC alumni, and Fortune 500
         </p>
@@ -928,10 +934,8 @@ export function CohortRankings({
               aria-controls={`${baseId}-panel-${item.id}`}
               onClick={() => setTab(item.id)}
               onKeyDown={(event) => handleTabKeyDown(event, idx)}
-              className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-3.5 ${
-                active
-                  ? "border-foreground bg-card shadow-xs"
-                  : "border-border bg-card/60 hover:border-foreground/30 hover:bg-card"
+              className={`paper-clipping flex flex-col justify-between rounded-sm p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-3.5 ${
+                active ? "border-t-2 border-t-foreground shadow-sm" : "opacity-85 hover:opacity-100"
               }`}
             >
               <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
