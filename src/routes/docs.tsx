@@ -364,28 +364,28 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+      <header className="sticky top-0 z-40 px-2.5 pt-[calc(0.55rem+env(safe-area-inset-top))] pb-1 sm:px-4">
+        <div className="jog-nav-pill mx-auto flex max-w-5xl items-center justify-between gap-2 rounded-2xl px-3 py-2 backdrop-blur-md sm:px-4">
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-lg py-1 font-display text-sm font-bold tracking-tight text-foreground transition hover:text-ember"
+              className="inline-flex items-center gap-2 rounded-lg py-0.5 font-display text-base font-medium tracking-tight text-foreground transition hover:text-ember"
             >
-              <img src="/favicon.svg" alt="" width={22} height={22} className="size-5.5" />
+              <img src="/favicon.svg" alt="" width={20} height={20} className="size-5" />
               <span>
                 Boomer <span className="text-ember">Index</span>
               </span>
             </Link>
             <Link
               to="/"
-              className="hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               Leaderboard
             </Link>
             <Link
               to="/compare"
-              className="hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
             >
               <ArrowLeftRight className="size-3.5" aria-hidden="true" />
               Compare
@@ -397,7 +397,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
               href="/openapi.json"
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-ember hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-full border border-border bg-card/90 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground sm:inline-flex"
             >
               OpenAPI 3.1 <ExternalLink className="size-3" aria-hidden="true" />
             </a>
@@ -405,7 +405,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
               href="/llms.txt"
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-ember hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-full border border-border bg-card/90 px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground sm:inline-flex"
             >
               llms.txt <ExternalLink className="size-3" aria-hidden="true" />
             </a>
@@ -415,11 +415,11 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
       </header>
 
       <main className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6 sm:py-10">
-        <section className="rounded-2xl border-2 border-foreground bg-card p-5 sm:p-7">
+        <section className="jog-hero-stage rounded-3xl p-5 sm:p-7">
           <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-widest text-ember">
             <BookOpen className="size-3.5" aria-hidden="true" /> Open-Source Public API &amp; Spec
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-4xl">
+          <h1 className="mt-1.5 font-display text-2xl font-medium tracking-[-0.02em] sm:text-4xl">
             Developer Docs &amp; <span className="font-mono">{CURRENT_METHOD_VERSION}</span>{" "}
             Methodology
           </h1>
@@ -454,7 +454,10 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
 
         <section aria-labelledby="api-explorer-heading" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="api-explorer-heading" className="font-display text-2xl font-bold">
+            <h2
+              id="api-explorer-heading"
+              className="font-display text-2xl font-medium tracking-[-0.015em]"
+            >
               Interactive Endpoint Explorer ({ENDPOINTS.length})
             </h2>
             <p className="font-mono text-xs text-muted-foreground">
@@ -560,13 +563,13 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
           </div>
         </section>
 
-        <section
-          aria-labelledby="quickstart-heading"
-          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
-        >
+        <section aria-labelledby="quickstart-heading" className="jog-card rounded-2xl p-5 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 id="quickstart-heading" className="font-display text-xl font-bold">
+              <h2
+                id="quickstart-heading"
+                className="font-display text-xl font-medium tracking-[-0.015em]"
+              >
                 Quickstart Code Snippets
               </h2>
               <p className="text-xs text-muted-foreground">
@@ -618,13 +621,13 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
           </div>
         </section>
 
-        <section
-          aria-labelledby="mcp-ref-heading"
-          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
-        >
+        <section aria-labelledby="mcp-ref-heading" className="jog-card rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 id="mcp-ref-heading" className="font-display text-xl font-bold">
+              <h2
+                id="mcp-ref-heading"
+                className="font-display text-xl font-medium tracking-[-0.015em]"
+              >
                 Streamable HTTP MCP Tools ({MCP_TOOLS.length})
               </h2>
               <p className="text-xs text-muted-foreground">
@@ -649,14 +652,17 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
 
         <section
           aria-labelledby="methodology-spec-heading"
-          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
+          className="jog-card rounded-2xl p-5 sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-ember">
                 <ShieldCheck className="size-3.5" aria-hidden="true" /> Deterministic Scoring Spec
               </p>
-              <h2 id="methodology-spec-heading" className="mt-1 font-display text-xl font-bold">
+              <h2
+                id="methodology-spec-heading"
+                className="mt-1 font-display text-xl font-medium tracking-[-0.015em]"
+              >
                 <span className="font-mono">{CURRENT_METHOD_VERSION}</span> Weighting &amp;
                 Guardrails
               </h2>

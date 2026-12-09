@@ -68,22 +68,28 @@ export function DeepResearchSection({
     <section
       id="deep-research"
       aria-labelledby="deep-research-title"
-      className="mt-12 scroll-mt-28 rounded-2xl border-2 border-foreground bg-card p-4 sm:p-7 md:scroll-mt-24"
+      className="jog-card mt-12 scroll-mt-28 rounded-3xl p-5 sm:p-8 md:scroll-mt-24"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-ember/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ember">
+            <span className="jog-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-medium text-ember">
               <Sparkles className="size-3" aria-hidden="true" /> On-Demand Work Credits
             </span>
-            <span className="rounded-full border border-fresh/35 bg-fresh/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-fresh">
+            <span className="rounded-full border border-fresh/30 bg-fresh/12 px-3 py-1 font-mono text-[11px] font-semibold text-fresh">
               0 credits for routine tracking
             </span>
+            <span className="hidden rounded-full border border-border bg-secondary/70 px-2.5 py-1 font-mono text-[11px] text-muted-foreground sm:inline-flex">
+              No forced subscription
+            </span>
           </div>
-          <h2 id="deep-research-title" className="mt-2 font-display text-2xl font-bold sm:text-3xl">
+          <h2
+            id="deep-research-title"
+            className="mt-3 font-display text-2xl font-medium tracking-[-0.02em] sm:text-3xl"
+          >
             Deep Research &amp; Continuous Monitoring
           </h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
             Routine score tracking, Daily Hacks Radar alerts, and sub-processor breach monitoring
             cost <b className="text-foreground">0 credits</b> on your plan. Spend Work Credits only
             when you launch on-demand Ultra Deep Scans and remediation playbooks.
@@ -94,12 +100,12 @@ export function DeepResearchSection({
           type="button"
           disabled={previewLoading || !previewTarget}
           onClick={() => onPreviewDossier(previewTarget)}
-          className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-ember/40 bg-ember/10 px-4 py-2 text-xs font-semibold text-ember transition hover:bg-ember hover:text-accent-foreground disabled:opacity-50 sm:w-auto"
+          className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-background/80 px-4 py-2 text-xs font-semibold text-foreground shadow-xs transition hover:border-ember hover:text-ember disabled:opacity-50 sm:w-auto"
         >
           {previewLoading ? (
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
           ) : (
-            <Sparkles className="size-3.5" aria-hidden="true" />
+            <Sparkles className="size-3.5 text-ember" aria-hidden="true" />
           )}
           {activeCompanyName
             ? `Preview ${activeCompanyName} Dossier`
@@ -110,9 +116,11 @@ export function DeepResearchSection({
       </div>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <div className="rounded-xl border border-border bg-background/70 p-4 sm:p-5">
+        <div className="jog-plan-sage rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-lg font-bold">Custom Monitoring + Monthly Credits</h3>
+            <h3 className="font-display text-xl font-medium tracking-[-0.015em]">
+              Custom Monitoring + Monthly Credits
+            </h3>
             <span className="font-mono text-xs text-muted-foreground">
               Pick preset or dial exact size
             </span>
@@ -202,7 +210,7 @@ export function DeepResearchSection({
               <div
                 role="group"
                 aria-label="Monitoring scan cadence"
-                className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-card p-1"
+                className="mt-2 grid grid-cols-3 gap-1 rounded-full border border-border bg-secondary/80 p-1"
               >
                 {(["weekly", "every_other_day", "daily"] as const).map((key) => {
                   const active = cadence === key;
@@ -215,9 +223,9 @@ export function DeepResearchSection({
                         setSelectedPackId(null);
                         setCadence(key);
                       }}
-                      className={`min-h-10 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                      className={`min-h-9 rounded-full px-2 py-1 text-xs font-semibold transition ${
                         active
-                          ? "bg-primary text-primary-foreground"
+                          ? "bg-card text-foreground shadow-xs ring-1 ring-border/75"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -231,15 +239,17 @@ export function DeepResearchSection({
 
             <div
               data-testid="live-plan-quote"
-              className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 rounded-xl border border-border bg-card/90 p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
             >
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                   Live Plan Quote
                 </p>
-                <p className="mt-0.5 font-display text-3xl font-bold text-foreground tabular-nums">
+                <p className="mt-0.5 font-display text-4xl font-medium tracking-tight text-foreground tabular-nums">
                   ${quote.monthlyPriceUsd}
-                  <span className="ml-1 text-sm font-normal text-muted-foreground">/ month</span>
+                  <span className="ml-1 font-sans text-sm font-normal text-muted-foreground">
+                    / month
+                  </span>
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   Includes <b className="text-foreground">{quote.monthlyCredits} Work Credits/mo</b>{" "}
@@ -253,7 +263,7 @@ export function DeepResearchSection({
                   setSelectedPackId(null);
                   setCheckoutRequested(true);
                 }}
-                className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember sm:w-auto"
+                className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition hover:opacity-90 sm:w-auto"
               >
                 <Zap className="size-3.5" aria-hidden="true" />
                 Start {quote.companyCount}-Co Monitor
@@ -262,9 +272,11 @@ export function DeepResearchSection({
           </div>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-background/70 p-4 sm:p-5">
+        <div className="jog-plan-ember flex flex-col justify-between gap-4 rounded-2xl p-5 sm:p-6">
           <div>
-            <h3 className="font-display text-lg font-bold">On-Demand Work Credit Packs</h3>
+            <h3 className="font-display text-xl font-medium tracking-[-0.015em]">
+              On-Demand Work Credit Packs
+            </h3>
             <p className="mt-1 text-xs text-muted-foreground">
               Need just an audit? Buy non-expiring Work Credits on demand — no recurring
               subscription required.
@@ -284,7 +296,7 @@ export function DeepResearchSection({
                     className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
                       active
                         ? "border-ember bg-ember/10"
-                        : "border-border bg-card hover:border-foreground/30"
+                        : "border-border bg-card/90 hover:border-foreground/30"
                     }`}
                   >
                     <div className="min-w-0">
@@ -299,7 +311,7 @@ export function DeepResearchSection({
                       <p className="mt-0.5 text-xs text-muted-foreground">{pack.description}</p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <span className="block font-display text-xl font-bold text-foreground tabular-nums">
+                      <span className="block font-display text-2xl font-medium tracking-tight text-foreground tabular-nums">
                         ${pack.priceUsd}
                       </span>
                       <span className="block font-mono text-[10px] text-muted-foreground">
@@ -312,7 +324,7 @@ export function DeepResearchSection({
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-card p-3.5 text-xs">
+          <div className="rounded-xl border border-border bg-card/90 p-3.5 text-xs">
             <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Work Credit Metering
             </p>

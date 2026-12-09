@@ -254,7 +254,7 @@ export function DeveloperEcosystemSection({
       aria-labelledby="developers-title"
       className="mx-auto mt-12 max-w-5xl scroll-mt-24 px-5"
     >
-      <div className="rounded-2xl border-2 border-border bg-card p-5 shadow-xs sm:p-7">
+      <div className="jog-card rounded-3xl p-5 sm:p-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-widest text-ember">
@@ -262,7 +262,7 @@ export function DeveloperEcosystemSection({
             </p>
             <h2
               id="developers-title"
-              className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl"
+              className="mt-1 font-display text-2xl font-medium tracking-[-0.02em] sm:text-3xl"
             >
               Stack Auditor, CI Gate &amp; MCP Studio
             </h2>
@@ -489,7 +489,7 @@ export function DeveloperEcosystemSection({
                       <XCircle className="mt-0.5 size-5 shrink-0 text-cooked" aria-hidden="true" />
                     )}
                     <div>
-                      <p className="font-display text-base font-bold text-foreground">
+                      <p className="font-display text-base font-medium tracking-[-0.01em] text-foreground">
                         {auditData.overallPass ? "Stack Policy Passed" : "Stack Policy Failed"} ·{" "}
                         {auditData.passCount}/{auditData.requestedCount} passed
                       </p>

@@ -142,7 +142,7 @@ export function CompanySearch({
             onKeyDown={handleKeyDown}
             placeholder='Search company or domain, e.g. "okta.com" or "OpenAI"'
             autoComplete="off"
-            className="h-12 w-full rounded-xl border-2 border-foreground bg-card pl-10 pr-11 text-base shadow-xs outline-hidden transition focus:ring-3 focus:ring-ember/40"
+            className="h-12 w-full rounded-xl border border-border bg-card/95 pl-10 pr-11 text-base shadow-xs outline-hidden transition focus:border-foreground/45 focus:ring-3 focus:ring-ember/25"
           />
           {query.length === 0 && !busy && (
             <kbd
@@ -233,7 +233,7 @@ export function CompanySearch({
         <button
           type="submit"
           disabled={busy || query.trim().length < 2}
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-xs transition hover:bg-ember disabled:opacity-50"
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-50"
         >
           {pendingLive ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />

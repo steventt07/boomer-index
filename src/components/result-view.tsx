@@ -132,7 +132,7 @@ export function ResultView({
 
       <div
         ref={heroRef}
-        className="relative overflow-hidden rounded-2xl border-2 border-foreground bg-card p-4 pt-5 sm:p-8 sm:pt-9"
+        className="jog-card relative overflow-hidden rounded-3xl p-4 pt-5 sm:p-8 sm:pt-9"
       >
         {heroTone && (
           <>
@@ -154,7 +154,7 @@ export function ResultView({
           <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-12 sm:gap-4 sm:pr-0">
             <CompanyLogo src={r.company.logo} name={r.company.name} size="xl" eager />
             <div className="min-w-0">
-              <h2 className="break-words font-display text-2xl font-bold sm:truncate sm:text-3xl">
+              <h2 className="break-words font-display text-2xl font-medium tracking-[-0.02em] sm:truncate sm:text-4xl">
                 {r.company.name}
               </h2>
               <p className="break-all font-mono text-sm text-muted-foreground sm:truncate">
@@ -253,13 +253,13 @@ export function ResultView({
 
         <div className="mt-5 text-center sm:mt-8">
           {!level || r.score === null ? (
-            <p className="mx-auto max-w-md font-display text-2xl font-bold">
+            <p className="mx-auto max-w-md font-display text-2xl font-medium tracking-[-0.015em]">
               Incomplete — not enough public security data to score
             </p>
           ) : (
             <>
               <div
-                className="font-display text-[4.75rem] leading-none font-bold tabular-nums sm:text-[7.5rem]"
+                className="font-display text-[4.75rem] leading-none font-medium tracking-[-0.03em] tabular-nums sm:text-[7.5rem]"
                 style={{ color: heat(r.score) }}
               >
                 {r.score}
@@ -461,7 +461,7 @@ export function ResultView({
                   {playbook.actions.length} Fix{playbook.actions.length === 1 ? "" : "es"} found
                 </span>
               </div>
-              <p className="mt-1.5 font-display text-lg font-bold text-foreground">
+              <p className="mt-1.5 font-display text-lg font-medium tracking-[-0.015em] text-foreground">
                 {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
                   ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}/100)`
                   : `Score remediation roadmap for ${r.company.name}`}
@@ -513,7 +513,7 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0">
-          <h3 className="font-display text-xl font-bold">{m.name}</h3>
+          <h3 className="font-display text-xl font-medium tracking-[-0.015em]">{m.name}</h3>
           <p className="font-mono text-xs text-muted-foreground">
             weight {fmtW(m.usedWeight)}
             {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}

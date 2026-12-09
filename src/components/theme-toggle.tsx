@@ -50,9 +50,9 @@ export function ThemeToggle() {
 
   return (
     <div
-      role="group"
+      role="radiogroup"
       aria-label="Color theme"
-      className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5"
+      className="inline-flex items-center gap-0.5 rounded-full border border-border bg-secondary/85 p-0.5 shadow-inner"
     >
       {MODES.map((item) => {
         const { Icon, label } = icons[item];
@@ -61,13 +61,14 @@ export function ThemeToggle() {
           <button
             key={item}
             type="button"
+            role="radio"
             onClick={() => setThemeMode(item)}
-            aria-pressed={active}
+            aria-checked={active}
             aria-label={label}
             title={label}
-            className={`inline-flex size-8 items-center justify-center rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+            className={`inline-flex size-7 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
               active
-                ? "bg-primary text-primary-foreground"
+                ? "bg-card text-foreground shadow-xs ring-1 ring-border/75"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >

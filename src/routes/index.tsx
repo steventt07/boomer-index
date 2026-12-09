@@ -398,68 +398,67 @@ function Index() {
         }}
       />
 
-      <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-6 pb-14 sm:px-6 sm:pt-14 sm:pb-20">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80"
-          style={{ background: "var(--hero-glow)" }}
-        />
+      <main className="relative flex-1 mx-auto w-full max-w-4xl px-4 pt-4 pb-14 sm:px-6 sm:pt-8 sm:pb-20">
+        <div className="jog-hero-stage relative overflow-hidden rounded-3xl px-4 py-7 sm:px-10 sm:py-11">
+          <header className="text-center">
+            <img
+              src="/favicon.svg"
+              alt=""
+              width={48}
+              height={48}
+              className="mx-auto mb-3 size-10 sm:mb-4 sm:size-12"
+            />
+            <div className="jog-glass-pill mx-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium text-foreground/90">
+              <span className="size-1.5 rounded-full bg-ember" aria-hidden="true" />
+              <span className="font-mono text-[11px] font-semibold">{CURRENT_METHOD_VERSION}</span>
+              <span className="text-muted-foreground">·</span>
+              <span>In an era of mass breaches</span>
+            </div>
+            <h1 className="mt-4 font-display text-4xl leading-[1.04] font-medium tracking-[-0.025em] text-foreground sm:mt-5 sm:text-6xl">
+              Boomer <span className="text-ember">Index</span>
+            </h1>
+            <p className="mx-auto mt-3 max-w-xl text-[15px] text-muted-foreground sm:mt-4 sm:text-lg">
+              How cooked is their stack? Public signals, real sources.
+            </p>
+            <div className="mx-auto mt-5 max-w-xl sm:mt-7">
+              <CookedScale />
+            </div>
+          </header>
 
-        <header className="text-center">
-          <img
-            src="/favicon.svg"
-            alt=""
-            width={52}
-            height={52}
-            className="mx-auto mb-2.5 size-10 sm:mb-3.5 sm:size-13"
+          <CompanySearch
+            query={query}
+            onQueryChange={setQuery}
+            onSubmitQuery={lookupCompany}
+            onSelectCached={openCached}
+            busy={busy}
+            pendingLive={m.isPending}
+            searchIndex={searchIndex}
+            recentSearches={recentSearches}
+            onClearRecent={() => {
+              clearRecentSearches();
+              setRecentSearches([]);
+            }}
+            inputRef={searchInputRef}
           />
-          <p className="font-mono text-xs uppercase tracking-[0.25em] text-muted-foreground">
-            In an era of mass breaches
-          </p>
-          <h1 className="mt-2.5 font-display text-4xl leading-[1.05] font-bold tracking-tight text-foreground sm:mt-3 sm:text-7xl">
-            Boomer <span className="text-ember">Index</span>
-          </h1>
-          <p className="mt-2.5 text-[15px] text-muted-foreground sm:mt-3.5 sm:text-lg">
-            How cooked is their stack? Public signals, real sources.
-          </p>
-          <div className="mx-auto mt-5 max-w-xl sm:mt-7">
-            <CookedScale />
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-center font-mono text-[11px] tabular-nums">
+            <span className="inline-flex items-center rounded-full border border-fresh/30 bg-fresh/12 px-2.5 py-1 font-semibold text-fresh">
+              {totalScoredCompanies} scored companies
+            </span>
+            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+              {cohorts.aiLabs.coverage.scored}/{cohorts.aiLabs.coverage.total} AI Labs
+            </span>
+            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+              {cohorts.yc.coverage.scored}/{cohorts.yc.coverage.total} YC
+            </span>
+            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+              {fortune500.coverage.scored}/{fortune500.coverage.total} Fortune 500
+            </span>
+            <span className="inline-flex items-center rounded-full border border-border/80 bg-card/85 px-2.5 py-1 text-muted-foreground">
+              100% public sources
+            </span>
           </div>
-        </header>
-
-        <CompanySearch
-          query={query}
-          onQueryChange={setQuery}
-          onSubmitQuery={lookupCompany}
-          onSelectCached={openCached}
-          busy={busy}
-          pendingLive={m.isPending}
-          searchIndex={searchIndex}
-          recentSearches={recentSearches}
-          onClearRecent={() => {
-            clearRecentSearches();
-            setRecentSearches([]);
-          }}
-          inputRef={searchInputRef}
-        />
-
-        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center font-mono text-[11px] text-muted-foreground tabular-nums">
-          <span>{totalScoredCompanies} scored companies</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {cohorts.aiLabs.coverage.scored}/{cohorts.aiLabs.coverage.total} AI Labs
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {cohorts.yc.coverage.scored}/{cohorts.yc.coverage.total} YC
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {fortune500.coverage.scored}/{fortune500.coverage.total} Fortune 500
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>100% public sources</span>
-        </p>
+        </div>
 
         <DailyHacksBanner
           items={feed.items}
@@ -772,13 +771,13 @@ function SecuritySummaryCard() {
 
   return (
     <section
-      className="mt-4 rounded-xl border-2 border-foreground bg-card p-4 sm:p-5"
+      className="jog-card mt-4 rounded-2xl p-4 sm:p-6"
       aria-labelledby="f500-summary-title"
       aria-busy={m.isPending}
     >
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
-          <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-bold">
+          <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-medium tracking-[-0.015em]">
             <Sparkles className="size-4 shrink-0 text-ember" aria-hidden="true" /> What the security
             signals say
           </h3>

@@ -96,15 +96,12 @@ export function CompareView({
 
   if (!secondary) {
     return (
-      <section
-        aria-label="Compare companies"
-        className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8"
-      >
+      <section aria-label="Compare companies" className="jog-card rounded-3xl p-4 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <CompanyLogo src={primary.company.logo} name={primary.company.name} size="lg" />
             <div>
-              <h2 className="font-display text-2xl font-bold">
+              <h2 className="font-display text-2xl font-medium tracking-[-0.015em]">
                 Compare {primary.company.name} against…
               </h2>
               <p className="text-xs text-muted-foreground">
@@ -225,10 +222,7 @@ export function CompareView({
   const bothHaveBreakdown = primarySecBreakdown.length > 0 && secondarySecBreakdown.length > 0;
 
   return (
-    <section
-      aria-label="Side-by-side comparison"
-      className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8"
-    >
+    <section aria-label="Side-by-side comparison" className="jog-card rounded-3xl p-4 sm:p-8">
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -296,7 +290,7 @@ export function CompareView({
               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                 <CompanyLogo src={company.company.logo} name={company.company.name} size="lg" />
                 <div className="min-w-0">
-                  <h2 className="truncate font-display text-sm font-bold sm:text-lg">
+                  <h2 className="truncate font-display text-sm font-medium tracking-[-0.015em] sm:text-lg">
                     {company.company.name}
                   </h2>
                   <p className="truncate font-mono text-[11px] text-muted-foreground sm:text-xs">
@@ -329,7 +323,9 @@ export function CompareView({
       </div>
 
       <div className="mt-6 space-y-3">
-        <h3 className="font-display text-base font-bold">6-pillar breakdown (lower = fresher)</h3>
+        <h3 className="font-display text-base font-medium tracking-[-0.01em]">
+          6-pillar breakdown (lower = fresher)
+        </h3>
         {METRIC_ORDER.map((key) => {
           const left = primary.metrics.find((m) => m.key === key);
           const right = secondary.metrics.find((m) => m.key === key);
@@ -388,7 +384,7 @@ export function CompareView({
 
       {bothHaveBreakdown && (
         <div className="mt-6 space-y-2.5">
-          <h3 className="font-display text-base font-bold">
+          <h3 className="font-display text-base font-medium tracking-[-0.01em]">
             Security sub-pillars (points contributed to 0–100 penalty)
           </h3>
           <div className="grid gap-2.5 sm:grid-cols-2">

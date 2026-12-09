@@ -160,28 +160,28 @@ function ComparePage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+      <header className="sticky top-0 z-40 px-2.5 pt-[calc(0.55rem+env(safe-area-inset-top))] pb-1 sm:px-4">
+        <div className="jog-nav-pill mx-auto flex max-w-5xl items-center justify-between gap-2 rounded-2xl px-3 py-2 backdrop-blur-md sm:px-4">
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-lg py-1 font-display text-sm font-bold tracking-tight text-foreground transition hover:text-ember"
+              className="inline-flex items-center gap-2 rounded-lg py-0.5 font-display text-base font-medium tracking-tight text-foreground transition hover:text-ember"
             >
-              <img src="/favicon.svg" alt="" width={22} height={22} className="size-5.5" />
+              <img src="/favicon.svg" alt="" width={20} height={20} className="size-5" />
               <span>
                 Boomer <span className="text-ember">Index</span>
               </span>
             </Link>
             <Link
               to="/"
-              className="hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               All rankings
             </Link>
             <Link
               to="/docs"
-              className="hidden items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex"
+              className="hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground sm:inline-flex"
             >
               <Code2 className="size-3.5" aria-hidden="true" />
               API Docs
@@ -192,11 +192,11 @@ function ComparePage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-        <section className="rounded-2xl border-2 border-foreground bg-card p-5 sm:p-7">
+        <section className="jog-hero-stage rounded-3xl p-5 sm:p-7">
           <p className="font-mono text-xs font-semibold uppercase tracking-widest text-ember">
             Head-to-Head Risk Comparison
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="mt-1.5 font-display text-2xl font-medium tracking-[-0.02em] sm:text-3xl">
             Compare Two Companies Side by Side
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -290,7 +290,7 @@ function ComparePage() {
             </p>
           </section>
         ) : bothCached && resultA && resultB ? (
-          <section className="space-y-6 rounded-2xl border-2 border-foreground bg-card p-5 sm:p-7">
+          <section className="jog-card space-y-6 rounded-3xl p-5 sm:p-7">
             <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -353,7 +353,7 @@ function ComparePage() {
                         size="lg"
                       />
                       <div className="min-w-0">
-                        <h2 className="truncate font-display text-lg font-bold">
+                        <h2 className="truncate font-display text-lg font-medium tracking-[-0.015em]">
                           {company.company.name}
                         </h2>
                         <p className="truncate font-mono text-xs text-muted-foreground">
@@ -385,7 +385,7 @@ function ComparePage() {
             </div>
 
             <div className="space-y-3">
-              <h2 className="font-display text-lg font-bold">
+              <h2 className="font-display text-lg font-medium tracking-[-0.015em]">
                 6-pillar breakdown (lower = fresher)
               </h2>
               {METRIC_ORDER.map((key) => {
@@ -448,7 +448,7 @@ function ComparePage() {
 
             {bothHaveSecBreakdown && (
               <div className="space-y-2.5">
-                <h2 className="font-display text-lg font-bold">
+                <h2 className="font-display text-lg font-medium tracking-[-0.015em]">
                   Security sub-pillars (0–100 penalty breakdown)
                 </h2>
                 <div className="grid gap-2.5 sm:grid-cols-2">
@@ -499,14 +499,11 @@ function ComparePage() {
             ].map(
               ({ domain, result }) =>
                 domain && (
-                  <div
-                    key={domain}
-                    className="rounded-2xl border border-border bg-card p-5 text-left"
-                  >
+                  <div key={domain} className="jog-card rounded-2xl p-5 text-left">
                     <p className="font-mono text-xs text-muted-foreground">{domain}</p>
                     {result ? (
                       <div className="mt-2 space-y-2">
-                        <p className="font-display text-xl font-bold">
+                        <p className="font-display text-xl font-medium tracking-[-0.015em]">
                           {result.company.name}:{" "}
                           {result.score !== null && !result.incomplete
                             ? `${result.score}/100`
