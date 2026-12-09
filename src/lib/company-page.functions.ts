@@ -41,20 +41,16 @@ export const getCompanyPageData = createServerFn({ method: "GET" })
       };
     }
 
-    const [{ readCachedLookup }, { readSubprocessors }, { readVendorBlastRadius }] =
-      await Promise.all([
-        import("./leaderboard.server"),
-        import("./subprocessors.server"),
-        import("./supply-chain.server"),
-      ]);
+    const [{ getCachedCompanyLookup, getCachedSubprocessors }, { readVendorBlastRadius }] =
+      await Promise.all([import("./cached-reads.server"), import("./supply-chain.server")]);
 
     const [lookup, subprocessors, blastRadius] = await Promise.all([
-      readCachedLookup(cleanDomain).catch((): CachedLookupResponse => ({
+      getCachedCompanyLookup(cleanDomain).catch((): CachedLookupResponse => ({
         ok: false,
         code: "not_found",
         message: "Cached lookup unavailable right now.",
       })),
-      readSubprocessors(cleanDomain).catch(() => null),
+      getCachedSubprocessors(cleanDomain).catch(() => null),
       readVendorBlastRadius(cleanDomain, 4).catch(() => null),
     ]);
 

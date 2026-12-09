@@ -1,5 +1,6 @@
 import { companyCohortBadges } from "./company-badges";
 import type { BoomerResult } from "./scoring";
+import { KeyedTtlCache } from "./server-cache";
 import { flagVendorFromResult } from "./subprocessors";
 import {
   buildSupplyChainGraph,
@@ -16,19 +17,21 @@ import {
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 
 const CACHE_TTL_MS = 60_000;
+const STALE_TTL_MS = 15 * 60_000;
 const PAGE_SIZE = 1000;
 
-let cachedGraph: {
-  graph: SupplyChainGraph;
-  builtAt: number;
-  companies: SupplyChainCompanyInput[];
-  edges: SupplyChainEdgeInput[];
-} | null = null;
-let inFlightGraph: Promise<{
+type SupplyChainSnapshot = {
   graph: SupplyChainGraph;
   companies: SupplyChainCompanyInput[];
   edges: SupplyChainEdgeInput[];
-} | null> | null = null;
+};
+
+const snapshotCache = new KeyedTtlCache<SupplyChainSnapshot>({
+  scope: "supply-chain",
+  ttlMs: CACHE_TTL_MS,
+  staleTtlMs: STALE_TTL_MS,
+  maxEntries: 1,
+});
 
 async function admin(): Promise<AdminClient> {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
@@ -65,94 +68,96 @@ export async function loadSupplyChainInputsFromDb(
   db: AdminClient,
   now = Date.now(),
 ): Promise<{ companies: SupplyChainCompanyInput[]; edges: SupplyChainEdgeInput[] } | null> {
-  const companies: SupplyChainCompanyInput[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const page = await db
-      .from("lookups")
-      .select("domain, name, logo, score, incomplete, result")
-      .order("domain")
-      .range(from, from + PAGE_SIZE - 1);
-    if (page.error) return null;
-    for (const row of page.data ?? []) {
-      const saved = parseSavedResult(row.result);
-      const flagged = flagVendorFromResult(saved, now);
-      companies.push({
-        domain: row.domain,
-        name: row.name?.trim() || row.domain,
-        logo: row.logo ?? null,
-        score: row.score ?? null,
-        incomplete: Boolean(row.incomplete),
-        breached: isResultBreached(saved, flagged.recentBreach),
-        cohorts: cohortShortLabels(row.domain),
-      });
-    }
-    if ((page.data?.length ?? 0) < PAGE_SIZE) break;
-  }
-
-  const edges: SupplyChainEdgeInput[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const page = await db
-      .from("subprocessor_lists")
-      .select("domain, vendors")
-      .eq("status", "found")
-      .order("domain")
-      .range(from, from + PAGE_SIZE - 1);
-    if (page.error) return null;
-    for (const row of page.data ?? []) {
-      const rawVendors = Array.isArray(row.vendors) ? row.vendors : [];
-      const vendors: SupplyChainEdgeInput["vendors"] = [];
-      for (const v of rawVendors) {
-        const obj = asObject(v);
-        const name = typeof obj?.["name"] === "string" ? obj["name"].trim() : "";
-        const key = typeof obj?.["key"] === "string" ? obj["key"].trim() : name;
-        const purpose =
-          typeof obj?.["purpose"] === "string" && obj["purpose"].trim()
-            ? obj["purpose"].trim()
-            : undefined;
-        if (!name || !key) continue;
-        vendors.push({
-          name,
-          key,
-          ...(purpose ? { purpose } : {}),
+  const loadCompanies = async (): Promise<SupplyChainCompanyInput[] | null> => {
+    const companies: SupplyChainCompanyInput[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const page = await db
+        .from("lookups")
+        .select("domain, name, logo, score, incomplete, result")
+        .order("domain")
+        .range(from, from + PAGE_SIZE - 1);
+      if (page.error) return null;
+      for (const row of page.data ?? []) {
+        const saved = parseSavedResult(row.result);
+        const flagged = flagVendorFromResult(saved, now);
+        companies.push({
+          domain: row.domain,
+          name: row.name?.trim() || row.domain,
+          logo: row.logo ?? null,
+          score: row.score ?? null,
+          incomplete: Boolean(row.incomplete),
+          breached: isResultBreached(saved, flagged.recentBreach),
+          cohorts: cohortShortLabels(row.domain),
         });
       }
-      if (vendors.length > 0) {
-        edges.push({ consumerDomain: row.domain, vendors });
-      }
+      if ((page.data?.length ?? 0) < PAGE_SIZE) break;
     }
-    if ((page.data?.length ?? 0) < PAGE_SIZE) break;
-  }
+    return companies;
+  };
 
+  const loadEdges = async (): Promise<SupplyChainEdgeInput[] | null> => {
+    const edges: SupplyChainEdgeInput[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const page = await db
+        .from("subprocessor_lists")
+        .select("domain, vendors")
+        .eq("status", "found")
+        .order("domain")
+        .range(from, from + PAGE_SIZE - 1);
+      if (page.error) return null;
+      for (const row of page.data ?? []) {
+        const rawVendors = Array.isArray(row.vendors) ? row.vendors : [];
+        const vendors: SupplyChainEdgeInput["vendors"] = [];
+        for (const v of rawVendors) {
+          const obj = asObject(v);
+          const name = typeof obj?.["name"] === "string" ? obj["name"].trim() : "";
+          const key = typeof obj?.["key"] === "string" ? obj["key"].trim() : name;
+          const purpose =
+            typeof obj?.["purpose"] === "string" && obj["purpose"].trim()
+              ? obj["purpose"].trim()
+              : undefined;
+          if (!name || !key) continue;
+          vendors.push({
+            name,
+            key,
+            ...(purpose ? { purpose } : {}),
+          });
+        }
+        if (vendors.length > 0) {
+          edges.push({ consumerDomain: row.domain, vendors });
+        }
+      }
+      if ((page.data?.length ?? 0) < PAGE_SIZE) break;
+    }
+    return edges;
+  };
+
+  const [companies, edges] = await Promise.all([loadCompanies(), loadEdges()]);
+  if (!companies || !edges) return null;
   return { companies, edges };
 }
 
-async function getSupplyChainSnapshot(now = Date.now()) {
-  if (cachedGraph && now - cachedGraph.builtAt < CACHE_TTL_MS) {
-    return cachedGraph;
-  }
-  if (!inFlightGraph) {
-    inFlightGraph = (async () => {
-      try {
+async function getSupplyChainSnapshot(now = Date.now()): Promise<SupplyChainSnapshot | null> {
+  try {
+    return await snapshotCache.getOrLoad(
+      "snapshot",
+      async () => {
         const db = await admin();
         const inputs = await loadSupplyChainInputsFromDb(db, now);
-        if (!inputs) return null;
-        const graph = buildSupplyChainGraph(inputs.companies, inputs.edges);
-        const snapshot = {
-          graph,
+        if (!inputs) {
+          throw new Error("Supply-chain snapshot unavailable.");
+        }
+        return {
+          graph: buildSupplyChainGraph(inputs.companies, inputs.edges),
           companies: inputs.companies,
           edges: inputs.edges,
-          builtAt: Date.now(),
         };
-        cachedGraph = snapshot;
-        return snapshot;
-      } catch {
-        return null;
-      } finally {
-        inFlightGraph = null;
-      }
-    })();
+      },
+      { now },
+    );
+  } catch {
+    return null;
   }
-  return await inFlightGraph;
 }
 
 export async function readSupplyChainOverview(

@@ -2,10 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { runLookup } from "./boomer.server";
-import { readCachedLookup, readLeaderboard } from "./leaderboard.server";
-import { maintainPublicFeeds, readVulnerabilityFeed } from "./feeds.server";
-import { readFortune500 } from "./fortune500.server";
-import { readAllCohorts } from "./cohorts.server";
+import {
+  getCachedCohorts,
+  getCachedCompanyLookup,
+  getCachedFortune500,
+  getCachedLeaderboard,
+  getCachedVulnerabilityFeed,
+} from "./cached-reads.server";
+import { maintainPublicFeeds } from "./feeds.server";
 import { generateSecuritySummary, readSecuritySummary } from "./security-summary.server";
 import { industryFilterSchema } from "./industry-stats";
 
@@ -20,19 +24,19 @@ export const boomerScore = createServerFn({ method: "POST" })
 
 export const getLeaderboard = createServerFn({ method: "GET" })
   .inputValidator((input) => industryFilterSchema.parse(input))
-  .handler(async ({ data }) => readLeaderboard(data.industry));
+  .handler(async ({ data }) => getCachedLeaderboard(data.industry));
 
 export const getCachedLookup = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ domain: z.string().trim().min(3).max(253) }).parse(d))
-  .handler(async ({ data }) => readCachedLookup(data.domain));
+  .handler(async ({ data }) => getCachedCompanyLookup(data.domain));
 
 export const getVulnerabilityFeed = createServerFn({ method: "GET" })
   .inputValidator((input) => industryFilterSchema.parse(input))
-  .handler(async ({ data }) => readVulnerabilityFeed(data.industry));
+  .handler(async ({ data }) => getCachedVulnerabilityFeed(data.industry));
 
-export const getFortune500 = createServerFn({ method: "GET" }).handler(async () => readFortune500());
+export const getFortune500 = createServerFn({ method: "GET" }).handler(async () => getCachedFortune500());
 
-export const getCohorts = createServerFn({ method: "GET" }).handler(async () => readAllCohorts());
+export const getCohorts = createServerFn({ method: "GET" }).handler(async () => getCachedCohorts());
 
 export const maintainFeeds = createServerFn({ method: "POST" }).handler(async () => maintainPublicFeeds());
 

@@ -102,7 +102,9 @@ export async function readAllCohorts(): Promise<{ aiLabs: CohortData; yc: Cohort
     lookups.filter((row) => !!row.logo && !isBrokenLogoUrl(row.logo)).map((row) => row.domain),
   );
   const missingLogoDomains = [...new Set(allDomains)].filter((domain) => !lookupLogos.has(domain));
-  const brandLogos = await readBrandLogos(missingLogoDomains);
+  const brandLogos = await readBrandLogos(missingLogoDomains).catch(
+    () => new Map<string, string>(),
+  );
 
   return {
     aiLabs: buildCohortData("ai-labs", lookups, queue, brandLogos),

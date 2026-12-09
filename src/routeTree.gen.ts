@@ -20,6 +20,7 @@ import { Route as ApiPublicCompareCardRouteImport } from './routes/api/public/co
 import { Route as ApiPublicFeedDotjsonRouteImport } from './routes/api/public/feed[.]json'
 import { Route as ApiPublicFeedDotxmlRouteImport } from './routes/api/public/feed[.]xml'
 import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedback'
+import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicMcpRouteImport } from './routes/api/public/mcp'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
@@ -85,6 +86,11 @@ const ApiPublicFeedbackRoute = ApiPublicFeedbackRouteImport.update({
   path: '/api/public/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
+  id: '/api/public/health',
+  path: '/api/public/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicMcpRoute = ApiPublicMcpRouteImport.update({
   id: '/api/public/mcp',
   path: '/api/public/mcp',
@@ -145,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
   '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
   '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/api/public/feed.json': typeof ApiPublicFeedDotjsonRoute
   '/api/public/feed.xml': typeof ApiPublicFeedDotxmlRoute
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
@@ -214,6 +223,7 @@ export interface FileRouteTypes {
     | '/api/public/feed.json'
     | '/api/public/feed.xml'
     | '/api/public/feedback'
+    | '/api/public/health'
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/api/public/feed.json'
     | '/api/public/feed.xml'
     | '/api/public/feedback'
+    | '/api/public/health'
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '/api/public/feed.json'
     | '/api/public/feed.xml'
     | '/api/public/feedback'
+    | '/api/public/health'
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
@@ -281,6 +293,7 @@ export interface RootRouteChildren {
   ApiPublicFeedDotjsonRoute: typeof ApiPublicFeedDotjsonRoute
   ApiPublicFeedDotxmlRoute: typeof ApiPublicFeedDotxmlRoute
   ApiPublicFeedbackRoute: typeof ApiPublicFeedbackRoute
+  ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicMcpRoute: typeof ApiPublicMcpRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
@@ -371,6 +384,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/health': {
+      id: '/api/public/health'
+      path: '/api/public/health'
+      fullPath: '/api/public/health'
+      preLoaderRoute: typeof ApiPublicHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mcp': {
       id: '/api/public/mcp'
       path: '/api/public/mcp'
@@ -449,6 +469,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFeedDotjsonRoute: ApiPublicFeedDotjsonRoute,
   ApiPublicFeedDotxmlRoute: ApiPublicFeedDotxmlRoute,
   ApiPublicFeedbackRoute: ApiPublicFeedbackRoute,
+  ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicMcpRoute: ApiPublicMcpRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,

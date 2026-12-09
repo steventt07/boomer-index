@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearAllServerCachesForTest } from "@/lib/server-cache";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
@@ -14,7 +15,7 @@ vi.mock("@/lib/subprocessors.server", () => ({
   pendingSubprocessors: () => ({ status: "pending", sourceUrl: null, fetchedAt: null, summary: null, usedByCount: 0, vendors: [] }),
 }));
 const pending = { status: "pending", sourceUrl: null, fetchedAt: null, summary: null, usedByCount: 0, vendors: [] };
-beforeEach(() => { mocks.read.mockResolvedValue(pending); vi.stubGlobal("fetch", vi.fn(() => { throw new Error("No paid calls in public reads"); })); });
+beforeEach(() => { clearAllServerCachesForTest(); mocks.read.mockResolvedValue(pending); vi.stubGlobal("fetch", vi.fn(() => { throw new Error("No paid calls in public reads"); })); });
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe("public sub-processor function", () => {

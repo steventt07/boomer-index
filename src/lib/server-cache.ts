@@ -1,0 +1,168 @@
+// Bounded in-memory LRU cache with singleflight request coalescing, stale-while-error fallback, and scoped invalidation.
+
+export type ServerCacheScope =
+  "leaderboard" | "feed" | "fortune500" | "cohorts" | "lookup" | "subprocessors" | "supply-chain";
+
+type CacheEntry<V> = {
+  value: V;
+  expiresAt: number;
+  staleUntil: number;
+};
+
+type InFlightEntry<V> = {
+  token: object;
+  promise: Promise<V>;
+};
+
+interface InvalidatableCache {
+  invalidate(key?: string): void;
+  clear(): void;
+}
+
+const cacheRegistry = new Map<ServerCacheScope, Set<InvalidatableCache>>();
+
+function registerCache(scope: ServerCacheScope, instance: InvalidatableCache): void {
+  let set = cacheRegistry.get(scope);
+  if (!set) {
+    set = new Set();
+    cacheRegistry.set(scope, set);
+  }
+  set.add(instance);
+}
+
+export class KeyedTtlCache<V> implements InvalidatableCache {
+  readonly scope: ServerCacheScope;
+  private readonly ttlMs: number;
+  private readonly staleTtlMs: number;
+  private readonly maxEntries: number;
+  private readonly entries = new Map<string, CacheEntry<V>>();
+  private readonly inFlight = new Map<string, InFlightEntry<V>>();
+  private readonly keyGenerations = new Map<string, number>();
+  private generation = 0;
+
+  constructor(opts: {
+    scope: ServerCacheScope;
+    ttlMs: number;
+    staleTtlMs: number;
+    maxEntries?: number;
+  }) {
+    this.scope = opts.scope;
+    this.ttlMs = Math.max(0, opts.ttlMs);
+    this.staleTtlMs = Math.max(this.ttlMs, opts.staleTtlMs);
+    this.maxEntries = Math.max(1, opts.maxEntries ?? 256);
+    registerCache(opts.scope, this);
+  }
+
+  getOrLoad(
+    key: string,
+    loader: () => Promise<V>,
+    opts?: {
+      now?: number;
+      shouldCache?: (value: V) => boolean;
+    },
+  ): Promise<V> {
+    const now = opts?.now ?? Date.now();
+    const hit = this.entries.get(key);
+    if (hit && hit.expiresAt > now) {
+      // Refresh insertion order for true LRU eviction.
+      this.entries.delete(key);
+      this.entries.set(key, hit);
+      return Promise.resolve(hit.value);
+    }
+
+    const active = this.inFlight.get(key);
+    if (active) {
+      return active.promise;
+    }
+
+    const genAtStart = this.generation;
+    const keyGenAtStart = this.keyGenerations.get(key) ?? 0;
+    const token = {};
+
+    const promise = (async (): Promise<V> => {
+      try {
+        const value = await loader();
+        const isCurrentGen =
+          genAtStart === this.generation && keyGenAtStart === (this.keyGenerations.get(key) ?? 0);
+        if (isCurrentGen && (!opts?.shouldCache || opts.shouldCache(value))) {
+          const settleNow = opts?.now ?? Date.now();
+          this.setBounded(key, {
+            value,
+            expiresAt: settleNow + this.ttlMs,
+            staleUntil: settleNow + this.staleTtlMs,
+          });
+        }
+        return value;
+      } catch (error) {
+        const checkNow = opts?.now ?? Date.now();
+        const stale = this.entries.get(key);
+        if (stale && stale.staleUntil > checkNow) {
+          return stale.value;
+        }
+        throw error;
+      } finally {
+        if (this.inFlight.get(key)?.token === token) {
+          this.inFlight.delete(key);
+        }
+      }
+    })();
+
+    this.inFlight.set(key, { token, promise });
+    return promise;
+  }
+
+  private setBounded(key: string, entry: CacheEntry<V>): void {
+    if (this.entries.has(key)) {
+      this.entries.delete(key);
+    } else if (this.entries.size >= this.maxEntries) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.entries.delete(oldestKey);
+      }
+    }
+    this.entries.set(key, entry);
+  }
+
+  invalidate(key?: string): void {
+    if (key !== undefined) {
+      this.entries.delete(key);
+      this.inFlight.delete(key);
+      this.keyGenerations.set(key, (this.keyGenerations.get(key) ?? 0) + 1);
+      return;
+    }
+    this.entries.clear();
+    this.inFlight.clear();
+    this.keyGenerations.clear();
+    this.generation += 1;
+  }
+
+  clear(): void {
+    this.invalidate();
+  }
+
+  size(): number {
+    return this.entries.size;
+  }
+}
+
+export function invalidateServerCaches(opts?: {
+  scopes?: readonly ServerCacheScope[];
+  key?: string;
+}): void {
+  const scopes = opts?.scopes ?? [...cacheRegistry.keys()];
+  for (const scope of scopes) {
+    const caches = cacheRegistry.get(scope);
+    if (!caches) continue;
+    for (const cache of caches) {
+      cache.invalidate(opts?.key);
+    }
+  }
+}
+
+export function clearAllServerCachesForTest(): void {
+  for (const caches of cacheRegistry.values()) {
+    for (const cache of caches) {
+      cache.clear();
+    }
+  }
+}

@@ -9,6 +9,7 @@ import { industryStorage } from "./industry";
 import { inspectLogoSvg, isUsableBrandDomain, rankBrandLogos, type BrandLogoCandidate } from "./logos";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
+import { invalidateServerCaches } from "./server-cache";
 import { extractHibpBreachDate, formatHibpHeadline, isHackNewerThanLookup } from "./daily-hacks";
 import { findHibpBreachesForDomain } from "./daily-hacks.server";
 import { readDomainFeedHacks } from "./feeds.server";
@@ -419,7 +420,11 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       scored_at: result.researchedAt,
       ...industryFields,
     });
-    if (!savedLookup.error) recordScoreHistoryInBackground(result);
+    if (!savedLookup.error) {
+      recordScoreHistoryInBackground(result);
+      invalidateServerCaches({ scopes: ["leaderboard", "feed", "fortune500", "cohorts", "supply-chain"] });
+      invalidateServerCaches({ scopes: ["lookup", "subprocessors"], key: domain });
+    }
     return { ok: true, result };
   } catch (e) {
     console.error("lookup failed", e);

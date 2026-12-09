@@ -255,6 +255,15 @@
         "summary": "Streamable HTTP JSON-RPC 2.0 MCP endpoint",
         "responses": { "200": { "description": "JSON-RPC 2.0 response" } }
       }
+    },
+    "/api/public/health": {
+      "get": {
+        "summary": "Lightweight database readiness and latency check",
+        "responses": {
+          "200": { "description": "Service and database healthy" },
+          "503": { "description": "Database degraded or unreachable" }
+        }
+      }
     }
   }
 }

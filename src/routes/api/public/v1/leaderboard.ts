@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { getCachedLeaderboard } from "@/lib/cached-reads.server";
 import { companyCohortBadges } from "@/lib/company-badges";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { ALL_INDUSTRIES, type IndustryFilter } from "@/lib/industry-stats";
-import { readLeaderboard } from "@/lib/leaderboard.server";
 import { cookedLevel } from "@/lib/levels";
 import { PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
@@ -13,78 +13,89 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
     handlers: {
       OPTIONS: async () => new Response(null, { status: 204, headers: PUBLIC_CORS_HEADERS }),
       GET: async ({ request }) => {
-        const url = new URL(request.url);
-        const industryParam = url.searchParams.get("industry")?.trim() ?? "";
-        const industry = (industryParam || ALL_INDUSTRIES) as IndustryFilter;
-        const rawLimit = Number(url.searchParams.get("limit") ?? "100");
-        const limit = Number.isFinite(rawLimit)
-          ? Math.max(1, Math.min(500, Math.round(rawLimit)))
-          : 100;
+        try {
+          const url = new URL(request.url);
+          const industryParam = url.searchParams.get("industry")?.trim() ?? "";
+          const industry = (industryParam || ALL_INDUSTRIES) as IndustryFilter;
+          const rawLimit = Number(url.searchParams.get("limit") ?? "100");
+          const limit = Number.isFinite(rawLimit)
+            ? Math.max(1, Math.min(500, Math.round(rawLimit)))
+            : 100;
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        let query = supabaseAdmin
-          .from("lookups")
-          .select("domain, name, logo, score, scored_at, industry")
-          .eq("incomplete", false)
-          .not("score", "is", null)
-          .not("scored_at", "is", null)
-          .order("score", { ascending: true })
-          .order("scored_at", { ascending: false })
-          .limit(limit);
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          let query = supabaseAdmin
+            .from("lookups")
+            .select("domain, name, logo, score, scored_at, industry")
+            .eq("incomplete", false)
+            .not("score", "is", null)
+            .not("scored_at", "is", null)
+            .order("score", { ascending: true })
+            .order("scored_at", { ascending: false })
+            .limit(limit);
 
-        if (industry !== ALL_INDUSTRIES) {
-          query =
-            industry === UNCATEGORIZED_LABEL
-              ? query.is("industry", null)
-              : query.eq("industry", industry);
-        }
+          if (industry !== ALL_INDUSTRIES) {
+            query =
+              industry === UNCATEGORIZED_LABEL
+                ? query.is("industry", null)
+                : query.eq("industry", industry);
+          }
 
-        const [rowsRes, board] = await Promise.all([
-          query,
-          readLeaderboard(industry).catch(() => null),
-        ]);
-        if (rowsRes.error) {
+          const [rowsRes, board] = await Promise.all([
+            query,
+            getCachedLeaderboard(industry).catch(() => null),
+          ]);
+          if (rowsRes.error) {
+            return Response.json(
+              { ok: false, code: "db_error", message: "Leaderboard dataset unavailable." },
+              { status: 503, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
+            );
+          }
+
+          const companies = (rowsRes.data ?? [])
+            .filter(
+              (row): row is typeof row & { score: number; scored_at: string } =>
+                typeof row.score === "number" && typeof row.scored_at === "string",
+            )
+            .map((row) => ({
+              domain: row.domain,
+              name: row.name?.trim() || row.domain,
+              logo: row.logo ?? null,
+              score: row.score,
+              verdict: cookedLevel(row.score).name,
+              industry: row.industry ?? null,
+              cohorts: companyCohortBadges(row.domain).map((b) => b.cohort),
+              scoredAt: row.scored_at,
+              reportUrl: `${url.origin}/?company=${encodeURIComponent(row.domain)}`,
+            }));
+
           return Response.json(
-            { ok: false, code: "db_error", message: "Leaderboard dataset unavailable." },
-            { status: 500, headers: PUBLIC_CORS_HEADERS },
+            {
+              ok: true,
+              cached: true,
+              methodVersion: CURRENT_METHOD_VERSION,
+              industry,
+              count: companies.length,
+              companies,
+              industryAverages: board?.industryAverages ?? [],
+            },
+            {
+              status: 200,
+              headers: {
+                ...PUBLIC_CORS_HEADERS,
+                "Cache-Control": "public, max-age=300, s-maxage=1800, stale-while-revalidate=3600",
+              },
+            },
+          );
+        } catch {
+          return Response.json(
+            {
+              ok: false,
+              code: "service_unavailable",
+              message: "Leaderboard dataset is temporarily unavailable.",
+            },
+            { status: 503, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
           );
         }
-
-        const companies = (rowsRes.data ?? [])
-          .filter(
-            (row): row is typeof row & { score: number; scored_at: string } =>
-              typeof row.score === "number" && typeof row.scored_at === "string",
-          )
-          .map((row) => ({
-            domain: row.domain,
-            name: row.name?.trim() || row.domain,
-            logo: row.logo ?? null,
-            score: row.score,
-            verdict: cookedLevel(row.score).name,
-            industry: row.industry ?? null,
-            cohorts: companyCohortBadges(row.domain).map((b) => b.cohort),
-            scoredAt: row.scored_at,
-            reportUrl: `${url.origin}/?company=${encodeURIComponent(row.domain)}`,
-          }));
-
-        return Response.json(
-          {
-            ok: true,
-            cached: true,
-            methodVersion: CURRENT_METHOD_VERSION,
-            industry,
-            count: companies.length,
-            companies,
-            industryAverages: board?.industryAverages ?? [],
-          },
-          {
-            status: 200,
-            headers: {
-              ...PUBLIC_CORS_HEADERS,
-              "Cache-Control": "public, max-age=300, s-maxage=1800",
-            },
-          },
-        );
       },
     },
   },

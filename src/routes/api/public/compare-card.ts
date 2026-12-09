@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { readCachedLookup } from "@/lib/leaderboard.server";
+import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { buildCompareCardSvg, buildUnscoredCompareCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
@@ -30,24 +30,35 @@ export const Route = createFileRoute("/api/public/compare-card")({
           );
         }
 
-        const [lookupA, lookupB] = await Promise.all([
-          readCachedLookup(domainA),
-          readCachedLookup(domainB),
-        ]);
+        try {
+          const [lookupA, lookupB] = await Promise.all([
+            getCachedCompanyLookup(domainA),
+            getCachedCompanyLookup(domainB),
+          ]);
 
-        const svg =
-          lookupA.ok && lookupB.ok
-            ? buildCompareCardSvg(lookupA.result, lookupB.result, { theme })
-            : buildUnscoredCompareCardSvg(domainA, domainB, { theme });
+          const svg =
+            lookupA.ok && lookupB.ok
+              ? buildCompareCardSvg(lookupA.result, lookupB.result, { theme })
+              : buildUnscoredCompareCardSvg(domainA, domainB, { theme });
 
-        return new Response(svg, {
-          status: 200,
-          headers: {
-            ...PUBLIC_CORS_HEADERS,
-            "Content-Type": "image/svg+xml; charset=utf-8",
-            "Cache-Control": "public, max-age=300, s-maxage=3600",
-          },
-        });
+          return new Response(svg, {
+            status: 200,
+            headers: {
+              ...PUBLIC_CORS_HEADERS,
+              "Content-Type": "image/svg+xml; charset=utf-8",
+              "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600",
+            },
+          });
+        } catch {
+          return new Response(buildUnscoredCompareCardSvg(domainA, domainB, { theme }), {
+            status: 503,
+            headers: {
+              ...PUBLIC_CORS_HEADERS,
+              "Content-Type": "image/svg+xml; charset=utf-8",
+              "Cache-Control": "no-store",
+            },
+          });
+        }
       },
     },
   },

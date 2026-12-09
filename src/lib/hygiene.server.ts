@@ -35,9 +35,11 @@ type HygieneCacheEntry = {
 };
 
 const hygieneCache = new Map<string, HygieneCacheEntry>();
+const hygieneInFlight = new Map<string, Promise<LiveHygieneAuditResponse>>();
 
 export function clearLiveHygieneCacheForTest(): void {
   hygieneCache.clear();
+  hygieneInFlight.clear();
 }
 
 async function fetchDohJson(name: string, rrtype: "TXT" | "CAA"): Promise<unknown | null> {
@@ -52,9 +54,15 @@ async function fetchDohJson(name: string, rrtype: "TXT" | "CAA"): Promise<unknow
         headers: { accept: "application/dns-json" },
         signal: AbortSignal.timeout(DOH_TIMEOUT_MS),
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        await res.body?.cancel();
+        continue;
+      }
       const ct = res.headers.get("content-type")?.toLowerCase() ?? "";
-      if (ct && !ct.includes("json")) continue;
+      if (ct && !ct.includes("json")) {
+        await res.body?.cancel();
+        continue;
+      }
       return (await res.json()) as unknown;
     } catch {
       // Try next DoH resolver; total failure falls back to no data.
@@ -84,11 +92,16 @@ async function fetchSecurityTxt(
       signal: AbortSignal.timeout(SECURITY_TXT_TIMEOUT_MS),
     });
     if (res.status === 404 || res.status === 410) {
+      await res.body?.cancel();
       return { status: "missing", expiresAt: null, hasContact: false, hasCanonical: false };
     }
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await res.body?.cancel();
+      return null;
+    }
     const ct = res.headers.get("content-type")?.toLowerCase() ?? "";
     if (ct.includes("application/json")) {
+      await res.body?.cancel();
       return null;
     }
     const text = await res.text();
@@ -149,30 +162,44 @@ export async function runLiveHygieneAudit(
     };
   }
 
-  const records = await fetchHygieneRecords(domain, now);
-  const metric = scoreHygiene(records, domain);
-  const remediations = buildHygieneRemediation(domain, records, now);
-  const audit: LiveHygieneAudit = {
-    domain,
-    cached: false,
-    checkedAt: now.toISOString(),
-    metric,
-    records,
-    remediations,
-  };
-
-  if (!metric.noData) {
-    if (hygieneCache.has(domain)) {
-      hygieneCache.delete(domain);
-    } else if (hygieneCache.size >= MAX_HYGIENE_CACHE) {
-      const oldestKey = hygieneCache.keys().next().value;
-      if (oldestKey) hygieneCache.delete(oldestKey);
-    }
-    hygieneCache.set(domain, {
-      expiresAtMs: nowMs + HYGIENE_CACHE_TTL_MS,
-      audit,
-    });
+  const pending = hygieneInFlight.get(domain);
+  if (pending) {
+    return pending;
   }
 
-  return { ok: true, audit };
+  const job = (async (): Promise<LiveHygieneAuditResponse> => {
+    const records = await fetchHygieneRecords(domain, now);
+    const metric = scoreHygiene(records, domain);
+    const remediations = buildHygieneRemediation(domain, records, now);
+    const audit: LiveHygieneAudit = {
+      domain,
+      cached: false,
+      checkedAt: now.toISOString(),
+      metric,
+      records,
+      remediations,
+    };
+
+    if (!metric.noData) {
+      if (hygieneCache.has(domain)) {
+        hygieneCache.delete(domain);
+      } else if (hygieneCache.size >= MAX_HYGIENE_CACHE) {
+        const oldestKey = hygieneCache.keys().next().value;
+        if (oldestKey) hygieneCache.delete(oldestKey);
+      }
+      hygieneCache.set(domain, {
+        expiresAtMs: nowMs + HYGIENE_CACHE_TTL_MS,
+        audit,
+      });
+    }
+
+    return { ok: true, audit };
+  })().finally(() => {
+    if (hygieneInFlight.get(domain) === job) {
+      hygieneInFlight.delete(domain);
+    }
+  });
+
+  hygieneInFlight.set(domain, job);
+  return job;
 }

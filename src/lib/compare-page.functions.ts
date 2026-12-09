@@ -22,10 +22,10 @@ export const getComparePageData = createServerFn({ method: "GET" })
       return { domainA: null, domainB: null, lookupA: null, lookupB: null };
     }
 
-    const { readCachedLookup } = await import("./leaderboard.server");
+    const { getCachedCompanyLookup } = await import("./cached-reads.server");
     const safeRead = (domain: string | null): Promise<CachedLookupResponse | null> =>
       domain
-        ? readCachedLookup(domain).catch((): CachedLookupResponse => ({
+        ? getCachedCompanyLookup(domain).catch((): CachedLookupResponse => ({
             ok: false,
             code: "not_found",
             message: "Cached lookup unavailable right now.",

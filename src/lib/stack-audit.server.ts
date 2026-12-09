@@ -1,5 +1,6 @@
-import { readCachedLookup } from "./leaderboard.server";
-import { readSubprocessors } from "./subprocessors.server";
+import { readCachedLookupsBatch } from "./leaderboard.server";
+import { readSubprocessorsBatch, type PublicSubprocessors } from "./subprocessors.server";
+import type { BoomerResult } from "./scoring";
 import {
   evaluateStackAudit,
   parseStackAuditPolicy,
@@ -31,19 +32,16 @@ export async function runStackAudit(
   }
 
   const policy = parseStackAuditPolicy(policyParams);
-  const entries: StackAuditEntryInput[] = await Promise.all(
-    domains.map(async (domain) => {
-      const [lookup, subprocessors] = await Promise.all([
-        readCachedLookup(domain).catch(() => null),
-        readSubprocessors(domain).catch(() => null),
-      ]);
-      return {
-        domain,
-        result: lookup && lookup.ok ? lookup.result : null,
-        subprocessors,
-      };
-    }),
-  );
+  const [lookupsMap, subprocessorsMap] = await Promise.all([
+    readCachedLookupsBatch(domains).catch(() => new Map<string, BoomerResult>()),
+    readSubprocessorsBatch(domains).catch(() => new Map<string, PublicSubprocessors>()),
+  ]);
+
+  const entries: StackAuditEntryInput[] = domains.map((domain) => ({
+    domain,
+    result: lookupsMap.get(domain) ?? null,
+    subprocessors: subprocessorsMap.get(domain) ?? null,
+  }));
 
   return {
     ok: true,

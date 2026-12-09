@@ -95,14 +95,14 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
   }
 
   const saved = data.result as unknown as BoomerResult;
-  const fallbackLogos =
-    saved.company && isBrokenLogoUrl(saved.company.logo)
-      ? await readBrandLogos([domain]).catch(() => new Map<string, string>())
-      : new Map<string, string>();
+  const needsFallbackLogo = Boolean(saved.company && isBrokenLogoUrl(saved.company.logo));
+  const [fallbackLogos, hacks] = await Promise.all([
+    needsFallbackLogo ? readBrandLogos([domain]).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
+    readDomainFeedHacks(domain),
+  ]);
   const normalizedCompany = saved.company
     ? { ...saved.company, logo: resolveDisplayLogo(saved.company.logo, fallbackLogos.get(domain)) }
     : saved.company;
-  const hacks = await readDomainFeedHacks(domain);
   const newestPending = hacks.find((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
   const pendingBreachAlert = newestPending
     ? {
@@ -122,4 +122,113 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
       ...(pendingBreachAlert ? { pendingBreachAlert } : {}),
     },
   };
+}
+
+export async function readCachedLookupsBatch(rawDomains: readonly string[]): Promise<Map<string, BoomerResult>> {
+  const uniqueDomains = [
+    ...new Set(
+      rawDomains
+        .map((raw) =>
+          raw
+            .trim()
+            .toLowerCase()
+            .replace(/^[a-z]+:\/\//, "")
+            .replace(/^www\./, "")
+            .split(/[/?#]/)[0] ?? "",
+        )
+        .filter((d) => d.includes(".")),
+    ),
+  ];
+  const out = new Map<string, BoomerResult>();
+  if (!uniqueDomains.length) return out;
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const batches: string[][] = [];
+  for (let i = 0; i < uniqueDomains.length; i += 200) batches.push(uniqueDomains.slice(i, i + 200));
+
+  const savedByDomain = new Map<string, BoomerResult>();
+  const brokenLogoDomains: string[] = [];
+  const lookupPages = await Promise.all(
+    batches.map((batch) => supabaseAdmin.from("lookups").select("domain, result").in("domain", batch)),
+  );
+  for (const page of lookupPages) {
+    if (page.error) {
+      console.error("Batch lookup failed", page.error);
+      throw new Error("Cached lookups are unavailable right now.");
+    }
+    for (const row of page.data ?? []) {
+      const saved = row.result as unknown as BoomerResult | null;
+      if (!saved) continue;
+      savedByDomain.set(row.domain, saved);
+      if (saved.company && isBrokenLogoUrl(saved.company.logo)) {
+        brokenLogoDomains.push(row.domain);
+      }
+    }
+  }
+
+  const foundDomains = [...savedByDomain.keys()];
+  if (!foundDomains.length) return out;
+
+  const cutoff = new Date(Date.now() - 5 * 365 * 86_400_000).toISOString().slice(0, 10);
+  const foundBatches: string[][] = [];
+  for (let i = 0; i < foundDomains.length; i += 200) foundBatches.push(foundDomains.slice(i, i + 200));
+
+  const [brandLogos, hackPages] = await Promise.all([
+    brokenLogoDomains.length
+      ? readBrandLogos(brokenLogoDomains).catch(() => new Map<string, string>())
+      : Promise.resolve(new Map<string, string>()),
+    Promise.all(
+      foundBatches.map((batch) =>
+        supabaseAdmin
+          .from("feed_items")
+          .select("domain, company_name, headline, cve_id, product, published_on, source_url")
+          .in("domain", batch)
+          .eq("source", "news")
+          .gte("published_on", cutoff)
+          .order("published_on", { ascending: false })
+          .limit(batch.length * 20),
+      ),
+    ),
+  ]);
+
+  const hacksByDomain = new Map<string, Array<{ headline: string; published_on: string; source_url: string; product: string | null }>>();
+  for (const page of hackPages) {
+    if (page.error || !Array.isArray(page.data)) continue;
+    for (const row of page.data) {
+      if (!row.domain || row.cve_id !== null) continue;
+      const list = hacksByDomain.get(row.domain) ?? [];
+      list.push({
+        headline: row.headline,
+        published_on: row.published_on,
+        source_url: row.source_url,
+        product: row.product,
+      });
+      hacksByDomain.set(row.domain, list);
+    }
+  }
+
+  for (const [domain, saved] of savedByDomain) {
+    const normalizedCompany = saved.company
+      ? { ...saved.company, logo: resolveDisplayLogo(saved.company.logo, brandLogos.get(domain)) }
+      : saved.company;
+    const hacks = hacksByDomain.get(domain) ?? [];
+    const newestPending = hacks.find((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
+    const pendingBreachAlert = newestPending
+      ? {
+          headline: newestPending.headline,
+          date: newestPending.published_on,
+          sourceUrl: newestPending.source_url,
+          sourceLabel: feedOriginLabel(newestPending.product, null, newestPending.source_url).label,
+        }
+      : undefined;
+    out.set(domain, {
+      ...saved,
+      ...(normalizedCompany ? { company: normalizedCompany } : {}),
+      industry: saved.industry ?? null,
+      cached: true,
+      ...(pendingBreachAlert ? { pendingBreachAlert } : {}),
+    });
+  }
+
+  return out;
 }

@@ -27,9 +27,11 @@ import { queueCohorts } from "./cohorts.server";
 import { loadCisaCatalog } from "./cisa.server";
 import { ALL_INDUSTRIES, availableIndustries, feedIndustry, matchesIndustry, type IndustryFilter } from "./industry-stats";
 import { UNCATEGORIZED_LABEL } from "./industry";
+import { invalidateServerCaches } from "./server-cache";
 import { matchSubprocessorDependents } from "./subprocessors";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
+const MAINTAIN_COOLDOWN_MS = 5 * 60_000;
 const FEED_STATE_ID = "public_feeds";
 const AUTO_SCORE_ACTOR = "auto-score-queue";
 const MAX_NEW_EXTERNAL_HACKS_PER_INGEST = 25;
@@ -451,6 +453,9 @@ export async function ingestPublicFeeds(
         { onConflict: "id" },
       );
       if (stateError) throw stateError;
+      invalidateServerCaches({
+        scopes: ["leaderboard", "feed", "fortune500", "cohorts", "lookup", "subprocessors", "supply-chain"],
+      });
       return summary;
     } catch (error) {
       console.error("Public feed ingest failed", error);
@@ -566,33 +571,52 @@ export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void
   });
 }
 
-export async function maintainPublicFeeds(): Promise<{ ok: boolean; ingested: boolean; drained: number }> {
-  try {
-    const supabase = await admin();
-    const { data: state, error } = await supabase.from("feed_state").select("last_ingest_at").eq("id", FEED_STATE_ID).maybeSingle();
-    if (error) throw error;
-    const lastIngest = state?.last_ingest_at ? Date.parse(state.last_ingest_at) : 0;
-    let ingested = false;
-    if (Date.now() - lastIngest >= 2 * 3_600_000) {
-      const summary = await ingestPublicFeeds({ includePaidNews: false });
-      ingested = summary !== null;
-    }
-    try {
-      await queueCohorts();
-    } catch (error) {
-      console.error("Cohort queueing failed", error);
-    }
-    try {
-      await queueFortune500();
-    } catch (error) {
-      console.error("Fortune 500 queueing failed", error);
-    }
-    // Paid work (score drain, sub-processors, logos) runs only in the cron-authenticated scheduled job.
-    return { ok: true, ingested, drained: 0 };
-  } catch (error) {
-    console.error("On-visit feed maintenance failed", error);
-    return { ok: false, ingested: false, drained: 0 };
+let lastMaintainAt = 0;
+let maintainInFlight: Promise<{ ok: boolean; ingested: boolean; drained: number }> | null = null;
+
+export function clearMaintainThrottleForTest(): void {
+  lastMaintainAt = 0;
+  maintainInFlight = null;
+}
+
+export async function maintainPublicFeeds(now = Date.now()): Promise<{ ok: boolean; ingested: boolean; drained: number }> {
+  if (lastMaintainAt > 0 && now - lastMaintainAt < MAINTAIN_COOLDOWN_MS) {
+    return { ok: true, ingested: false, drained: 0 };
   }
+  if (maintainInFlight) return maintainInFlight;
+
+  maintainInFlight = (async () => {
+    try {
+      const supabase = await admin();
+      const { data: state, error } = await supabase.from("feed_state").select("last_ingest_at").eq("id", FEED_STATE_ID).maybeSingle();
+      if (error) throw error;
+      const lastIngest = state?.last_ingest_at ? Date.parse(state.last_ingest_at) : 0;
+      let ingested = false;
+      if (Date.now() - lastIngest >= 2 * 3_600_000) {
+        const summary = await ingestPublicFeeds({ includePaidNews: false });
+        ingested = summary !== null;
+      }
+      try {
+        await queueCohorts();
+      } catch (error) {
+        console.error("Cohort queueing failed", error);
+      }
+      try {
+        await queueFortune500();
+      } catch (error) {
+        console.error("Fortune 500 queueing failed", error);
+      }
+      lastMaintainAt = Date.now();
+      // Paid work (score drain, sub-processors, logos) runs only in the cron-authenticated scheduled job.
+      return { ok: true, ingested, drained: 0 };
+    } catch (error) {
+      console.error("On-visit feed maintenance failed", error);
+      return { ok: false, ingested: false, drained: 0 };
+    } finally {
+      maintainInFlight = null;
+    }
+  })();
+  return maintainInFlight;
 }
 
 export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUSTRIES): Promise<PublicFeedData> {
@@ -623,16 +647,18 @@ export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUS
     string,
     { logo: string | null; score: number | null; incomplete: boolean | null; industry: string | null; scored_at: string | null }
   >();
-  for (const batch of chunkList(domains)) {
-    const { data: cached, error: cachedError } = await supabase
-      .from("lookups")
-      .select("domain, logo, score, incomplete, industry, scored_at")
-      .in("domain", batch);
-    if (cachedError) throw cachedError;
-    for (const row of cached ?? []) cachedByDomain.set(row.domain, row);
+  const [cachedPages, brandLogos] = await Promise.all([
+    Promise.all(
+      chunkList(domains).map((batch) =>
+        supabase.from("lookups").select("domain, logo, score, incomplete, industry, scored_at").in("domain", batch),
+      ),
+    ),
+    domains.length ? readBrandLogos(domains).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
+  ]);
+  for (const page of cachedPages) {
+    if (page.error) throw page.error;
+    for (const row of page.data ?? []) cachedByDomain.set(row.domain, row);
   }
-
-  const brandLogos = await readBrandLogos(domains);
   const rows: PublicFeedRow[] = items.map((item) => {
     const cached = item.domain ? cachedByDomain.get(item.domain) : undefined;
     const complete = cached?.incomplete === false && typeof cached.score === "number";

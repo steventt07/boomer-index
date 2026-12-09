@@ -72,16 +72,18 @@ export async function readFortune500(): Promise<Fortune500Data> {
     scope.map((company) => company.domain),
   );
   const built = buildFortune500Rows(scope, lookups, queue);
+  const coverage = fortune500Coverage(built);
+  const visible = built.filter((row) => row.status !== "pending");
   const brandLogos = await readBrandLogos(
-    built.filter((r) => !r.logo || isBrokenLogoUrl(r.logo)).map((r) => r.domain),
-  );
-  const rows = built.map((r) => ({
+    visible.filter((r) => !r.logo || isBrokenLogoUrl(r.logo)).map((r) => r.domain),
+  ).catch(() => new Map<string, string>());
+  const rows = visible.map((r) => ({
     ...r,
     logo: resolveDisplayLogo(r.logo, brandLogos.get(r.domain)),
   }));
   return {
-    coverage: fortune500Coverage(rows),
-    rows: rows.filter((row) => row.status !== "pending"),
+    coverage,
+    rows,
     maxRank: scope.length,
   };
 }

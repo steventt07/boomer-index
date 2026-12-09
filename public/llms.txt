@@ -27,6 +27,7 @@
 - Research dataset JSON: `GET /api/public/v1/leaderboard?industry=...&limit=100`
 - Syndicated threat feeds: `GET /api/public/feed.xml` (RSS 2.0) and `GET /api/public/feed.json` (JSON Feed v1.1)
 - Reusable GitHub Action: `uses: steventt07/boomer-index@main` (`action.yml` / `scripts/boomer-gate.mjs`, supports explicit `domains` and `manifest-files`)
+- Health readiness check: `GET /api/public/health` (head-only DB latency check, `no-store`)
 - OpenAPI 3.1 spec: `/openapi.json`
 - RFC 9116 security policy: `/.well-known/security.txt`
 

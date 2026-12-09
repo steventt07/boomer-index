@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { readVulnerabilityFeed } from "@/lib/feeds.server";
+import {
+  getCachedCompanyLookup,
+  getCachedSubprocessors,
+  getCachedVulnerabilityFeed,
+} from "@/lib/cached-reads.server";
 import { runLiveHygieneAudit } from "@/lib/hygiene.server";
-import { readCachedLookup } from "@/lib/leaderboard.server";
 import { handleMcpJsonRpc, MCP_PROTOCOL_VERSION, MCP_TOOLS } from "@/lib/mcp-server";
 import { runStackAudit } from "@/lib/stack-audit.server";
-import { readSubprocessors } from "@/lib/subprocessors.server";
 import { readVendorBlastRadius } from "@/lib/supply-chain.server";
 import { PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
@@ -26,7 +28,10 @@ export const Route = createFileRoute("/api/public/mcp")({
           },
           {
             status: 200,
-            headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "public, max-age=300" },
+            headers: {
+              ...PUBLIC_CORS_HEADERS,
+              "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
+            },
           },
         );
       },
@@ -46,27 +51,42 @@ export const Route = createFileRoute("/api/public/mcp")({
           );
         }
 
-        const response = await handleMcpJsonRpc(
-          body,
-          {
-            readCachedLookup,
-            readSubprocessors,
-            readVendorBlastRadius,
-            readVulnerabilityFeed,
-            runStackAudit,
-            runLiveHygieneAudit,
-          },
-          origin,
-        );
+        try {
+          const response = await handleMcpJsonRpc(
+            body,
+            {
+              readCachedLookup: getCachedCompanyLookup,
+              readSubprocessors: getCachedSubprocessors,
+              readVendorBlastRadius,
+              readVulnerabilityFeed: getCachedVulnerabilityFeed,
+              runStackAudit,
+              runLiveHygieneAudit,
+            },
+            origin,
+          );
 
-        if (!response) {
-          return new Response(null, { status: 202, headers: PUBLIC_CORS_HEADERS });
+          if (!response) {
+            return new Response(null, { status: 202, headers: PUBLIC_CORS_HEADERS });
+          }
+
+          return Response.json(response, {
+            status: 200,
+            headers: PUBLIC_CORS_HEADERS,
+          });
+        } catch {
+          const id =
+            body && typeof body === "object" && !Array.isArray(body) && "id" in body
+              ? ((body as Record<string, unknown>)["id"] as string | number | null)
+              : null;
+          return Response.json(
+            {
+              jsonrpc: "2.0",
+              id: typeof id === "string" || typeof id === "number" || id === null ? id : null,
+              error: { code: -32603, message: "Internal server error while executing MCP tool." },
+            },
+            { status: 500, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
+          );
         }
-
-        return Response.json(response, {
-          status: 200,
-          headers: PUBLIC_CORS_HEADERS,
-        });
       },
     },
   },

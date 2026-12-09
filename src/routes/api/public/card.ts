@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { readCachedLookup } from "@/lib/leaderboard.server";
+import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { buildScoreCardSvg, buildUnscoredCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
@@ -24,19 +24,30 @@ export const Route = createFileRoute("/api/public/card")({
           });
         }
 
-        const lookup = await readCachedLookup(domain);
-        const svg = lookup.ok
-          ? buildScoreCardSvg(lookup.result, { theme })
-          : buildUnscoredCardSvg(domain, { theme });
+        try {
+          const lookup = await getCachedCompanyLookup(domain);
+          const svg = lookup.ok
+            ? buildScoreCardSvg(lookup.result, { theme })
+            : buildUnscoredCardSvg(domain, { theme });
 
-        return new Response(svg, {
-          status: 200,
-          headers: {
-            ...PUBLIC_CORS_HEADERS,
-            "Content-Type": "image/svg+xml; charset=utf-8",
-            "Cache-Control": "public, max-age=300, s-maxage=3600",
-          },
-        });
+          return new Response(svg, {
+            status: 200,
+            headers: {
+              ...PUBLIC_CORS_HEADERS,
+              "Content-Type": "image/svg+xml; charset=utf-8",
+              "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600",
+            },
+          });
+        } catch {
+          return new Response(buildUnscoredCardSvg(domain, { theme }), {
+            status: 503,
+            headers: {
+              ...PUBLIC_CORS_HEADERS,
+              "Content-Type": "image/svg+xml; charset=utf-8",
+              "Cache-Control": "no-store",
+            },
+          });
+        }
       },
     },
   },

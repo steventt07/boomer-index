@@ -315,36 +315,125 @@ function savedResult(value: unknown): BoomerResult | null {
   return value as BoomerResult;
 }
 
-export async function readSubprocessors(domain: string): Promise<PublicSubprocessors> {
-  const db = await admin();
-  const [list, names, lists] = await Promise.all([
-    db.from("subprocessor_lists").select("status, source_url, vendors, fetched_at").eq("domain", domain).maybeSingle(),
-    pages((from, to) => db.from("lookups").select("domain, name").order("domain").range(from, to)),
-    foundLists(db),
-  ]);
-  if (list.error) throw new Error("Sub-processor data unavailable.");
+type LookupRow = Pick<Database["public"]["Tables"]["lookups"]["Row"], "domain" | "name" | "result" | "incomplete">;
+type ListSummaryRow = { domain: string; status: string; source_url: string | null; vendors: unknown; fetched_at: string };
+type FeedHackEntry = { headline: string; published_on: string; source_url: string; product?: string | null };
+
+function countUsedBy(
+  domain: string,
+  names: ReadonlyArray<{ domain: string; name: string | null }>,
+  lists: ReadonlyArray<{ domain: string; vendors: unknown }>,
+): number {
   const ownKeys = new Set(Object.keys(VENDOR_DOMAINS).filter((key) => VENDOR_DOMAINS[key] === domain));
   const ownName = names.find((row) => row.domain === domain)?.name;
   if (ownName) ownKeys.add(normalizeVendor(ownName));
-  const usedByCount = new Set(lists.filter((row) => row.domain !== domain && storedVendors(row.vendors).some((vendor) => ownKeys.has(vendor.key))).map((row) => row.domain)).size;
-  if (!list.data || list.data.status === "error") return { ...pendingSubprocessors(), usedByCount };
-  if (list.data.status !== "found") return { ...pendingSubprocessors(), status: "not_found", fetchedAt: list.data.fetched_at, usedByCount };
+  return new Set(
+    lists
+      .filter((row) => row.domain !== domain && storedVendors(row.vendors).some((vendor) => ownKeys.has(vendor.key)))
+      .map((row) => row.domain),
+  ).size;
+}
+
+function buildNameDirectory(names: ReadonlyArray<{ domain: string; name: string | null }>): Map<string, Set<string>> {
   const byName = new Map<string, Set<string>>();
-  for (const row of names) if (row.name) {
+  for (const row of names) {
+    if (!row.name) continue;
     const key = normalizeVendor(row.name);
     const domains = byName.get(key) ?? new Set<string>();
-    domains.add(row.domain); byName.set(key, domains);
+    domains.add(row.domain);
+    byName.set(key, domains);
   }
-  const vendors = storedVendors(list.data.vendors);
+  return byName;
+}
+
+function assemblePublicSubprocessors(
+  domain: string,
+  listData: ListSummaryRow | null,
+  usedByCount: number,
+  byName: Map<string, Set<string>>,
+  lookups: Map<string, LookupRow>,
+  kevDomains: Set<string>,
+  feedHacksByDomain: Map<string, FeedHackEntry[]>,
+  now: number,
+): PublicSubprocessors {
+  if (!listData || listData.status === "error") return { ...pendingSubprocessors(), usedByCount };
+  if (listData.status !== "found") {
+    return { ...pendingSubprocessors(), status: "not_found", fetchedAt: listData.fetched_at, usedByCount };
+  }
+  const vendors = storedVendors(listData.vendors);
   const resolutions = vendors.map((vendor) => {
     const exact = byName.get(vendor.key);
     return VENDOR_DOMAINS[vendor.key] ?? (exact?.size === 1 ? [...exact][0] ?? null : null);
   });
-  const domains = [...new Set(resolutions.filter((value): value is string => value !== null))];
-  const lookupRows: Array<Pick<Database["public"]["Tables"]["lookups"]["Row"], "domain" | "name" | "result" | "incomplete">> = [];
+  const seenPenaltyDomains = new Set<string>();
+  let rawPenaltySum = 0;
+  const publicVendors = vendors
+    .map((vendor, index) => {
+      const resolved = resolutions[index] ?? null;
+      const row = resolved ? lookups.get(resolved) : null;
+      const result = row ? savedResult(row.result) : null;
+      const flags = flagVendorFromResult(result, now);
+      const breach =
+        resolved && resolved !== domain
+          ? extractVendorBreach({ name: vendor.name, domain: resolved, purpose: vendor.purpose }, result, feedHacksByDomain.get(resolved) ?? [], now)
+          : null;
+      const hasRecentFeedHack = (feedHacksByDomain.get(resolved ?? "") ?? []).some((h) => {
+        const ts = Date.parse(`${h.published_on.slice(0, 10)}T00:00:00Z`);
+        return Number.isFinite(ts) && ts <= now && now - ts <= 730 * DAY;
+      });
+      const incomplete = !result || result.incomplete || row?.incomplete === true;
+      if (breach && resolved && !seenPenaltyDomains.has(resolved)) {
+        seenPenaltyDomains.add(resolved);
+        rawPenaltySum += breach.points;
+      }
+      return {
+        name: vendor.name,
+        ...(vendor.purpose ? { purpose: vendor.purpose } : {}),
+        ...(vendor.location ? { location: vendor.location } : {}),
+        linked: row ? { domain: row.domain, name: row.name ?? vendor.name, score: incomplete ? null : flags.score, incomplete } : null,
+        recentBreach: flags.recentBreach || hasRecentFeedHack,
+        kev: resolved ? kevDomains.has(resolved) : false,
+        ...(breach
+          ? {
+              hackSeverity: breach.severity,
+              hackSeverityReason: breach.severityReason,
+              hackPoints: breach.points,
+              hackDate: breach.incidentDate,
+              hackSourceUrl: breach.sourceUrl,
+            }
+          : {}),
+      };
+    })
+    .sort(
+      (a, b) =>
+        (b.hackPoints ?? 0) - (a.hackPoints ?? 0) ||
+        Number(Boolean(b.linked || b.recentBreach || b.kev)) - Number(Boolean(a.linked || a.recentBreach || a.kev)) ||
+        a.name.localeCompare(b.name),
+    );
+  const totalPenaltyPoints = Math.min(SUBPROCESSOR_MAX_POINTS, rawPenaltySum);
+  return {
+    status: "found",
+    sourceUrl: listData.source_url,
+    fetchedAt: listData.fetched_at,
+    usedByCount,
+    totalPenaltyPoints,
+    summary: summarizeSubprocessors(
+      publicVendors.map((vendor) => ({
+        name: vendor.name,
+        score: vendor.linked?.score ?? null,
+        recentBreach: vendor.recentBreach,
+        kev: vendor.kev,
+        hackPoints: vendor.hackPoints,
+      })),
+    ),
+    vendors: publicVendors,
+  };
+}
+
+async function fetchVendorEvidence(db: AdminClient, domains: readonly string[], now: number) {
+  const lookupRows: LookupRow[] = [];
   const kevDomains = new Set<string>();
-  const feedHacksByDomain = new Map<string, Array<{ headline: string; published_on: string; source_url: string; product?: string | null }>>();
-  const now = Date.now();
+  const feedHacksByDomain = new Map<string, FeedHackEntry[]>();
   const today = new Date(now).toISOString().slice(0, 10);
   const cutoff = new Date(now - 90 * DAY).toISOString().slice(0, 10);
   const cutoff5y = new Date(now - 1825 * DAY).toISOString().slice(0, 10);
@@ -352,11 +441,13 @@ export async function readSubprocessors(domain: string): Promise<PublicSubproces
     const batch = domains.slice(offset, offset + 200);
     const [lookups, kev, feedHacks] = await Promise.all([
       db.from("lookups").select("domain, name, result, incomplete").in("domain", batch).order("domain").limit(batch.length),
-      pages((from, to) => db.from("feed_items").select("id, domain").in("domain", batch).eq("source", "cisa").not("cve_id", "is", null).gte("published_on", cutoff).lte("published_on", today).order("id").range(from, to)),
+      pages((from, to) =>
+        db.from("feed_items").select("id, domain").in("domain", batch).eq("source", "cisa").not("cve_id", "is", null).gte("published_on", cutoff).lte("published_on", today).order("id").range(from, to),
+      ),
       db.from("feed_items").select("domain, headline, cve_id, product, published_on, source_url").in("domain", batch).eq("source", "news").gte("published_on", cutoff5y).lte("published_on", today).order("published_on", { ascending: false }).limit(batch.length * 5),
     ]);
     if (lookups.error) throw new Error("Sub-processor vendor data unavailable.");
-    lookupRows.push(...lookups.data ?? []);
+    lookupRows.push(...(lookups.data ?? []));
     for (const row of kev) if (row.domain) kevDomains.add(row.domain);
     if (!feedHacks.error && feedHacks.data) {
       for (const row of feedHacks.data) {
@@ -372,48 +463,97 @@ export async function readSubprocessors(domain: string): Promise<PublicSubproces
       }
     }
   }
-  const lookups = new Map(lookupRows.map((row) => [row.domain, row]));
-  const seenPenaltyDomains = new Set<string>();
-  let rawPenaltySum = 0;
-  const publicVendors = vendors.map((vendor, index) => {
-    const resolved = resolutions[index] ?? null;
-    const row = resolved ? lookups.get(resolved) : null;
-    const result = row ? savedResult(row.result) : null;
-    const flags = flagVendorFromResult(result, now);
-    const breach = resolved && resolved !== domain
-      ? extractVendorBreach({ name: vendor.name, domain: resolved, purpose: vendor.purpose }, result, feedHacksByDomain.get(resolved) ?? [], now)
-      : null;
-    const hasRecentFeedHack = (feedHacksByDomain.get(resolved ?? "") ?? []).some((h) => {
-      const ts = Date.parse(`${h.published_on.slice(0, 10)}T00:00:00Z`);
-      return Number.isFinite(ts) && ts <= now && now - ts <= 730 * DAY;
-    });
-    const incomplete = !result || result.incomplete || row?.incomplete === true;
-    if (breach && resolved && !seenPenaltyDomains.has(resolved)) {
-      seenPenaltyDomains.add(resolved);
-      rawPenaltySum += breach.points;
-    }
-    return {
-      name: vendor.name, ...(vendor.purpose ? { purpose: vendor.purpose } : {}), ...(vendor.location ? { location: vendor.location } : {}),
-      linked: row ? { domain: row.domain, name: row.name ?? vendor.name, score: incomplete ? null : flags.score, incomplete } : null,
-      recentBreach: flags.recentBreach || hasRecentFeedHack, kev: resolved ? kevDomains.has(resolved) : false,
-      ...(breach ? {
-        hackSeverity: breach.severity,
-        hackSeverityReason: breach.severityReason,
-        hackPoints: breach.points,
-        hackDate: breach.incidentDate,
-        hackSourceUrl: breach.sourceUrl,
-      } : {}),
-    };
-  }).sort((a, b) =>
-    (b.hackPoints ?? 0) - (a.hackPoints ?? 0)
-    || Number(Boolean(b.linked || b.recentBreach || b.kev)) - Number(Boolean(a.linked || a.recentBreach || a.kev))
-    || a.name.localeCompare(b.name),
+  return { lookups: new Map(lookupRows.map((row) => [row.domain, row])), kevDomains, feedHacksByDomain };
+}
+
+export async function readSubprocessors(domain: string): Promise<PublicSubprocessors> {
+  const db = await admin();
+  const [list, names, lists] = await Promise.all([
+    db.from("subprocessor_lists").select("status, source_url, vendors, fetched_at").eq("domain", domain).maybeSingle(),
+    pages((from, to) => db.from("lookups").select("domain, name").order("domain").range(from, to)),
+    foundLists(db),
+  ]);
+  if (list.error) throw new Error("Sub-processor data unavailable.");
+  const usedByCount = countUsedBy(domain, names, lists);
+  if (!list.data || list.data.status === "error") return { ...pendingSubprocessors(), usedByCount };
+  if (list.data.status !== "found") return { ...pendingSubprocessors(), status: "not_found", fetchedAt: list.data.fetched_at, usedByCount };
+  const byName = buildNameDirectory(names);
+  const vendors = storedVendors(list.data.vendors);
+  const resolutions = vendors.map((vendor) => {
+    const exact = byName.get(vendor.key);
+    return VENDOR_DOMAINS[vendor.key] ?? (exact?.size === 1 ? [...exact][0] ?? null : null);
+  });
+  const domains = [...new Set(resolutions.filter((value): value is string => value !== null))];
+  const now = Date.now();
+  const evidence = await fetchVendorEvidence(db, domains, now);
+  return assemblePublicSubprocessors(
+    domain,
+    { domain, ...list.data },
+    usedByCount,
+    byName,
+    evidence.lookups,
+    evidence.kevDomains,
+    evidence.feedHacksByDomain,
+    now,
   );
-  const totalPenaltyPoints = Math.min(SUBPROCESSOR_MAX_POINTS, rawPenaltySum);
-  return {
-    status: "found", sourceUrl: list.data.source_url, fetchedAt: list.data.fetched_at, usedByCount,
-    totalPenaltyPoints,
-    summary: summarizeSubprocessors(publicVendors.map((vendor) => ({ name: vendor.name, score: vendor.linked?.score ?? null, recentBreach: vendor.recentBreach, kev: vendor.kev, hackPoints: vendor.hackPoints }))),
-    vendors: publicVendors,
-  };
+}
+
+export async function readSubprocessorsBatch(rawDomains: readonly string[]): Promise<Map<string, PublicSubprocessors>> {
+  const uniqueDomains = [...new Set(rawDomains.map((d) => d.trim().toLowerCase()).filter(Boolean))];
+  const out = new Map<string, PublicSubprocessors>();
+  if (!uniqueDomains.length) return out;
+
+  const db = await admin();
+  const batches: string[][] = [];
+  for (let i = 0; i < uniqueDomains.length; i += 200) batches.push(uniqueDomains.slice(i, i + 200));
+
+  const [listPages, names, lists] = await Promise.all([
+    Promise.all(
+      batches.map((batch) =>
+        db.from("subprocessor_lists").select("domain, status, source_url, vendors, fetched_at").in("domain", batch),
+      ),
+    ),
+    pages((from, to) => db.from("lookups").select("domain, name").order("domain").range(from, to)),
+    foundLists(db),
+  ]);
+
+  const listByDomain = new Map<string, ListSummaryRow>();
+  for (const page of listPages) {
+    if (page.error) throw new Error("Sub-processor data unavailable.");
+    for (const row of page.data ?? []) {
+      listByDomain.set(row.domain, row as ListSummaryRow);
+    }
+  }
+
+  const byName = buildNameDirectory(names);
+  const vendorDomainsSet = new Set<string>();
+  for (const domain of uniqueDomains) {
+    const listRow = listByDomain.get(domain);
+    if (!listRow || listRow.status !== "found") continue;
+    for (const vendor of storedVendors(listRow.vendors)) {
+      const exact = byName.get(vendor.key);
+      const resolved = VENDOR_DOMAINS[vendor.key] ?? (exact?.size === 1 ? [...exact][0] ?? null : null);
+      if (resolved) vendorDomainsSet.add(resolved);
+    }
+  }
+
+  const now = Date.now();
+  const evidence = await fetchVendorEvidence(db, [...vendorDomainsSet], now);
+  for (const domain of uniqueDomains) {
+    const usedByCount = countUsedBy(domain, names, lists);
+    out.set(
+      domain,
+      assemblePublicSubprocessors(
+        domain,
+        listByDomain.get(domain) ?? null,
+        usedByCount,
+        byName,
+        evidence.lookups,
+        evidence.kevDomains,
+        evidence.feedHacksByDomain,
+        now,
+      ),
+    );
+  }
+  return out;
 }

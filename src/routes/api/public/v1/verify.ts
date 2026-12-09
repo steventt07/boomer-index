@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { readCachedLookup } from "@/lib/leaderboard.server";
-import { readSubprocessors } from "@/lib/subprocessors.server";
+import { getCachedCompanyLookup, getCachedSubprocessors } from "@/lib/cached-reads.server";
 import {
   evaluateTrustPolicy,
   normalizePublicDomain,
@@ -28,45 +27,63 @@ export const Route = createFileRoute("/api/public/v1/verify")({
           );
         }
 
-        const lookup = await readCachedLookup(domain);
-        if (!lookup.ok) {
+        try {
+          const [lookup, subprocessors] = await Promise.all([
+            getCachedCompanyLookup(domain),
+            getCachedSubprocessors(domain).catch(() => null),
+          ]);
+          if (!lookup.ok) {
+            return Response.json(
+              {
+                ok: false,
+                pass: false,
+                code: "not_found",
+                domain,
+                message: lookup.message,
+                reportUrl: `${url.origin}/?company=${encodeURIComponent(domain)}`,
+              },
+              { status: 404, headers: PUBLIC_CORS_HEADERS },
+            );
+          }
+
+          const policy = parseTrustPolicyParams({
+            maxScore: url.searchParams.get("maxScore"),
+            blockBreached: url.searchParams.get("blockBreached"),
+            blockCriticalSubprocessor: url.searchParams.get("blockCriticalSubprocessor"),
+            allowIncomplete: url.searchParams.get("allowIncomplete"),
+          });
+          const evaluation = evaluateTrustPolicy(lookup.result, subprocessors, policy, url.origin);
+          const strictStatus = url.searchParams.get("strictStatus") === "true";
+
+          return Response.json(
+            {
+              ok: true,
+              cached: true,
+              ...evaluation,
+            },
+            {
+              status: strictStatus && !evaluation.pass ? 422 : 200,
+              headers: {
+                ...PUBLIC_CORS_HEADERS,
+                "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
+              },
+            },
+          );
+        } catch {
           return Response.json(
             {
               ok: false,
               pass: false,
-              code: "not_found",
+              code: "service_unavailable",
               domain,
-              message: lookup.message,
-              reportUrl: `${url.origin}/?company=${encodeURIComponent(domain)}`,
+              message: "Trust verification is temporarily unavailable. Please retry shortly.",
             },
-            { status: 404, headers: PUBLIC_CORS_HEADERS },
+            {
+              status: 503,
+              headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" },
+            },
           );
         }
-
-        const subprocessors = await readSubprocessors(domain).catch(() => null);
-        const policy = parseTrustPolicyParams({
-          maxScore: url.searchParams.get("maxScore"),
-          blockBreached: url.searchParams.get("blockBreached"),
-          blockCriticalSubprocessor: url.searchParams.get("blockCriticalSubprocessor"),
-          allowIncomplete: url.searchParams.get("allowIncomplete"),
-        });
-        const evaluation = evaluateTrustPolicy(lookup.result, subprocessors, policy, url.origin);
-        const strictStatus = url.searchParams.get("strictStatus") === "true";
-
-        return Response.json(
-          {
-            ok: true,
-            cached: true,
-            ...evaluation,
-          },
-          {
-            status: strictStatus && !evaluation.pass ? 422 : 200,
-            headers: {
-              ...PUBLIC_CORS_HEADERS,
-              "Cache-Control": "public, max-age=120",
-            },
-          },
-        );
       },
     },
   },
