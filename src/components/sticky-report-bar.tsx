@@ -40,12 +40,26 @@ export function StickyReportBar({
             {result.company.name}
           </span>
           {scored ? (
-            <span
-              className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
-              style={{ color: heat(result.score!) }}
-            >
-              {result.score}
-            </span>
+            <>
+              <span
+                className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
+                style={{ color: heat(result.score!) }}
+              >
+                {result.score}
+              </span>
+              {(result.autoCookedReason || result.pendingBreachAlert) && (
+                <span
+                  title={
+                    result.pendingBreachAlert
+                      ? "New hack detected since last snapshot"
+                      : "Confirmed security breach — Fully cooked floor applied"
+                  }
+                  className="shrink-0 rounded-full bg-cooked/15 px-1.5 py-0.5 text-[11px] font-semibold text-cooked"
+                >
+                  🔥
+                </span>
+              )}
+            </>
           ) : (
             <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
               Incomplete

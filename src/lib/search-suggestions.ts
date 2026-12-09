@@ -1,5 +1,6 @@
 // Pure browser-safe search autocomplete & quick-try index across loaded leaderboard + cohorts.
 import { AI_LABS, YC_COMPANIES, type CohortData } from "./cohorts";
+import type { PublicFeedRow } from "./feeds";
 import { FORTUNE_500, type Fortune500Data } from "./fortune500";
 import type { LeaderboardData } from "./leaderboard";
 
@@ -64,6 +65,7 @@ export function buildSearchIndex(
   board: LeaderboardData,
   cohorts: { aiLabs: CohortData; yc: CohortData },
   fortune500: Fortune500Data,
+  feedItems: readonly PublicFeedRow[] = [],
 ): SearchCandidate[] {
   const byDomain = new Map<string, SearchCandidate>();
 
@@ -163,6 +165,20 @@ export function buildSearchIndex(
       meta: `#${item.rank}`,
       rank: item.rank,
       hasLookup: false,
+    });
+  }
+
+  for (const row of feedItems) {
+    if (!row.domain) continue;
+    const kind = row.kind ?? (row.cveId ? "cve" : "hack");
+    mergeCandidate(byDomain, {
+      domain: row.domain,
+      name: row.companyName,
+      logo: row.logo,
+      score: row.score,
+      incomplete: false,
+      tag: kind === "hack" ? (row.sourceLabel ?? "Daily Hack") : "CISA KEV",
+      hasLookup: row.score !== null,
     });
   }
 

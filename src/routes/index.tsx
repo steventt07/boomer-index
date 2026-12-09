@@ -16,10 +16,18 @@ import {
 } from "@/lib/boomer.functions";
 import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
 import { sendFeedback } from "@/lib/feedback.functions";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/industry-stats";
 import { displayDate } from "@/lib/display-date";
+import {
+  clearRecentSearches,
+  readRecentSearches,
+  recordRecentSearch,
+  type RecentSearch,
+} from "@/lib/recent-searches";
 import { BiggestMovers, CompositeHistory, MethodologyChangelog } from "@/components/leaderboard-history";
 import { CohortRankings } from "@/components/cohort-rankings";
+import { DailyHacksBanner } from "@/components/daily-hacks-banner";
 import { DailyHacksFeed } from "@/components/daily-hacks-feed";
 import { TopNav } from "@/components/top-nav";
 import { CompanySearch } from "@/components/company-search";
@@ -113,6 +121,7 @@ function Index() {
   const [feedIndustry, setFeedIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [boardSelection, setBoardSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedSelection, setFeedSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
+  const [recentSearches, setRecentSearches] = useState<RecentSearch[]>([]);
   const [boardPending, transitionBoard] = useTransition();
   const [feedPending, transitionFeed] = useTransition();
   const queryClient = useQueryClient();
@@ -131,9 +140,13 @@ function Index() {
   const maintain = useServerFn(maintainFeeds);
 
   const searchIndex = useMemo(
-    () => buildSearchIndex(board, cohorts, fortune500),
-    [board, cohorts, fortune500],
+    () => buildSearchIndex(board, cohorts, fortune500, feed.items),
+    [board, cohorts, fortune500, feed.items],
   );
+
+  useEffect(() => {
+    setRecentSearches(readRecentSearches());
+  }, []);
 
   const totalScoredCompanies = useMemo(
     () => board.industryAverages.reduce((sum, group) => sum + group.count, 0),
@@ -182,6 +195,14 @@ function Index() {
     onSuccess: (data) => {
       if (!data.ok) return;
       loadedDomainRef.current = data.result.company.domain;
+      setRecentSearches(
+        recordRecentSearch({
+          domain: data.result.company.domain,
+          name: data.result.company.name,
+          score: data.result.score,
+          incomplete: data.result.incomplete,
+        }),
+      );
       void refreshBoard();
       syncSearchParams(data.result.company.domain, compareOpen ? loadedCompareRef.current ?? undefined : undefined);
     },
@@ -192,6 +213,14 @@ function Index() {
     onSuccess: (data) => {
       if (!data.ok) return;
       loadedDomainRef.current = data.result.company.domain;
+      setRecentSearches(
+        recordRecentSearch({
+          domain: data.result.company.domain,
+          name: data.result.company.name,
+          score: data.result.score,
+          incomplete: data.result.incomplete,
+        }),
+      );
       syncSearchParams(data.result.company.domain, compareOpen ? loadedCompareRef.current ?? undefined : undefined);
       if (shouldScrollCachedRef.current) {
         shouldScrollCachedRef.current = false;
@@ -321,11 +350,16 @@ function Index() {
 
   return (
     <div id="top" className="min-h-screen flex flex-col">
-      <TopNav onSearchFocus={focusSearch} onOpenPalette={() => setPaletteOpen(true)} />
+      <TopNav
+        onSearchFocus={focusSearch}
+        onOpenPalette={() => setPaletteOpen(true)}
+        hacksLast7d={feed.stats?.hacksLast7d}
+      />
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         searchIndex={searchIndex}
+        recentSearches={recentSearches}
         onSelectCached={openCached}
         onLookup={(domain) => lookupCompany(domain)}
         canCompare={Boolean(res?.ok)}
@@ -374,6 +408,11 @@ function Index() {
           busy={busy}
           pendingLive={m.isPending}
           searchIndex={searchIndex}
+          recentSearches={recentSearches}
+          onClearRecent={() => {
+            clearRecentSearches();
+            setRecentSearches([]);
+          }}
           inputRef={searchInputRef}
         />
 
@@ -383,6 +422,14 @@ function Index() {
           {cohorts.yc.coverage.total} YC · {fortune500.coverage.scored}/
           {fortune500.coverage.total} Fortune 500 · 100% public sources
         </p>
+
+        <DailyHacksBanner
+          items={feed.items}
+          hacksLast7d={feed.stats?.hacksLast7d ?? 0}
+          onSelect={openCached}
+          onLookup={(domain) => lookupCompany(domain)}
+          loading={busy}
+        />
 
         <section ref={resultRef} className="mt-10 scroll-mt-24" aria-live="polite">
           {busy && (
@@ -488,8 +535,25 @@ function Index() {
 
       <BackToTop />
 
-      <footer className="border-t border-border py-6 px-5 text-center text-sm text-muted-foreground">
-        Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.
+      <footer className="border-t border-border bg-card/40 px-5 py-8 text-center text-sm text-muted-foreground">
+        <div className="mx-auto max-w-4xl space-y-3">
+          <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-xs font-medium">
+            <a href="#rankings" className="transition hover:text-foreground">Rankings</a>
+            <a href="#index" className="transition hover:text-foreground">Index</a>
+            <a href="#board" className="transition hover:text-foreground">The board</a>
+            <a href="#feed" className="transition hover:text-foreground">Daily hacks</a>
+            <a href="#methodology" className="transition hover:text-foreground">How we score</a>
+          </nav>
+          <p className="font-mono text-[11px] text-muted-foreground/90">
+            Data sources: SEC EDGAR · HIBP · CISA KEV · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry
+          </p>
+          <p className="text-xs">
+            Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.{" "}
+            <span className="ml-1 inline-block rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
+              {CURRENT_METHOD_VERSION}
+            </span>
+          </p>
+        </div>
       </footer>
     </div>
   );
@@ -507,42 +571,69 @@ function ErrorBox({ message }: { message: string }) {
 }
 
 function CookedScale({ score }: { score?: number | null }) {
-  const active = typeof score === "number" ? cookedLevel(score) : null;
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
+  const activeFromScore = typeof score === "number" ? cookedLevel(score) : null;
+  const activeName = hovered ?? pinned ?? activeFromScore?.name ?? null;
+  const inspected = COOKED_LEVELS.find((l) => l.name === activeName) ?? null;
+
   return (
     <div>
       <ol className="grid grid-cols-5 gap-1.5" aria-label="Cooked levels">
         {COOKED_LEVELS.map((l) => {
-          const isActive = active?.name === l.name;
+          const isActive = activeName === l.name;
           return (
             <li key={l.name} className="min-w-0">
-              <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
-                {l.emoji}
-              </span>
-              <div
-                className={isActive ? "h-3 rounded-full" : "h-2 rounded-full"}
-                style={{
-                  backgroundColor: heat((l.min + l.max) / 2),
-                  opacity: active && !isActive ? 0.3 : 1,
-                  outline: isActive ? "2px solid var(--color-foreground)" : "none",
-                  outlineOffset: "2px",
-                }}
-              />
-              <p
-                className={`mt-1.5 break-words text-[10px] font-semibold leading-tight sm:text-[11px] ${
-                  isActive ? "text-foreground" : "text-muted-foreground"
-                }`}
-                title={l.name}
+              <button
+                type="button"
+                aria-pressed={pinned === l.name}
+                onMouseEnter={() => setHovered(l.name)}
+                onMouseLeave={() => setHovered(null)}
+                onFocus={() => setHovered(l.name)}
+                onBlur={() => setHovered(null)}
+                onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
+                className="w-full rounded-lg p-1 text-center transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
               >
-                {l.name}
-              </p>
-              <p className="truncate font-mono text-[10px] text-muted-foreground">
-                {l.min}–{l.max}
-              </p>
+                <span aria-hidden="true" className="mb-1 block text-center text-sm leading-none">
+                  {l.emoji}
+                </span>
+                <div
+                  className={isActive ? "h-3 rounded-full transition-[height]" : "h-2 rounded-full transition-[height]"}
+                  style={{
+                    backgroundColor: heat((l.min + l.max) / 2),
+                    opacity: activeName && !isActive ? 0.35 : 1,
+                    outline: isActive ? "2px solid var(--color-foreground)" : "none",
+                    outlineOffset: "2px",
+                  }}
+                />
+                <p
+                  className={`mt-1.5 break-words text-[10px] font-semibold leading-tight sm:text-[11px] ${
+                    isActive ? "text-foreground" : "text-muted-foreground"
+                  }`}
+                  title={l.name}
+                >
+                  {l.name}
+                </p>
+                <p className="truncate font-mono text-[10px] text-muted-foreground">
+                  {l.min}–{l.max}
+                </p>
+              </button>
             </li>
           );
         })}
       </ol>
-      {active && <p className="mt-3 text-center text-sm text-muted-foreground">{active.blurb}</p>}
+      <p className="mt-2 min-h-5 text-center text-xs text-muted-foreground">
+        {inspected ? (
+          <>
+            <strong className="text-foreground">
+              {inspected.emoji} {inspected.name}:
+            </strong>{" "}
+            {inspected.blurb}
+          </>
+        ) : (
+          "Hover or tap a tier to inspect"
+        )}
+      </p>
     </div>
   );
 }

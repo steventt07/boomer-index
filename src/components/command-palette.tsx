@@ -1,4 +1,4 @@
-import { Compass, GitCompareArrows, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import { Compass, GitCompareArrows, History, Monitor, Moon, Sparkles, Sun } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { heat } from "@/lib/levels";
+import type { RecentSearch } from "@/lib/recent-searches";
 import {
   filterSearchSuggestions,
   pickQuickTryCompanies,
@@ -23,7 +24,7 @@ const SECTION_JUMPS = [
   { id: "#rankings", label: "Jump to Company Rankings (AI Labs, YC, Fortune 500)" },
   { id: "#index", label: "Jump to Index over time & Biggest movers" },
   { id: "#board", label: "Jump to The board (Freshest / Cooked / Industries)" },
-  { id: "#feed", label: "Jump to Vulnerability Feed" },
+  { id: "#feed", label: "Jump to Daily Hacks & Threat Radar" },
   { id: "#methodology", label: "Jump to How we score methodology" },
 ] as const;
 
@@ -31,6 +32,7 @@ export function CommandPalette({
   open,
   onOpenChange,
   searchIndex,
+  recentSearches = [],
   onSelectCached,
   onLookup,
   onStartCompare,
@@ -39,6 +41,7 @@ export function CommandPalette({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   searchIndex: readonly SearchCandidate[];
+  recentSearches?: readonly RecentSearch[] | undefined;
   onSelectCached: (domain: string) => void;
   onLookup: (queryOrDomain: string) => void;
   onStartCompare?: (() => void) | undefined;
@@ -103,6 +106,45 @@ export function CommandPalette({
             <CommandEmpty>
               No matching saved companies. Press Enter or type 2+ characters to live lookup.
             </CommandEmpty>
+
+            {!trimmed && recentSearches.length > 0 && (
+              <CommandGroup heading="Recent lookups">
+                {recentSearches.map((item) => (
+                  <CommandItem
+                    key={`recent-${item.domain}`}
+                    value={`recent ${item.name} ${item.domain}`}
+                    onSelect={() => {
+                      onOpenChange(false);
+                      onSelectCached(item.domain);
+                    }}
+                    className="flex cursor-pointer items-center justify-between gap-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <History
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">{item.name}</p>
+                        <p className="truncate font-mono text-xs text-muted-foreground">
+                          {item.domain}
+                        </p>
+                      </div>
+                    </div>
+                    {!item.incomplete && item.score !== null ? (
+                      <span
+                        className="shrink-0 font-mono text-xs font-bold tabular-nums"
+                        style={{ color: heat(item.score) }}
+                      >
+                        {item.score}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs text-muted-foreground">Incomplete</span>
+                    )}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
 
             {companies.length > 0 && (
               <CommandGroup heading={trimmed ? "Matching companies" : "Featured companies"}>

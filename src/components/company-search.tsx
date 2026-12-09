@@ -1,4 +1,4 @@
-import { Flame, Loader2, Search, Sparkles, X } from "lucide-react";
+import { Flame, History, Loader2, Search, Sparkles, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -11,6 +11,7 @@ import {
 } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { heat } from "@/lib/levels";
+import type { RecentSearch } from "@/lib/recent-searches";
 import {
   filterSearchSuggestions,
   pickQuickTryCompanies,
@@ -25,6 +26,8 @@ export function CompanySearch({
   busy,
   pendingLive,
   searchIndex,
+  recentSearches = [],
+  onClearRecent,
   inputRef,
 }: {
   query: string;
@@ -34,6 +37,8 @@ export function CompanySearch({
   busy: boolean;
   pendingLive: boolean;
   searchIndex: readonly SearchCandidate[];
+  recentSearches?: readonly RecentSearch[] | undefined;
+  onClearRecent?: (() => void) | undefined;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   const [focused, setFocused] = useState(false);
@@ -128,8 +133,16 @@ export function CompanySearch({
             onKeyDown={handleKeyDown}
             placeholder='Search company or domain, e.g. "okta.com" or "OpenAI"'
             autoComplete="off"
-            className="h-12 w-full rounded-xl border-2 border-foreground bg-card pl-10 pr-9 text-base shadow-xs outline-hidden transition focus:ring-3 focus:ring-ember/40"
+            className="h-12 w-full rounded-xl border-2 border-foreground bg-card pl-10 pr-10 text-base shadow-xs outline-hidden transition focus:ring-3 focus:ring-ember/40"
           />
+          {query.length === 0 && !busy && (
+            <kbd
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-block"
+            >
+              /
+            </kbd>
+          )}
           {query.length > 0 && !busy && (
             <button
               type="button"
@@ -252,6 +265,46 @@ export function CompanySearch({
               </button>
             );
           })}
+        </div>
+      )}
+      {recentSearches.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-xs">
+          <span className="inline-flex items-center gap-1 text-muted-foreground">
+            <History className="size-3" aria-hidden="true" />
+            <span>Recent:</span>
+          </span>
+          {recentSearches.map((item) => (
+            <button
+              key={item.domain}
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                onQueryChange(item.domain);
+                onSelectCached(item.domain);
+              }}
+              className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-0.5 text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
+            >
+              <span className="font-mono text-[11px]">{item.domain}</span>
+              {!item.incomplete && item.score !== null && (
+                <span
+                  className="font-mono text-[11px] font-semibold tabular-nums"
+                  style={{ color: heat(item.score) }}
+                >
+                  {item.score}
+                </span>
+              )}
+            </button>
+          ))}
+          {onClearRecent && (
+            <button
+              type="button"
+              onClick={onClearRecent}
+              aria-label="Clear recent searches"
+              className="px-1.5 py-0.5 text-[11px] text-muted-foreground transition hover:text-foreground"
+            >
+              Clear
+            </button>
+          )}
         </div>
       )}
     </div>

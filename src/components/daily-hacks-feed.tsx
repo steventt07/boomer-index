@@ -1,4 +1,4 @@
-import { ExternalLink, Flame, ShieldAlert } from "lucide-react";
+import { ExternalLink, Flame, Search, ShieldAlert, X } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { IndustryFilterControl } from "@/components/industry-controls";
@@ -11,6 +11,7 @@ import { cookedLevel, heat } from "@/lib/levels";
 import { hostLabel } from "@/lib/url-host";
 
 type RadarTab = "all" | "hack" | "cve";
+const PAGE_SIZE = 12;
 
 const TABS: Array<{ id: RadarTab; label: string }> = [
   { id: "all", label: "All" },
@@ -67,6 +68,8 @@ export function DailyHacksFeed({
   filterPending: boolean;
 }) {
   const [tab, setTab] = useState<RadarTab>("all");
+  const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   const withKind = items.map((item) => ({
     item,
@@ -74,8 +77,22 @@ export function DailyHacksFeed({
   }));
   const hackItems = withKind.filter((entry) => entry.kind === "hack").map((entry) => entry.item);
   const cveItems = withKind.filter((entry) => entry.kind === "cve").map((entry) => entry.item);
-  const visibleItems =
+  const tabItems =
     tab === "hack" ? hackItems : tab === "cve" ? cveItems : withKind.map((entry) => entry.item);
+
+  const q = search.trim().toLowerCase();
+  const filteredItems = q
+    ? tabItems.filter(
+        (item) =>
+          item.companyName.toLowerCase().includes(q) ||
+          (item.domain ?? "").toLowerCase().includes(q) ||
+          item.headline.toLowerCase().includes(q) ||
+          (item.cveId ?? "").toLowerCase().includes(q) ||
+          (item.sourceLabel ?? "").toLowerCase().includes(q),
+      )
+    : tabItems;
+  const visibleItems = q ? filteredItems : filteredItems.slice(0, limit);
+  const remainingCount = q ? 0 : Math.max(0, filteredItems.length - visibleItems.length);
 
   const counts: Record<RadarTab, number> = {
     all: items.length,
@@ -99,6 +116,7 @@ export function DailyHacksFeed({
     const target = TABS[nextIndex];
     if (target) {
       setTab(target.id);
+      setLimit(PAGE_SIZE);
       document.getElementById(`radar-tab-${target.id}`)?.focus();
     }
   };
@@ -141,7 +159,10 @@ export function DailyHacksFeed({
                 role="tab"
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
-                onClick={() => setTab(t.id)}
+                onClick={() => {
+                  setTab(t.id);
+                  setLimit(PAGE_SIZE);
+                }}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
                   active
@@ -175,29 +196,89 @@ export function DailyHacksFeed({
         </div>
       </div>
 
+      {items.length > 0 && (
+        <div className="relative mt-4">
+          <label htmlFor="radar-search" className="sr-only">
+            Filter daily hacks and CVEs
+          </label>
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            id="radar-search"
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setLimit(PAGE_SIZE);
+            }}
+            placeholder="Filter by company, domain, CVE, or source…"
+            className="h-10 w-full rounded-xl border border-input bg-card pl-9 pr-9 text-sm outline-hidden transition focus:ring-2 focus:ring-ember/40"
+          />
+          {search.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setLimit(PAGE_SIZE);
+              }}
+              aria-label="Clear radar filter"
+              className="absolute right-2.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       {visibleItems.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-          {industry === ALL_INDUSTRIES
-            ? tab === "hack"
-              ? "No confirmed daily hacks recorded in the latest feed window yet."
-              : tab === "cve"
-                ? "No CISA KEV items matched in the latest 90-day window."
-                : "Nothing mappable in the latest public feeds yet."
-            : "No recent feed items match this filter and industry. Try All industries or All."}
+          {q
+            ? "No threat radar items match that filter."
+            : industry === ALL_INDUSTRIES
+              ? tab === "hack"
+                ? "No confirmed daily hacks recorded in the latest feed window yet."
+                : tab === "cve"
+                  ? "No CISA KEV items matched in the latest 90-day window."
+                  : "Nothing mappable in the latest public feeds yet."
+              : "No recent feed items match this filter and industry. Try All industries or All."}
         </div>
       ) : (
-        <div role="list" className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-          {visibleItems.map((item) => (
-            <RadarCard
-              key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`}
-              item={item}
-              referenceDay={referenceDay}
-              onSelect={onSelect}
-              onLookup={onLookup}
-              loading={loading}
-            />
-          ))}
-        </div>
+        <>
+          <div role="list" className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {visibleItems.map((item) => (
+              <RadarCard
+                key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`}
+                item={item}
+                referenceDay={referenceDay}
+                onSelect={onSelect}
+                onLookup={onLookup}
+                loading={loading}
+              />
+            ))}
+          </div>
+          {remainingCount > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
+                className="inline-flex min-h-9 items-center rounded-lg border border-border bg-card px-4 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+              >
+                Show {Math.min(PAGE_SIZE, remainingCount)} more ({remainingCount} remaining)
+              </button>
+              {remainingCount > PAGE_SIZE && (
+                <button
+                  type="button"
+                  onClick={() => setLimit(filteredItems.length)}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground"
+                >
+                  Show all ({filteredItems.length})
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
     </section>
   );

@@ -1,5 +1,5 @@
 import { Download, LayoutGrid, List } from "lucide-react";
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { IndustryAverages, IndustryFilterControl } from "@/components/industry-controls";
 import { displayDate } from "@/lib/display-date";
@@ -73,6 +73,21 @@ export function UnifiedLeaderboard({
 
   const canExport = tab === "industry" ? board.industryAverages.length > 0 : rows.length > 0;
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex = index;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    const target = tabs[nextIndex];
+    if (target) {
+      setTab(target.id);
+      document.getElementById(`board-tab-${target.id}`)?.focus();
+    }
+  };
+
   return (
     <section
       id="board"
@@ -104,15 +119,18 @@ export function UnifiedLeaderboard({
           aria-label="Leaderboard view"
           className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1"
         >
-          {tabs.map((item) => {
+          {tabs.map((item, index) => {
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
+                id={`board-tab-${item.id}`}
                 role="tab"
                 type="button"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => setTab(item.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
                 className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
                   active
                     ? "bg-primary text-primary-foreground"
@@ -249,7 +267,7 @@ export function UnifiedLeaderboard({
                   disabled={loading}
                   onClick={() => onSelect(row.domain)}
                   aria-label={`${tab === "recent" ? "" : `Number ${idx + 1}: `}${row.name}, ${level ? `score ${row.score}, ${level.name}` : "Incomplete"}. Open saved breakdown.`}
-                  className="grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition hover:border-foreground/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 pb-5 text-left transition hover:border-foreground/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
                   <span className="min-w-0">
@@ -257,8 +275,17 @@ export function UnifiedLeaderboard({
                     <span className="block truncate text-xs text-muted-foreground">
                       {row.industry ?? UNCATEGORIZED_LABEL}
                     </span>
-                    <span className="mt-1 block font-mono text-[10px] uppercase text-muted-foreground">
-                      #{idx + 1} · {date}
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
+                      <span
+                        className={
+                          idx < 3 && tab !== "recent"
+                            ? "rounded bg-foreground/10 px-1.5 py-0.5 font-bold text-foreground"
+                            : undefined
+                        }
+                      >
+                        #{idx + 1}
+                      </span>
+                      <span>· {date}</span>
                     </span>
                   </span>
                   {level && row.score !== null ? (
@@ -280,6 +307,16 @@ export function UnifiedLeaderboard({
                     <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
                       Incomplete
                     </span>
+                  )}
+                  {level && row.score !== null && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-0 h-0.5 transition-[width]"
+                      style={{
+                        width: `${Math.max(6, row.score)}%`,
+                        backgroundColor: heat(row.score),
+                      }}
+                    />
                   )}
                 </button>
               </li>

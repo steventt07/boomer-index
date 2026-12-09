@@ -5,6 +5,7 @@ import { ScoreHistory } from "@/components/score-history";
 import { ShareModal } from "@/components/share-modal";
 import { StickyReportBar } from "@/components/sticky-report-bar";
 import { SubprocessorsCard } from "@/components/subprocessors-card";
+import { companyCohortBadges } from "@/lib/company-badges";
 import { displayDate } from "@/lib/display-date";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
@@ -97,6 +98,8 @@ export function ResultView({
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
   const methodShort = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
+  const cohortBadges = companyCohortBadges(r.company.domain);
+  const heroTone = level && r.score !== null ? heat(r.score) : null;
 
   return (
     <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
@@ -109,8 +112,27 @@ export function ResultView({
       />
       <ShareModal result={r} open={shareOpen} onOpenChange={setShareOpen} />
 
-      <div ref={heroRef} className="rounded-2xl border-2 border-foreground bg-card p-4 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div
+        ref={heroRef}
+        className="relative overflow-hidden rounded-2xl border-2 border-foreground bg-card p-4 pt-5 sm:p-8 sm:pt-9"
+      >
+        {heroTone && (
+          <>
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-1.5"
+              style={{ backgroundColor: heroTone }}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-1.5 h-56 opacity-10"
+              style={{
+                background: `radial-gradient(ellipse 60% 70% at 50% 20%, ${heroTone}, transparent 75%)`,
+              }}
+            />
+          </>
+        )}
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
           <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
             <CompanyLogo src={r.company.logo} name={r.company.name} size="xl" eager />
             <div className="min-w-0">
@@ -120,9 +142,19 @@ export function ResultView({
               <p className="break-all font-mono text-sm text-muted-foreground sm:truncate">
                 {r.company.domain}
               </p>
-              <span className="mt-2 inline-block max-w-full rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
-              </span>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="inline-block max-w-full rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                  {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
+                </span>
+                {cohortBadges.map((badge) => (
+                  <span
+                    key={badge.label}
+                    className="inline-block rounded-full border border-ember/30 bg-ember/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-ember"
+                  >
+                    {badge.label}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -380,8 +412,14 @@ export function ResultView({
 
 export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
   const [showAll, setShowAll] = useState(false);
-  const visibleSignals = showAll ? m.signals : m.signals.slice(0, INITIAL_SIGNALS);
-  const hiddenCount = Math.max(0, m.signals.length - INITIAL_SIGNALS);
+  const [officialOnly, setOfficialOnly] = useState(false);
+
+  const officialSignals = m.signals.filter((s) => signalSourceTag(s)?.official === true);
+  const canFilterOfficial =
+    officialSignals.length > 0 && officialSignals.length < m.signals.length && m.signals.length > 2;
+  const activeSignals = officialOnly && canFilterOfficial ? officialSignals : m.signals;
+  const visibleSignals = showAll ? activeSignals : activeSignals.slice(0, INITIAL_SIGNALS);
+  const hiddenCount = Math.max(0, activeSignals.length - INITIAL_SIGNALS);
 
   return (
     <article
@@ -445,6 +483,49 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
       )}
       {m.signals.length > 0 && (
         <div className="mt-3 border-t border-border pt-3">
+          {canFilterOfficial && (
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                Evidence
+              </span>
+              <div
+                role="group"
+                aria-label={`Filter ${m.name} evidence`}
+                className="inline-flex rounded-lg border border-border bg-background p-0.5 text-[11px]"
+              >
+                <button
+                  type="button"
+                  aria-pressed={!officialOnly}
+                  onClick={() => {
+                    setOfficialOnly(false);
+                    setShowAll(false);
+                  }}
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                    !officialOnly
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  All ({m.signals.length})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={officialOnly}
+                  onClick={() => {
+                    setOfficialOnly(true);
+                    setShowAll(false);
+                  }}
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                    officialOnly
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Official ({officialSignals.length})
+                </button>
+              </div>
+            </div>
+          )}
           <ul className="space-y-2">
             {visibleSignals.map((s, i) => {
               const tag = signalSourceTag(s);

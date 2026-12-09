@@ -112,4 +112,47 @@ describe("DailyHacksFeed", () => {
     );
     expect(hibpLink).toHaveAttribute("rel", "noopener noreferrer");
   });
+
+  it("supports inline radar search filtering and pagination across large feeds", () => {
+    const manyItems: PublicFeedRow[] = Array.from({ length: 15 }, (_, index) => ({
+      companyName: `Company ${index + 1}`,
+      domain: `co-${index + 1}.test`,
+      logo: null,
+      headline: `Verified breach #${index + 1}`,
+      cveId: null,
+      date: "2026-12-07",
+      sourceUrl: `https://example.com/${index + 1}`,
+      moreCount: 0,
+      score: 90,
+      industry: "Tech",
+      kind: "hack",
+      sourceLabel: "HIBP Verified",
+    }));
+
+    render(
+      <DailyHacksFeed
+        items={manyItems}
+        onSelect={vi.fn()}
+        loading={false}
+        industry={ALL_INDUSTRIES}
+        industries={[ALL_INDUSTRIES, "Tech"]}
+        onIndustryChange={vi.fn()}
+        filterPending={false}
+      />,
+    );
+
+    expect(screen.getByText("Company 12")).toBeInTheDocument();
+    expect(screen.queryByText("Company 13")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Show 3 more \(3 remaining\)/i }));
+    expect(screen.getByText("Company 15")).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText("Filter daily hacks and CVEs");
+    fireEvent.change(searchInput, { target: { value: "Company 14" } });
+    expect(screen.getByText("Company 14")).toBeInTheDocument();
+    expect(screen.queryByText("Company 12")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear radar filter" }));
+    expect(screen.getByText("Company 1")).toBeInTheDocument();
+  });
 });

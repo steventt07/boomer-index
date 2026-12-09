@@ -228,4 +228,23 @@ describe("ResultView", () => {
     expect(screen.getByText(/Sub-pillar subtotal:/i)).toBeInTheDocument();
     expect(screen.getByText("35/100")).toBeInTheDocument();
   });
+
+  it("renders cohort membership badges and Official vs All evidence filter toggle on MetricCard", () => {
+    const openAiResult: BoomerResult = {
+      ...baseResult,
+      company: { name: "OpenAI", domain: "openai.com", logo: null },
+    };
+    render(<ResultView r={openAiResult} onSelect={vi.fn()} loading={false} onClear={vi.fn()} />);
+
+    expect(screen.getByText(/AI Labs #1 · Frontier/)).toBeInTheDocument();
+    expect(screen.getByText("Trust page 3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Official (2)" }));
+    expect(screen.getByText(/Bug bounty policy listed/)).toBeInTheDocument();
+    expect(screen.getByText(/SEC filing \(Form 8-K\)/)).toBeInTheDocument();
+    expect(screen.queryByText("Trust page 3")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All (7)" }));
+    expect(screen.getByText("Trust page 3")).toBeInTheDocument();
+  });
 });

@@ -185,4 +185,9 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  ::selection {
+    background-color: color-mix(in oklch, var(--ember) 24%, transparent);
+    color: var(--foreground);
+  }
 }

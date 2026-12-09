@@ -1,22 +1,26 @@
 import { Search } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const NAV_LINKS = [
-  { href: "#rankings", label: "Rankings" },
-  { href: "#index", label: "Index" },
-  { href: "#board", label: "Board" },
-  { href: "#feed", label: "Live Feed" },
-  { href: "#methodology", label: "How we score" },
+  { href: "#rankings", id: "rankings", label: "Rankings" },
+  { href: "#index", id: "index", label: "Index" },
+  { href: "#board", id: "board", label: "Board" },
+  { href: "#feed", id: "feed", label: "Daily Hacks" },
+  { href: "#methodology", id: "methodology", label: "How we score" },
 ] as const;
 
 export function TopNav({
   onSearchFocus,
   onOpenPalette,
+  hacksLast7d,
 }: {
   onSearchFocus: () => void;
   onOpenPalette: () => void;
+  hacksLast7d?: number | undefined;
 }) {
+  const [activeId, setActiveId] = useState<string | null>(null);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -37,6 +41,29 @@ export function TopNav({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onSearchFocus]);
 
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const elements = NAV_LINKS.map((link) => document.getElementById(link.id)).filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    if (!elements.length) return;
+
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target.id);
+          else visible.delete(entry.target.id);
+        }
+        const firstActive = NAV_LINKS.find((link) => visible.has(link.id));
+        setActiveId(firstActive?.id ?? null);
+      },
+      { rootMargin: "-25% 0px -60% 0px", threshold: 0 },
+    );
+    for (const el of elements) observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
@@ -51,15 +78,28 @@ export function TopNav({
         </a>
 
         <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
-            >
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((link) => {
+            const active = activeId === link.id;
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                aria-current={active ? "location" : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  active
+                    ? "bg-muted font-semibold text-foreground"
+                    : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <span>{link.label}</span>
+                {link.id === "feed" && typeof hacksLast7d === "number" && hacksLast7d > 0 && (
+                  <span className="rounded-full bg-cooked/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-cooked tabular-nums">
+                    {hacksLast7d}
+                  </span>
+                )}
+              </a>
+            );
+          })}
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -83,15 +123,28 @@ export function TopNav({
         aria-label="Mobile section navigation"
         className="flex items-center gap-1 overflow-x-auto border-t border-border/50 px-4 py-1.5 md:hidden"
       >
-        {NAV_LINKS.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-          >
-            {link.label}
-          </a>
-        ))}
+        {NAV_LINKS.map((link) => {
+          const active = activeId === link.id;
+          return (
+            <a
+              key={link.href}
+              href={link.href}
+              aria-current={active ? "location" : undefined}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs transition ${
+                active
+                  ? "bg-muted font-semibold text-foreground"
+                  : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <span>{link.label}</span>
+              {link.id === "feed" && typeof hacksLast7d === "number" && hacksLast7d > 0 && (
+                <span className="rounded-full bg-cooked/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-cooked tabular-nums">
+                  {hacksLast7d}
+                </span>
+              )}
+            </a>
+          );
+        })}
       </nav>
     </header>
   );
