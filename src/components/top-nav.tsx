@@ -2,12 +2,11 @@ import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-const NAV_LINKS = [
+const BASE_NAV_LINKS = [
   { href: "#rankings", id: "rankings", label: "Rankings" },
   { href: "#index", id: "index", label: "Index" },
   { href: "#board", id: "board", label: "Board" },
   { href: "#feed", id: "feed", label: "Daily Hacks" },
-  { href: "#deep-research", id: "deep-research", label: "Deep Research" },
   { href: "#methodology", id: "methodology", label: "How we score" },
 ] as const;
 
@@ -15,11 +14,20 @@ export function TopNav({
   onSearchFocus,
   onOpenPalette,
   hacksLast7d,
+  showDeepResearchNav = false,
 }: {
   onSearchFocus: () => void;
   onOpenPalette: () => void;
   hacksLast7d?: number | undefined;
+  showDeepResearchNav?: boolean;
 }) {
+  const navLinks = showDeepResearchNav
+    ? [
+        ...BASE_NAV_LINKS.slice(0, 4),
+        { href: "#deep-research", id: "deep-research", label: "Deep Research" },
+        BASE_NAV_LINKS[4],
+      ]
+    : BASE_NAV_LINKS;
   const [activeId, setActiveId] = useState<string | null>(null);
   const mobileNavRef = useRef<HTMLElement>(null);
   const mobileLinkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -46,10 +54,18 @@ export function TopNav({
 
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
-    const elements = NAV_LINKS.map((link) => document.getElementById(link.id)).filter(
-      (el): el is HTMLElement => el !== null,
-    );
+    const elements = BASE_NAV_LINKS.map((link) => document.getElementById(link.id))
+      .concat(showDeepResearchNav ? [document.getElementById("deep-research")] : [])
+      .filter((el): el is HTMLElement => el !== null);
     if (!elements.length) return;
+
+    const activeList = showDeepResearchNav
+      ? [
+          ...BASE_NAV_LINKS.slice(0, 4),
+          { href: "#deep-research", id: "deep-research", label: "Deep Research" },
+          BASE_NAV_LINKS[4],
+        ]
+      : BASE_NAV_LINKS;
 
     const visible = new Set<string>();
     const observer = new IntersectionObserver(
@@ -58,14 +74,14 @@ export function TopNav({
           if (entry.isIntersecting) visible.add(entry.target.id);
           else visible.delete(entry.target.id);
         }
-        const firstActive = NAV_LINKS.find((link) => visible.has(link.id));
+        const firstActive = activeList.find((link) => visible.has(link.id));
         setActiveId(firstActive?.id ?? null);
       },
       { rootMargin: "-25% 0px -60% 0px", threshold: 0 },
     );
     for (const el of elements) observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [showDeepResearchNav]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -95,7 +111,7 @@ export function TopNav({
         </a>
 
         <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => {
+          {navLinks.map((link) => {
             const active = activeId === link.id;
             return (
               <a
@@ -141,7 +157,7 @@ export function TopNav({
         aria-label="Mobile section navigation"
         className="no-scrollbar flex snap-x snap-proximity items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-border/50 px-3 py-1.5 md:hidden"
       >
-        {NAV_LINKS.map((link) => {
+        {navLinks.map((link) => {
           const active = activeId === link.id;
           return (
             <a

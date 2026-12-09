@@ -1,5 +1,9 @@
 import { applyBreachFloor, isUrl, type BoomerResult, type MetricKey } from "./scoring";
 
+export function isMonetizationEnabled(envValue?: string): boolean {
+  return (envValue ?? "").trim().toLowerCase() === "true";
+}
+
 export type ScanCadence = "weekly" | "every_other_day" | "daily";
 
 export type MonitoringPlanQuote = {

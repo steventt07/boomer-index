@@ -74,7 +74,7 @@ export function DeepResearchSection({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-ember/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ember">
-              <Sparkles className="size-3" aria-hidden="true" /> Spreadjam-Style Work Credits
+              <Sparkles className="size-3" aria-hidden="true" /> On-Demand Work Credits
             </span>
             <span className="rounded-full border border-fresh/35 bg-fresh/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-fresh">
               0 credits for routine tracking
@@ -363,8 +363,7 @@ export function DeepResearchSection({
                   : `Selected: ${quote.label} — $${quote.monthlyPriceUsd}/mo (${quote.monthlyCredits} Work Credits)`}
               </p>
               <p className="text-xs text-muted-foreground">
-                Reserve this configuration while Stripe Checkout &amp; Auth are provisioned in
-                Lovable.
+                Join early access to reserve this monitoring plan and Work Credit bundle.
               </p>
             </div>
             <button
@@ -413,7 +412,7 @@ export function DeepResearchSection({
               className="mt-2 flex items-center gap-1.5 text-xs font-medium text-fresh"
             >
               <Check className="size-3.5" aria-hidden="true" />
-              Saved! Your Spreadjam plan &amp; credit selection has been queued.
+              Saved! Your monitoring plan &amp; credit reservation has been logged.
             </p>
           )}
           {reserveMutation.data && !reserveMutation.data.ok && (

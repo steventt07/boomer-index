@@ -40,6 +40,7 @@ import { UnifiedLeaderboard } from "@/components/unified-leaderboard";
 import { CommandPalette } from "@/components/command-palette";
 import { BackToTop } from "@/components/back-to-top";
 import { buildSearchIndex } from "@/lib/search-suggestions";
+import { isMonetizationEnabled } from "@/lib/deep-scan";
 import type { BoomerResult } from "@/lib/scoring";
 import { hostLabel } from "@/lib/url-host";
 
@@ -121,6 +122,7 @@ function Index() {
   const [compareOpen, setCompareOpen] = useState(Boolean(searchCompare));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [deepScanTarget, setDeepScanTarget] = useState<BoomerResult | null>(null);
+  const monetizationEnabled = isMonetizationEnabled(import.meta.env["VITE_ENABLE_MONETIZATION"]);
   const [boardIndustry, setBoardIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedIndustry, setFeedIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [boardSelection, setBoardSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
@@ -366,6 +368,7 @@ function Index() {
         onSearchFocus={focusSearch}
         onOpenPalette={() => setPaletteOpen(true)}
         hacksLast7d={feed.stats?.hacksLast7d}
+        showDeepResearchNav={monetizationEnabled}
       />
       <CommandPalette
         open={paletteOpen}
@@ -552,19 +555,21 @@ function Index() {
           }}
         />
 
-        <DeepResearchSection
-          activeCompanyName={res?.ok ? res.result.company.name : undefined}
-          activeDomain={res?.ok ? res.result.company.domain : undefined}
-          sampleDomain={board.mostCooked[0]?.domain ?? board.recent[0]?.domain}
-          previewLoading={deepScanPreview.isPending}
-          onPreviewDossier={(domain) => {
-            if (res?.ok) {
-              setDeepScanTarget(res.result);
-              return;
-            }
-            if (domain) deepScanPreview.mutate(domain);
-          }}
-        />
+        {monetizationEnabled && (
+          <DeepResearchSection
+            activeCompanyName={res?.ok ? res.result.company.name : undefined}
+            activeDomain={res?.ok ? res.result.company.domain : undefined}
+            sampleDomain={board.mostCooked[0]?.domain ?? board.recent[0]?.domain}
+            previewLoading={deepScanPreview.isPending}
+            onPreviewDossier={(domain) => {
+              if (res?.ok) {
+                setDeepScanTarget(res.result);
+                return;
+              }
+              if (domain) deepScanPreview.mutate(domain);
+            }}
+          />
+        )}
 
         <MethodologyChangelog />
         <HowWeScore />
@@ -577,6 +582,7 @@ function Index() {
         onOpenChange={(open) => {
           if (!open) setDeepScanTarget(null);
         }}
+        monetizationEnabled={monetizationEnabled}
       />
 
       <BackToTop bottomDockVisible={showingReport} />
@@ -594,7 +600,9 @@ function Index() {
             <a href="#index" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Index</a>
             <a href="#board" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">The board</a>
             <a href="#feed" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Daily hacks</a>
-            <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
+            {monetizationEnabled && (
+              <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
+            )}
             <a href="#methodology" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">How we score</a>
           </nav>
           <p className="font-mono text-[11px] text-muted-foreground/90">

@@ -174,17 +174,28 @@ describe("DeepResearchSection (Spreadjam pricing & Work Credits)", () => {
       });
     });
     expect(
-      await screen.findByText(/Spreadjam plan & credit selection has been queued/i),
+      await screen.findByText(/monitoring plan & credit reservation has been logged/i),
     ).toBeInTheDocument();
   });
 });
 
 describe("DeepScanModal", () => {
-  it("simulates live score changes as fixes are toggled and submits ultra scan request", async () => {
+  it("runs Fix Playbook simulation, hides pricing in default foundation mode, and submits Early Access request", async () => {
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
-    withQuery(<DeepScanModal result={sampleResult} open={true} onOpenChange={vi.fn()} />);
+    withQuery(
+      <DeepScanModal
+        result={sampleResult}
+        open={true}
+        onOpenChange={vi.fn()}
+        monetizationEnabled={false}
+      />,
+    );
 
     expect(await screen.findByText(/Acme Cloud \(acme\.test\)/)).toBeInTheDocument();
+    expect(screen.getByText("Ultra Deep Scans · Early Access")).toBeInTheDocument();
+    expect(screen.queryByText(/\$39/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lovable/i)).not.toBeInTheDocument();
+
     // Wait for subprocessor blast radius query to populate
     await waitFor(() =>
       expect(mocks.getSubprocessors).toHaveBeenCalledWith({ data: { domain: "acme.test" } }),
@@ -204,7 +215,7 @@ describe("DeepScanModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /Print \/ PDF/i }));
     expect(printSpy).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: /Request Ultra Scan/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Join Early Access/i }));
     fireEvent.change(screen.getByLabelText(/Work email for Deep Research report delivery/i), {
       target: { value: "ciso@acme.test" },
     });
@@ -219,5 +230,20 @@ describe("DeepScanModal", () => {
     });
 
     printSpy.mockRestore();
+  });
+
+  it("displays Work Credit pricing without internal copy when monetization is enabled", async () => {
+    withQuery(
+      <DeepScanModal
+        result={sampleResult}
+        open={true}
+        onOpenChange={vi.fn()}
+        monetizationEnabled={true}
+      />,
+    );
+
+    expect(await screen.findByText(/100 Work Credits \(\$39 single or Plan\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Request Ultra Scan/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Lovable/i)).not.toBeInTheDocument();
   });
 });

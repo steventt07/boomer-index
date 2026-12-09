@@ -47,10 +47,12 @@ export function DeepScanModal({
   result,
   open,
   onOpenChange,
+  monetizationEnabled = false,
 }: {
   result: BoomerResult | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  monetizationEnabled?: boolean;
 }) {
   const [tab, setTab] = useState<ModalTab>("playbook");
   const [excludedFixIds, setExcludedFixIds] = useState<Set<string>>(() => new Set());
@@ -128,7 +130,9 @@ export function DeepScanModal({
               Deep Research Dossier Preview
             </span>
             <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-              Ultra scan cost: {WORK_CREDIT_COSTS.deepScan} Work Credits ($39 single or Plan)
+              {monetizationEnabled
+                ? `Ultra scan cost: ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39 single or Plan)`
+                : "Ultra Deep Scans · Early Access"}
             </span>
           </div>
           <DialogTitle className="font-display text-2xl font-bold">
@@ -362,7 +366,9 @@ export function DeepScanModal({
           {tab === "ultra" && (
             <div className="space-y-2.5 rounded-xl border border-border bg-background p-4 text-xs text-muted-foreground">
               <p className="text-sm font-semibold text-foreground">
-                Free Fast Score vs. Paid Ultra Deep Research (100 Work Credits)
+                {monetizationEnabled
+                  ? "Free Fast Score vs. Paid Ultra Deep Research (100 Work Credits)"
+                  : "Free Fast Score vs. Ultra Deep Research"}
               </p>
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>
@@ -380,11 +386,13 @@ export function DeepScanModal({
                   citation against industry peers with grounded links and downloadable Markdown /
                   PDF.
                 </li>
-                <li>
-                  <b className="text-foreground">0-credit continuous monitoring:</b> on monthly
-                  plans, scheduled weekly/every-2-day/daily tracking &amp; breach alerts never spend
-                  your Work Credits.
-                </li>
+                {monetizationEnabled && (
+                  <li>
+                    <b className="text-foreground">0-credit continuous monitoring:</b> on monthly
+                    plans, scheduled weekly/every-2-day/daily tracking &amp; breach alerts never
+                    spend your Work Credits.
+                  </li>
+                )}
               </ul>
             </div>
           )}
@@ -394,12 +402,14 @@ export function DeepScanModal({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-xs">
               <p className="font-semibold text-foreground">
-                Run Ultra Deep Research for {result.company.name} · {WORK_CREDIT_COSTS.deepScan}{" "}
-                Work Credits ($39)
+                {monetizationEnabled
+                  ? `Run Ultra Deep Research for ${result.company.name} · ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39)`
+                  : `Want a full Ultra Deep Research dossier for ${result.company.name}?`}
               </p>
               <p className="text-muted-foreground">
-                Connect Stripe billing in Lovable or request an analyst-triggered scan run right
-                now.
+                {monetizationEnabled
+                  ? "Run an on-demand Ultra Deep Research scan with live sub-processor blast radius and grounded Claim Ledger."
+                  : "On-demand Ultra Deep Scans are in private preview. Leave your email for early access."}
               </p>
             </div>
             <button
@@ -408,7 +418,13 @@ export function DeepScanModal({
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              {requestOpen ? "Hide Request Form" : "Request Ultra Scan"}
+              {requestOpen
+                ? monetizationEnabled
+                  ? "Hide Request Form"
+                  : "Hide Form"
+                : monetizationEnabled
+                  ? "Request Ultra Scan"
+                  : "Join Early Access"}
             </button>
           </div>
           {requestOpen && (

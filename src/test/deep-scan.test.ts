@@ -3,6 +3,7 @@ import {
   buildPreviewDossier,
   computeFixPlaybook,
   CREDIT_TOPUP_PACKS,
+  isMonetizationEnabled,
   MONITORING_PRESETS,
   quoteMonitoringPlan,
   renderDeepDossierMarkdown,
@@ -93,6 +94,14 @@ const sampleResult: BoomerResult = {
 };
 
 describe("Spreadjam hybrid pricing & Work Credits", () => {
+  it("gates monetization strictly to explicit VITE_ENABLE_MONETIZATION=true", () => {
+    expect(isMonetizationEnabled(undefined)).toBe(false);
+    expect(isMonetizationEnabled("")).toBe(false);
+    expect(isMonetizationEnabled("false")).toBe(false);
+    expect(isMonetizationEnabled("TRUE")).toBe(true);
+    expect(isMonetizationEnabled(" true ")).toBe(true);
+  });
+
   it("scales monitoring plan pricing monotonically across counts and cadences and matches presets", () => {
     expect(WORK_CREDIT_COSTS.trackingScan).toBe(0);
     expect(WORK_CREDIT_COSTS.deepScan).toBe(100);
