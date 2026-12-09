@@ -596,6 +596,22 @@ function Index() {
             <a href="#feed" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Daily hacks</a>
             <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
             <a href="#methodology" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">How we score</a>
+            <a
+              href="https://github.com/steventt07/boomer-index"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+            >
+              Open source on GitHub
+            </a>
+            <a
+              href="https://x.com/BoomerIndex"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+            >
+              @BoomerIndex
+            </a>
           </nav>
           <p className="font-mono text-[11px] text-muted-foreground/90">
             Data sources: SEC EDGAR · HIBP · CISA KEV · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry
