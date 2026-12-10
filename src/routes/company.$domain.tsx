@@ -167,7 +167,6 @@ function CompanyReportPage() {
                   search: { company: domain },
                 })
               }
-              onClear={() => void navigate({ to: "/" })}
             />
 
             {data.blastRadius && data.blastRadius.totalAffected > 0 && (

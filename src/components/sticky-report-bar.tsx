@@ -25,7 +25,7 @@ export function StickyReportBar({
   visible: boolean;
   onShare: () => void;
   onCompare?: (() => void) | undefined;
-  onClear: () => void;
+  onClear?: (() => void) | undefined;
 }) {
   if (!visible) return null;
   const scored = !result.incomplete && result.score !== null;
@@ -108,14 +108,16 @@ export function StickyReportBar({
               <span className="hidden sm:inline">Compare</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={onClear}
-            aria-label="Close report"
-            className="inline-flex size-10 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground md:size-8"
-          >
-            <X className="size-4 md:size-3.5" aria-hidden="true" />
-          </button>
+          {onClear && (
+            <button
+              type="button"
+              onClick={onClear}
+              aria-label="Close report"
+              className="inline-flex size-10 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground md:size-8"
+            >
+              <X className="size-4 md:size-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </div>

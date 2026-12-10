@@ -331,4 +331,9 @@ describe("ResultView", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("omits the close button on standalone pages without onClear", () => {
+    render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
+    expect(screen.queryByRole("button", { name: "Close company report" })).not.toBeInTheDocument();
+  });
 });

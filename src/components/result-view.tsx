@@ -80,7 +80,8 @@ export function ResultView({
   r: BoomerResult;
   onSelect: (domain: string) => void;
   loading: boolean;
-  onClear: () => void;
+  /** Omit on standalone pages, where there is nothing to close. */
+  onClear?: (() => void) | undefined;
   onCompare?: (() => void) | undefined;
   onAddToStack?: ((domain: string) => void) | undefined;
   onRefreshStale?: ((domain: string) => void) | undefined;
@@ -269,14 +270,16 @@ export function ResultView({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <button
-              type="button"
-              onClick={onClear}
-              aria-label="Close company report"
-              className="paper-btn absolute top-0 right-0 inline-flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:static"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
+            {onClear && (
+              <button
+                type="button"
+                onClick={onClear}
+                aria-label="Close company report"
+                className="paper-btn absolute top-0 right-0 inline-flex size-10 items-center justify-center rounded-xl text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:static"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
