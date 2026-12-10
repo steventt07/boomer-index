@@ -4,6 +4,20 @@ export type SpfPolicy = "strict" | "soft" | "permissive" | "missing";
 
 export type SecurityTxtStatus = "valid" | "expired" | "incomplete" | "missing";
 
+export type PostQuantumTlsRecord = {
+  supported: boolean;
+  kex: string | null;
+  sourceUrl: string;
+};
+
+export type WebPerformanceRecord = {
+  performanceScore: number;
+  lcpMs: number | null;
+  inpMs: number | null;
+  cls: number | null;
+  sourceUrl: string;
+};
+
 export type HygieneOfficialRecords = {
   dmarc: { policy: DmarcPolicy; raw: string | null } | null;
   spf: { policy: SpfPolicy; raw: string | null } | null;
@@ -15,6 +29,8 @@ export type HygieneOfficialRecords = {
     hasContact: boolean;
     hasCanonical: boolean;
   } | null;
+  postQuantumTls?: PostQuantumTlsRecord | null;
+  webPerformance?: WebPerformanceRecord | null;
 };
 
 export type DohTxtResult = {
@@ -219,4 +235,105 @@ export function parseSecurityTxt(
     return { status: "expired", expiresAt, hasContact: true, hasCanonical };
   }
   return { status: "valid", expiresAt, hasContact: true, hasCanonical };
+}
+
+function asObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** Parses Cloudflare Radar `/radar/post_quantum/tls/support` responses conservatively. */
+export function parseCloudflarePostQuantumTls(
+  json: unknown,
+  domain: string,
+): PostQuantumTlsRecord | null {
+  const root = asObject(json);
+  if (!root || root["success"] !== true) return null;
+
+  const result = asObject(root["result"]);
+  if (!result) return null;
+
+  const cleanDomain = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
+  const sourceUrl = cleanDomain
+    ? `https://radar.cloudflare.com/post-quantum`
+    : "https://radar.cloudflare.com/post-quantum";
+
+  const rawKex =
+    typeof result["kex"] === "string"
+      ? result["kex"].trim()
+      : typeof result["keyExchange"] === "string"
+        ? result["keyExchange"].trim()
+        : typeof result["group"] === "string"
+          ? result["group"].trim()
+          : "";
+  const kex = rawKex || null;
+
+  const boolCandidates = [
+    result["supported"],
+    result["pqSupported"],
+    result["postQuantumSupported"],
+  ];
+  for (const val of boolCandidates) {
+    if (typeof val === "boolean") {
+      return { supported: val, kex, sourceUrl };
+    }
+  }
+
+  const strCandidates = [result["support"], result["status"], result["clientPostQuantumSupport"]];
+  for (const val of strCandidates) {
+    if (typeof val === "boolean") return { supported: val, kex, sourceUrl };
+    if (typeof val === "string") {
+      const upper = val.trim().toUpperCase();
+      if (upper === "SUPPORTED") return { supported: true, kex, sourceUrl };
+      if (upper === "NOT_SUPPORTED" || upper === "UNSUPPORTED") {
+        return { supported: false, kex, sourceUrl };
+      }
+    }
+  }
+
+  if (kex && /mlkem|kyber/i.test(kex)) {
+    return { supported: true, kex, sourceUrl };
+  }
+  return null;
+}
+
+/** Parses Google PageSpeed Insights v5 JSON into mobile performance & Core Web Vitals metrics. */
+export function parsePageSpeedPerformance(
+  json: unknown,
+  domain: string,
+): WebPerformanceRecord | null {
+  const root = asObject(json);
+  const lh = asObject(root?.["lighthouseResult"]);
+  const categories = asObject(lh?.["categories"]);
+  const perf = asObject(categories?.["performance"]);
+  const rawScore = perf?.["score"];
+  if (typeof rawScore !== "number" || !Number.isFinite(rawScore) || rawScore < 0 || rawScore > 1) {
+    return null;
+  }
+
+  const audits = asObject(lh?.["audits"]);
+  const numericAudit = (key: string): number | null => {
+    const val = asObject(audits?.[key])?.["numericValue"];
+    return typeof val === "number" && Number.isFinite(val) && val >= 0 ? val : null;
+  };
+
+  const cleanDomain = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
+  const sourceUrl = `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(`https://${cleanDomain || "example.com"}`)}`;
+
+  return {
+    performanceScore: Math.max(0, Math.min(100, Math.round(rawScore * 100))),
+    lcpMs: numericAudit("largest-contentful-paint"),
+    inpMs:
+      numericAudit("interaction-to-next-paint") ??
+      numericAudit("experimental-interaction-to-next-paint"),
+    cls: numericAudit("cumulative-layout-shift"),
+    sourceUrl,
+  };
 }

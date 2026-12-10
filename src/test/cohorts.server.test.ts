@@ -60,7 +60,7 @@ beforeEach(() => {
       score: 40,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v8-hygiene-kev",
+      method_version: "v9-ecosystem-signals",
     },
     {
       domain: "anthropic.com",
@@ -69,7 +69,7 @@ beforeEach(() => {
       score: 20,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v8-hygiene-kev",
+      method_version: "v9-ecosystem-signals",
     },
     {
       domain: "stripe.com",
@@ -78,7 +78,7 @@ beforeEach(() => {
       score: 14,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v8-hygiene-kev",
+      method_version: "v9-ecosystem-signals",
     },
   ];
   mock.queue = [
@@ -170,7 +170,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         scored_at: "2026-12-02T00:00:00Z",
         method_version: "v3-csaf",
       },
-      // Already v8-hygiene-kev complete & incomplete -> skipped
+      // Already v9-ecosystem-signals complete & incomplete -> skipped
       {
         domain: "anthropic.com",
         name: "Anthropic",
@@ -178,7 +178,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: 20,
         incomplete: false,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v8-hygiene-kev",
+        method_version: "v9-ecosystem-signals",
       },
       {
         domain: "coinbase.com",
@@ -187,7 +187,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: null,
         incomplete: true,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v8-hygiene-kev",
+        method_version: "v9-ecosystem-signals",
       },
       // Pre-v4 but queued/running/failed -> skipped
       {

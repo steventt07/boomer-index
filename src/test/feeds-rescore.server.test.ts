@@ -33,10 +33,27 @@ const state = vi.hoisted(() => ({
   }>,
   feedUpserts: [] as Array<Record<string, unknown>>,
   runLookupCalls: [] as string[],
+  externalCveItems: [] as Array<{
+    companyName: string;
+    domain: string | null;
+    headline: string;
+    cveId: string;
+    product: string | null;
+    publishedOn: string;
+    sourceUrl: string;
+    origin: "zero-wire" | "cve-now";
+  }>,
 }));
 
 vi.mock("@/lib/cisa.server", () => ({
   loadCisaCatalog: vi.fn(async () => state.cisaItems),
+}));
+
+vi.mock("@/lib/threat-intel.server", () => ({
+  fetchExternalCveFeeds: vi.fn(async () => ({
+    items: state.externalCveItems ?? [],
+    counts: { zeroWire: 0, cveNow: 0 },
+  })),
 }));
 
 vi.mock("@/lib/daily-hacks.server", () => ({
@@ -193,6 +210,7 @@ beforeEach(() => {
   state.dailyHackItems = [];
   state.feedUpserts = [];
   state.runLookupCalls = [];
+  state.externalCveItems = [];
 });
 
 afterEach(() => {
@@ -435,5 +453,59 @@ describe("event-driven feed re-scoring", () => {
     expect(dependentRow?.["status"]).toBe("queued");
     // Cascade re-queue must not jump ahead of urgent direct breaches (2019 epoch)
     expect(String(dependentRow?.["created_at"] ?? "")).not.toMatch(/^2019-/);
+  });
+
+  it("ingests Zero Wire and cve.now CVEs under source='cisa' with real cve_id and deduplicates against CISA KEV", async () => {
+    state.cisaItems = [
+      {
+        cveID: "CVE-2026-1001",
+        vendorProject: "Cisco",
+        product: "IOS XR",
+        vulnerabilityName: "Cisco IOS XR RCE",
+        dateAdded: "2026-12-08",
+      },
+    ];
+    state.externalCveItems = [
+      {
+        companyName: "Cisco",
+        domain: "cisco.com",
+        headline: "Duplicate Cisco advisory",
+        cveId: "CVE-2026-1001",
+        product: "IOS XR",
+        publishedOn: "2026-12-08",
+        sourceUrl: "https://radar.cloudflare.com/zero-wire/cisco-dup",
+        origin: "zero-wire",
+      },
+      {
+        companyName: "JetBrains",
+        domain: "jetbrains.com",
+        headline: "JetBrains TeamCity authentication bypass",
+        cveId: "CVE-2026-136858",
+        product: "TeamCity",
+        publishedOn: "2026-12-08",
+        sourceUrl: "https://cve.now/CVE-2026-136858",
+        origin: "cve-now",
+      },
+    ];
+
+    const summary = await ingestPublicFeeds({ includePaidNews: false });
+    expect(summary?.items).toBe(2);
+
+    const jetbrainsFeedRow = state.feedUpserts.find((r) => r["cve_id"] === "CVE-2026-136858");
+    expect(jetbrainsFeedRow).toMatchObject({
+      source: "cisa",
+      domain: "jetbrains.com",
+      cve_id: "CVE-2026-136858",
+      product: "TeamCity",
+    });
+
+    const dupRows = state.feedUpserts.filter((r) => r["cve_id"] === "CVE-2026-1001");
+    expect(dupRows).toHaveLength(1);
+    expect(dupRows[0]?.["source_url"]).toBe("https://nvd.nist.gov/vuln/detail/CVE-2026-1001");
+
+    const jetbrainsQueue = state.queueUpserts.find((r) => r["domain"] === "jetbrains.com");
+    expect(jetbrainsQueue?.["status"]).toBe("queued");
+    // CVE rows must NEVER jump ahead into the 2019 urgent breach epoch
+    expect(String(jetbrainsQueue?.["created_at"] ?? "")).not.toMatch(/^2019-/);
   });
 });

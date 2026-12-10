@@ -21,41 +21,94 @@ vi.mock("@/integrations/supabase/client.server", () => {
     end = Infinity;
     pending: Row[] | undefined;
     options: Record<string, unknown> = {};
-    constructor(table: string) { this.table = table; }
-    select(columns: string) { this.columns = columns.split(",").map((key) => key.trim()); return this; }
-    eq(key: string, value: unknown) { this.filters.push((row) => row[key] === value); return this; }
-    lt(key: string, value: string) { this.filters.push((row) => String(row[key]) < value); return this; }
-    in(key: string, values: string[]) { this.filters.push((row) => values.includes(String(row[key]))); return this; }
-    order(key: string) { this.orders.push(key); return this; }
-    range(from: number, to: number) { this.start = from; this.end = to; mock.pages.push({ table: this.table, from, to }); return this; }
-    limit(n: number) { this.end = n - 1; return this; }
+    constructor(table: string) {
+      this.table = table;
+    }
+    select(columns: string) {
+      this.columns = columns.split(",").map((key) => key.trim());
+      return this;
+    }
+    eq(key: string, value: unknown) {
+      this.filters.push((row) => row[key] === value);
+      return this;
+    }
+    lt(key: string, value: string) {
+      this.filters.push((row) => String(row[key]) < value);
+      return this;
+    }
+    in(key: string, values: string[]) {
+      this.filters.push((row) => values.includes(String(row[key])));
+      return this;
+    }
+    order(key: string) {
+      this.orders.push(key);
+      return this;
+    }
+    range(from: number, to: number) {
+      this.start = from;
+      this.end = to;
+      mock.pages.push({ table: this.table, from, to });
+      return this;
+    }
+    limit(n: number) {
+      this.end = n - 1;
+      return this;
+    }
     upsert(rows: Row | Row[], options: Record<string, unknown> = {}) {
-      this.pending = Array.isArray(rows) ? rows : [rows]; this.options = options;
-      mock.writes.push({ table: this.table, rows: this.pending, options }); return this;
+      this.pending = Array.isArray(rows) ? rows : [rows];
+      this.options = options;
+      mock.writes.push({ table: this.table, rows: this.pending, options });
+      return this;
     }
     async execute() {
       if (mock.failure === this.table) return { data: null, error: { message: "private detail" } };
-      const table = mock.tables[this.table] ??= [];
+      const table = (mock.tables[this.table] ??= []);
       let rows = table;
       if (this.pending) {
         rows = [];
         for (const row of this.pending) {
-          const key = this.table === "score_history" ? ["domain", "snapshot_date"] : this.table === "methodology_annotations" ? ["key"] : ["id"];
-          const index = table.findIndex((existing) => key.every((column) => existing[column] === row[column]));
+          const key =
+            this.table === "score_history"
+              ? ["domain", "snapshot_date"]
+              : this.table === "methodology_annotations"
+                ? ["key"]
+                : ["id"];
+          const index = table.findIndex((existing) =>
+            key.every((column) => existing[column] === row[column]),
+          );
           if (index >= 0 && this.options["ignoreDuplicates"] === true) continue;
           if (index >= 0) table[index] = { ...table[index], ...row };
           else table.push(row);
           rows.push(row);
         }
       }
-      rows = rows.filter((row) => this.filters.every((filter) => filter(row))).sort((a, b) => {
-        for (const key of this.orders) { const compare = String(a[key]).localeCompare(String(b[key])); if (compare) return compare; }
-        return 0;
-      }).slice(this.start, this.end + 1);
-      return { data: rows.map((row) => this.columns.length ? Object.fromEntries(this.columns.map((key) => [key, row[key]])) : row), error: null };
+      rows = rows
+        .filter((row) => this.filters.every((filter) => filter(row)))
+        .sort((a, b) => {
+          for (const key of this.orders) {
+            const compare = String(a[key]).localeCompare(String(b[key]));
+            if (compare) return compare;
+          }
+          return 0;
+        })
+        .slice(this.start, this.end + 1);
+      return {
+        data: rows.map((row) =>
+          this.columns.length
+            ? Object.fromEntries(this.columns.map((key) => [key, row[key]]))
+            : row,
+        ),
+        error: null,
+      };
     }
-    async maybeSingle() { const response = await this.execute(); return { data: response.data?.[0] ?? null, error: response.error }; }
-    then<T = unknown, U = never>(resolve?: ((value: Awaited<ReturnType<Query["execute"]>>) => T | PromiseLike<T>) | null, reject?: ((reason: unknown) => U | PromiseLike<U>) | null) {
+    async maybeSingle() {
+      const response = await this.execute();
+      return { data: response.data?.[0] ?? null, error: response.error };
+    }
+    then<T = unknown, U = never>(
+      resolve?: ((value: Awaited<ReturnType<Query["execute"]>>) => T | PromiseLike<T>) | null,
+      reject?: ((reason: unknown) => U | PromiseLike<U>) | null,
+    ) {
       return this.execute().then(resolve, reject);
     }
   }
@@ -63,45 +116,115 @@ vi.mock("@/integrations/supabase/client.server", () => {
 });
 
 const result = (domain: string, score: number | null = 40): BoomerResult => ({
-  company: { domain, name: domain, logo: null }, industry: null, score, incomplete: score === null,
-  metrics: [{ key: "security", name: "Security", baseWeight: 60, usedWeight: 100, score, noData: score === null, explanation: "", signals: [] }],
-  missingMetrics: [], researchedAt: "2026-12-05T23:30:00-02:00", cached: false,
+  company: { domain, name: domain, logo: null },
+  industry: null,
+  score,
+  incomplete: score === null,
+  metrics: [
+    {
+      key: "security",
+      name: "Security",
+      baseWeight: 60,
+      usedWeight: 100,
+      score,
+      noData: score === null,
+      explanation: "",
+      signals: [],
+    },
+  ],
+  missingMetrics: [],
+  researchedAt: "2026-12-05T23:30:00-02:00",
+  cached: false,
 });
-const history = (domain: string, date: string, score: number | null, method = "v2-dedupe", source = "seed", restated = false): Row => ({
-  domain, snapshot_date: date, score, method_version: method, source, restated,
+const history = (
+  domain: string,
+  date: string,
+  score: number | null,
+  method = "v2-dedupe",
+  source = "seed",
+  restated = false,
+): Row => ({
+  domain,
+  snapshot_date: date,
+  score,
+  method_version: method,
+  source,
+  restated,
 });
-const annotation: Row = { key: "v3-csaf", effective_at: "2026-12-05T00:00:00Z", title: "CSAF", description: "Vendor fixes", impacts: [{ domain: "a.test", before: 40, after: 50 }] };
+const annotation: Row = {
+  key: "v3-csaf",
+  effective_at: "2026-12-05T00:00:00Z",
+  title: "CSAF",
+  description: "Vendor fixes",
+  impacts: [{ domain: "a.test", before: 40, after: 50 }],
+};
 
 beforeEach(() => {
   vi.resetModules();
-  mock.tables = { score_history: [], lookups: [], feed_state: [], methodology_annotations: [annotation] };
-  mock.writes = []; mock.pages = []; mock.failure = ""; mock.lease = true;
-  mock.rpc.mockReset().mockImplementation(async (name: string) => ({ data: name === "acquire_job_lease" ? mock.lease : null, error: null }));
-  vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Unexpected external network call"); }));
+  mock.tables = {
+    score_history: [],
+    lookups: [],
+    feed_state: [],
+    methodology_annotations: [annotation],
+  };
+  mock.writes = [];
+  mock.pages = [];
+  mock.failure = "";
+  mock.lease = true;
+  mock.rpc.mockReset().mockImplementation(async (name: string) => ({
+    data: name === "acquire_job_lease" ? mock.lease : null,
+    error: null,
+  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => {
+      throw new Error("Unexpected external network call");
+    }),
+  );
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("recordScoreHistory", () => {
-  it.each(["seed", "snapshot"])("overwrites a same-day %s with a current scored row on the researched UTC date", async (source) => {
-    mock.tables["score_history"] = [history("a.test", "2026-12-06", 10, "v0-initial", source, true)];
-    const { recordScoreHistory } = await import("@/lib/history.server");
-    await recordScoreHistory(result("a.test", 50));
-    expect(mock.tables["score_history"]).toHaveLength(1);
-    expect(mock.tables["score_history"]?.[0]).toMatchObject({ score: 50, snapshot_date: "2026-12-06", source: "scored", method_version: "v8-hygiene-kev", restated: false, weights: { security: 100 } });
-    expect(fetch).not.toHaveBeenCalled();
-  });
+  it.each(["seed", "snapshot"])(
+    "overwrites a same-day %s with a current scored row on the researched UTC date",
+    async (source) => {
+      mock.tables["score_history"] = [
+        history("a.test", "2026-12-06", 10, "v0-initial", source, true),
+      ];
+      const { recordScoreHistory } = await import("@/lib/history.server");
+      await recordScoreHistory(result("a.test", 50));
+      expect(mock.tables["score_history"]).toHaveLength(1);
+      expect(mock.tables["score_history"]?.[0]).toMatchObject({
+        score: 50,
+        snapshot_date: "2026-12-06",
+        source: "scored",
+        method_version: "v9-ecosystem-signals",
+        restated: false,
+        weights: { security: 100 },
+      });
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
   it("catches write errors and logs only a fixed safe message", async () => {
     mock.failure = "score_history";
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { recordScoreHistory } = await import("@/lib/history.server");
     await expect(recordScoreHistory(result("a.test"))).resolves.toBeUndefined();
-    expect(log).toHaveBeenCalledExactlyOnceWith("Score history recording failed; lookup result is unaffected.");
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Score history recording failed; lookup result is unaffected.",
+    );
   });
 });
 
 describe("daily history snapshot", () => {
   it("never overwrites a scored row; carries old methods and flags in-place changes, using strictly earlier history", async () => {
-    mock.tables["lookups"] = ["a.test", "b.test", "c.test", "d.test"].map((domain) => ({ domain, result: result(domain) }));
+    mock.tables["lookups"] = ["a.test", "b.test", "c.test", "d.test"].map((domain) => ({
+      domain,
+      result: result(domain),
+    }));
     mock.tables["score_history"] = [
       history("a.test", "2026-12-06", 55, "v3-csaf", "scored"),
       history("a.test", "2026-12-04", 40),
@@ -111,20 +234,52 @@ describe("daily history snapshot", () => {
       history("d.test", "2026-12-07", 40, "v0-initial"),
     ];
     const { runDailyHistorySnapshot } = await import("@/lib/history.server");
-    expect(await runDailyHistorySnapshot(new Date("2026-12-05T23:30:00-02:00"))).toEqual({ inserted: 3, skipped: 1, ran: true });
-    const today = mock.tables["score_history"]?.filter((row) => row["snapshot_date"] === "2026-12-06");
-    expect(today).toEqual(expect.arrayContaining([
-      expect.objectContaining({ domain: "a.test", score: 55, source: "scored", restated: false }),
-      expect.objectContaining({ domain: "b.test", score: 40, source: "snapshot", method_version: "v2-dedupe", restated: false }),
-      expect.objectContaining({ domain: "c.test", score: 40, source: "snapshot", method_version: "v8-hygiene-kev", restated: true }),
-      expect.objectContaining({ domain: "d.test", method_version: "v8-hygiene-kev", restated: false }),
-    ]));
+    expect(await runDailyHistorySnapshot(new Date("2026-12-05T23:30:00-02:00"))).toEqual({
+      inserted: 3,
+      skipped: 1,
+      ran: true,
+    });
+    const today = mock.tables["score_history"]?.filter(
+      (row) => row["snapshot_date"] === "2026-12-06",
+    );
+    expect(today).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ domain: "a.test", score: 55, source: "scored", restated: false }),
+        expect.objectContaining({
+          domain: "b.test",
+          score: 40,
+          source: "snapshot",
+          method_version: "v2-dedupe",
+          restated: false,
+        }),
+        expect.objectContaining({
+          domain: "c.test",
+          score: 40,
+          source: "snapshot",
+          method_version: "v9-ecosystem-signals",
+          restated: true,
+        }),
+        expect.objectContaining({
+          domain: "d.test",
+          method_version: "v9-ecosystem-signals",
+          restated: false,
+        }),
+      ]),
+    );
     expect(mock.writes.find((write) => write.table === "methodology_annotations")).toMatchObject({
       options: { onConflict: "key", ignoreDuplicates: true },
     });
-    expect(mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v8-hygiene-kev")).toBe(true);
-    expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({ onConflict: "domain,snapshot_date", ignoreDuplicates: true });
-    expect(mock.tables["feed_state"]?.[0]).toMatchObject({ id: "history_snapshot", last_success_at: "2026-12-06T01:30:00.000Z" });
+    expect(
+      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v9-ecosystem-signals"),
+    ).toBe(true);
+    expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({
+      onConflict: "domain,snapshot_date",
+      ignoreDuplicates: true,
+    });
+    expect(mock.tables["feed_state"]?.[0]).toMatchObject({
+      id: "history_snapshot",
+      last_success_at: "2026-12-06T01:30:00.000Z",
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
   it("runs once per UTC day and resumes on the next day", async () => {
@@ -132,7 +287,11 @@ describe("daily history snapshot", () => {
     const { runDailyHistorySnapshot } = await import("@/lib/history.server");
     expect((await runDailyHistorySnapshot(new Date("2026-12-05T01:00:00Z"))).ran).toBe(true);
     const count = mock.writes.length;
-    expect(await runDailyHistorySnapshot(new Date("2026-12-05T23:59:59Z"))).toEqual({ inserted: 0, skipped: 0, ran: false });
+    expect(await runDailyHistorySnapshot(new Date("2026-12-05T23:59:59Z"))).toEqual({
+      inserted: 0,
+      skipped: 0,
+      ran: false,
+    });
     expect(mock.writes).toHaveLength(count);
     expect((await runDailyHistorySnapshot(new Date("2026-12-06T00:00:00Z"))).ran).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
@@ -149,24 +308,54 @@ describe("daily history snapshot", () => {
     const { runDailyHistorySnapshot } = await import("@/lib/history.server");
     await expect(runDailyHistorySnapshot(new Date("2026-12-06"))).rejects.toThrow();
     expect(mock.tables["feed_state"]).toEqual([]);
-    expect(mock.rpc).toHaveBeenLastCalledWith("release_job_lease", expect.objectContaining({ p_name: "history_snapshot" }));
+    expect(mock.rpc).toHaveBeenLastCalledWith(
+      "release_job_lease",
+      expect.objectContaining({ p_name: "history_snapshot" }),
+    );
     mock.failure = "";
-    expect(await runDailyHistorySnapshot(new Date("2026-12-06"))).toEqual({ inserted: 1, skipped: 0, ran: true });
+    expect(await runDailyHistorySnapshot(new Date("2026-12-06"))).toEqual({
+      inserted: 1,
+      skipped: 0,
+      ran: true,
+    });
   });
   it("pages all lookups and previous history in 1000-row batches and skips rows lacking metrics", async () => {
-    const domains = Array.from({ length: 1001 }, (_, index) => `company-${String(index).padStart(4, "0")}.test`);
-    mock.tables["lookups"] = [...domains.map((domain) => ({ domain, result: result(domain) })), { domain: "missing.test", result: {} }];
+    const domains = Array.from(
+      { length: 1001 },
+      (_, index) => `company-${String(index).padStart(4, "0")}.test`,
+    );
+    mock.tables["lookups"] = [
+      ...domains.map((domain) => ({ domain, result: result(domain) })),
+      { domain: "missing.test", result: {} },
+    ];
     mock.tables["score_history"] = domains.map((domain) => history(domain, "2026-12-05", 40));
     const { runDailyHistorySnapshot } = await import("@/lib/history.server");
-    expect(await runDailyHistorySnapshot(new Date("2026-12-06"))).toEqual({ inserted: 1001, skipped: 1, ran: true });
-    expect(mock.pages).toEqual(expect.arrayContaining([
-      { table: "lookups", from: 1000, to: 1999 }, { table: "score_history", from: 1000, to: 1999 },
-    ]));
-    expect(mock.tables["score_history"]?.filter((row) => row["snapshot_date"] === "2026-12-06").every((row) => row["method_version"] === "v2-dedupe" && row["restated"] === false)).toBe(true);
+    expect(await runDailyHistorySnapshot(new Date("2026-12-06"))).toEqual({
+      inserted: 1001,
+      skipped: 1,
+      ran: true,
+    });
+    expect(mock.pages).toEqual(
+      expect.arrayContaining([
+        { table: "lookups", from: 1000, to: 1999 },
+        { table: "score_history", from: 1000, to: 1999 },
+      ]),
+    );
+    expect(
+      mock.tables["score_history"]
+        ?.filter((row) => row["snapshot_date"] === "2026-12-06")
+        .every((row) => row["method_version"] === "v2-dedupe" && row["restated"] === false),
+    ).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   });
   it("persists the current methodology annotation idempotently without overwriting existing rows", async () => {
-    const customExisting = { key: "v8-hygiene-kev", effective_at: "2026-12-07T00:00:00Z", title: "Custom persisted title", description: "Keep me", impacts: [] };
+    const customExisting = {
+      key: "v9-ecosystem-signals",
+      effective_at: "2026-12-07T00:00:00Z",
+      title: "Custom persisted title",
+      description: "Keep me",
+      impacts: [],
+    };
     mock.tables["methodology_annotations"] = [customExisting];
     mock.tables["lookups"] = [{ domain: "a.test", result: result("a.test") }];
     const { runDailyHistorySnapshot } = await import("@/lib/history.server");
@@ -178,30 +367,70 @@ describe("daily history snapshot", () => {
 
 describe("history reads", () => {
   it("scopes company points, sorts dates, and returns projected annotations only", async () => {
-    mock.tables["score_history"] = [history("a.test", "2026-12-05", 40, "v3-csaf", "scored"), history("b.test", "2026-11-28", 90), history("a.test", "2026-11-28", null)];
+    mock.tables["score_history"] = [
+      history("a.test", "2026-12-05", 40, "v3-csaf", "scored"),
+      history("b.test", "2026-11-28", 90),
+      history("a.test", "2026-11-28", null),
+    ];
     const { readCompanyHistory } = await import("@/lib/history.server");
     expect(await readCompanyHistory("a.test")).toEqual({
       points: [
         { date: "2026-11-28", score: null, methodVersion: "v2-dedupe", restated: false },
         { date: "2026-12-05", score: 40, methodVersion: "v3-csaf", restated: false },
       ],
-      annotations: [{ key: "v3-csaf", effectiveAt: "2026-12-05T00:00:00Z", title: "CSAF", description: "Vendor fixes", impacts: [{ domain: "a.test", before: 40, after: 50 }] }],
+      annotations: [
+        {
+          key: "v3-csaf",
+          effectiveAt: "2026-12-05T00:00:00Z",
+          title: "CSAF",
+          description: "Vendor fixes",
+          impacts: [{ domain: "a.test", before: 40, after: 50 }],
+        },
+      ],
     });
     expect(fetch).not.toHaveBeenCalled();
   });
   it("reads beyond 1000 history rows, shares a short cache, computes composites and joins movers", async () => {
     mock.tables["score_history"] = [
-      ...Array.from({ length: 1000 }, (_, index) => history(`other-${index}.test`, "2026-11-01", null)),
-      history("a.test", "2026-11-28", 10), history("a.test", "2026-12-05", 40, "v3-csaf"),
-      history("b.test", "2026-11-28", 50), history("b.test", "2026-12-05", 40),
+      ...Array.from({ length: 1000 }, (_, index) =>
+        history(`other-${index}.test`, "2026-11-01", null),
+      ),
+      history("a.test", "2026-11-28", 10),
+      history("a.test", "2026-12-05", 40, "v3-csaf"),
+      history("b.test", "2026-11-28", 50),
+      history("b.test", "2026-12-05", 40),
     ];
-    mock.tables["lookups"] = [{ domain: "a.test", name: "A", logo: "https://a.test/logo.png", industry: "Finance" }, { domain: "b.test", name: "B", logo: null, industry: null }];
+    mock.tables["lookups"] = [
+      { domain: "a.test", name: "A", logo: "https://a.test/logo.png", industry: "Finance" },
+      { domain: "b.test", name: "B", logo: null, industry: null },
+    ];
     const { readCompositeHistory, readBiggestMovers } = await import("@/lib/history.server");
-    expect((await readCompositeHistory()).series).toEqual([{ date: "2026-11-28", average: 30, n: 2 }, { date: "2026-12-05", average: 40, n: 2 }]);
+    expect((await readCompositeHistory()).series).toEqual([
+      { date: "2026-11-28", average: 30, n: 2 },
+      { date: "2026-12-05", average: 40, n: 2 },
+    ]);
     const pageCount = mock.pages.length;
     expect((await readBiggestMovers()).movers).toEqual([
-      { domain: "a.test", delta: 30, from: "2026-11-28", to: "2026-12-05", methodChange: true, name: "A", logo: "https://a.test/logo.png", industry: "Finance" },
-      { domain: "b.test", delta: -10, from: "2026-11-28", to: "2026-12-05", methodChange: false, name: "B", logo: null, industry: null },
+      {
+        domain: "a.test",
+        delta: 30,
+        from: "2026-11-28",
+        to: "2026-12-05",
+        methodChange: true,
+        name: "A",
+        logo: "https://a.test/logo.png",
+        industry: "Finance",
+      },
+      {
+        domain: "b.test",
+        delta: -10,
+        from: "2026-11-28",
+        to: "2026-12-05",
+        methodChange: false,
+        name: "B",
+        logo: null,
+        industry: null,
+      },
     ]);
     expect(mock.pages).toHaveLength(pageCount);
     expect(mock.pages).toContainEqual({ table: "score_history", from: 1000, to: 1999 });
@@ -211,18 +440,28 @@ describe("history reads", () => {
     const { readCompositeHistory, recordScoreHistory } = await import("@/lib/history.server");
     expect((await readCompositeHistory()).series).toEqual([]);
     await recordScoreHistory(result("a.test", 50));
-    expect((await readCompositeHistory()).series).toEqual([{ date: "2026-12-06", average: 50, n: 1 }]);
+    expect((await readCompositeHistory()).series).toEqual([
+      { date: "2026-12-06", average: 50, n: 1 },
+    ]);
   });
   it("coalesces concurrent cold-cache reads and avoids repopulating cache after an intervening write", async () => {
-    mock.tables["score_history"] = [history("a.test", "2026-11-28", 10), history("a.test", "2026-12-05", 40)];
+    mock.tables["score_history"] = [
+      history("a.test", "2026-11-28", 10),
+      history("a.test", "2026-12-05", 40),
+    ];
     mock.tables["lookups"] = [{ domain: "a.test", name: "A", logo: null, industry: null }];
-    const { readCompositeHistory, readBiggestMovers, recordScoreHistory } = await import("@/lib/history.server");
+    const { readCompositeHistory, readBiggestMovers, recordScoreHistory } =
+      await import("@/lib/history.server");
     await Promise.all([readCompositeHistory(), readBiggestMovers()]);
     expect(mock.pages.filter((p) => p.table === "score_history")).toHaveLength(1);
 
     // Trigger invalidation after reading and verify fresh write is visible on next read.
     await recordScoreHistory(result("b.test", 80));
     const after = await readCompositeHistory();
-    expect(after.series.find((point) => point.date === "2026-12-06")).toEqual({ date: "2026-12-06", average: 80, n: 1 });
+    expect(after.series.find((point) => point.date === "2026-12-06")).toEqual({
+      date: "2026-12-06",
+      average: 80,
+      n: 1,
+    });
   });
 });

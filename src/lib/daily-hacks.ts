@@ -298,9 +298,12 @@ export function buildCompanyDirectory(
     if (existing) {
       addEntry(domain, vendorKey, true);
     } else {
-      const display = ACRONYM_VENDORS.has(vendorKey)
-        ? vendorKey.toUpperCase()
-        : vendorKey.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+      const display =
+        vendorKey === "jetbrains"
+          ? "JetBrains"
+          : ACRONYM_VENDORS.has(vendorKey)
+            ? vendorKey.toUpperCase()
+            : vendorKey.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
       addEntry(domain, display, false);
     }
   }
@@ -327,25 +330,33 @@ export function isConfirmedHackHeadline(title: string): boolean {
   return true;
 }
 
-export function resolveDailyHackCompany(
-  title: string,
+export function matchDirectoryCompany(
+  text: string,
   directory: CompanyDirectory,
+  requireIncidentSubject = false,
 ): CompanyDirectoryEntry | null {
-  if (!isConfirmedHackHeadline(title)) return null;
   for (const entry of directory.aliases) {
     const re = new RegExp(
       `(^|[^A-Za-z0-9&])(${escapeRegExp(entry.alias)})(?=$|[^A-Za-z0-9&])`,
       "i",
     );
-    const match = re.exec(title);
+    const match = re.exec(text);
     if (!match?.[2]) continue;
     const token = match[2];
     if (entry.requireExactCase && token !== entry.alias) continue;
     if (entry.requireLeadingUpper && !/^[A-Z]/.test(token)) continue;
-    if (!isIncidentSubject(title, entry.alias)) continue;
+    if (requireIncidentSubject && !isIncidentSubject(text, entry.alias)) continue;
     return { domain: entry.domain, companyName: entry.companyName };
   }
   return null;
+}
+
+export function resolveDailyHackCompany(
+  title: string,
+  directory: CompanyDirectory,
+): CompanyDirectoryEntry | null {
+  if (!isConfirmedHackHeadline(title)) return null;
+  return matchDirectoryCompany(title, directory, true);
 }
 
 function formatPwnCount(count: number): string {
@@ -527,7 +538,7 @@ export function parseSecDailyFilings(
   return items.sort((a, b) => b.publishedOn.localeCompare(a.publishedOn));
 }
 
-function decodeXml(value: string): string {
+export function decodeXml(value: string): string {
   const withoutCdata = value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
   return withoutCdata
     .replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity, code: string) => {
@@ -643,8 +654,16 @@ export function feedOriginLabel(
   cveId: string | null | undefined,
   sourceUrl = "",
 ): { label: string; kind: "hack" | "cve" } {
-  if (cveId) return { label: "CISA KEV", kind: "cve" };
   const url = sourceUrl.toLowerCase();
+  if (cveId) {
+    if (url.includes("radar.cloudflare.com/zero-wire")) {
+      return { label: "Cloudflare Zero Wire", kind: "cve" };
+    }
+    if (url.includes("cve.now/")) {
+      return { label: "cve.now", kind: "cve" };
+    }
+    return { label: "CISA KEV", kind: "cve" };
+  }
   if (product === "hibp" || url.includes("haveibeenpwned.com")) {
     return { label: "HIBP Verified", kind: "hack" };
   }

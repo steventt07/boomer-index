@@ -6,7 +6,12 @@ import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchGithubRepoAdvisories } from "./vuln-enrichment.server";
 import { industryStorage } from "./industry";
-import { inspectLogoSvg, isUsableBrandDomain, rankBrandLogos, type BrandLogoCandidate } from "./logos";
+import {
+  inspectLogoSvg,
+  isUsableBrandDomain,
+  rankBrandLogos,
+  type BrandLogoCandidate,
+} from "./logos";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
 import { invalidateServerCaches } from "./server-cache";
@@ -31,7 +36,8 @@ const CACHE_MS = 7 * 86_400_000;
 const PER_IP_HOUR = 5;
 const GLOBAL_DAY = 200;
 
-export type LookupResponse = { ok: true; result: BoomerResult } | { ok: false; code: string; message: string };
+export type LookupResponse =
+  { ok: true; result: BoomerResult } | { ok: false; code: string; message: string };
 
 const DOMAIN_INPUT = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
@@ -53,14 +59,34 @@ export function normalizeInput(raw: string): { kind: "domain" | "name"; value: s
 
 const JSON_FORMAT = {
   breaches: [{ date: "", summary: "", source: "" }],
-  security_program: { bug_bounty_or_vdp: true, trust_page_url: "", certifications: [""], sources: [""] },
+  security_program: {
+    bug_bounty_or_vdp: true,
+    trust_page_url: "",
+    certifications: [""],
+    sources: [""],
+  },
   vulnerabilities: [{ id: "", summary: "", patched: true, days_to_fix: 0, source: "" }],
   reliability: { status_page_url: "", notable_outages: [{ date: "", summary: "", source: "" }] },
   deployment: { changelog_url: "", release_cadence: "", source: "" },
-  agentic: { public_api: true, public_api_url: "", openapi_docs: true, openapi_url: "", mcp_server: true, mcp_server_url: "", notes: "", sources: [""] },
+  agentic: {
+    public_api: true,
+    public_api_url: "",
+    openapi_docs: true,
+    openapi_url: "",
+    mcp_server: true,
+    mcp_server_url: "",
+    notes: "",
+    sources: [""],
+  },
 };
 
-export async function post(path: string, key: string, body: unknown, ms: number, signal?: AbortSignal) {
+export async function post(
+  path: string,
+  key: string,
+  body: unknown,
+  ms: number,
+  signal?: AbortSignal,
+) {
   const timeoutSignal = AbortSignal.timeout(ms);
   const res = await fetch(`${API}${path}`, {
     method: "POST",
@@ -80,7 +106,12 @@ export async function post(path: string, key: string, body: unknown, ms: number,
 
 const researchTask = (title: string, domain: string) =>
   `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server, with specific URLs (public_api_url, openapi_url, mcp_server_url) when found. Use null when unknown. Every signal must cite a source URL.`;
-const answersBody = (task: string) => ({ mode: "fast", timeoutOpts: { milliseconds: 60000, behavior: "return-partial" }, task, json_format: JSON_FORMAT });
+const answersBody = (task: string) => ({
+  mode: "fast",
+  timeoutOpts: { milliseconds: 60000, behavior: "return-partial" },
+  task,
+  json_format: JSON_FORMAT,
+});
 
 const DEEP_JSON_FORMAT = {
   ...JSON_FORMAT,
@@ -106,18 +137,30 @@ export async function runUltraResearch(title: string, domain: string, key: strin
   return post(
     "/web/answers",
     key,
-    { mode: "ultra", timeoutOpts: { milliseconds: 180_000, behavior: "return-partial" }, task, json_format: DEEP_JSON_FORMAT },
+    {
+      mode: "ultra",
+      timeoutOpts: { milliseconds: 180_000, behavior: "return-partial" },
+      task,
+      json_format: DEEP_JSON_FORMAT,
+    },
     195_000,
   );
 }
 
-export async function runDeepNewsSearch(title: string, now: number, key: string): Promise<{ status: number; articles: NewsArticle[] }> {
+export async function runDeepNewsSearch(
+  title: string,
+  now: number,
+  key: string,
+): Promise<{ status: number; articles: NewsArticle[] }> {
   try {
     const response = await post(
       "/news/search",
       key,
       {
-        searchBy: { type: "natural_language", query: `${title} security breach vulnerability outage` },
+        searchBy: {
+          type: "natural_language",
+          query: `${title} security breach vulnerability outage`,
+        },
         filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } },
         limit: 25,
       },
@@ -130,7 +173,13 @@ export async function runDeepNewsSearch(title: string, now: number, key: string)
   }
 }
 
-type Brand = { domain?: string; title?: string; logos?: BrandLogoCandidate[]; stock?: unknown; industries?: { eic?: unknown } | null };
+type Brand = {
+  domain?: string;
+  title?: string;
+  logos?: BrandLogoCandidate[];
+  stock?: unknown;
+  industries?: { eic?: unknown } | null;
+};
 
 async function inspectRemoteSvgLogo(url: string): Promise<{ ok: boolean; whiteOnly?: boolean }> {
   try {
@@ -171,13 +220,18 @@ export async function retrieveBrand(body: unknown, timeout = 20_000) {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { status: 503, ok: false, brand: null };
   const response = await post("/brand/retrieve", key, body, timeout);
-  return { status: response.status, ok: response.ok, brand: (response.json?.["brand"] ?? null) as Brand | null };
+  return {
+    status: response.status,
+    ok: response.ok,
+    brand: (response.json?.["brand"] ?? null) as Brand | null,
+  };
 }
 
 async function readChangelog(url: string, key: string): Promise<ChangelogPage | null> {
   try {
     const res = await post("/web/scrape", key, { url, formats: { markdown: true } }, 25_000);
-    const md = (res.json?.["markdown"] as { success?: boolean; data?: unknown } | undefined) ?? null;
+    const md =
+      (res.json?.["markdown"] as { success?: boolean; data?: unknown } | undefined) ?? null;
     if (!res.ok || !md?.success || typeof md.data !== "string") return null;
     return { url, markdown: md.data.slice(0, 400_000) };
   } catch {
@@ -185,7 +239,11 @@ async function readChangelog(url: string, key: string): Promise<ChangelogPage | 
   }
 }
 
-async function resolveChangelog(url: string, key: string, now: number): Promise<ChangelogPage | null> {
+async function resolveChangelog(
+  url: string,
+  key: string,
+  now: number,
+): Promise<ChangelogPage | null> {
   const feed = await fetchChangelogFeed(url, now).catch(() => null);
   if (feed && feed.dates.length >= CHANGELOG_MIN_DATES) {
     return { url: feed.url, feedUrl: feed.feedUrl, feedDates: feed.dates, markdown: "" };
@@ -193,14 +251,22 @@ async function resolveChangelog(url: string, key: string, now: number): Promise<
   return readChangelog(url, key);
 }
 
-export async function runLookup(rawInput: string, ip: string, options: { forceFresh?: boolean; queueJob?: boolean; refreshStale?: boolean } = {}): Promise<LookupResponse> {
+export async function runLookup(
+  rawInput: string,
+  ip: string,
+  options: { forceFresh?: boolean; queueJob?: boolean; refreshStale?: boolean } = {},
+): Promise<LookupResponse> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const input = normalizeInput(rawInput);
   if (input.kind === "name" && (input.value.length < 3 || input.value.length > 30))
-    return { ok: false, code: "bad_input", message: "Company names need 3–30 characters. Or try a domain like okta.com." };
+    return {
+      ok: false,
+      code: "bad_input",
+      message: "Company names need 3–30 characters. Or try a domain like okta.com.",
+    };
 
   const freshSince = new Date(Date.now() - CACHE_MS).toISOString();
   const aliasKey = `${input.kind}:${input.value.toLowerCase()}`;
@@ -209,17 +275,29 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
   const hasPendingHack = async (targetDomain: string | undefined, saved: BoomerResult) => {
     if (!targetDomain) return false;
     const hacks = await readDomainFeedHacks(targetDomain);
-    return hacks.some((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
+    return hacks.some((h) =>
+      isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score),
+    );
   };
 
   // Cache: exact input alias → domain → result
   let cachedDomain: string | null = input.kind === "domain" ? input.value : null;
   if (!cachedDomain) {
-    const { data } = await supabaseAdmin.from("lookup_aliases").select("domain").eq("input", aliasKey).maybeSingle();
+    const { data } = await supabaseAdmin
+      .from("lookup_aliases")
+      .select("domain")
+      .eq("input", aliasKey)
+      .maybeSingle();
     cachedDomain = data?.domain ?? null;
   }
   if (!options.forceFresh && !cachedDomain && input.kind === "name") {
-    const { data } = await supabaseAdmin.from("lookups").select("result").ilike("name", input.value.replace(/[%_\\]/g, "")).gte("created_at", freshSince).limit(1).maybeSingle();
+    const { data } = await supabaseAdmin
+      .from("lookups")
+      .select("result")
+      .ilike("name", input.value.replace(/[%_\\]/g, ""))
+      .gte("created_at", freshSince)
+      .limit(1)
+      .maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
       if (isCacheReusable(saved) && !(await hasPendingHack(saved.company?.domain, saved))) {
@@ -228,7 +306,12 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     }
   }
   if (!options.forceFresh && cachedDomain) {
-    const { data } = await supabaseAdmin.from("lookups").select("result, created_at").eq("domain", cachedDomain).gte("created_at", freshSince).maybeSingle();
+    const { data } = await supabaseAdmin
+      .from("lookups")
+      .select("result, created_at")
+      .eq("domain", cachedDomain)
+      .gte("created_at", freshSince)
+      .maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
       if (isCacheReusable(saved) && !(await hasPendingHack(cachedDomain, saved))) {
@@ -239,29 +322,56 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
 
   // Rate limits (fresh visitor lookups only; queue jobs have their own daily cap)
   if (!options.queueJob) {
-  const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
-  const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
-  const [ipCount, dayCount] = await Promise.all([
-    supabaseAdmin.from("lookup_log").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", hourAgo),
-    supabaseAdmin.from("lookup_log").select("id", { count: "exact", head: true }).gte("created_at", dayAgo),
-  ]);
-  if ((ipCount.count ?? 0) >= PER_IP_HOUR)
-    return { ok: false, code: "rate_limited", message: "Easy, chef — 5 fresh lookups per hour. Cached companies still load instantly." };
-  if ((dayCount.count ?? 0) >= GLOBAL_DAY)
-    return { ok: false, code: "rate_limited", message: "We've hit today's research budget. Try again tomorrow — cached results still work." };
-  await supabaseAdmin.from("lookup_log").insert({ ip });
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+    const [ipCount, dayCount] = await Promise.all([
+      supabaseAdmin
+        .from("lookup_log")
+        .select("id", { count: "exact", head: true })
+        .eq("ip", ip)
+        .gte("created_at", hourAgo),
+      supabaseAdmin
+        .from("lookup_log")
+        .select("id", { count: "exact", head: true })
+        .gte("created_at", dayAgo),
+    ]);
+    if ((ipCount.count ?? 0) >= PER_IP_HOUR)
+      return {
+        ok: false,
+        code: "rate_limited",
+        message: "Easy, chef — 5 fresh lookups per hour. Cached companies still load instantly.",
+      };
+    if ((dayCount.count ?? 0) >= GLOBAL_DAY)
+      return {
+        ok: false,
+        code: "rate_limited",
+        message:
+          "We've hit today's research budget. Try again tomorrow — cached results still work.",
+      };
+    await supabaseAdmin.from("lookup_log").insert({ ip });
   }
 
   try {
     // 1. Resolve company before launching paid research so canonical name, stock ticker, and cache hits avoid wasted credits.
-    const brandBody = input.kind === "domain" ? { type: "by_domain", domain: input.value, maxSpeed: true } : { type: "by_name", name: input.value, maxSpeed: true };
+    const brandBody =
+      input.kind === "domain"
+        ? { type: "by_domain", domain: input.value, maxSpeed: true }
+        : { type: "by_name", name: input.value, maxSpeed: true };
     const brandRes = await retrieveBrand(brandBody);
     const brand = brandRes.brand;
     if (brandRes.status === 402 || brandRes.status === 429) {
-      return { ok: false, code: "provider_quota", message: "Our research provider is at its limit. Please try again tomorrow." };
+      return {
+        ok: false,
+        code: "provider_quota",
+        message: "Our research provider is at its limit. Please try again tomorrow.",
+      };
     }
     if (!brandRes.ok || !brand?.domain) {
-      return { ok: false, code: "not_found", message: "Couldn't find that company. Try its domain, like okta.com." };
+      return {
+        ok: false,
+        code: "not_found",
+        message: "Couldn't find that company. Try its domain, like okta.com.",
+      };
     }
     const domain = brand.domain.toLowerCase().replace(/^www\./, "");
     const title = brand.title?.trim() || domain;
@@ -269,19 +379,29 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const industryFields = industryStorage(brand.industries?.eic);
     const { industry } = industryFields;
     const ticker = extractStockTicker(brand.stock);
-    await supabaseAdmin.from("lookup_aliases").upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
+    await supabaseAdmin
+      .from("lookup_aliases")
+      .upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
 
     // Cache may exist under the resolved domain
     if (!options.forceFresh) {
-      const { data: hit } = await supabaseAdmin.from("lookups").select("result").eq("domain", domain).gte("created_at", freshSince).maybeSingle();
+      const { data: hit } = await supabaseAdmin
+        .from("lookups")
+        .select("result")
+        .eq("domain", domain)
+        .gte("created_at", freshSince)
+        .maybeSingle();
       if (hit) {
         const rawHit = hit.result as unknown as BoomerResult;
         if (isCacheReusable(rawHit) && !(await hasPendingHack(domain, rawHit))) {
           const saved = { ...rawHit, industry };
-          await supabaseAdmin.from("lookups").update({
-            result: saved as never,
-            ...industryFields,
-          }).eq("domain", domain);
+          await supabaseAdmin
+            .from("lookups")
+            .update({
+              result: saved as never,
+              ...industryFields,
+            })
+            .eq("domain", domain);
           return { ok: true, result: { ...saved, cached: true } };
         }
       }
@@ -295,32 +415,86 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     const securityOfficialPromise = fetchSecurityOfficialRecords(domain, now).catch(() => null);
     const hibpPromise = findHibpBreachesForDomain(domain, now).catch(() => []);
     const feedHacksPromise = readDomainFeedHacks(domain, now).catch(() => []);
-    const subprocessorBreachesPromise = readSubprocessorBreachesForScoring(domain, now).catch(() => []);
-    const hygienePromise = fetchHygieneRecords(domain, new Date(now)).catch(() => null);
+    const subprocessorBreachesPromise = readSubprocessorBreachesForScoring(domain, now).catch(
+      () => [],
+    );
+    const hygienePromise = fetchHygieneRecords(domain, new Date(now), {
+      includeExternalAudits: true,
+    }).catch(() => null);
     const [answers, news] = await Promise.allSettled([
       post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
-      post("/news/search", key, { searchBy: { type: "natural_language", query: `${title} data breach security incident` }, filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } }, limit: 10 }, 40_000),
+      post(
+        "/news/search",
+        key,
+        {
+          searchBy: { type: "natural_language", query: `${title} data breach security incident` },
+          filterBy: { date: { from: now - 5 * 365 * 86_400_000, to: now } },
+          limit: 10,
+        },
+        40_000,
+      ),
     ]);
     const providerQuota = [answers, news].some(
-      (response) => response.status === "fulfilled" && (response.value.status === 402 || response.value.status === 429),
+      (response) =>
+        response.status === "fulfilled" &&
+        (response.value.status === 402 || response.value.status === 429),
     );
     if (providerQuota)
-      return { ok: false, code: "provider_quota", message: "Our research provider is at its limit. Please try again tomorrow." };
-    const research = (answers.status === "fulfilled" && answers.value.ok ? (answers.value.json?.["json_content"] ?? {}) : {}) as Research;
-    const articles = (news.status === "fulfilled" && news.value.ok ? (news.value.json?.["data"] ?? []) : []) as NewsArticle[];
+      return {
+        ok: false,
+        code: "provider_quota",
+        message: "Our research provider is at its limit. Please try again tomorrow.",
+      };
+    const research = (
+      answers.status === "fulfilled" && answers.value.ok
+        ? (answers.value.json?.["json_content"] ?? {})
+        : {}
+    ) as Research;
+    const articles = (
+      news.status === "fulfilled" && news.value.ok ? (news.value.json?.["data"] ?? []) : []
+    ) as NewsArticle[];
     if (answers.status === "rejected" || (answers.status === "fulfilled" && !answers.value.ok)) {
-      console.error("web/answers failed", answers.status === "fulfilled" ? answers.value.status : answers.reason);
-      if (articles.length === 0) return { ok: false, code: "research_failed", message: "Research didn't come back in time. Please try again in a minute." };
+      console.error(
+        "web/answers failed",
+        answers.status === "fulfilled" ? answers.value.status : answers.reason,
+      );
+      if (articles.length === 0)
+        return {
+          ok: false,
+          code: "research_failed",
+          message: "Research didn't come back in time. Please try again in a minute.",
+        };
     }
 
     // Read the changelog page (declared RSS/Atom feed first, falling back to 1 credit scrape) and status feed in parallel.
-    const changelogUrl = typeof research.deployment?.changelog_url === "string" && /^https?:\/\//i.test(research.deployment.changelog_url) ? research.deployment.changelog_url : null;
-    const statusPageUrl = typeof research.reliability?.status_page_url === "string" && isUrl(research.reliability.status_page_url) ? research.reliability.status_page_url : null;
-    const [official, changelog, github, statusPage, agenticOfficial, securityOfficial, hibpBreaches, feedHacks, subprocessorBreaches, hygieneOfficial] = await Promise.all([
+    const changelogUrl =
+      typeof research.deployment?.changelog_url === "string" &&
+      /^https?:\/\//i.test(research.deployment.changelog_url)
+        ? research.deployment.changelog_url
+        : null;
+    const statusPageUrl =
+      typeof research.reliability?.status_page_url === "string" &&
+      isUrl(research.reliability.status_page_url)
+        ? research.reliability.status_page_url
+        : null;
+    const [
+      official,
+      changelog,
+      github,
+      statusPage,
+      agenticOfficial,
+      securityOfficial,
+      hibpBreaches,
+      feedHacks,
+      subprocessorBreaches,
+      hygieneOfficial,
+    ] = await Promise.all([
       officialPromise,
       changelogUrl ? resolveChangelog(changelogUrl, key, now) : Promise.resolve(null),
       githubPromise,
-      statusPageUrl ? fetchStatusPageRecords(statusPageUrl, now).catch(() => null) : Promise.resolve(null),
+      statusPageUrl
+        ? fetchStatusPageRecords(statusPageUrl, now).catch(() => null)
+        : Promise.resolve(null),
       agenticPromise,
       securityOfficialPromise,
       hibpPromise,
@@ -329,7 +503,9 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
       hygienePromise,
     ]);
 
-    const existingDated = (official.cves ?? []).filter((cve) => cve.fixDate && typeof cve.daysToFix === "number").length;
+    const existingDated = (official.cves ?? []).filter(
+      (cve) => cve.fixDate && typeof cve.daysToFix === "number",
+    ).length;
     const ghAdvisories =
       github?.org && existingDated < 3
         ? await fetchGithubRepoAdvisories(
@@ -340,7 +516,10 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
         : [];
     if (ghAdvisories.length) {
       const knownCves = new Set((official.cves ?? []).map((cve) => cve.id));
-      official.cves = [...(official.cves ?? []), ...ghAdvisories.filter((adv) => !knownCves.has(adv.id))];
+      official.cves = [
+        ...(official.cves ?? []),
+        ...ghAdvisories.filter((adv) => !knownCves.has(adv.id)),
+      ];
     }
 
     const mergedAgentic: AgenticOfficialRecords | null =
@@ -367,12 +546,18 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     // Merge verified HIBP catalog breaches and stored daily hacks (SEC 8-K / RSS / news) into scoring inputs.
     const existingBreaches = [...(research.breaches ?? [])];
     const seenBreachUrls = new Set(
-      existingBreaches.map((b) => b?.source).filter((url): url is string => typeof url === "string"),
+      existingBreaches
+        .map((b) => b?.source)
+        .filter((url): url is string => typeof url === "string"),
     );
     for (const h of hibpBreaches) {
       if (seenBreachUrls.has(h.sourceUrl)) continue;
       seenBreachUrls.add(h.sourceUrl);
-      existingBreaches.push({ date: h.breachDate, summary: formatHibpHeadline(h), source: h.sourceUrl });
+      existingBreaches.push({
+        date: h.breachDate,
+        summary: formatHibpHeadline(h),
+        source: h.sourceUrl,
+      });
     }
     for (const h of feedHacks) {
       if (h.product === "hibp" && !seenBreachUrls.has(h.source_url)) {
@@ -384,7 +569,9 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
         });
       }
     }
-    const mergedResearch: Research = existingBreaches.length ? { ...research, breaches: existingBreaches } : research;
+    const mergedResearch: Research = existingBreaches.length
+      ? { ...research, breaches: existingBreaches }
+      : research;
 
     const secFromFeed = feedHacks.filter((h) => h.product === "sec_8k");
     if (secFromFeed.length) {
@@ -408,7 +595,14 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     }
 
     const scored = buildScore(mergedResearch, mergedArticles, now, official, title, domain);
-    const result: BoomerResult = { company: { name: title, domain, logo }, industry, ...scored, researchedAt: new Date(now).toISOString(), cached: false, methodVersion: CURRENT_METHOD_VERSION };
+    const result: BoomerResult = {
+      company: { name: title, domain, logo },
+      industry,
+      ...scored,
+      researchedAt: new Date(now).toISOString(),
+      cached: false,
+      methodVersion: CURRENT_METHOD_VERSION,
+    };
     const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,
       result: result as never,
@@ -422,17 +616,28 @@ export async function runLookup(rawInput: string, ip: string, options: { forceFr
     });
     if (!savedLookup.error) {
       recordScoreHistoryInBackground(result);
-      invalidateServerCaches({ scopes: ["leaderboard", "feed", "fortune500", "cohorts", "supply-chain"] });
+      invalidateServerCaches({
+        scopes: ["leaderboard", "feed", "fortune500", "cohorts", "supply-chain"],
+      });
       invalidateServerCaches({ scopes: ["lookup", "subprocessors"], key: domain });
     }
     return { ok: true, result };
   } catch (e) {
     console.error("lookup failed", e);
-    return { ok: false, code: "upstream_error", message: "Our research source had a hiccup. Please try again." };
+    return {
+      ok: false,
+      code: "upstream_error",
+      message: "Our research source had a hiccup. Please try again.",
+    };
   }
 }
 
-export async function searchPublicNews(query: string, from: number, to: number, limit = 10): Promise<{ status: number; articles: NewsArticle[] }> {
+export async function searchPublicNews(
+  query: string,
+  from: number,
+  to: number,
+  limit = 10,
+): Promise<{ status: number; articles: NewsArticle[] }> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { status: 0, articles: [] };
   try {
@@ -458,8 +663,16 @@ export async function fetchBrandLogo(
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { status: 503, logo: null };
   try {
-    const res = await post("/brand/retrieve", key, { type: "by_domain", domain, maxSpeed: true }, 15_000);
-    const brand = (res.json?.["brand"] ?? null) as { domain?: string; logos?: BrandLogoCandidate[] } | null;
+    const res = await post(
+      "/brand/retrieve",
+      key,
+      { type: "by_domain", domain, maxSpeed: true },
+      15_000,
+    );
+    const brand = (res.json?.["brand"] ?? null) as {
+      domain?: string;
+      logos?: BrandLogoCandidate[];
+    } | null;
     if (brand?.domain && !isUsableBrandDomain(brand.domain)) {
       return { status: res.status, logo: null };
     }

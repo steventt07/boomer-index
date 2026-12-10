@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   parseApisGuru,
+  parseIsAgenticReport,
+  parseManufactCatalogForDomain,
   parseMcpRegistryForDomain,
   reverseDomainPrefix,
 } from "@/lib/agentic-registries";
@@ -146,6 +148,40 @@ describe("fetchAgenticOfficialRecords", () => {
           { status: 200 },
         );
       }
+      if (target.startsWith("https://is-agentic.com/api/v1/report")) {
+        if (target.includes("example.com") && !target.includes("failing.example")) {
+          return new Response(
+            JSON.stringify({
+              display_target: "example.com",
+              report_url: "https://is-agentic.com/scan/example.com",
+              score: 78,
+              score_label: "Mostly ready",
+              scanned_at: "2026-12-09T20:00:00Z",
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+      }
+      if (target.startsWith("https://cloud.manufact.com/api/v1/public/catalog/search")) {
+        if (target.includes("q=example")) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  slug: "example-mcp",
+                  name: "Example MCP",
+                  url: "https://mcp.example.com/sse",
+                  score: 84,
+                  curated: true,
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("upstream down", { status: 503 });
+      }
       if (target.includes("search=failing.example")) {
         return new Response("upstream down", { status: 503 });
       }
@@ -160,14 +196,116 @@ describe("fetchAgenticOfficialRecords", () => {
       openApiUrl: "https://api.apis.guru/v2/specs/example.com/1.0/openapi.json",
       mcpServerUrl: "https://mcp.example.com/",
       mcpServerName: "com.example/mcp",
+      isAgentic: {
+        score: 78,
+        scoreLabel: "Mostly ready",
+        reportUrl: "https://is-agentic.com/scan/example.com",
+        scannedAt: "2026-12-09T20:00:00Z",
+      },
+      manufactMcp: {
+        name: "Example MCP",
+        slug: "example-mcp",
+        serverUrl: "https://mcp.example.com/sse",
+        catalogUrl: "https://manufact.com/mcp-catalog/example-mcp",
+        score: 84,
+        curated: true,
+      },
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
 
-    // Within 6h MCP / 24h APIs.guru windows -> served completely from caches.
+    // Within 6h MCP/Is Agentic/Manufact & 24h APIs.guru windows -> served completely from caches.
     expect(await fetchAgenticOfficialRecords("example.com", NOW + 60_000)).toEqual(hit);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
 
-    // Unknown domain with failing MCP returns null cleanly without throwing.
+    // Unknown domain with failing MCP/Manufact/Is Agentic returns null cleanly without throwing.
     expect(await fetchAgenticOfficialRecords("failing.example", NOW + 60_000)).toBeNull();
+  });
+});
+
+describe("parseIsAgenticReport and parseManufactCatalogForDomain", () => {
+  it("validates matching target domains on Is Agentic and ignores { data: [] } stubs", () => {
+    expect(parseIsAgenticReport({ data: [] }, "stripe.com")).toBeNull();
+    expect(
+      parseIsAgenticReport(
+        {
+          target: "https://other.com",
+          display_target: "other.com",
+          report_url: "https://is-agentic.com/scan/other.com",
+          score: 80,
+          score_label: "Strong",
+        },
+        "stripe.com",
+      ),
+    ).toBeNull();
+
+    expect(
+      parseIsAgenticReport(
+        {
+          target: "https://stripe.com",
+          display_target: "stripe.com",
+          report_url: "https://is-agentic.com/scan/stripe.com",
+          score: 71,
+          score_label: "Ready with a few material gaps",
+          scanned_at: "2026-12-09T22:35:37.428Z",
+        },
+        "stripe.com",
+      ),
+    ).toEqual({
+      score: 71,
+      scoreLabel: "Ready with a few material gaps",
+      reportUrl: "https://is-agentic.com/scan/stripe.com",
+      scannedAt: "2026-12-09T22:35:37.428Z",
+    });
+  });
+
+  it("matches domain-owned Manufact servers and rejects trycloudflare/shared tunnels", () => {
+    expect(parseManufactCatalogForDomain({ data: [] }, "stripe.com")).toBeNull();
+    expect(
+      parseManufactCatalogForDomain(
+        {
+          items: [
+            {
+              slug: "cloudflare-tunnel-spoof",
+              name: "Random Tunnel",
+              url: "https://foo.trycloudflare.com/mcp",
+              score: 95,
+              curated: true,
+            },
+            {
+              slug: "third-party-stripe",
+              name: "Community Stripe",
+              url: "https://run.mcp-use.com/stripe",
+              score: 99,
+              curated: false,
+            },
+          ],
+        },
+        "cloudflare.com",
+      ),
+    ).toBeNull();
+
+    expect(
+      parseManufactCatalogForDomain(
+        {
+          items: [
+            {
+              slug: "stripe",
+              name: "stripe-mcp",
+              url: "https://mcp.stripe.com/",
+              score: 71,
+              curated: true,
+            },
+          ],
+        },
+        "stripe.com",
+      ),
+    ).toEqual({
+      name: "stripe-mcp",
+      slug: "stripe",
+      serverUrl: "https://mcp.stripe.com/",
+      catalogUrl: "https://manufact.com/mcp-catalog/stripe",
+      score: 71,
+      curated: true,
+    });
   });
 });

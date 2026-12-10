@@ -2,16 +2,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   extractDohCaaAnswers,
   extractDohTxtAnswers,
+  parseCloudflarePostQuantumTls,
   parseDmarcRecord,
+  parsePageSpeedPerformance,
   parseSecurityTxt,
   parseSpfRecord,
   type HygieneOfficialRecords,
 } from "@/lib/hygiene";
-import { fetchHygieneRecords } from "@/lib/hygiene.server";
+import { clearLiveHygieneCacheForTest, fetchHygieneRecords } from "@/lib/hygiene.server";
 import { buildScore, evidenceSummary, scoreHygiene } from "@/lib/scoring";
 import { signalSourceTag } from "@/lib/signal-tags";
 
 afterEach(() => {
+  clearLiveHygieneCacheForTest();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -235,5 +239,92 @@ describe("fetchHygieneRecords & scoreHygiene", () => {
     });
     expect(ev.officialSources).toContain("DNS");
     expect(ev.officialSources).toContain("security.txt");
+  });
+
+  it("parses Cloudflare Radar post-quantum TLS and mobile PageSpeed Insights payloads cleanly", async () => {
+    expect(parseCloudflarePostQuantumTls({ data: [] }, "acme.test")).toBeNull();
+    expect(
+      parseCloudflarePostQuantumTls(
+        { success: true, result: { supported: true, kex: "X25519MLKEM768" } },
+        "acme.test",
+      ),
+    ).toEqual({
+      supported: true,
+      kex: "X25519MLKEM768",
+      sourceUrl: "https://radar.cloudflare.com/post-quantum",
+    });
+
+    expect(parsePageSpeedPerformance({ data: [] }, "acme.test")).toBeNull();
+    expect(
+      parsePageSpeedPerformance(
+        {
+          lighthouseResult: {
+            categories: { performance: { score: 0.9 } },
+            audits: {
+              "largest-contentful-paint": { numericValue: 1850 },
+              "interaction-to-next-paint": { numericValue: 120 },
+              "cumulative-layout-shift": { numericValue: 0.02 },
+            },
+          },
+        },
+        "acme.test",
+      ),
+    ).toEqual({
+      performanceScore: 90,
+      lcpMs: 1850,
+      inpMs: 120,
+      cls: 0.02,
+      sourceUrl: "https://pagespeed.web.dev/analysis?url=https%3A%2F%2Facme.test",
+    });
+
+    const withEcosystem = scoreHygiene(
+      {
+        dmarc: { policy: "reject", raw: "v=DMARC1; p=reject" },
+        spf: null,
+        caa: null,
+        dnssec: null,
+        securityTxt: null,
+        postQuantumTls: {
+          supported: true,
+          kex: "X25519MLKEM768",
+          sourceUrl: "https://radar.cloudflare.com/post-quantum",
+        },
+        webPerformance: {
+          performanceScore: 50,
+          lcpMs: 3200,
+          inpMs: 240,
+          cls: 0.15,
+          sourceUrl: "https://pagespeed.web.dev/analysis?url=https%3A%2F%2Facme.test",
+        },
+      },
+      "acme.test",
+    );
+    // DMARC (0/35) + PQ TLS (0/10) + Web speed (5/10) = 5/55 -> normalized 9
+    expect(withEcosystem.score).toBe(9);
+    expect(withEcosystem.breakdown?.map((b) => b.label)).toEqual([
+      "DMARC",
+      "Post-quantum TLS",
+      "Web speed",
+    ]);
+    expect(signalSourceTag(withEcosystem.signals[1]!)).toEqual({
+      label: "Cloudflare Radar",
+      official: true,
+    });
+    expect(signalSourceTag(withEcosystem.signals[2]!)).toEqual({
+      label: "PageSpeed",
+      official: true,
+    });
+
+    // External audits stay skipped when env keys are unset
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
+    vi.stubEnv("GOOGLE_PAGESPEED_API_KEY", "");
+    const fetchMock = vi.fn(async () => Response.json({ Status: 3 }, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const records = await fetchHygieneRecords("acme.test", new Date(), {
+      includeExternalAudits: true,
+    });
+    expect(records.postQuantumTls).toBeUndefined();
+    expect(records.webPerformance).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

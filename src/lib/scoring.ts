@@ -1,12 +1,29 @@
 // Deterministic Boomer Index scoring. Pure: no network, no I/O.
-import { classifyIncident, groupIncidents, isIncidentSubject, type IncidentItem } from "./incidents";
+import {
+  classifyIncident,
+  groupIncidents,
+  isIncidentSubject,
+  type IncidentItem,
+} from "./incidents";
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
 import { SUBPROCESSOR_MAX_POINTS, type SubprocessorBreachSignal } from "./subprocessors";
-export type Signal = { text: string; sourceUrl: string; evidenceUrl?: string; evidenceLabel?: string; moreSources?: string[] };
-export type MetricKey = "security" | "hygiene" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
-export type MetricBreakdownItem = { label: string; points: number; maxPoints: number; summary: string };
+export type Signal = {
+  text: string;
+  sourceUrl: string;
+  evidenceUrl?: string;
+  evidenceLabel?: string;
+  moreSources?: string[];
+};
+export type MetricKey =
+  "security" | "hygiene" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
+export type MetricBreakdownItem = {
+  label: string;
+  points: number;
+  maxPoints: number;
+  summary: string;
+};
 export type Metric = {
   key: MetricKey;
   name: string;
@@ -36,7 +53,9 @@ export type BoomerResult = {
 
 type Nullable<T> = T | null | undefined;
 export type Research = {
-  breaches?: Nullable<Array<{ date?: Nullable<string>; summary?: Nullable<string>; source?: Nullable<string> }>>;
+  breaches?: Nullable<
+    Array<{ date?: Nullable<string>; summary?: Nullable<string>; source?: Nullable<string> }>
+  >;
   security_program?: Nullable<{
     bug_bounty_or_vdp?: Nullable<boolean>;
     trust_page_url?: Nullable<string>;
@@ -44,13 +63,25 @@ export type Research = {
     sources?: Nullable<Array<Nullable<string>>>;
   }>;
   vulnerabilities?: Nullable<
-    Array<{ id?: Nullable<string>; summary?: Nullable<string>; patched?: Nullable<boolean>; days_to_fix?: Nullable<number>; source?: Nullable<string> }>
+    Array<{
+      id?: Nullable<string>;
+      summary?: Nullable<string>;
+      patched?: Nullable<boolean>;
+      days_to_fix?: Nullable<number>;
+      source?: Nullable<string>;
+    }>
   >;
   reliability?: Nullable<{
     status_page_url?: Nullable<string>;
-    notable_outages?: Nullable<Array<{ date?: Nullable<string>; summary?: Nullable<string>; source?: Nullable<string> }>>;
+    notable_outages?: Nullable<
+      Array<{ date?: Nullable<string>; summary?: Nullable<string>; source?: Nullable<string> }>
+    >;
   }>;
-  deployment?: Nullable<{ changelog_url?: Nullable<string>; release_cadence?: Nullable<string>; source?: Nullable<string> }>;
+  deployment?: Nullable<{
+    changelog_url?: Nullable<string>;
+    release_cadence?: Nullable<string>;
+    source?: Nullable<string>;
+  }>;
   agentic?: Nullable<{
     public_api?: Nullable<boolean>;
     public_api_url?: Nullable<string>;
@@ -65,7 +96,14 @@ export type Research = {
 export type NvdCve = { id: string; published: string; patchListed: boolean; sourceUrl: string };
 export type NvdRecords = { total: number; cves: NvdCve[]; windowDays: number };
 export type KevCve = { id: string; dateAdded: string; dueDate?: string };
-export type KevRecords = { vendor: string; total: number; recent: number; overdue?: number; cves: KevCve[]; windowDays: number };
+export type KevRecords = {
+  vendor: string;
+  total: number;
+  recent: number;
+  overdue?: number;
+  cves: KevCve[];
+  windowDays: number;
+};
 export type CveFixSource =
   | "timeline"
   | "github-commit"
@@ -92,8 +130,19 @@ export type SecurityOfficialRecords = {
   fedramp?: { productCount: number; highestImpact: string | null; sourceUrl: string } | null;
 };
 // Official records: null/undefined = not checked or unavailable (never treated as evidence).
-export type ChangelogPage = { url: string; markdown: string; feedUrl?: string; feedDates?: string[] };
-export type GithubReleaseRepo = { name: string; url: string; releaseCount: number; latest: string; dates?: string[] };
+export type ChangelogPage = {
+  url: string;
+  markdown: string;
+  feedUrl?: string;
+  feedDates?: string[];
+};
+export type GithubReleaseRepo = {
+  name: string;
+  url: string;
+  releaseCount: number;
+  latest: string;
+  dates?: string[];
+};
 export type GithubReleaseRecords = {
   org: string;
   orgUrl: string;
@@ -103,8 +152,17 @@ export type GithubReleaseRecords = {
   activeRepos?: string[];
   agentic?: { mcpServerUrl?: string; openApiUrl?: string };
 };
-export type StatusPageOutage = { date: string; summary: string; sourceUrl: string; severity?: "major" | "minor" };
-export type StatusPageRecords = { statusPageUrl: string; feedUrl: string; outages: StatusPageOutage[] };
+export type StatusPageOutage = {
+  date: string;
+  summary: string;
+  sourceUrl: string;
+  severity?: "major" | "minor";
+};
+export type StatusPageRecords = {
+  statusPageUrl: string;
+  feedUrl: string;
+  outages: StatusPageOutage[];
+};
 export type AgenticOfficialRecords = {
   publicApiUrl?: string;
   openApiUrl?: string;
@@ -112,6 +170,20 @@ export type AgenticOfficialRecords = {
   mcpServerUrl?: string;
   mcpServerName?: string;
   mcpSourceLabel?: string;
+  isAgentic?: {
+    score: number;
+    scoreLabel: string;
+    reportUrl: string;
+    scannedAt: string | null;
+  };
+  manufactMcp?: {
+    name: string;
+    slug: string;
+    serverUrl: string;
+    catalogUrl: string;
+    score: number | null;
+    curated: boolean;
+  };
 };
 export type OfficialRecords = {
   nvd?: NvdRecords | null;
@@ -127,7 +199,12 @@ export type OfficialRecords = {
   subprocessorBreaches?: SubprocessorBreachSignal[] | null;
   hygiene?: HygieneOfficialRecords | null;
 };
-export type NewsArticle = { title: string; url: string; published_at?: Nullable<string>; source?: Nullable<{ domain?: Nullable<string> }> };
+export type NewsArticle = {
+  title: string;
+  url: string;
+  published_at?: Nullable<string>;
+  source?: Nullable<{ domain?: Nullable<string> }>;
+};
 
 export const WEIGHTS: Record<MetricKey, number> = {
   security: 40,
@@ -145,7 +222,17 @@ const NAMES: Record<MetricKey, string> = {
   vulnerabilities: "Vulnerabilities fixed",
   reliability: "Reliability",
 };
-const BREACH_WORDS = ["breach", "hack", "hacked", "leak", "ransomware", "compromise", "stolen", "exposed", "cyberattack"];
+const BREACH_WORDS = [
+  "breach",
+  "hack",
+  "hacked",
+  "leak",
+  "ransomware",
+  "compromise",
+  "stolen",
+  "exposed",
+  "cyberattack",
+];
 const NON_BREACH_SUMMARY =
   /^\s*(?:no\s+(?:publicly\s+)?(?:disclosed|known|reported|confirmed|major|significant|recorded|recent|notable|verified|evidence\s+of(?:\s+any)?)\s+(?:security\s+|data\s+|cyber(?:security)?\s+)?(?:breach(?:es)?|incident(?:s)?|hack(?:s)?|cyberattack(?:s)?|compromise(?:s)?|leak(?:s)?)|none(?:\s+(?:found|reported|disclosed|known))?\.?$|n\/a\.?$)/i;
 const DAY = 86_400_000;
@@ -154,7 +241,8 @@ export const FULLY_COOKED_FLOOR = 81;
 export const BREACH_AUTO_COOKED_REASON =
   "Confirmed security breach or hack in the last 5 years — automatically scored Fully cooked (81–100).";
 
-export const isUrl = (s: unknown): s is string => typeof s === "string" && /^https?:\/\/[^\s]+\.[^\s]+/i.test(s.trim());
+export const isUrl = (s: unknown): s is string =>
+  typeof s === "string" && /^https?:\/\/[^\s]+\.[^\s]+/i.test(s.trim());
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 export function applyBreachFloor(rawScore: number): number {
   return FULLY_COOKED_FLOOR + Math.round((clamp(rawScore) / 100) * (100 - FULLY_COOKED_FLOOR));
@@ -174,14 +262,22 @@ export function filterNews(articles: NewsArticle[], companyName: string): NewsAr
   return articles.filter((a) => {
     if (!a || !isUrl(a.url) || typeof a.title !== "string") return false;
     const t = a.title.toLowerCase();
-    if (!BREACH_WORDS.some((w) => t.includes(w)) || !isIncidentSubject(a.title, companyName)) return false;
+    if (!BREACH_WORDS.some((w) => t.includes(w)) || !isIncidentSubject(a.title, companyName))
+      return false;
     if (seen.has(a.url)) return false;
     seen.add(a.url);
     return true;
   });
 }
 
-const words = (t: string) => new Set(t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2));
+const words = (t: string) =>
+  new Set(
+    t
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 2),
+  );
 export function groupStories(articles: NewsArticle[]): NewsArticle[][] {
   const groups: { w: Set<string>; items: NewsArticle[] }[] = [];
   for (const a of articles) {
@@ -216,7 +312,9 @@ function metric(
     signals,
     ...(breakdown?.length ? { breakdown } : {}),
     ...(extras?.breachFloor ? { breachFloor: true } : {}),
-    ...(typeof extras?.rawScore === "number" ? { rawScore: Math.round(clamp(extras.rawScore)) } : {}),
+    ...(typeof extras?.rawScore === "number"
+      ? { rawScore: Math.round(clamp(extras.rawScore)) }
+      : {}),
   };
 }
 
@@ -245,20 +343,33 @@ export function scoreSecurity(
   });
   const items: IncidentItem[] = [];
   for (const b of breaches) {
-    if (isUrl(b.source)) items.push({ kind: "breach", date: b.date ?? null, title: str(b.summary) ?? "security incident", url: b.source });
+    if (isUrl(b.source))
+      items.push({
+        kind: "breach",
+        date: b.date ?? null,
+        title: str(b.summary) ?? "security incident",
+        url: b.source,
+      });
   }
-  for (const a of news) items.push({ kind: "news", date: a.published_at ?? null, title: a.title, url: a.url });
+  for (const a of news)
+    items.push({ kind: "news", date: a.published_at ?? null, title: a.title, url: a.url });
   const incidents = groupIncidents(items, companyName);
   const sp = r.security_program ?? {};
   const spSource = firstUrl(sp.sources);
   const trust = isUrl(sp.trust_page_url) ? sp.trust_page_url : null;
-  const bounty = typeof sp.bug_bounty_or_vdp === "boolean" && spSource ? sp.bug_bounty_or_vdp : null;
+  const bounty =
+    typeof sp.bug_bounty_or_vdp === "boolean" && spSource ? sp.bug_bounty_or_vdp : null;
   const certs = spSource ? (sp.certifications ?? []).map(str).filter((c): c is string => !!c) : [];
-  const vdp = officialSecurity?.vdp && isUrl(officialSecurity.vdp.policyUrl) ? officialSecurity.vdp : null;
-  const fedramp = officialSecurity?.fedramp && isUrl(officialSecurity.fedramp.sourceUrl) ? officialSecurity.fedramp : null;
+  const vdp =
+    officialSecurity?.vdp && isUrl(officialSecurity.vdp.policyUrl) ? officialSecurity.vdp : null;
+  const fedramp =
+    officialSecurity?.fedramp && isUrl(officialSecurity.fedramp.sourceUrl)
+      ? officialSecurity.fedramp
+      : null;
   const hasOfficialVdp = vdp !== null;
   const hasOfficialFedramp = fedramp !== null;
-  const hasProgram = trust !== null || bounty !== null || certs.length > 0 || hasOfficialVdp || hasOfficialFedramp;
+  const hasProgram =
+    trust !== null || bounty !== null || certs.length > 0 || hasOfficialVdp || hasOfficialFedramp;
   const secInWindow = sec.filter((f) => {
     const t = parseDate(f.filedAt);
     return t === null || now - t <= 5 * 365 * DAY;
@@ -267,14 +378,24 @@ export function scoreSecurity(
   for (const group of incidents) {
     const first = group[0];
     if (!first) continue;
-    const text = first.kind === "breach"
-      ? `Disclosed incident${first.date ? ` (${first.date})` : ""}: ${first.title}`
-      : `News: ${first.title}${first.date ? ` (${first.date.slice(0, 10)})` : ""}`;
-    const moreSources = [...new Set(group.map((item) => item.url))].filter((url) => url !== first.url);
-    signals.push({ text: `${text}${group.length > 1 ? ` · ${group.length} sources` : ""}`, sourceUrl: first.url, ...(moreSources.length ? { moreSources } : {}) });
+    const text =
+      first.kind === "breach"
+        ? `Disclosed incident${first.date ? ` (${first.date})` : ""}: ${first.title}`
+        : `News: ${first.title}${first.date ? ` (${first.date.slice(0, 10)})` : ""}`;
+    const moreSources = [...new Set(group.map((item) => item.url))].filter(
+      (url) => url !== first.url,
+    );
+    signals.push({
+      text: `${text}${group.length > 1 ? ` · ${group.length} sources` : ""}`,
+      sourceUrl: first.url,
+      ...(moreSources.length ? { moreSources } : {}),
+    });
   }
   for (const f of secInWindow) {
-    signals.push({ text: `SEC filing ${f.form} (${f.filedAt}): Item 1.05 material cybersecurity incident${f.form === "8-K/A" ? " · amendment" : ""}`, sourceUrl: f.sourceUrl });
+    signals.push({
+      text: `SEC filing ${f.form} (${f.filedAt}): Item 1.05 material cybersecurity incident${f.form === "8-K/A" ? " · amendment" : ""}`,
+      sourceUrl: f.sourceUrl,
+    });
   }
   if (hasOfficialVdp) {
     const safeHarborText = vdp.safeHarbor ? ` (${vdp.safeHarbor} safe harbor)` : "";
@@ -283,12 +404,23 @@ export function scoreSecurity(
       sourceUrl: vdp.policyUrl,
     });
   } else if (bounty !== null) {
-    signals.push({ text: bounty ? "Has a bug bounty or vulnerability disclosure program" : "No public bug bounty or disclosure program found", sourceUrl: spSource! });
+    signals.push({
+      text: bounty
+        ? "Has a bug bounty or vulnerability disclosure program"
+        : "No public bug bounty or disclosure program found",
+      sourceUrl: spSource!,
+    });
   }
   if (trust) signals.push({ text: "Public trust / security page", sourceUrl: trust });
-  if (certs.length) signals.push({ text: `Certifications: ${certs.join(", ")}`, sourceUrl: spSource! });
+  if (certs.length)
+    signals.push({ text: `Certifications: ${certs.join(", ")}`, sourceUrl: spSource! });
   if (hasOfficialFedramp) {
-    const details = [fedramp.highestImpact, fedramp.productCount > 1 ? `${fedramp.productCount} offerings` : null].filter(Boolean).join(" · ");
+    const details = [
+      fedramp.highestImpact,
+      fedramp.productCount > 1 ? `${fedramp.productCount} offerings` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     signals.push({
       text: details ? `FedRAMP Authorized (${details})` : "FedRAMP Authorized",
       sourceUrl: fedramp.sourceUrl,
@@ -297,7 +429,8 @@ export function scoreSecurity(
 
   // SEC: each original 8-K with Item 1.05 is one disclosed incident; amendments add no count.
   const secIncidents = secInWindow.filter((f) => f.form === "8-K");
-  if (!breaches.length && !incidents.length && !hasProgram && !secInWindow.length) return metric("security", null, "No sourced public security signals found.", []);
+  if (!breaches.length && !incidents.length && !hasProgram && !secInWindow.length)
+    return metric("security", null, "No sourced public security signals found.", []);
 
   const subByVendor = new Map<string, SubprocessorBreachSignal>();
   for (const b of subprocessorBreaches) {
@@ -305,12 +438,19 @@ export function scoreSecurity(
     const key = b.vendorDomain.trim().toLowerCase();
     if (!key) continue;
     const prev = subByVendor.get(key);
-    if (!prev || b.points > prev.points || (b.points === prev.points && b.incidentDate > prev.incidentDate)) {
+    if (
+      !prev ||
+      b.points > prev.points ||
+      (b.points === prev.points && b.incidentDate > prev.incidentDate)
+    ) {
       subByVendor.set(key, b);
     }
   }
   const validSubBreaches = [...subByVendor.values()].sort(
-    (a, b) => b.points - a.points || b.incidentDate.localeCompare(a.incidentDate) || a.vendorDomain.localeCompare(b.vendorDomain),
+    (a, b) =>
+      b.points - a.points ||
+      b.incidentDate.localeCompare(a.incidentDate) ||
+      a.vendorDomain.localeCompare(b.vendorDomain),
   );
   for (const b of validSubBreaches) {
     signals.push({
@@ -330,7 +470,9 @@ export function scoreSecurity(
   const groupPenalty = (groups: IncidentItem[][]): number => {
     let total = 0;
     for (const group of groups) {
-      const dates = group.map((item) => parseDate(item.date)).filter((t): t is number => t !== null);
+      const dates = group
+        .map((item) => parseDate(item.date))
+        .filter((t): t is number => t !== null);
       total += incidentWeight(dates.length ? Math.min(...dates) : null);
     }
     return Math.min(65, total);
@@ -338,12 +480,23 @@ export function scoreSecurity(
 
   const breachGroups = incidents.filter((group) => group.some((item) => item.kind === "breach"));
   const newsGroups = incidents.filter((group) => group.some((item) => item.kind === "news"));
-  const secPenalty = Math.min(65, secIncidents.reduce((sum, f) => sum + incidentWeight(parseDate(f.filedAt)), 0));
-  const rawIncidentPenalty = Math.max(groupPenalty(breachGroups), groupPenalty(newsGroups), secPenalty);
+  const secPenalty = Math.min(
+    65,
+    secIncidents.reduce((sum, f) => sum + incidentWeight(parseDate(f.filedAt)), 0),
+  );
+  const rawIncidentPenalty = Math.max(
+    groupPenalty(breachGroups),
+    groupPenalty(newsGroups),
+    secPenalty,
+  );
   const secMaterialityBump = secIncidents.length > 0 ? 5 : 0;
   const incidentPoints = Math.min(65, rawIncidentPenalty + secMaterialityBump);
   const count = Math.max(breachGroups.length, newsGroups.length, secIncidents.length);
-  const recent = [...breaches.map((b) => parseDate(b.date)), ...news.map((a) => parseDate(a.published_at)), ...secIncidents.map((f) => parseDate(f.filedAt))].some((t) => t !== null && now - t <= 730 * DAY);
+  const recent = [
+    ...breaches.map((b) => parseDate(b.date)),
+    ...news.map((a) => parseDate(a.published_at)),
+    ...secIncidents.map((f) => parseDate(f.filedAt)),
+  ].some((t) => t !== null && now - t <= 730 * DAY);
 
   const hasStrongBounty = hasOfficialVdp && (vdp.offersBounty || vdp.safeHarbor === "full");
   const hasBasicVdp = bounty === true || hasOfficialVdp;
@@ -360,7 +513,10 @@ export function scoreSecurity(
     SUBPROCESSOR_MAX_POINTS,
     validSubBreaches.reduce((sum, b) => sum + Math.min(14, Math.max(0, Math.round(b.points))), 0),
   );
-  const rawSec = Math.min(100, incidentPoints + disclosurePoints + certPoints + trustPoints + subprocessorPoints);
+  const rawSec = Math.min(
+    100,
+    incidentPoints + disclosurePoints + certPoints + trustPoints + subprocessorPoints,
+  );
   const breachFloor = count >= 1;
   const finalScore = breachFloor ? applyBreachFloor(rawSec) : rawSec;
 
@@ -373,13 +529,20 @@ export function scoreSecurity(
     : hasBasicVdp
       ? "Public VDP / bug bounty"
       : "No public VDP or bounty verified";
-  const certNames = [hasSoc2 ? "SOC 2" : null, hasIso27001 ? "ISO 27001" : null, hasFedramp ? "FedRAMP Authorized" : null].filter(Boolean);
+  const certNames = [
+    hasSoc2 ? "SOC 2" : null,
+    hasIso27001 ? "ISO 27001" : null,
+    hasFedramp ? "FedRAMP Authorized" : null,
+  ].filter(Boolean);
   const breakdown: MetricBreakdownItem[] = [
     {
       label: "Incident history",
       points: incidentPoints,
       maxPoints: 65,
-      summary: count === 0 ? "0 disclosed incidents in 5 years" : `${count} incident${count === 1 ? "" : "s"} in 5 years${secIncidents.length ? ` · ${secIncidents.length} SEC 8-K` : ""}`,
+      summary:
+        count === 0
+          ? "0 disclosed incidents in 5 years"
+          : `${count} incident${count === 1 ? "" : "s"} in 5 years${secIncidents.length ? ` · ${secIncidents.length} SEC 8-K` : ""}`,
     },
     {
       label: "Disclosure & bounty",
@@ -405,7 +568,12 @@ export function scoreSecurity(
             label: "Sub-processor hacks",
             points: subprocessorPoints,
             maxPoints: SUBPROCESSOR_MAX_POINTS,
-            summary: `${validSubBreaches.length} breached vendor${validSubBreaches.length === 1 ? "" : "s"} (${validSubBreaches.slice(0, 3).map((b) => `${b.vendorName}: ${b.severity}`).join(", ")}${validSubBreaches.length > 3 ? ` +${validSubBreaches.length - 3} more` : ""})`,
+            summary: `${validSubBreaches.length} breached vendor${validSubBreaches.length === 1 ? "" : "s"} (${validSubBreaches
+              .slice(0, 3)
+              .map((b) => `${b.vendorName}: ${b.severity}`)
+              .join(
+                ", ",
+              )}${validSubBreaches.length > 3 ? ` +${validSubBreaches.length - 3} more` : ""})`,
           },
         ]
       : []),
@@ -415,7 +583,14 @@ export function scoreSecurity(
   const exp = breachFloor
     ? `${baseExp} Confirmed breach/hack triggers the automatic Fully cooked floor (${FULLY_COOKED_FLOOR}–100).`
     : baseExp;
-  return metric("security", finalScore, exp, signals, breakdown, breachFloor ? { breachFloor: true, rawScore: rawSec } : undefined);
+  return metric(
+    "security",
+    finalScore,
+    exp,
+    signals,
+    breakdown,
+    breachFloor ? { breachFloor: true, rawScore: rawSec } : undefined,
+  );
 }
 
 function medianNumber(values: number[]): number | null {
@@ -484,8 +659,12 @@ export function scoreVulnerabilities(
     });
   }
 
-  const webIds = new Set(vulns.filter((v) => typeof v.patched === "boolean").map((v) => (v.id ?? "").toUpperCase()));
-  const dated = officialCves.filter((cve) => cve.fixDate && cve.fixSource && cve.fixSourceUrl && typeof cve.daysToFix === "number");
+  const webIds = new Set(
+    vulns.filter((v) => typeof v.patched === "boolean").map((v) => (v.id ?? "").toUpperCase()),
+  );
+  const dated = officialCves.filter(
+    (cve) => cve.fixDate && cve.fixSource && cve.fixSourceUrl && typeof cve.daysToFix === "number",
+  );
   const datedIds = new Set(dated.map((cve) => cve.id));
   const officialForScore = dated.filter((cve) => !webIds.has(cve.id));
   // Official-only scoring needs three dated fixes; a Patch tag without a date never counts.
@@ -505,7 +684,10 @@ export function scoreVulnerabilities(
   };
   for (const cve of dated.slice(0, 5)) {
     const label = sourceLabels[cve.fixSource!];
-    const epssNote = typeof cve.epss === "number" && cve.epss >= 0.1 ? ` · EPSS ${Math.round(cve.epss * 100)}%` : "";
+    const epssNote =
+      typeof cve.epss === "number" && cve.epss >= 0.1
+        ? ` · EPSS ${Math.round(cve.epss * 100)}%`
+        : "";
     signals.push({
       text: `${cve.id}: fixed in ${cve.daysToFix} days (fix date from ${label})${epssNote}`,
       sourceUrl: cve.sourceUrl,
@@ -513,8 +695,13 @@ export function scoreVulnerabilities(
       evidenceLabel: label,
     });
   }
-  for (const cve of officialCves.filter((record) => !record.fixDate && !datedIds.has(record.id)).slice(0, 12)) {
-    signals.push({ text: `${cve.id}: no dated fix record found`, sourceUrl: `https://cveawg.mitre.org/api/cve/${cve.id}` });
+  for (const cve of officialCves
+    .filter((record) => !record.fixDate && !datedIds.has(record.id))
+    .slice(0, 12)) {
+    signals.push({
+      text: `${cve.id}: no dated fix record found`,
+      sourceUrl: `https://cveawg.mitre.org/api/cve/${cve.id}`,
+    });
   }
 
   const officialDays = officialForScore.map((cve) => cve.daysToFix!).sort((a, b) => a - b);
@@ -545,9 +732,12 @@ export function scoreVulnerabilities(
   }
   const unpatched = known.filter((v) => v.patched === false).length;
   const unpatchedShare = (100 * unpatched) / known.length;
-  const days = known.map((v) => v.days_to_fix).filter((d): d is number => typeof d === "number" && Number.isFinite(d) && d >= 0);
+  const days = known
+    .map((v) => v.days_to_fix)
+    .filter((d): d is number => typeof d === "number" && Number.isFinite(d) && d >= 0);
   const medianFixDays = medianNumber(days);
-  const speedPart = medianFixDays !== null ? fixSpeedPenalty(medianFixDays) * (1 - unpatched / known.length) : 0;
+  const speedPart =
+    medianFixDays !== null ? fixSpeedPenalty(medianFixDays) * (1 - unpatched / known.length) : 0;
   const s = clamp(unpatchedShare + speedPart + kevPenalty);
   const kevNote = kevPenalty > 0 ? `; CISA KEV active exploitation penalty +${kevPenalty} pts` : "";
   return metric(
@@ -560,15 +750,25 @@ export function scoreVulnerabilities(
 
 // Availability items (outages, delays, availability reports) leave Security and become
 // Reliability outage signals; an outage already listed (same source URL) is not duplicated.
-export function splitIncidents(r: Research, news: NewsArticle[]): { research: Research; news: NewsArticle[] } {
+export function splitIncidents(
+  r: Research,
+  news: NewsArticle[],
+): { research: Research; news: NewsArticle[] } {
   const isAvail = (t: Nullable<string>) => !!t && classifyIncident(t) === "availability";
   const moved = (r.breaches ?? []).filter((b) => b && isUrl(b.source) && isAvail(b.summary));
   const movedNews = news.filter((a) => a && isUrl(a.url) && isAvail(a.title));
   if (!moved.length && !movedNews.length) return { research: r, news };
   const existing = (r.reliability?.notable_outages ?? []).filter(Boolean);
   const seen = new Set(existing.map((o) => o!.source));
-  const extra: Array<{ date?: Nullable<string>; summary?: Nullable<string>; source?: Nullable<string> }> = [];
-  for (const o of [...moved.map((b) => ({ date: b!.date, summary: b!.summary, source: b!.source })), ...movedNews.map((a) => ({ date: a.published_at, summary: a.title, source: a.url }))]) {
+  const extra: Array<{
+    date?: Nullable<string>;
+    summary?: Nullable<string>;
+    source?: Nullable<string>;
+  }> = [];
+  for (const o of [
+    ...moved.map((b) => ({ date: b!.date, summary: b!.summary, source: b!.source })),
+    ...movedNews.map((a) => ({ date: a.published_at, summary: a.title, source: a.url })),
+  ]) {
     if (seen.has(o.source)) continue;
     seen.add(o.source);
     extra.push(o);
@@ -609,7 +809,12 @@ export function scoreReliability(
     if (t === null || now - t > 730 * DAY) return;
     const cleanUrl = url.trim();
     if (byUrl.has(cleanUrl)) return;
-    byUrl.set(cleanUrl, { kind, date: date ?? null, title: str(summary) ?? fallbackTitle, url: cleanUrl });
+    byUrl.set(cleanUrl, {
+      kind,
+      date: date ?? null,
+      title: str(summary) ?? fallbackTitle,
+      url: cleanUrl,
+    });
   };
 
   for (const o of rel.notable_outages ?? []) {
@@ -623,22 +828,29 @@ export function scoreReliability(
   const signals: Signal[] = [];
   if (status) {
     signals.push({
-      text: statusPage?.feedUrl ? "Public status page (official feed checked)" : "Public status page",
+      text: statusPage?.feedUrl
+        ? "Public status page (official feed checked)"
+        : "Public status page",
       sourceUrl: status,
-      ...(statusPage?.feedUrl && statusPage.feedUrl !== status ? { moreSources: [statusPage.feedUrl] } : {}),
+      ...(statusPage?.feedUrl && statusPage.feedUrl !== status
+        ? { moreSources: [statusPage.feedUrl] }
+        : {}),
     });
   }
   for (const group of outageGroups) {
     const first = group[0];
     if (!first) continue;
-    const moreSources = [...new Set(group.map((item) => item.url))].filter((url) => url !== first.url);
+    const moreSources = [...new Set(group.map((item) => item.url))].filter(
+      (url) => url !== first.url,
+    );
     signals.push({
       text: `Outage${first.date ? ` (${first.date})` : ""}: ${first.title}${group.length > 1 ? ` · ${group.length} sources` : ""}`,
       sourceUrl: first.url,
       ...(moreSources.length ? { moreSources } : {}),
     });
   }
-  if (!status && !outageGroups.length) return metric("reliability", null, "No status page or sourced outages found.", []);
+  if (!status && !outageGroups.length)
+    return metric("reliability", null, "No status page or sourced outages found.", []);
   const s = 30 + Math.min(60, 15 * outageGroups.length) - (status ? 15 : 0);
   return metric(
     "reliability",
@@ -650,7 +862,12 @@ export function scoreReliability(
 
 export function cadenceScore(c: string): number | null {
   const t = c.toLowerCase();
-  if (/daily|continuous|multiple (times )?(per|a) week|several times (per|a) week|many times a week/.test(t)) return 10;
+  if (
+    /daily|continuous|multiple (times )?(per|a) week|several times (per|a) week|many times a week/.test(
+      t,
+    )
+  )
+    return 10;
   if (/bi-?weekly|every (two|2) weeks|fortnight/.test(t)) return 30;
   if (/weekly/.test(t)) return 20;
   if (/monthly/.test(t)) return 40;
@@ -662,7 +879,8 @@ export function cadenceScore(c: string): number | null {
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 export const CHANGELOG_WINDOW_DAYS = 180;
 export const CHANGELOG_MIN_DATES = 3;
-const BOILERPLATE_CHANGELOG_LINE = /\b(?:copyright|all rights reserved|cookie|privacy policy|terms of service|last modified)\b|©/i;
+const BOILERPLATE_CHANGELOG_LINE =
+  /\b(?:copyright|all rights reserved|cookie|privacy policy|terms of service|last modified)\b|©/i;
 const CHANGELOG_ENTRY_LINE = /^\s*(?:#{1,6}\s|[-*+]\s|\*\*|v?\d+\.\d+)/i;
 
 // Pulls distinct release dates (UTC days) out of a changelog page's text, skipping boilerplate footer lines.
@@ -680,14 +898,19 @@ export function changelogDates(text: string, now: number): number[] {
     const mdyRe = new RegExp(`\\b${mon}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, "gi");
     const dmyRe = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${mon},?\\s+(20\\d{2})\\b`, "gi");
     for (const line of lines) {
-      for (const m of line.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) add(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-      for (const m of line.matchAll(mdyRe)) add(Number(m[3]), MONTHS.indexOf(m[1]!.toLowerCase()), Number(m[2]));
-      for (const m of line.matchAll(dmyRe)) add(Number(m[3]), MONTHS.indexOf(m[2]!.toLowerCase()), Number(m[1]));
+      for (const m of line.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g))
+        add(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      for (const m of line.matchAll(mdyRe))
+        add(Number(m[3]), MONTHS.indexOf(m[1]!.toLowerCase()), Number(m[2]));
+      for (const m of line.matchAll(dmyRe))
+        add(Number(m[3]), MONTHS.indexOf(m[2]!.toLowerCase()), Number(m[1]));
     }
     return [...found].sort((a, b) => a - b);
   };
 
-  const nonBoilerplate = text.split(/\r?\n/).filter((line) => !BOILERPLATE_CHANGELOG_LINE.test(line));
+  const nonBoilerplate = text
+    .split(/\r?\n/)
+    .filter((line) => !BOILERPLATE_CHANGELOG_LINE.test(line));
   const entryLines = nonBoilerplate.filter((line) => CHANGELOG_ENTRY_LINE.test(line));
   const entryDates = extract(entryLines);
   return entryDates.length >= CHANGELOG_MIN_DATES ? entryDates : extract(nonBoilerplate);
@@ -703,14 +926,24 @@ function cadenceBucket(medianGap: number): { score: number; label: string; media
 }
 
 // Median days between consecutive dated entries → same buckets as the cadence text rule.
-export function measuredCadence(dates: number[]): { score: number; label: string; medianGap: number } | null {
+export function measuredCadence(
+  dates: number[],
+): { score: number; label: string; medianGap: number } | null {
   if (dates.length < CHANGELOG_MIN_DATES) return null;
-  const gaps = dates.slice(1).map((t, i) => (t - dates[i]!) / DAY).sort((a, b) => a - b);
+  const gaps = dates
+    .slice(1)
+    .map((t, i) => (t - dates[i]!) / DAY)
+    .sort((a, b) => a - b);
   const medianGap = medianNumber(gaps);
   return medianGap === null ? null : cadenceBucket(medianGap);
 }
 
-export function scoreDeployment(r: Research, page: ChangelogPage | null = null, now = Date.now(), github: GithubReleaseRecords | null = null): Metric {
+export function scoreDeployment(
+  r: Research,
+  page: ChangelogPage | null = null,
+  now = Date.now(),
+  github: GithubReleaseRecords | null = null,
+): Metric {
   const d = r.deployment ?? {};
   const changelog = isUrl(d.changelog_url) ? d.changelog_url : null;
   const src = isUrl(d.source) ? d.source : changelog;
@@ -721,12 +954,17 @@ export function scoreDeployment(r: Research, page: ChangelogPage | null = null, 
   const inWindow = (arr: string[]) =>
     arr
       .map((date) => Date.parse(date))
-      .filter((date) => Number.isFinite(date) && date <= now && now - date <= CHANGELOG_WINDOW_DAYS * DAY)
+      .filter(
+        (date) => Number.isFinite(date) && date <= now && now - date <= CHANGELOG_WINDOW_DAYS * DAY,
+      )
       .sort((a, b) => a - b);
 
   const feedDates =
-    page && isUrl(page.url) && Array.isArray(page.feedDates) && page.feedDates.length ? inWindow(page.feedDates) : [];
-  const markdownDates = !feedDates.length && page && isUrl(page.url) ? changelogDates(page.markdown, now) : [];
+    page && isUrl(page.url) && Array.isArray(page.feedDates) && page.feedDates.length
+      ? inWindow(page.feedDates)
+      : [];
+  const markdownDates =
+    !feedDates.length && page && isUrl(page.url) ? changelogDates(page.markdown, now) : [];
   const changelogDatesFound = feedDates.length ? feedDates : markdownDates;
   const changelogMeasured = measuredCadence(changelogDatesFound);
   if (page && isUrl(page.url) && changelogMeasured) {
@@ -750,7 +988,10 @@ export function scoreDeployment(r: Research, page: ChangelogPage | null = null, 
     });
     for (const repo of github.repos.slice(0, 3)) {
       const count = repo.releaseCount === 10 ? "10+" : String(repo.releaseCount);
-      signals.push({ text: `${repo.name}: ${count} releases, latest ${repo.latest.slice(0, 10)}`, sourceUrl: repo.url });
+      signals.push({
+        text: `${repo.name}: ${count} releases, latest ${repo.latest.slice(0, 10)}`,
+        sourceUrl: repo.url,
+      });
     }
   }
 
@@ -767,39 +1008,91 @@ export function scoreDeployment(r: Research, page: ChangelogPage | null = null, 
   }
 
   if (changelogMeasured && githubMeasured) {
-    const chosen = changelogMeasured.medianGap <= githubMeasured.medianGap ? changelogMeasured : githubMeasured;
-    return metric("deployment", chosen.score, `Measured from the public changelog and GitHub releases: ships ${chosen.label}. Faster shipping = fresher.`, signals);
+    const chosen =
+      changelogMeasured.medianGap <= githubMeasured.medianGap ? changelogMeasured : githubMeasured;
+    return metric(
+      "deployment",
+      chosen.score,
+      `Measured from the public changelog and GitHub releases: ships ${chosen.label}. Faster shipping = fresher.`,
+      signals,
+    );
   }
   if (changelogMeasured) {
-    return metric("deployment", changelogMeasured.score, `Measured from the public changelog: ships ${changelogMeasured.label}. Faster shipping = fresher.`, signals);
+    return metric(
+      "deployment",
+      changelogMeasured.score,
+      `Measured from the public changelog: ships ${changelogMeasured.label}. Faster shipping = fresher.`,
+      signals,
+    );
   }
   if (githubMeasured) {
-    return metric("deployment", githubMeasured.score, `Measured from public GitHub releases: ships ${githubMeasured.label}. Faster shipping = fresher.`, signals);
+    return metric(
+      "deployment",
+      githubMeasured.score,
+      `Measured from public GitHub releases: ships ${githubMeasured.label}. Faster shipping = fresher.`,
+      signals,
+    );
   }
 
   // Only combine streams when neither alone reached the minimum release threshold.
-  const combinedMeasured = measuredCadence([...changelogDatesFound, ...githubDates].sort((a, b) => a - b));
+  const combinedMeasured = measuredCadence(
+    [...changelogDatesFound, ...githubDates].sort((a, b) => a - b),
+  );
   if (combinedMeasured) {
-    const sources = changelogDatesFound.length && githubDates.length ? "the public changelog and GitHub releases" : githubDates.length ? "public GitHub releases" : "the public changelog";
-    return metric("deployment", combinedMeasured.score, `Measured from ${sources}: ships ${combinedMeasured.label}. Faster shipping = fresher.`, signals);
+    const sources =
+      changelogDatesFound.length && githubDates.length
+        ? "the public changelog and GitHub releases"
+        : githubDates.length
+          ? "public GitHub releases"
+          : "the public changelog";
+    return metric(
+      "deployment",
+      combinedMeasured.score,
+      `Measured from ${sources}: ships ${combinedMeasured.label}. Faster shipping = fresher.`,
+      signals,
+    );
   }
 
   if (cadence && src) signals.push({ text: `Release cadence: ${cadence}`, sourceUrl: src });
   const s = cadence && src ? cadenceScore(cadence) : null;
-  if (s === null) return metric("deployment", null, cadence ? `Release cadence "${cadence}" couldn't be mapped to a score.` : "No public release cadence found.", signals);
-  return metric("deployment", s, `Ships ${(cadence ?? "").toLowerCase()}. Faster shipping = fresher.`, signals);
+  if (s === null)
+    return metric(
+      "deployment",
+      null,
+      cadence
+        ? `Release cadence "${cadence}" couldn't be mapped to a score.`
+        : "No public release cadence found.",
+      signals,
+    );
+  return metric(
+    "deployment",
+    s,
+    `Ships ${(cadence ?? "").toLowerCase()}. Faster shipping = fresher.`,
+    signals,
+  );
 }
 
-export function scoreAgentic(r: Research, officialAgentic: AgenticOfficialRecords | null = null): Metric {
+export function scoreAgentic(
+  r: Research,
+  officialAgentic: AgenticOfficialRecords | null = null,
+): Metric {
   const a = r.agentic ?? {};
   const sources = (a.sources ?? []).filter(isUrl);
+  const officialMcpUrl = officialAgentic?.mcpServerUrl ?? officialAgentic?.manufactMcp?.serverUrl;
+  const officialMcpTag =
+    officialAgentic?.mcpSourceLabel ?? (officialAgentic?.manufactMcp ? "Manufact" : "MCP Registry");
   const claims = [
     {
       label: "Public API",
       value: a.public_api ?? null,
       explicitUrl: isUrl(a.public_api_url) ? a.public_api_url : null,
-      officialUrl: officialAgentic?.publicApiUrl && isUrl(officialAgentic.publicApiUrl) ? officialAgentic.publicApiUrl : null,
-      officialTag: officialAgentic?.openApiUrl ? (officialAgentic.openApiSourceLabel ?? "APIs.guru") : null,
+      officialUrl:
+        officialAgentic?.publicApiUrl && isUrl(officialAgentic.publicApiUrl)
+          ? officialAgentic.publicApiUrl
+          : null,
+      officialTag: officialAgentic?.openApiUrl
+        ? (officialAgentic.openApiSourceLabel ?? "APIs.guru")
+        : null,
       keywords: ["api", "developer", "docs", "graphql", "reference", "sdk"],
       penalty: 35,
     },
@@ -807,7 +1100,10 @@ export function scoreAgentic(r: Research, officialAgentic: AgenticOfficialRecord
       label: "OpenAPI docs",
       value: a.openapi_docs ?? null,
       explicitUrl: isUrl(a.openapi_url) ? a.openapi_url : null,
-      officialUrl: officialAgentic?.openApiUrl && isUrl(officialAgentic.openApiUrl) ? officialAgentic.openApiUrl : null,
+      officialUrl:
+        officialAgentic?.openApiUrl && isUrl(officialAgentic.openApiUrl)
+          ? officialAgentic.openApiUrl
+          : null,
       officialTag: officialAgentic?.openApiSourceLabel ?? "APIs.guru",
       keywords: ["openapi", "swagger", "api-catalog", "spec", "schema"],
       penalty: 25,
@@ -816,14 +1112,20 @@ export function scoreAgentic(r: Research, officialAgentic: AgenticOfficialRecord
       label: "MCP server",
       value: a.mcp_server ?? null,
       explicitUrl: isUrl(a.mcp_server_url) ? a.mcp_server_url : null,
-      officialUrl: officialAgentic?.mcpServerUrl && isUrl(officialAgentic.mcpServerUrl) ? officialAgentic.mcpServerUrl : null,
-      officialTag: officialAgentic?.mcpSourceLabel ?? "MCP Registry",
+      officialUrl: officialMcpUrl && isUrl(officialMcpUrl) ? officialMcpUrl : null,
+      officialTag: officialMcpTag,
       keywords: ["mcp", "modelcontextprotocol", "model-context-protocol"],
       penalty: 40,
     },
   ].map((claim) => {
-    const fallback = claim.value === true ? (sources.find((url) => claim.keywords.some((keyword) => url.toLowerCase().includes(keyword))) ?? null) : null;
-    const source = claim.officialUrl ?? (claim.value === true ? (claim.explicitUrl ?? fallback) : null);
+    const fallback =
+      claim.value === true
+        ? (sources.find((url) =>
+            claim.keywords.some((keyword) => url.toLowerCase().includes(keyword)),
+          ) ?? null)
+        : null;
+    const source =
+      claim.officialUrl ?? (claim.value === true ? (claim.explicitUrl ?? fallback) : null);
     const fromOfficial = claim.officialUrl !== null;
     return { ...claim, source, fromOfficial, found: source !== null };
   });
@@ -831,32 +1133,100 @@ export function scoreAgentic(r: Research, officialAgentic: AgenticOfficialRecord
   const sourced = claims.filter((claim) => claim.found);
   const explicitlyFalse = claims.filter((claim) => !claim.found && claim.value === false);
   const hasResearchSources = sources.length > 0 || claims.some((c) => c.explicitUrl !== null);
-  if (!sourced.length && (!explicitlyFalse.length || !hasResearchSources)) {
+  const hasChecklistData = sourced.length > 0 || (explicitlyFalse.length > 0 && hasResearchSources);
+  const isAgentic = officialAgentic?.isAgentic ?? null;
+
+  if (!hasChecklistData && !isAgentic) {
     return metric("agentic", null, "No sourced public info on APIs or MCP.", []);
   }
 
-  const signals = sourced.map((claim) => ({
-    text: claim.fromOfficial && claim.officialTag ? `${claim.label}: found (${claim.officialTag})` : `${claim.label}: found`,
+  const signals: Signal[] = sourced.map((claim) => ({
+    text:
+      claim.fromOfficial && claim.officialTag
+        ? `${claim.label}: found (${claim.officialTag})`
+        : `${claim.label}: found`,
     sourceUrl: claim.source!,
   }));
-  const s = 100 - sourced.reduce((total, claim) => total + claim.penalty, 0);
+
+  if (
+    officialAgentic?.manufactMcp &&
+    typeof officialAgentic.manufactMcp.score === "number" &&
+    isUrl(officialAgentic.manufactMcp.catalogUrl)
+  ) {
+    signals.push({
+      text: `Manufact MCP score: ${Math.round(clamp(officialAgentic.manufactMcp.score))}/100 (${officialAgentic.manufactMcp.name})`,
+      sourceUrl: officialAgentic.manufactMcp.catalogUrl,
+      evidenceLabel: "Manufact",
+    });
+  }
+
+  const checklistScore = 100 - sourced.reduce((total, claim) => total + claim.penalty, 0);
   const parts: string[] = [];
-  if (sourced.length) parts.push(`${sourced.map((claim) => claim.label).join(" and ")} found in the sources checked.`);
-  if (explicitlyFalse.length && hasResearchSources) parts.push(`No ${explicitlyFalse.map((claim) => claim.label).join(" or ")} found in the sources checked.`);
-  const unknown = claims.filter((claim) => !claim.found && (claim.value === null || claim.value === true));
-  if (unknown.length) parts.push(`${unknown.map((claim) => claim.label).join(" and ")} status unknown in the sources checked.`);
-  return metric("agentic", s, parts.join(" "), signals);
+  if (hasChecklistData) {
+    if (sourced.length)
+      parts.push(
+        `${sourced.map((claim) => claim.label).join(" and ")} found in the sources checked.`,
+      );
+    if (explicitlyFalse.length && hasResearchSources)
+      parts.push(
+        `No ${explicitlyFalse.map((claim) => claim.label).join(" or ")} found in the sources checked.`,
+      );
+    const unknown = claims.filter(
+      (claim) => !claim.found && (claim.value === null || claim.value === true),
+    );
+    if (unknown.length)
+      parts.push(
+        `${unknown.map((claim) => claim.label).join(" and ")} status unknown in the sources checked.`,
+      );
+  }
+
+  if (isAgentic && isUrl(isAgentic.reportUrl)) {
+    const readinessScore = Math.round(clamp(isAgentic.score));
+    const isAgenticCooked = clamp(100 - readinessScore);
+    signals.push({
+      text: `Is Agentic (Vercel/Ora): ${readinessScore}/100 (${isAgentic.scoreLabel})`,
+      sourceUrl: isAgentic.reportUrl,
+      evidenceLabel: "Is Agentic",
+    });
+    if (hasChecklistData) {
+      parts.push(`Is Agentic scored ${readinessScore}/100.`);
+      return metric(
+        "agentic",
+        Math.round(checklistScore * 0.65 + isAgenticCooked * 0.35),
+        parts.join(" "),
+        signals,
+      );
+    }
+    return metric(
+      "agentic",
+      isAgenticCooked,
+      `Is Agentic (Vercel/Ora) readiness audit scored ${readinessScore}/100 (${isAgentic.scoreLabel}).`,
+      signals,
+    );
+  }
+
+  return metric("agentic", checklistScore, parts.join(" "), signals);
 }
 
 /** Applies fixed weights + all-metric proportional reweighting rule. Mutates usedWeight. */
 export function scoreHygiene(hygiene: HygieneOfficialRecords | null, domain = ""): Metric {
   if (!hygiene) {
-    return metric("hygiene", null, "No public DNS or RFC 9116 security.txt records observed for this domain.", []);
+    return metric(
+      "hygiene",
+      null,
+      "No public DNS or RFC 9116 security.txt records observed for this domain.",
+      [],
+    );
   }
-  const cleanDomain = domain.trim().toLowerCase().replace(/^www\./, "");
+  const cleanDomain = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
   const dohUrl = (name: string, rrtype: "TXT" | "CAA") =>
     `https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${rrtype}`;
-  const secTxtUrl = cleanDomain ? `https://${cleanDomain}/.well-known/security.txt` : "https://securitytxt.org/";
+  const secTxtUrl = cleanDomain
+    ? `https://${cleanDomain}/.well-known/security.txt`
+    : "https://securitytxt.org/";
 
   const signals: Signal[] = [];
   const breakdown: MetricBreakdownItem[] = [];
@@ -955,8 +1325,46 @@ export function scoreHygiene(hygiene: HygieneOfficialRecords | null, domain = ""
     });
   }
 
+  if (hygiene.postQuantumTls) {
+    observedMax += 10;
+    const pts = hygiene.postQuantumTls.supported ? 0 : 10;
+    points += pts;
+    const summary = hygiene.postQuantumTls.supported
+      ? `Hybrid post-quantum TLS supported${hygiene.postQuantumTls.kex ? ` (${hygiene.postQuantumTls.kex})` : ""}`
+      : "No hybrid post-quantum TLS key exchange detected";
+    breakdown.push({ label: "Post-quantum TLS", points: pts, maxPoints: 10, summary });
+    signals.push({
+      text: `Post-quantum TLS (${cleanDomain || "domain"}): ${summary}`,
+      sourceUrl: hygiene.postQuantumTls.sourceUrl,
+      evidenceLabel: "Cloudflare Radar",
+    });
+  }
+
+  if (hygiene.webPerformance) {
+    observedMax += 10;
+    const perfScore = Math.round(clamp(hygiene.webPerformance.performanceScore));
+    const pts = Math.round(((100 - perfScore) / 100) * 10);
+    points += pts;
+    const lcpText =
+      typeof hygiene.webPerformance.lcpMs === "number"
+        ? `, LCP ${(hygiene.webPerformance.lcpMs / 1000).toFixed(1)}s`
+        : "";
+    const summary = `Mobile PageSpeed ${perfScore}/100${lcpText}`;
+    breakdown.push({ label: "Web speed", points: pts, maxPoints: 10, summary });
+    signals.push({
+      text: `Web speed (${cleanDomain || "domain"}): ${summary}`,
+      sourceUrl: hygiene.webPerformance.sourceUrl,
+      evidenceLabel: "PageSpeed",
+    });
+  }
+
   if (observedMax === 0) {
-    return metric("hygiene", null, "No public DNS or RFC 9116 security.txt records observed for this domain.", []);
+    return metric(
+      "hygiene",
+      null,
+      "No public DNS or RFC 9116 security.txt records observed for this domain.",
+      [],
+    );
   }
 
   const normalized = Math.round(clamp((points / observedMax) * 100));
@@ -1007,7 +1415,10 @@ export function combine(metrics: Metric[]): {
   if (sec.breachFloor) {
     // Combine using raw security sub-pillar score so other controls still preserve ordering inside 81–100.
     const rawTotal = avail.reduce(
-      (acc, m) => acc + (m.usedWeight / 100) * (m.key === "security" ? (m.rawScore ?? m.score ?? 0) : (m.score ?? 0)),
+      (acc, m) =>
+        acc +
+        (m.usedWeight / 100) *
+          (m.key === "security" ? (m.rawScore ?? m.score ?? 0) : (m.score ?? 0)),
       0,
     );
     return {
@@ -1031,9 +1442,24 @@ export function buildScore(
 ) {
   ({ research: r, news } = splitIncidents(r, news));
   const metrics = [
-    scoreSecurity(r, news, now, official.sec ?? [], companyName, official.security ?? null, official.subprocessorBreaches ?? []),
+    scoreSecurity(
+      r,
+      news,
+      now,
+      official.sec ?? [],
+      companyName,
+      official.security ?? null,
+      official.subprocessorBreaches ?? [],
+    ),
     scoreHygiene(official.hygiene ?? null, domain),
-    scoreVulnerabilities(r, now, official.nvd ?? null, official.cves ?? [], official.kev ?? null, official.csaf ?? null),
+    scoreVulnerabilities(
+      r,
+      now,
+      official.nvd ?? null,
+      official.cves ?? [],
+      official.kev ?? null,
+      official.csaf ?? null,
+    ),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreReliability(r, now, official.statusPage ?? null, companyName),
     scoreAgentic(r, official.agentic ?? null),
@@ -1055,21 +1481,52 @@ export function evidenceSummary(r: BoomerResult): {
       if (/^SEC filing\b/.test(s.text) || s.sourceUrl.includes("sec.gov")) found.add("SEC");
       if (s.sourceUrl.includes("haveibeenpwned.com")) found.add("HIBP");
       if (/\(Disclose\.io\)/.test(s.text)) found.add("Disclose.io");
-      if (/^FedRAMP Authorized\b/.test(s.text) || s.sourceUrl.includes("marketplace.fedramp.gov")) found.add("FedRAMP");
-      if (s.evidenceLabel === "DNS" || s.sourceUrl.includes("dns.google/resolve") || s.sourceUrl.includes("cloudflare-dns.com")) found.add("DNS");
-      if (s.evidenceLabel === "security.txt" || s.sourceUrl.includes("/.well-known/security.txt")) found.add("security.txt");
+      if (/^FedRAMP Authorized\b/.test(s.text) || s.sourceUrl.includes("marketplace.fedramp.gov"))
+        found.add("FedRAMP");
+      if (
+        s.evidenceLabel === "DNS" ||
+        s.sourceUrl.includes("dns.google/resolve") ||
+        s.sourceUrl.includes("cloudflare-dns.com")
+      )
+        found.add("DNS");
+      if (s.evidenceLabel === "security.txt" || s.sourceUrl.includes("/.well-known/security.txt"))
+        found.add("security.txt");
       if (/^NVD sample:/.test(s.text) || s.sourceUrl.includes("nvd.nist.gov")) found.add("NVD");
-      if (s.evidenceLabel === "CVE.org timeline" || s.evidenceLabel === "advisory date" || s.sourceUrl.includes("cve.org") || s.sourceUrl.includes("cveawg.mitre.org")) found.add("CVE.org");
+      if (
+        s.evidenceLabel === "CVE.org timeline" ||
+        s.evidenceLabel === "advisory date" ||
+        s.sourceUrl.includes("cve.org") ||
+        s.sourceUrl.includes("cveawg.mitre.org")
+      )
+        found.add("CVE.org");
       if (s.evidenceLabel === "OSV / GitHub fix") found.add("OSV");
       if (s.evidenceLabel === "GitHub security advisory") found.add("GHSA");
       if (/EPSS \d+%/.test(s.text)) found.add("EPSS");
       if (/^CISA KEV lists\b/.test(s.text)) found.add("CISA KEV");
-      if (/^Vendor CSAF feed\b/.test(s.text) || s.evidenceLabel === "vendor CSAF advisory") found.add("CSAF");
-      if (/^GitHub org\b/.test(s.text) || s.evidenceLabel?.startsWith("GitHub") || s.text.includes("(GitHub org)")) found.add("GitHub");
+      if (/^Vendor CSAF feed\b/.test(s.text) || s.evidenceLabel === "vendor CSAF advisory")
+        found.add("CSAF");
+      if (
+        /^GitHub org\b/.test(s.text) ||
+        s.evidenceLabel?.startsWith("GitHub") ||
+        s.text.includes("(GitHub org)")
+      )
+        found.add("GitHub");
       if (/^Changelog feed:/.test(s.text)) found.add("Changelog feed");
       if (s.text.includes("(official feed checked)")) found.add("Status feed");
       if (s.text.includes("(APIs.guru)")) found.add("APIs.guru");
       if (s.text.includes("(MCP Registry)")) found.add("MCP Registry");
+      if (
+        s.evidenceLabel === "Manufact" ||
+        s.text.includes("(Manufact)") ||
+        s.sourceUrl.includes("manufact.com")
+      )
+        found.add("Manufact");
+      if (s.evidenceLabel === "Is Agentic" || s.sourceUrl.includes("is-agentic.com"))
+        found.add("Is Agentic");
+      if (s.evidenceLabel === "Cloudflare Radar" || s.sourceUrl.includes("radar.cloudflare.com"))
+        found.add("Cloudflare Radar");
+      if (s.evidenceLabel === "PageSpeed" || s.sourceUrl.includes("pagespeed.web.dev"))
+        found.add("PageSpeed");
     }
   }
   const order = [
@@ -1079,6 +1536,8 @@ export function evidenceSummary(r: BoomerResult): {
     "FedRAMP",
     "DNS",
     "security.txt",
+    "Cloudflare Radar",
+    "PageSpeed",
     "NVD",
     "CVE.org",
     "OSV",
@@ -1091,6 +1550,8 @@ export function evidenceSummary(r: BoomerResult): {
     "Status feed",
     "APIs.guru",
     "MCP Registry",
+    "Manufact",
+    "Is Agentic",
   ];
   return {
     scoredMetrics: r.metrics.filter((m) => !m.noData).length,

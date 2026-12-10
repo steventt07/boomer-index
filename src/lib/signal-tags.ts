@@ -59,8 +59,20 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   if (/\(MCP Registry\)/.test(text) || url.includes("registry.modelcontextprotocol.io")) {
     return { label: "MCP Registry", official: true };
   }
+  if (evidenceLabel === "Manufact" || /\(Manufact\)/.test(text) || url.includes("manufact.com")) {
+    return { label: "Manufact", official: true };
+  }
+  if (evidenceLabel === "Is Agentic" || url.includes("is-agentic.com")) {
+    return { label: "Is Agentic", official: true };
+  }
   if (/\(APIs\.guru\)/.test(text) || url.includes("api.apis.guru")) {
     return { label: "APIs.guru", official: true };
+  }
+  if (evidenceLabel === "Cloudflare Radar" || url.includes("radar.cloudflare.com")) {
+    return { label: "Cloudflare Radar", official: true };
+  }
+  if (evidenceLabel === "PageSpeed" || url.includes("pagespeed.web.dev")) {
+    return { label: "PageSpeed", official: true };
   }
   if (
     /^GitHub org\b/.test(text) ||

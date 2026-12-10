@@ -40,7 +40,11 @@ function sourceBadgeClass(kind: "hack" | "cve", label: string): string {
 }
 
 function externalLinkLabel(item: PublicFeedRow, sourceLabel: string): string {
-  if (item.cveId) return "NVD";
+  if (item.cveId) {
+    if (sourceLabel === "Cloudflare Zero Wire") return "Zero Wire";
+    if (sourceLabel === "cve.now") return "cve.now";
+    return "NVD";
+  }
   if (sourceLabel === "SEC 8-K") return "SEC filing";
   if (sourceLabel === "HIBP Verified") return "HIBP";
   return hostLabel(item.sourceUrl);

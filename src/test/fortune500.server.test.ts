@@ -67,7 +67,7 @@ beforeEach(() => {
       score: 18,
       incomplete: false,
       scored_at: "2026-12-05T00:00:00Z",
-      method_version: "v8-hygiene-kev",
+      method_version: "v9-ecosystem-signals",
     },
     {
       domain: FORTUNE_500[499]!.domain,
@@ -76,7 +76,7 @@ beforeEach(() => {
       score: 64,
       incomplete: false,
       scored_at: "2026-12-05T00:00:00Z",
-      method_version: "v8-hygiene-kev",
+      method_version: "v9-ecosystem-signals",
     },
   ];
   mock.queue = [{ domain: FORTUNE_500[1]!.domain, status: "queued" }];
@@ -140,7 +140,7 @@ describe("fortune500.server batching", () => {
         score: 30,
         incomplete: false,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v8-hygiene-kev",
+        method_version: "v9-ecosystem-signals",
       },
       {
         domain: FORTUNE_500[3]!.domain,

@@ -73,7 +73,7 @@ describe("runLookup with refreshStale", () => {
   it("keeps cached result without spending credits or quota when methodVersion is already v7-subprocessor-hacks", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(() => {
-      throw new Error("Should not fetch for current v8-hygiene-kev cache");
+      throw new Error("Should not fetch for current v9-ecosystem-signals cache");
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -82,7 +82,7 @@ describe("runLookup with refreshStale", () => {
       industry: "Tech/Cloud",
       score: 22,
       incomplete: false,
-      methodVersion: "v8-hygiene-kev",
+      methodVersion: "v9-ecosystem-signals",
       researchedAt: "2026-12-08T00:00:00Z",
       metrics: [],
       missingMetrics: [],
@@ -98,7 +98,7 @@ describe("runLookup with refreshStale", () => {
     expect(state.logInsertCount).toBe(0);
   });
 
-  it("bypasses stale cache, enforces lookup_log rate limits, and saves v8-hygiene-kev when cached method is older", async () => {
+  it("bypasses stale cache, enforces lookup_log rate limits, and saves v9-ecosystem-signals when cached method is older", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(
       async (url: string | URL | Request) =>
@@ -135,7 +135,7 @@ describe("runLookup with refreshStale", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("Expected fresh lookup");
     expect(res.result.cached).toBe(false);
-    expect(res.result.methodVersion).toBe("v8-hygiene-kev");
+    expect(res.result.methodVersion).toBe("v9-ecosystem-signals");
     expect(state.logInsertCount).toBe(1);
     expect(fetchMock).toHaveBeenCalled();
     expect(state.lookupUpserts).toHaveLength(1);

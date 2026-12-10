@@ -1,31 +1,73 @@
-// Server fetchers for verified public Agentic registries (APIs.guru OpenAPI directory and official MCP Registry).
+// Server fetchers for verified public Agentic registries (APIs.guru OpenAPI directory,
+// official MCP Registry, Is Agentic by Vercel/Ora, and Manufact public MCP catalog).
 // Zero paid credits; failures stay neutral (null).
-import { parseApisGuru, parseMcpRegistryForDomain } from "./agentic-registries";
+import {
+  parseApisGuru,
+  parseIsAgenticReport,
+  parseManufactCatalogForDomain,
+  parseMcpRegistryForDomain,
+  type IsAgenticReportSummary,
+  type ManufactMcpSummary,
+} from "./agentic-registries";
 import type { AgenticOfficialRecords } from "./scoring";
 
 const UA = "BoomerIndex admin@boomer-index.lovable.app";
 const APIS_GURU_URL = "https://api.apis.guru/v2/list.json";
 const MCP_REGISTRY_URL = "https://registry.modelcontextprotocol.io/v0/servers";
+const IS_AGENTIC_API_URL = "https://is-agentic.com/api/v1/report";
+const MANUFACT_CATALOG_URL = "https://cloud.manufact.com/api/v1/public/catalog/search";
 const CACHE_24H = 24 * 3_600_000;
 const CACHE_6H = 6 * 3_600_000;
-const MAX_MCP_CACHE = 500;
+const MAX_DOMAIN_CACHE = 500;
 
 type ApiEntry = { apiUrl: string; specUrl: string };
 let apisGuruCache: { at: number; map: Map<string, ApiEntry> } | null = null;
 let apisGuruInFlight: Promise<Map<string, ApiEntry>> | null = null;
 
 type McpEntry = { mcpServerUrl: string; mcpServerName: string } | null;
-const mcpCache = new Map<string, { at: number; value: McpEntry }>();
+type IsAgenticEntry = IsAgenticReportSummary | null;
+type ManufactEntry = ManufactMcpSummary | null;
 
-function setMcpCache(domain: string, value: McpEntry, now: number) {
-  for (const [key, entry] of mcpCache) {
-    if (now - entry.at >= CACHE_6H) mcpCache.delete(key);
+const mcpCache = new Map<string, { at: number; value: McpEntry }>();
+const isAgenticCache = new Map<string, { at: number; value: IsAgenticEntry }>();
+const manufactCache = new Map<string, { at: number; value: ManufactEntry }>();
+
+function getCached<T>(
+  cache: Map<string, { at: number; value: T }>,
+  domain: string,
+  now: number,
+): { hit: true; value: T } | { hit: false } {
+  const entry = cache.get(domain);
+  if (!entry || now - entry.at >= CACHE_6H) return { hit: false };
+  return { hit: true, value: entry.value };
+}
+
+function setCached<T>(
+  cache: Map<string, { at: number; value: T }>,
+  domain: string,
+  value: T,
+  now: number,
+): void {
+  for (const [key, entry] of cache) {
+    if (now - entry.at >= CACHE_6H) cache.delete(key);
   }
-  if (mcpCache.size >= MAX_MCP_CACHE && !mcpCache.has(domain)) {
-    const oldest = mcpCache.keys().next().value;
-    if (oldest !== undefined) mcpCache.delete(oldest);
+  if (cache.size >= MAX_DOMAIN_CACHE && !cache.has(domain)) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
   }
-  mcpCache.set(domain, { at: now, value });
+  cache.set(domain, { at: now, value });
+}
+
+async function fetchJsonWithTimeout(url: string, timeoutMs: number): Promise<unknown | null> {
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) {
+    await res.body?.cancel();
+    return null;
+  }
+  return (await res.json()) as unknown;
 }
 
 async function loadApisGuru(now = Date.now()): Promise<Map<string, ApiEntry>> {
@@ -33,15 +75,8 @@ async function loadApisGuru(now = Date.now()): Promise<Map<string, ApiEntry>> {
   if (apisGuruInFlight) return apisGuruInFlight;
   apisGuruInFlight = (async () => {
     try {
-      const res = await fetch(APIS_GURU_URL, {
-        headers: { "User-Agent": UA, Accept: "application/json" },
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) {
-        await res.body?.cancel();
-        return apisGuruCache?.map ?? new Map();
-      }
-      const json = (await res.json()) as unknown;
+      const json = await fetchJsonWithTimeout(APIS_GURU_URL, 10_000);
+      if (!json) return apisGuruCache?.map ?? new Map();
       const map = parseApisGuru(json);
       if (map.size > 0) apisGuruCache = { at: Date.now(), map };
       return map.size > 0 ? map : (apisGuruCache?.map ?? map);
@@ -55,20 +90,50 @@ async function loadApisGuru(now = Date.now()): Promise<Map<string, ApiEntry>> {
 }
 
 async function loadMcpForDomain(domain: string, now = Date.now()): Promise<McpEntry> {
-  const hit = mcpCache.get(domain);
-  if (hit && now - hit.at < CACHE_6H) return hit.value;
+  const cached = getCached(mcpCache, domain, now);
+  if (cached.hit) return cached.value;
   try {
-    const res = await fetch(`${MCP_REGISTRY_URL}?search=${encodeURIComponent(domain)}&limit=20`, {
-      headers: { "User-Agent": UA, Accept: "application/json" },
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!res.ok) {
-      await res.body?.cancel();
-      return null;
-    }
-    const json = (await res.json()) as unknown;
+    const json = await fetchJsonWithTimeout(
+      `${MCP_REGISTRY_URL}?search=${encodeURIComponent(domain)}&limit=20`,
+      5_000,
+    );
+    if (!json) return null;
     const parsed = parseMcpRegistryForDomain(json, domain);
-    setMcpCache(domain, parsed, now);
+    setCached(mcpCache, domain, parsed, now);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function loadIsAgenticForDomain(domain: string, now = Date.now()): Promise<IsAgenticEntry> {
+  const cached = getCached(isAgenticCache, domain, now);
+  if (cached.hit) return cached.value;
+  try {
+    const json = await fetchJsonWithTimeout(
+      `${IS_AGENTIC_API_URL}?url=${encodeURIComponent(`https://${domain}`)}`,
+      5_000,
+    );
+    const parsed = json ? parseIsAgenticReport(json, domain) : null;
+    setCached(isAgenticCache, domain, parsed, now);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function loadManufactForDomain(domain: string, now = Date.now()): Promise<ManufactEntry> {
+  const cached = getCached(manufactCache, domain, now);
+  if (cached.hit) return cached.value;
+  const stem = domain.split(".")[0]?.trim() ?? "";
+  if (stem.length < 2) return null;
+  try {
+    const json = await fetchJsonWithTimeout(
+      `${MANUFACT_CATALOG_URL}?q=${encodeURIComponent(stem)}&limit=10`,
+      6_000,
+    );
+    const parsed = json ? parseManufactCatalogForDomain(json, domain) : null;
+    setCached(manufactCache, domain, parsed, now);
     return parsed;
   } catch {
     return null;
@@ -86,15 +151,29 @@ export async function fetchAgenticOfficialRecords(
     .replace(/\.$/, "");
   if (!cleanDomain) return null;
 
-  const [apisGuru, mcp] = await Promise.all([
+  const [apisGuru, mcp, isAgentic, manufactMcp] = await Promise.all([
     loadApisGuru(now).catch(() => new Map<string, ApiEntry>()),
     loadMcpForDomain(cleanDomain, now).catch(() => null),
+    loadIsAgenticForDomain(cleanDomain, now).catch(() => null),
+    loadManufactForDomain(cleanDomain, now).catch(() => null),
   ]);
   const apiEntry = apisGuru.get(cleanDomain);
-  if (!apiEntry && !mcp) return null;
+  if (!apiEntry && !mcp && !isAgentic && !manufactMcp) return null;
+
+  const mcpFields: Partial<AgenticOfficialRecords> = mcp
+    ? { mcpServerUrl: mcp.mcpServerUrl, mcpServerName: mcp.mcpServerName }
+    : manufactMcp
+      ? {
+          mcpServerUrl: manufactMcp.serverUrl,
+          mcpServerName: manufactMcp.name,
+          mcpSourceLabel: "Manufact",
+        }
+      : {};
 
   return {
     ...(apiEntry ? { publicApiUrl: apiEntry.apiUrl, openApiUrl: apiEntry.specUrl } : {}),
-    ...(mcp ? { mcpServerUrl: mcp.mcpServerUrl, mcpServerName: mcp.mcpServerName } : {}),
+    ...mcpFields,
+    ...(isAgentic ? { isAgentic } : {}),
+    ...(manufactMcp ? { manufactMcp } : {}),
   };
 }

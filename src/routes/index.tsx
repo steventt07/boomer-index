@@ -399,16 +399,14 @@ function Index() {
   };
 
   const toggleCompare = () => {
-    setCompareOpen((prev) => {
-      const next = !prev;
-      if (!next) {
-        loadedCompareRef.current = null;
-        compareLive.reset();
-        compareCached.reset();
-        syncSearchParams(loadedDomainRef.current ?? searchCompany);
-      }
-      return next;
-    });
+    const next = !compareOpen;
+    setCompareOpen(next);
+    if (!next) {
+      loadedCompareRef.current = null;
+      compareLive.reset();
+      compareCached.reset();
+      syncSearchParams(loadedDomainRef.current ?? searchCompany);
+    }
   };
 
   const swapComparison = () => {
@@ -855,7 +853,7 @@ function Index() {
             </a>
           </nav>
           <p className="font-mono text-[11px] text-muted-foreground/90">
-            Data sources: SEC EDGAR · HIBP · CISA KEV · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry
+            Data sources: SEC EDGAR · HIBP · CISA KEV · Cloudflare Zero Wire · cve.now · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry · Is Agentic · Manufact
           </p>
           <p className="text-xs">
             Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.{" "}

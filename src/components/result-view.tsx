@@ -554,6 +554,51 @@ export function ResultView({
         onSelect={onSelect}
         loading={loading}
       />
+
+      <section
+        aria-label="Cross-check with external tools"
+        className="paper-clipping mt-6 rounded-xl p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-display text-sm font-bold text-foreground">
+            Cross-check with external tools
+          </h3>
+          <span className="font-mono text-[11px] text-muted-foreground">{r.company.domain}</span>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {[
+            {
+              label: "Is Agentic",
+              href: `https://is-agentic.com/scan/${encodeURIComponent(r.company.domain)}`,
+            },
+            { label: "Manufact", href: "https://manufact.com/mcp-catalog" },
+            {
+              label: "PageSpeed",
+              href: `https://pagespeed.web.dev/analysis?url=${encodeURIComponent(`https://${r.company.domain}`)}`,
+            },
+            {
+              label: "Zero Wire CVEs",
+              href: "https://radar.cloudflare.com/zero-wire/cves#insights",
+            },
+            { label: "cve.now", href: "https://cve.now" },
+            { label: "Post-Quantum", href: "https://radar.cloudflare.com/post-quantum" },
+            { label: "Jam", href: "https://spreadjam.com" },
+            { label: "Factory", href: "https://factory.ai" },
+            { label: "React Doctor", href: "https://react.doctor" },
+          ].map((tool) => (
+            <a
+              key={tool.label}
+              href={tool.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="paper-btn inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium text-foreground transition hover:border-ember"
+            >
+              <span>{tool.label}</span>
+              <ExternalLink className="size-3 text-muted-foreground" aria-hidden="true" />
+            </a>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

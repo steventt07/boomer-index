@@ -2,21 +2,34 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runLookup } from "@/lib/boomer.server";
 
 const mock = vi.hoisted(() => ({
-  historyWrite: vi.fn(async (_row: unknown, _options?: unknown): Promise<{ error: unknown }> => ({ error: null })),
+  historyWrite: vi.fn(async (_row: unknown, _options?: unknown): Promise<{ error: unknown }> => ({
+    error: null,
+  })),
   lookupWrite: vi.fn(async (_row: unknown) => ({ error: null })),
   cached: false,
   tasks: [] as Promise<unknown>[],
 }));
-vi.mock("@tanstack/react-start/server", () => ({ getRequest: () => ({ waitUntil: (task: Promise<unknown>) => mock.tasks.push(task) }) }));
-vi.mock("@/lib/official-records.server", () => ({ fetchOfficialRecords: async () => ({}), fetchGithubReleases: async () => null }));
+vi.mock("@tanstack/react-start/server", () => ({
+  getRequest: () => ({ waitUntil: (task: Promise<unknown>) => mock.tasks.push(task) }),
+}));
+vi.mock("@/lib/official-records.server", () => ({
+  fetchOfficialRecords: async () => ({}),
+  fetchGithubReleases: async () => null,
+}));
 vi.mock("@/lib/daily-hacks.server", () => ({ findHibpBreachesForDomain: async () => [] }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: (table: string) => {
       const chain = {
-        select: () => chain, eq: () => chain, gte: () => chain,
-        maybeSingle: async () => ({ data: mock.cached && table === "lookups" ? { result: { score: 40, metrics: [] } } : null, error: null }),
-        upsert: (row: unknown, options?: unknown) => table === "score_history" ? mock.historyWrite(row, options) : mock.lookupWrite(row),
+        select: () => chain,
+        eq: () => chain,
+        gte: () => chain,
+        maybeSingle: async () => ({
+          data: mock.cached && table === "lookups" ? { result: { score: 40, metrics: [] } } : null,
+          error: null,
+        }),
+        upsert: (row: unknown, options?: unknown) =>
+          table === "score_history" ? mock.historyWrite(row, options) : mock.lookupWrite(row),
       };
       return chain;
     },
@@ -25,17 +38,36 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 
 afterEach(async () => {
   await Promise.all(mock.tasks);
-  mock.tasks = []; mock.cached = false;
-  vi.clearAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks();
+  mock.tasks = [];
+  mock.cached = false;
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 function stubExistingResearch() {
   vi.stubEnv("CONTEXT_DEV_API_KEY", "test-placeholder");
-  vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => new Response(JSON.stringify(
-    String(url).endsWith("/brand/retrieve") ? { brand: { domain: "a.test", title: "A" } }
-      : String(url).endsWith("/web/answers") ? { json_content: { security_program: { trust_page_url: "https://a.test/security" } } }
-        : { data: [] },
-  ), { status: 200 })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async (url: string | URL | Request) =>
+        new Response(
+          JSON.stringify(
+            String(url).endsWith("/brand/retrieve")
+              ? { brand: { domain: "a.test", title: "A" } }
+              : String(url).endsWith("/web/answers")
+                ? {
+                    json_content: {
+                      security_program: { trust_page_url: "https://a.test/security" },
+                    },
+                  }
+                : { data: [] },
+          ),
+          { status: 200 },
+        ),
+    ),
+  );
 }
 
 describe("fresh lookup history integration", () => {
@@ -46,16 +78,37 @@ describe("fresh lookup history integration", () => {
     const response = await runLookup("a.test", "test", { forceFresh: true, queueJob: true });
     await Promise.all(mock.tasks);
     expect(response.ok && response.result.score).toBe(27);
-    expect(response.ok && response.result.methodVersion).toBe("v8-hygiene-kev");
-    expect(mock.lookupWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", result: expect.objectContaining({ methodVersion: "v8-hygiene-kev" }) }));
-    expect(mock.historyWrite).toHaveBeenCalledWith(expect.objectContaining({ domain: "a.test", score: 27, source: "scored", method_version: "v8-hygiene-kev", restated: false }), { onConflict: "domain,snapshot_date" });
-    expect(log).toHaveBeenCalledWith("Score history recording failed; lookup result is unaffected.");
+    expect(response.ok && response.result.methodVersion).toBe("v9-ecosystem-signals");
+    expect(mock.lookupWrite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domain: "a.test",
+        result: expect.objectContaining({ methodVersion: "v9-ecosystem-signals" }),
+      }),
+    );
+    expect(mock.historyWrite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domain: "a.test",
+        score: 27,
+        source: "scored",
+        method_version: "v9-ecosystem-signals",
+        restated: false,
+      }),
+      { onConflict: "domain,snapshot_date" },
+    );
+    expect(log).toHaveBeenCalledWith(
+      "Score history recording failed; lookup result is unaffected.",
+    );
     expect(mock.tasks).toHaveLength(1);
   });
   it("does not await a slow history write and retains it through request waitUntil", async () => {
     stubExistingResearch();
     let finish: ((value: { error: unknown }) => void) | undefined;
-    mock.historyWrite.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    mock.historyWrite.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
     const response = await runLookup("a.test", "test", { forceFresh: true, queueJob: true });
     expect(response.ok).toBe(true);
     expect(mock.tasks).toHaveLength(1);
@@ -67,7 +120,9 @@ describe("fresh lookup history integration", () => {
   it("does not record cache hits or add research calls", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-placeholder");
     mock.cached = true;
-    const fetchMock = vi.fn(() => { throw new Error("No fresh research allowed"); });
+    const fetchMock = vi.fn(() => {
+      throw new Error("No fresh research allowed");
+    });
     vi.stubGlobal("fetch", fetchMock);
     const response = await runLookup("a.test", "test");
     expect(response.ok && response.result.cached).toBe(true);

@@ -24,7 +24,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v8-hygiene-kev",
+  methodVersion: "v9-ecosystem-signals",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -118,7 +118,7 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v8")).toBeInTheDocument();
+    expect(screen.getByText("v9")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
 
     const toastedArtwork = document.querySelector('[data-level-artwork="toasted"]');
@@ -156,7 +156,7 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v8" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh to v9" })).not.toBeInTheDocument();
 
     // Share button opens scorecard modal with PNG/SVG/Markdown/README export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
@@ -172,7 +172,7 @@ describe("ResultView", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v8 queued badge and Refresh to v8 trigger when methodVersion is older or absent", () => {
+  it("shows pre-v9 queued badge and Refresh to v9 trigger when methodVersion is older or absent", () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -184,8 +184,8 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v8 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v8" }));
+    expect(screen.getByText("pre-v9 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v9" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
 
@@ -335,5 +335,47 @@ describe("ResultView", () => {
   it("omits the close button on standalone pages without onClear", () => {
     render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
     expect(screen.queryByRole("button", { name: "Close company report" })).not.toBeInTheDocument();
+  });
+
+  it("renders external cross-check tool links for the active domain", () => {
+    render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
+    const strip = screen.getByRole("region", { name: "Cross-check with external tools" });
+    expect(strip).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Is Agentic" })).toHaveAttribute(
+      "href",
+      "https://is-agentic.com/scan/acme.test",
+    );
+    expect(screen.getByRole("link", { name: "PageSpeed" })).toHaveAttribute(
+      "href",
+      "https://pagespeed.web.dev/analysis?url=https%3A%2F%2Facme.test",
+    );
+    expect(screen.getByRole("link", { name: "Manufact" })).toHaveAttribute(
+      "href",
+      "https://manufact.com/mcp-catalog",
+    );
+    expect(screen.getByRole("link", { name: "Zero Wire CVEs" })).toHaveAttribute(
+      "href",
+      "https://radar.cloudflare.com/zero-wire/cves#insights",
+    );
+    expect(screen.getByRole("link", { name: "cve.now" })).toHaveAttribute(
+      "href",
+      "https://cve.now",
+    );
+    expect(screen.getByRole("link", { name: "Post-Quantum" })).toHaveAttribute(
+      "href",
+      "https://radar.cloudflare.com/post-quantum",
+    );
+    expect(screen.getByRole("link", { name: "Jam" })).toHaveAttribute(
+      "href",
+      "https://spreadjam.com",
+    );
+    expect(screen.getByRole("link", { name: "Factory" })).toHaveAttribute(
+      "href",
+      "https://factory.ai",
+    );
+    expect(screen.getByRole("link", { name: "React Doctor" })).toHaveAttribute(
+      "href",
+      "https://react.doctor",
+    );
   });
 });

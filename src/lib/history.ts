@@ -1,13 +1,13 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
-export const CURRENT_METHOD_VERSION = "v8-hygiene-kev";
+export const CURRENT_METHOD_VERSION = "v9-ecosystem-signals";
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-09T18:00:00Z",
-  title: "v8 hygiene & KEV scoring",
+  effectiveAt: "2026-12-10T16:30:00Z",
+  title: "v9 ecosystem signals",
   description:
-    "Adds passive Email & web hygiene (15%: DMARC, SPF, security.txt, CAA, DNSSEC), rebalances weights to 40/15/15/10/10/10, adds active CISA KEV exploitation penalties (0–35 pts) to Vulnerabilities fixed, and caps non-security reweighting at 2x base weight.",
+    "Adds Is Agentic (Vercel/Ora) readiness scoring and Manufact MCP catalog scoring to Agentic readiness, Cloudflare Radar Zero Wire and cve.now threat feeds to Daily Hacks, optional Cloudflare Radar post-quantum TLS and mobile PageSpeed signals to Email & web hygiene, and external cross-check links.",
   impacts: [],
 };
 export function snapshotMethod(
@@ -36,7 +36,12 @@ export type HistoryRow = {
   methodVersion: string;
   restated: boolean;
 };
-export type HistoryPoint = { date: string; score: number | null; methodVersion: string; restated: boolean };
+export type HistoryPoint = {
+  date: string;
+  score: number | null;
+  methodVersion: string;
+  restated: boolean;
+};
 export type Annotation = {
   key: string;
   effectiveAt: string;
@@ -55,10 +60,20 @@ export function historyRowFromResult(
   opts: { methodVersion?: string; restated?: boolean } = {},
 ): HistoryRow {
   const scores: Record<MetricKey, number | null> = {
-    security: null, hygiene: null, agentic: null, deployment: null, vulnerabilities: null, reliability: null,
+    security: null,
+    hygiene: null,
+    agentic: null,
+    deployment: null,
+    vulnerabilities: null,
+    reliability: null,
   };
   const weights: Record<MetricKey, number> = {
-    security: 0, hygiene: 0, agentic: 0, deployment: 0, vulnerabilities: 0, reliability: 0,
+    security: 0,
+    hygiene: 0,
+    agentic: 0,
+    deployment: 0,
+    vulnerabilities: 0,
+    reliability: 0,
   };
   for (const metric of result.metrics) {
     scores[metric.key] = metric.noData ? null : metric.score;
@@ -78,11 +93,16 @@ export function historyRowFromResult(
 }
 
 function scoredPoints(points: HistoryPoint[]): ScoredPoint[] {
-  return points.filter((point): point is ScoredPoint => point.score !== null)
+  return points
+    .filter((point): point is ScoredPoint => point.score !== null)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function baselineFor(points: ScoredPoint[], latest: ScoredPoint, days: number): ScoredPoint | undefined {
+function baselineFor(
+  points: ScoredPoint[],
+  latest: ScoredPoint,
+  days: number,
+): ScoredPoint | undefined {
   const target = Date.parse(latest.date) - days * DAY;
   for (let index = points.length - 1; index >= 0; index -= 1) {
     const point = points[index];
@@ -95,7 +115,12 @@ function changeFrom(latest: ScoredPoint, baseline: ScoredPoint | undefined): Cha
   return baseline ? { delta: latest.score - baseline.score, from: baseline.date } : null;
 }
 
-export function computeChanges(points: HistoryPoint[]): { d1: Change | null; w1: Change | null; m1: Change | null; all: Change | null } {
+export function computeChanges(points: HistoryPoint[]): {
+  d1: Change | null;
+  w1: Change | null;
+  m1: Change | null;
+  all: Change | null;
+} {
   const scored = scoredPoints(points);
   const latest = scored.at(-1);
   if (!latest) return { d1: null, w1: null, m1: null, all: null };
@@ -107,15 +132,22 @@ export function computeChanges(points: HistoryPoint[]): { d1: Change | null; w1:
   };
 }
 
-export function methodShift(points: HistoryPoint[], from: string, annotations: Annotation[]): Annotation | null {
+export function methodShift(
+  points: HistoryPoint[],
+  from: string,
+  annotations: Annotation[],
+): Annotation | null {
   const scored = scoredPoints(points);
   const latest = scored.at(-1);
   const baseline = scored.find((point) => point.date === from);
-  if (!latest || !baseline || (!latest.restated && baseline.methodVersion === latest.methodVersion)) return null;
+  if (!latest || !baseline || (!latest.restated && baseline.methodVersion === latest.methodVersion))
+    return null;
   return annotations.find((annotation) => annotation.key === latest.methodVersion) ?? null;
 }
 
-export function compositeSeries(rows: Array<{ date: string; score: number | null }>): Array<{ date: string; average: number; n: number }> {
+export function compositeSeries(
+  rows: Array<{ date: string; score: number | null }>,
+): Array<{ date: string; average: number; n: number }> {
   const totals = new Map<string, { sum: number; n: number }>();
   for (const row of rows) {
     if (row.score === null) continue;
@@ -124,11 +156,16 @@ export function compositeSeries(rows: Array<{ date: string; score: number | null
     total.n += 1;
     totals.set(row.date, total);
   }
-  return [...totals].sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, { sum, n }]) => ({ date, average: Math.round(sum / n * 10) / 10, n }));
+  return [...totals]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, { sum, n }]) => ({ date, average: Math.round((sum / n) * 10) / 10, n }));
 }
 
-export function biggestMovers(byDomain: Record<string, HistoryPoint[]>, days = 7, limit = 5): Array<{ domain: string; delta: number; from: string; to: string; methodChange: boolean }> {
+export function biggestMovers(
+  byDomain: Record<string, HistoryPoint[]>,
+  days = 7,
+  limit = 5,
+): Array<{ domain: string; delta: number; from: string; to: string; methodChange: boolean }> {
   const movers = [];
   for (const [domain, points] of Object.entries(byDomain)) {
     const scored = scoredPoints(points);
@@ -137,10 +174,14 @@ export function biggestMovers(byDomain: Record<string, HistoryPoint[]>, days = 7
     const baseline = baselineFor(scored, latest, days);
     if (!baseline || latest.score === baseline.score) continue;
     movers.push({
-      domain, delta: latest.score - baseline.score, from: baseline.date, to: latest.date,
+      domain,
+      delta: latest.score - baseline.score,
+      from: baseline.date,
+      to: latest.date,
       methodChange: baseline.methodVersion !== latest.methodVersion || latest.restated,
     });
   }
-  return movers.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.domain.localeCompare(b.domain))
+  return movers
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.domain.localeCompare(b.domain))
     .slice(0, Math.max(0, limit));
 }

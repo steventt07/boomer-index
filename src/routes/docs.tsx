@@ -166,14 +166,16 @@ const METHODOLOGY_ROWS = [
   {
     pillar: "Email & web hygiene",
     weight: "15%",
-    sources: "Cloudflare & Google DoH DNS, RFC 9116 /.well-known/security.txt",
+    sources:
+      "Cloudflare & Google DoH DNS, RFC 9116 /.well-known/security.txt, optional Cloudflare Radar PQC & mobile PageSpeed",
     rules:
-      "Passive 0–100 check: DMARC (35: reject 0, quarantine 10, none 25, missing 35), SPF (25: -all 0, ~all 8, permissive 20, missing 25), security.txt (15: valid 0, incomplete 7, expired 12, missing 15), CAA (15), DNSSEC AD bit (10).",
+      "Passive check normalized across observed checks: DMARC (35: reject 0, quarantine 10, none 25, missing 35), SPF (25: -all 0, ~all 8, permissive 20, missing 25), security.txt (15: valid 0, incomplete 7, expired 12, missing 15), CAA (15), DNSSEC AD bit (10), plus optional Post-Quantum TLS (10) and Web Speed (10).",
   },
   {
     pillar: "Vulnerabilities fixed",
     weight: "15%",
-    sources: "CISA KEV, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
+    sources:
+      "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
     rules:
       "Combines 3y unpatched CVE rate, graduated median fix-speed curve (<=7d: 0, <=30d: 10, <=60d: 25, <=90d: 40, >90d: 60), plus up to +35 active recent/overdue CISA KEV penalty (scores active KEV vendors even with <3 dated fixes).",
   },
@@ -194,17 +196,19 @@ const METHODOLOGY_ROWS = [
   {
     pillar: "Agentic readiness",
     weight: "10%",
-    sources: "APIs.guru, official MCP Registry, verified GitHub repos",
-    rules: "Starts at 100, minus 35 for Public API, 25 for OpenAPI docs, and 40 for an MCP server.",
+    sources:
+      "APIs.guru, official MCP Registry, Manufact catalog, Is Agentic (Vercel/Ora), verified GitHub repos",
+    rules:
+      "Checklist starts at 100 minus 35 for Public API, 25 for OpenAPI docs, and 40 for an MCP server; blends 65/35 with Is Agentic readiness when a stored Vercel/Ora scan exists.",
   },
 ] as const;
 
 export const Route = createFileRoute("/docs")({
   staticData: { sitemap: true },
   head: () => {
-    const title = "Public API, MCP Server & v8 Methodology Docs — Boomer Index";
+    const title = "Public API, MCP Server & v9 Methodology Docs — Boomer Index";
     const description =
-      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v8-hygiene-kev scoring specification.";
+      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v9-ecosystem-signals scoring specification.";
     const canonical = "https://boomerindex.com/docs";
     return {
       meta: [

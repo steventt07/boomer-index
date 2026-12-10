@@ -22,10 +22,17 @@ import {
   type CompanyDirectory,
 } from "./daily-hacks";
 import { fetchDailyHackFeeds } from "./daily-hacks.server";
+import { fetchExternalCveFeeds } from "./threat-intel.server";
 import { queueFortune500 } from "./fortune500.server";
 import { queueCohorts } from "./cohorts.server";
 import { loadCisaCatalog } from "./cisa.server";
-import { ALL_INDUSTRIES, availableIndustries, feedIndustry, matchesIndustry, type IndustryFilter } from "./industry-stats";
+import {
+  ALL_INDUSTRIES,
+  availableIndustries,
+  feedIndustry,
+  matchesIndustry,
+  type IndustryFilter,
+} from "./industry-stats";
 import { UNCATEGORIZED_LABEL } from "./industry";
 import { invalidateServerCaches } from "./server-cache";
 import { matchSubprocessorDependents } from "./subprocessors";
@@ -52,7 +59,13 @@ type FeedInsert = {
   updated_at: string;
 };
 
-type IngestSummary = { items: number; companies: number; skipped: number; newsItems: number; hackItems: number };
+type IngestSummary = {
+  items: number;
+  companies: number;
+  skipped: number;
+  newsItems: number;
+  hackItems: number;
+};
 type DrainSummary = { drained: number; reason: string };
 
 function chunkList<T>(items: readonly T[], size = DB_BATCH_SIZE): T[][] {
@@ -61,7 +74,9 @@ function chunkList<T>(items: readonly T[], size = DB_BATCH_SIZE): T[][] {
   return chunks;
 }
 
-async function readKnownLookupCompanies(supabase: AdminClient): Promise<Array<{ domain: string; name: string | null }>> {
+async function readKnownLookupCompanies(
+  supabase: AdminClient,
+): Promise<Array<{ domain: string; name: string | null }>> {
   try {
     const { data, error } = await supabase.from("lookups").select("domain, name").limit(2000);
     if (error || !Array.isArray(data)) return [];
@@ -71,7 +86,10 @@ async function readKnownLookupCompanies(supabase: AdminClient): Promise<Array<{ 
   }
 }
 
-export async function readDomainFeedHacks(domain: string, now = Date.now()): Promise<StoredFeedItem[]> {
+export async function readDomainFeedHacks(
+  domain: string,
+  now = Date.now(),
+): Promise<StoredFeedItem[]> {
   try {
     const supabase = await admin();
     const cutoff = utcDay(new Date(now - 5 * 365 * DAY_MS));
@@ -94,16 +112,27 @@ async function admin(): Promise<AdminClient> {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 }
 
-export async function withLease<T>(name: string, seconds: number, work: (supabase: AdminClient) => Promise<T>): Promise<T | null> {
+export async function withLease<T>(
+  name: string,
+  seconds: number,
+  work: (supabase: AdminClient) => Promise<T>,
+): Promise<T | null> {
   const supabase = await admin();
   const owner = crypto.randomUUID();
-  const { data: acquired, error } = await supabase.rpc("acquire_job_lease", { p_name: name, p_owner: owner, p_seconds: seconds });
+  const { data: acquired, error } = await supabase.rpc("acquire_job_lease", {
+    p_name: name,
+    p_owner: owner,
+    p_seconds: seconds,
+  });
   if (error) throw error;
   if (!acquired) return null;
   try {
     return await work(supabase);
   } finally {
-    const { error: releaseError } = await supabase.rpc("release_job_lease", { p_name: name, p_owner: owner });
+    const { error: releaseError } = await supabase.rpc("release_job_lease", {
+      p_name: name,
+      p_owner: owner,
+    });
     if (releaseError) console.error(`Could not release ${name} lease`, releaseError);
   }
 }
@@ -118,14 +147,19 @@ function utcDay(date = new Date()): string {
 
 export async function stopAutoScoreForDay(supabase: AdminClient, reason: string): Promise<void> {
   const now = new Date().toISOString();
-  const { error } = await supabase.from("auto_score_daily").upsert(
-    { day: utcDay(), stopped_at: now, stop_reason: reason, updated_at: now },
-    { onConflict: "day" },
-  );
+  const { error } = await supabase
+    .from("auto_score_daily")
+    .upsert(
+      { day: utcDay(), stopped_at: now, stop_reason: reason, updated_at: now },
+      { onConflict: "day" },
+    );
   if (error) console.error("Could not pause automatic scoring", error);
 }
 
-async function ingestCisa(supabase: AdminClient, now: Date): Promise<{ rows: FeedInsert[]; skipped: number; vendors: string[] }> {
+async function ingestCisa(
+  supabase: AdminClient,
+  now: Date,
+): Promise<{ rows: FeedInsert[]; skipped: number; vendors: string[] }> {
   const payload = await loadCisaCatalog();
   if (!payload) throw new Error("CISA catalog was unavailable");
 
@@ -142,7 +176,15 @@ async function ingestCisa(supabase: AdminClient, now: Date): Promise<{ rows: Fee
     const product = text(value.product);
     const vulnerabilityName = text(value.vulnerabilityName);
     const dateAdded = text(value.dateAdded);
-    if (!cveId || !vendor || !vulnerabilityName || !dateAdded || dateAdded < cutoff || dateAdded > today) continue;
+    if (
+      !cveId ||
+      !vendor ||
+      !vulnerabilityName ||
+      !dateAdded ||
+      dateAdded < cutoff ||
+      dateAdded > today
+    )
+      continue;
 
     vendors.add(vendor);
     const resolution = resolveVendor(vendor);
@@ -204,6 +246,43 @@ async function ingestDailyHacks(
   return { rows, counts };
 }
 
+async function ingestExternalCves(
+  supabase: AdminClient,
+  now: Date,
+  directory: CompanyDirectory,
+  existingCveIds: ReadonlySet<string>,
+): Promise<{ rows: FeedInsert[]; counts: { zeroWire: number; cveNow: number } }> {
+  try {
+    const { items, counts } = await fetchExternalCveFeeds(now.getTime(), directory);
+    const rows: FeedInsert[] = items
+      .filter((item) => !existingCveIds.has(item.cveId))
+      .map((item) => ({
+        // Keep feed_items.source within ("cisa" | "news"); Zero Wire and cve.now populate cve_id.
+        source: "cisa",
+        company_name: item.companyName,
+        domain: item.domain,
+        headline: item.headline,
+        cve_id: item.cveId,
+        product: item.product,
+        published_on: item.publishedOn,
+        source_url: item.sourceUrl,
+        updated_at: now.toISOString(),
+      }));
+
+    for (const batch of chunkList(rows)) {
+      const { error } = await supabase.from("feed_items").upsert(batch, { onConflict: "cve_id" });
+      if (error) throw error;
+    }
+    console.info(
+      `[feed] External CVEs ingested ${rows.length} items (zeroWire=${counts.zeroWire}, cveNow=${counts.cveNow})`,
+    );
+    return { rows, counts };
+  } catch (error) {
+    console.error("[feed] External CVE ingest failed", error);
+    return { rows: [], counts: { zeroWire: 0, cveNow: 0 } };
+  }
+}
+
 async function ingestNews(
   supabase: AdminClient,
   now: Date,
@@ -216,17 +295,26 @@ async function ingestNews(
     searchPublicNews("data breach disclosed", from, now.getTime(), 10),
     searchPublicNews("ransomware attack", from, now.getTime(), 10),
   ]);
-  const quotaStopped = responses.some((response) => response.status === 402 || response.status === 429);
+  const quotaStopped = responses.some(
+    (response) => response.status === 402 || response.status === 429,
+  );
   const rowsByUrl = new Map<string, FeedInsert>();
 
   for (const response of responses) {
     for (const article of response.articles) {
-      if (!article || !isUrl(article.url) || typeof article.title !== "string" || !article.published_at) continue;
+      if (
+        !article ||
+        !isUrl(article.url) ||
+        typeof article.title !== "string" ||
+        !article.published_at
+      )
+        continue;
       const timestamp = Date.parse(article.published_at);
       if (!Number.isFinite(timestamp) || timestamp < from || timestamp > now.getTime()) continue;
       if (classifyIncident(article.title) === "availability") continue;
       const resolution =
-        resolveDailyHackCompany(article.title, directory) ?? resolveNewsCompany(article.title, recentVendors);
+        resolveDailyHackCompany(article.title, directory) ??
+        resolveNewsCompany(article.title, recentVendors);
       if (!resolution) continue;
       rowsByUrl.set(article.url, {
         source: "news",
@@ -278,7 +366,11 @@ async function queueFeedCompanies(
   if (latestHackDay.size > 0) {
     try {
       const [listsRes, lookupNames] = await Promise.all([
-        supabase.from("subprocessor_lists").select("domain, vendors").eq("status", "found").limit(2000),
+        supabase
+          .from("subprocessor_lists")
+          .select("domain, vendors")
+          .eq("status", "found")
+          .limit(2000),
         readKnownLookupCompanies(supabase),
       ]);
       if (!listsRes.error && Array.isArray(listsRes.data)) {
@@ -300,7 +392,10 @@ async function queueFeedCompanies(
           .slice(0, MAX_SUBPROCESSOR_CASCADE_PER_INGEST)) {
           cascadeHackDay.set(customer, day);
           if (!companies.has(customer)) {
-            companies.set(customer, directory.byDomain.get(customer) ?? lookupNameByDomain.get(customer) ?? customer);
+            companies.set(
+              customer,
+              directory.byDomain.get(customer) ?? lookupNameByDomain.get(customer) ?? customer,
+            );
           }
         }
       }
@@ -317,7 +412,9 @@ async function queueFeedCompanies(
     .filter((d) => !directory.byDomain.has(d) && latestHackDay.has(d))
     .sort((a, b) => (latestHackDay.get(b) ?? "").localeCompare(latestHackDay.get(a) ?? ""))
     .slice(0, MAX_NEW_EXTERNAL_HACKS_PER_INGEST);
-  const domains = [...new Set([...directoryDomains, ...externalHackDomains, ...cascadeHackDay.keys()])];
+  const domains = [
+    ...new Set([...directoryDomains, ...externalHackDomains, ...cascadeHackDay.keys()]),
+  ];
   if (!domains.length) return;
 
   const freshSince = new Date(now.getTime() - CACHE_MS).toISOString();
@@ -338,7 +435,13 @@ async function queueFeedCompanies(
     ]);
     if (cached.error) throw cached.error;
     if (queued.error) throw queued.error;
-    lookupRows.push(...((cached.data ?? []) as Array<{ domain: string; scored_at: string | null; score?: number | null }>));
+    lookupRows.push(
+      ...((cached.data ?? []) as Array<{
+        domain: string;
+        scored_at: string | null;
+        score?: number | null;
+      }>),
+    );
     queueRows.push(...((queued.data ?? []) as Array<{ domain: string; status: string }>));
   }
 
@@ -360,7 +463,11 @@ async function queueFeedCompanies(
       .map((row) => row.domain),
   );
   // Failed rows stay failed on later ingests; only an explicit manual retry should reset them.
-  const preserved = new Set(queueRows.filter((row) => row.status === "running" || row.status === "failed").map((row) => row.domain));
+  const preserved = new Set(
+    queueRows
+      .filter((row) => row.status === "running" || row.status === "failed")
+      .map((row) => row.domain),
+  );
 
   const toQueue = domains.filter((domain) => !complete.has(domain) && !preserved.has(domain));
   const urgentHacks = toQueue
@@ -403,23 +510,33 @@ export async function ingestPublicFeeds(
   const includePaidNews = options.includePaidNews ?? true;
   return withLease("feed-ingest", 180, async (supabase) => {
     const now = new Date();
-    const { error: startError } = await supabase.from("feed_state").upsert(
-      { id: FEED_STATE_ID, last_ingest_at: now.toISOString(), updated_at: now.toISOString() },
-      { onConflict: "id" },
-    );
+    const { error: startError } = await supabase
+      .from("feed_state")
+      .upsert(
+        { id: FEED_STATE_ID, last_ingest_at: now.toISOString(), updated_at: now.toISOString() },
+        { onConflict: "id" },
+      );
     if (startError) throw startError;
 
     try {
-      const [cisa, knownLookups] = await Promise.all([ingestCisa(supabase, now), readKnownLookupCompanies(supabase)]);
+      const [cisa, knownLookups] = await Promise.all([
+        ingestCisa(supabase, now),
+        readKnownLookupCompanies(supabase),
+      ]);
       const directory = buildCompanyDirectory(knownLookups, cisa.vendors);
-      const [hacks, news] = await Promise.all([
+      const existingCveIds = new Set(
+        cisa.rows.map((row) => row.cve_id).filter((id): id is string => Boolean(id)),
+      );
+      const [hacks, news, externalCves] = await Promise.all([
         ingestDailyHacks(supabase, now, directory),
         includePaidNews
           ? ingestNews(supabase, now, cisa.vendors, directory)
           : Promise.resolve({ rows: [] as FeedInsert[], quotaStopped: false }),
+        ingestExternalCves(supabase, now, directory, existingCveIds),
       ]);
-      if (news.quotaStopped) await stopAutoScoreForDay(supabase, "context.dev returned 402 or 429 during news ingest");
-      const allRows = [...cisa.rows, ...hacks.rows, ...news.rows];
+      if (news.quotaStopped)
+        await stopAutoScoreForDay(supabase, "context.dev returned 402 or 429 during news ingest");
+      const allRows = [...cisa.rows, ...externalCves.rows, ...hacks.rows, ...news.rows];
       await queueFeedCompanies(supabase, allRows, now, directory);
       try {
         await queueCohorts();
@@ -431,7 +548,8 @@ export async function ingestPublicFeeds(
       } catch (error) {
         console.error("Fortune 500 queueing failed", error);
       }
-      const companies = new Set(allRows.map((row) => row.domain ?? row.company_name.toLowerCase())).size;
+      const companies = new Set(allRows.map((row) => row.domain ?? row.company_name.toLowerCase()))
+        .size;
       const summary = {
         items: allRows.length,
         companies,
@@ -454,13 +572,25 @@ export async function ingestPublicFeeds(
       );
       if (stateError) throw stateError;
       invalidateServerCaches({
-        scopes: ["leaderboard", "feed", "fortune500", "cohorts", "lookup", "subprocessors", "supply-chain"],
+        scopes: [
+          "leaderboard",
+          "feed",
+          "fortune500",
+          "cohorts",
+          "lookup",
+          "subprocessors",
+          "supply-chain",
+        ],
       });
       return summary;
     } catch (error) {
       console.error("Public feed ingest failed", error);
       await supabase.from("feed_state").upsert(
-        { id: FEED_STATE_ID, last_error: "Public feed ingest failed", updated_at: new Date().toISOString() },
+        {
+          id: FEED_STATE_ID,
+          last_error: "Public feed ingest failed",
+          updated_at: new Date().toISOString(),
+        },
         { onConflict: "id" },
       );
       throw error;
@@ -468,7 +598,10 @@ export async function ingestPublicFeeds(
   });
 }
 
-export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void>): Promise<DrainSummary | null> {
+export async function drainScoreQueue(
+  limit = 2,
+  afterDrain?: () => Promise<void>,
+): Promise<DrainSummary | null> {
   if (!process.env["CONTEXT_DEV_API_KEY"]) return { drained: 0, reason: "missing_api_key" };
   const boundedLimit = Math.max(0, Math.min(5, Math.floor(limit)));
   if (boundedLimit === 0) return { drained: 0, reason: "empty_limit" };
@@ -524,12 +657,21 @@ export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void
         .not("score", "is", null)
         .maybeSingle();
       if (cachedError) throw cachedError;
-      if (cached && (!item.updated_at || (cached.created_at && cached.created_at >= item.updated_at))) {
-        await supabase.from("score_queue").update({ status: "done", last_error: null, updated_at: new Date().toISOString() }).eq("domain", item.domain);
+      if (
+        cached &&
+        (!item.updated_at || (cached.created_at && cached.created_at >= item.updated_at))
+      ) {
+        await supabase
+          .from("score_queue")
+          .update({ status: "done", last_error: null, updated_at: new Date().toISOString() })
+          .eq("domain", item.domain);
         continue;
       }
 
-      const { data: claimed, error: claimError } = await supabase.rpc("claim_auto_score_slot", { p_day: utcDay(), p_cap: cap });
+      const { data: claimed, error: claimError } = await supabase.rpc("claim_auto_score_slot", {
+        p_day: utcDay(),
+        p_cap: cap,
+      });
       if (claimError) throw claimError;
       if (!claimed) {
         reason = "daily_cap_or_provider_pause";
@@ -543,15 +685,25 @@ export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void
         .eq("domain", item.domain);
       if (runningError) throw runningError;
 
-      const result = await runLookup(item.domain, AUTO_SCORE_ACTOR, { forceFresh: true, queueJob: true });
+      const result = await runLookup(item.domain, AUTO_SCORE_ACTOR, {
+        forceFresh: true,
+        queueJob: true,
+      });
       if (result.ok) {
         drained += 1;
         reason = "drained";
-        await supabase.from("score_queue").update({ status: "done", last_error: null, updated_at: new Date().toISOString() }).eq("domain", item.domain);
+        await supabase
+          .from("score_queue")
+          .update({ status: "done", last_error: null, updated_at: new Date().toISOString() })
+          .eq("domain", item.domain);
         continue;
       }
 
-      const retryable = result.code === "provider_quota" || result.code === "rate_limited" || result.code === "research_failed" || result.code === "upstream_error";
+      const retryable =
+        result.code === "provider_quota" ||
+        result.code === "rate_limited" ||
+        result.code === "research_failed" ||
+        result.code === "upstream_error";
       const stoppedForAttempts = retryable && maxAttemptsReached(attempts);
       await supabase
         .from("score_queue")
@@ -562,10 +714,16 @@ export async function drainScoreQueue(limit = 2, afterDrain?: () => Promise<void
         })
         .eq("domain", item.domain);
       reason = stoppedForAttempts ? "max_attempts" : result.code;
-      if (result.code === "provider_quota") await stopAutoScoreForDay(supabase, "context.dev returned 402 or 429 during automatic scoring");
+      if (result.code === "provider_quota")
+        await stopAutoScoreForDay(
+          supabase,
+          "context.dev returned 402 or 429 during automatic scoring",
+        );
       break;
     }
-    console.info(`[feed] Auto-score drain completed ${drained} fresh lookups; stop reason: ${reason}; daily cap: ${cap}`);
+    console.info(
+      `[feed] Auto-score drain completed ${drained} fresh lookups; stop reason: ${reason}; daily cap: ${cap}`,
+    );
     if (afterDrain) await afterDrain();
     return { drained, reason };
   });
@@ -579,7 +737,9 @@ export function clearMaintainThrottleForTest(): void {
   maintainInFlight = null;
 }
 
-export async function maintainPublicFeeds(now = Date.now()): Promise<{ ok: boolean; ingested: boolean; drained: number }> {
+export async function maintainPublicFeeds(
+  now = Date.now(),
+): Promise<{ ok: boolean; ingested: boolean; drained: number }> {
   if (lastMaintainAt > 0 && now - lastMaintainAt < MAINTAIN_COOLDOWN_MS) {
     return { ok: true, ingested: false, drained: 0 };
   }
@@ -588,7 +748,11 @@ export async function maintainPublicFeeds(now = Date.now()): Promise<{ ok: boole
   maintainInFlight = (async () => {
     try {
       const supabase = await admin();
-      const { data: state, error } = await supabase.from("feed_state").select("last_ingest_at").eq("id", FEED_STATE_ID).maybeSingle();
+      const { data: state, error } = await supabase
+        .from("feed_state")
+        .select("last_ingest_at")
+        .eq("id", FEED_STATE_ID)
+        .maybeSingle();
       if (error) throw error;
       const lastIngest = state?.last_ingest_at ? Date.parse(state.last_ingest_at) : 0;
       let ingested = false;
@@ -619,7 +783,9 @@ export async function maintainPublicFeeds(now = Date.now()): Promise<{ ok: boole
   return maintainInFlight;
 }
 
-export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUSTRIES): Promise<PublicFeedData> {
+export async function readVulnerabilityFeed(
+  industry: IndustryFilter = ALL_INDUSTRIES,
+): Promise<PublicFeedData> {
   const supabase = await admin();
   const cutoff = utcDay(new Date(Date.now() - 90 * DAY_MS));
   const sevenDaysAgo = utcDay(new Date(Date.now() - 7 * DAY_MS));
@@ -632,7 +798,11 @@ export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUS
       .limit(500),
     (async () => {
       try {
-        return await supabase.from("feed_state").select("last_success_at").eq("id", FEED_STATE_ID).maybeSingle();
+        return await supabase
+          .from("feed_state")
+          .select("last_success_at")
+          .eq("id", FEED_STATE_ID)
+          .maybeSingle();
       } catch {
         return { data: null, error: null };
       }
@@ -642,18 +812,33 @@ export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUS
 
   const lastUpdatedAt = !stateRes.error ? (stateRes.data?.last_success_at ?? null) : null;
   const items = dedupeFeedItems((itemsRes.data ?? []) as StoredFeedItem[]);
-  const domains = [...new Set(items.map((item) => item.domain).filter((domain): domain is string => domain !== null))];
+  const domains = [
+    ...new Set(
+      items.map((item) => item.domain).filter((domain): domain is string => domain !== null),
+    ),
+  ];
   const cachedByDomain = new Map<
     string,
-    { logo: string | null; score: number | null; incomplete: boolean | null; industry: string | null; scored_at: string | null }
+    {
+      logo: string | null;
+      score: number | null;
+      incomplete: boolean | null;
+      industry: string | null;
+      scored_at: string | null;
+    }
   >();
   const [cachedPages, brandLogos] = await Promise.all([
     Promise.all(
       chunkList(domains).map((batch) =>
-        supabase.from("lookups").select("domain, logo, score, incomplete, industry, scored_at").in("domain", batch),
+        supabase
+          .from("lookups")
+          .select("domain, logo, score, incomplete, industry, scored_at")
+          .in("domain", batch),
       ),
     ),
-    domains.length ? readBrandLogos(domains).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
+    domains.length
+      ? readBrandLogos(domains).catch(() => new Map<string, string>())
+      : Promise.resolve(new Map<string, string>()),
   ]);
   for (const page of cachedPages) {
     if (page.error) throw page.error;
@@ -662,7 +847,11 @@ export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUS
   const rows: PublicFeedRow[] = items.map((item) => {
     const cached = item.domain ? cachedByDomain.get(item.domain) : undefined;
     const complete = cached?.incomplete === false && typeof cached.score === "number";
-    const { label: sourceLabel, kind } = feedOriginLabel(item.product, item.cve_id, item.source_url);
+    const { label: sourceLabel, kind } = feedOriginLabel(
+      item.product,
+      item.cve_id,
+      item.source_url,
+    );
     const pendingRescore =
       kind === "hack" &&
       item.domain !== null &&
@@ -691,7 +880,8 @@ export async function readVulnerabilityFeed(industry: IndustryFilter = ALL_INDUS
     industries: availableIndustries(rows.map((row) => row.industry ?? UNCATEGORIZED_LABEL)),
     lastUpdatedAt,
     stats: {
-      hacksLast7d: filteredRows.filter((row) => row.kind === "hack" && row.date >= sevenDaysAgo).length,
+      hacksLast7d: filteredRows.filter((row) => row.kind === "hack" && row.date >= sevenDaysAgo)
+        .length,
       hacksLast90d: filteredRows.filter((row) => row.kind === "hack").length,
       cvesLast90d: filteredRows.filter((row) => row.kind === "cve").length,
     },

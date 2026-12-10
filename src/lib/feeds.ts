@@ -83,6 +83,7 @@ export const VENDOR_DOMAINS: Record<string, string> = {
   "hewlett packard enterprise (hpe)": "hpe.com",
   ibm: "ibm.com",
   ivanti: "ivanti.com",
+  jetbrains: "jetbrains.com",
   jfrog: "jfrog.com",
   microsoft: "microsoft.com",
   mikrotik: "mikrotik.com",
@@ -110,12 +111,14 @@ export const NEWS_ALIASES: Record<string, string> = {
   zammad: "Zammad GmbH",
 };
 
-const SECURITY_NEWS_WORDS = /\b(breach(?:ed|es)?|hack(?:ed|ing|s)?|leak(?:ed|s)?|ransomware|compromis(?:e|ed|es)|stolen|exposed|cyberattack(?:s)?|vulnerabilit(?:y|ies))\b/i;
+const SECURITY_NEWS_WORDS =
+  /\b(breach(?:ed|es)?|hack(?:ed|ing|s)?|leak(?:ed|s)?|ransomware|compromis(?:e|ed|es)|stolen|exposed|cyberattack(?:s)?|vulnerabilit(?:y|ies))\b/i;
 
 export function resolveVendor(vendor: string): VendorResolution {
   const companyName = vendor.trim();
   const key = companyName.toLowerCase();
-  const skipped = SKIPPED_VENDORS.has(key) || /\bfoundation\b|\bkernel\b|^project\s/i.test(companyName);
+  const skipped =
+    SKIPPED_VENDORS.has(key) || /\bfoundation\b|\bkernel\b|^project\s/i.test(companyName);
   return { companyName, domain: skipped ? null : (VENDOR_DOMAINS[key] ?? null), skipped };
 }
 
@@ -127,7 +130,10 @@ function titleNames(title: string, name: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${escapeRegExp(name)}($|[^a-z0-9])`, "i").test(title);
 }
 
-export function resolveNewsCompany(title: string, recentVendors: string[]): VendorResolution | null {
+export function resolveNewsCompany(
+  title: string,
+  recentVendors: string[],
+): VendorResolution | null {
   if (!SECURITY_NEWS_WORDS.test(title)) return null;
   const candidates = new Map<string, string>();
   for (const vendor of recentVendors) candidates.set(vendor.toLowerCase(), vendor);
@@ -157,7 +163,9 @@ export function maxAttemptsReached(attempts: number): boolean {
   return attempts >= MAX_ATTEMPTS;
 }
 
-export function dedupeFeedItems<T extends StoredFeedItem>(items: T[]): Array<T & { moreCount: number }> {
+export function dedupeFeedItems<T extends StoredFeedItem>(
+  items: T[],
+): Array<T & { moreCount: number }> {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const key = item.domain ?? `name:${item.company_name.trim().toLowerCase()}`;
