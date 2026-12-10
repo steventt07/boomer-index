@@ -101,7 +101,7 @@ describe("share card & badge generation", () => {
     expect(md).toContain('**Acme & "Sons" <Cloud>** (`acme.test`): **26/100**');
     expect(md).toContain("- Security posture (45%): 18/100");
     expect(md).toContain("Evidence: **Moderate confidence**");
-    expect(md).toContain("https://boomerindex.com/?company=acme.test");
+    expect(md).toContain("https://boomerindex.com/c/acme.test");
   });
 
   it("renders a 1200x630 stack audit summary SVG card cleanly", () => {
@@ -139,7 +139,7 @@ describe("share card & badge generation", () => {
           subprocessorCount: 4,
           subprocessorPenaltyPoints: 0,
           breachedSubprocessors: [],
-          reportUrl: "https://boomerindex.com/?company=stripe.com",
+          reportUrl: "https://boomerindex.com/c/stripe.com",
         },
       ],
       sharedSubprocessors: [],

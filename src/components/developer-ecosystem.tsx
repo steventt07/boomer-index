@@ -24,6 +24,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
 import { checkDomainHygiene } from "@/lib/hygiene.functions";
+import { companyPagePath } from "@/lib/company-seo";
 import { heat } from "@/lib/levels";
 import { MCP_TOOLS } from "@/lib/mcp-server";
 import { buildStackScoreCardSvg } from "@/lib/share-card";
@@ -93,7 +94,7 @@ function buildDeveloperSnippets(params: {
     blockBreached,
     blockCriticalSubprocessor,
   } = params;
-  const badgeMarkdown = `[![Boomer Index](${origin}/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)})](${origin}/?company=${encodeURIComponent(cleanBadgeDomain)})`;
+  const badgeMarkdown = `[![Boomer Index](${origin}/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)})](${origin}${companyPagePath(cleanBadgeDomain)})`;
   const parsedCurrentDomains = parseStackDomains(domainsText);
   const stackShareUrl = `${origin}/?stack=${encodeURIComponent(parsedCurrentDomains.join(","))}#developers`;
   const manifestLine = includeManifestAction

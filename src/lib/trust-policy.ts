@@ -27,6 +27,16 @@ export function normalizePublicDomain(raw: string | null | undefined): string | 
   return cleaned;
 }
 
+export function canonicalCompanyPath(rawDomain: string): string {
+  const clean =
+    normalizePublicDomain(rawDomain) ??
+    rawDomain
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, "");
+  return `/c/${encodeURIComponent(clean)}`;
+}
+
 export type TrustPolicyOptions = {
   maxScore: number;
   blockBreached: boolean;
@@ -162,6 +172,6 @@ export function evaluateTrustPolicy(
     reasons,
     breachedSubprocessors,
     evidence: assessEvidence(result),
-    reportUrl: `${cleanOrigin}/?company=${encodeURIComponent(result.company.domain)}`,
+    reportUrl: `${cleanOrigin}${canonicalCompanyPath(result.company.domain)}`,
   };
 }

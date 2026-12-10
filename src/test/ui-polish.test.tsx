@@ -272,8 +272,9 @@ describe("mobile ergonomics", () => {
       await waitFor(() => {
         expect(shareMock).toHaveBeenCalledWith(
           expect.objectContaining({
-            title: "Acme Cloud — Boomer Index",
-            text: "Acme Cloud scored 26/100 on Boomer Index.",
+            title: "Acme Cloud on the Boomer Index",
+            text: "Acme Cloud scores 26/100 on the Boomer Index, from public signals with sources. Score yours: boomerindex.com/c/acme.test",
+            url: expect.stringContaining("/c/acme.test"),
           }),
         );
       });

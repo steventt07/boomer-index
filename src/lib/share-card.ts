@@ -1,4 +1,5 @@
 // Pure share-card SVG, shields-style SVG badge, and Markdown generator. No network, no I/O.
+import { companyPagePath } from "./company-seo";
 import { compareDeltaHeadline } from "./compare-seo";
 import { displayDate } from "./display-date";
 import { CURRENT_METHOD_VERSION } from "./history";
@@ -46,7 +47,7 @@ function truncateText(value: string, maxLen: number): string {
 
 export function buildScoreCardSvg(
   r: BoomerResult,
-  opts: { theme?: "light" | "dark" } = {},
+  opts: { theme?: "light" | "dark"; omitEmoji?: boolean } = {},
 ): string {
   const dark = opts.theme === "dark";
   const palette = dark
@@ -70,27 +71,61 @@ export function buildScoreCardSvg(
       };
 
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
-  const accent = r.score !== null && !r.incomplete ? heatHex(r.score) : palette.muted;
+  const accent = level && r.score !== null ? heatHex(r.score) : palette.muted;
   const evidence = assessEvidence(r);
   const researchedDate = displayDate(r.researchedAt);
-  const methodLabel = r.methodVersion ?? CURRENT_METHOD_VERSION;
+  const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
+  const methodFooter = isCurrentMethod
+    ? CURRENT_METHOD_VERSION
+    : r.methodVersion
+      ? `scored under ${r.methodVersion}`
+      : "scored under legacy method";
   const name = escapeXml(truncateText(r.company.name, 30));
   const domain = escapeXml(truncateText(r.company.domain, 42));
   const industry = escapeXml(truncateText(r.industry ?? "Uncategorized", 28));
   const initial = escapeXml(r.company.name.trim().slice(0, 1).toUpperCase() || "?");
   const blurb = escapeXml(
     truncateText(
-      level ? level.blurb : "Not enough public security data to assign an overall cooked score.",
-      74,
+      level ? level.blurb : "Public security data unavailable for an overall score.",
+      54,
     ),
   );
-  const verdict = escapeXml(level ? `${level.emoji} ${level.name}` : "Incomplete");
-  const scoreDisplay = level && r.score !== null ? String(r.score) : "—";
-  const evidenceLine = escapeXml(
-    `${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}${
-      evidence.officialSources.length ? ` · ${evidence.officialSources.slice(0, 4).join(", ")}` : ""
-    }`,
+  const verdict = escapeXml(
+    level
+      ? opts.omitEmoji
+        ? level.name
+        : `${level.emoji} ${level.name}`
+      : "Incomplete: security data missing",
   );
+  const evidenceRaw = `${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}${
+    evidence.officialSources.length ? ` · ${evidence.officialSources.slice(0, 4).join(", ")}` : ""
+  }`;
+  const evidenceLine = escapeXml(truncateText(evidenceRaw, 56));
+
+  const leftPanelSvg =
+    level && r.score !== null
+      ? `
+    <text x="0" y="112" font-family="Inter,system-ui,sans-serif" font-size="136" font-weight="700" fill="${accent}">${String(r.score)}</text>
+    <rect x="0" y="138" width="246" height="40" rx="20" fill="${accent}" />
+    <text x="123" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="#ffffff">${verdict}</text>
+    <text x="0" y="214" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
+    ${
+      isCurrentMethod
+        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
+        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
+    }
+  `
+      : `
+    <text x="0" y="78" font-family="Inter,system-ui,sans-serif" font-size="58" font-weight="700" fill="${palette.fg}">Incomplete</text>
+    <rect x="0" y="108" width="336" height="40" rx="20" fill="${palette.muted}" />
+    <text x="168" y="134" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="700" fill="#ffffff">${verdict}</text>
+    <text x="0" y="186" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
+    ${
+      isCurrentMethod
+        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
+        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
+    }
+  `;
 
   const barsSvg = r.metrics
     .map((m, idx) => {
@@ -119,26 +154,22 @@ export function buildScoreCardSvg(
 
   <g transform="translate(88, 86)">
     <rect width="64" height="64" rx="16" fill="${palette.track}" stroke="${palette.border}" stroke-width="1.5" />
-    <text x="32" y="42" text-anchor="middle" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="30" font-weight="700" fill="${palette.fg}">${initial}</text>
-    <text x="84" y="28" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${name}</text>
+    <text x="32" y="42" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="30" font-weight="700" fill="${palette.fg}">${initial}</text>
+    <text x="84" y="28" font-family="Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${name}</text>
     <text x="84" y="56" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">${domain} · ${industry}</text>
   </g>
 
   <g transform="translate(88, 200)">
-    <text x="0" y="112" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="136" font-weight="700" fill="${accent}">${scoreDisplay}</text>
-    <rect x="0" y="138" width="236" height="40" rx="20" fill="${accent}" />
-    <text x="118" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="#ffffff">${verdict}</text>
-    <text x="0" y="216" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
-    <text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>
+    ${leftPanelSvg}
   </g>
 
   <line x1="600" y1="185" x2="600" y2="505" stroke="${palette.border}" stroke-width="1.5" />
   ${barsSvg}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">${evidenceLine}</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
-    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodLabel)} · ${escapeXml(researchedDate)} · boomerindex.com
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">${evidenceLine}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodFooter)} · ${escapeXml(researchedDate)} · boomerindex.com
   </text>
 </svg>`;
 }
@@ -206,26 +237,42 @@ export function buildUnscoredCardSvg(
         border: "#dfd6ca",
         ember: "#ea580c",
       };
-  const clean =
-    domain
-      .trim()
-      .toLowerCase()
-      .replace(/^www\./, "") || "unknown-domain";
-  const label = escapeXml(truncateText(clean, 34));
+  const clean = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
+  const label = clean ? escapeXml(truncateText(clean, 34)) : "Boomer Index";
+  const headline = clean ? "Unscored" : "Score any company at boomerindex.com";
+  const headlineSize = clean ? 68 : 42;
+  const subline = clean
+    ? `Score any company at boomerindex.com — search ${label} live.`
+    : "Public signals across security, hygiene, patching, shipping, reliability and API readiness.";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${label} Boomer Index score card">
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
-  <text x="88" y="130" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="38" font-weight="700" fill="${palette.fg}">${label}</text>
+  <text x="88" y="130" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="700" fill="${palette.fg}">${label}</text>
   <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">Public-signal software risk scorecard</text>
-  <text x="88" y="320" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="76" font-weight="700" fill="${palette.muted}">Unscored</text>
-  <text x="88" y="370" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">Not yet cached in Boomer Index. Search ${label} live at boomerindex.com.</text>
+  <text x="88" y="314" font-family="Inter,system-ui,sans-serif" font-size="${headlineSize}" font-weight="700" fill="${palette.fg}">${headline}</text>
+  <text x="88" y="368" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">${subline}</text>
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
   <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public signals only · DMARC/SPF/CAA · CISA KEV · SEC 8-K · HIBP</text>
   <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · boomerindex.com
   </text>
 </svg>`;
+}
+
+export function buildSharePostText(r: BoomerResult): string {
+  const path = companyPagePath(r.company.domain);
+  if (!r.incomplete && r.score !== null) {
+    return `${r.company.name} scores ${r.score}/100 on the Boomer Index, from public signals with sources. Score yours: boomerindex.com${path}`;
+  }
+  return `${r.company.name} on the Boomer Index: incomplete (security data missing). Public signals with sources: boomerindex.com${path}`;
+}
+
+export function buildXShareIntentUrl(r: BoomerResult): string {
+  return `https://x.com/intent/tweet?text=${encodeURIComponent(buildSharePostText(r))}`;
 }
 
 export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerindex.com"): string {
@@ -246,7 +293,7 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
   const evidence = assessEvidence(r);
   const evidenceRow = `Evidence: **${evidence.label}** (${evidence.scoredMetrics}/${evidence.totalMetrics} pillars, ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}${evidence.officialSources.length ? ` via ${evidence.officialSources.join(", ")}` : ""})`;
   const cleanOrigin = origin.replace(/\/+$/, "");
-  const link = `${cleanOrigin}/?company=${encodeURIComponent(r.company.domain)}`;
+  const link = `${cleanOrigin}${companyPagePath(r.company.domain)}`;
   return [
     headline,
     ...lines,

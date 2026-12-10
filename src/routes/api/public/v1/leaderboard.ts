@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedLeaderboard } from "@/lib/cached-reads.server";
 import { companyCohortBadges } from "@/lib/company-badges";
+import { companyPagePath } from "@/lib/company-seo";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { ALL_INDUSTRIES, type IndustryFilter } from "@/lib/industry-stats";
@@ -66,7 +67,7 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
               industry: row.industry ?? null,
               cohorts: companyCohortBadges(row.domain).map((b) => b.cohort),
               scoredAt: row.scored_at,
-              reportUrl: `${url.origin}/?company=${encodeURIComponent(row.domain)}`,
+              reportUrl: `${url.origin}${companyPagePath(row.domain)}`,
             }));
 
           return Response.json(

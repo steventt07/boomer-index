@@ -325,7 +325,7 @@ describe("ResultView", () => {
       expect(screen.getByRole("menuitem", { name: /Copy link/i })).toBeInTheDocument();
       expect(screen.getByRole("menuitem", { name: /Open full page/i })).toHaveAttribute(
         "href",
-        "/company/acme.test",
+        "/c/acme.test",
       );
       fireEvent.click(screen.getByRole("menuitem", { name: /Audit stack/i }));
       expect(onAddToStack).toHaveBeenCalledWith("acme.test");

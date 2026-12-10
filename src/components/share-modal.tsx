@@ -1,4 +1,15 @@
-import { Check, Code2, Copy, Download, ImageDown, Moon, Share2, Sun } from "lucide-react";
+import {
+  Check,
+  Code2,
+  Copy,
+  Download,
+  ExternalLink,
+  ImageDown,
+  Link2,
+  Moon,
+  Share2,
+  Sun,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
@@ -7,8 +18,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { companyPagePath } from "@/lib/company-seo";
 import type { BoomerResult } from "@/lib/scoring";
-import { buildMarkdownSummary, buildScoreBadgeSvg, buildScoreCardSvg } from "@/lib/share-card";
+import {
+  buildMarkdownSummary,
+  buildScoreBadgeSvg,
+  buildScoreCardSvg,
+  buildSharePostText,
+  buildXShareIntentUrl,
+} from "@/lib/share-card";
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -21,6 +39,8 @@ function triggerDownload(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+type CopyAction = "md" | "badge" | "readme" | "cardurl" | "xpost" | "link";
+
 export function ShareModal({
   result,
   open,
@@ -31,7 +51,7 @@ export function ShareModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const [cardTheme, setCardTheme] = useState<"light" | "dark">("light");
-  const [copiedType, setCopiedType] = useState<"md" | "badge" | "readme" | "cardurl" | null>(null);
+  const [copiedType, setCopiedType] = useState<CopyAction | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [renderingPng, setRenderingPng] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
@@ -52,20 +72,27 @@ export function ShareModal({
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
     [cardSvg],
   );
-
+  const xIntentUrl = useMemo(() => buildXShareIntentUrl(result), [result]);
+  const pagePath = companyPagePath(result.company.domain);
   const safeSlug = result.company.domain.replace(/[^a-z0-9.-]+/gi, "-");
 
-  const copyText = async (type: "md" | "badge" | "readme" | "cardurl") => {
+  const copyText = async (type: CopyAction) => {
     const origin = window.location.origin.replace(/\/+$/, "");
     const domain = encodeURIComponent(result.company.domain);
+    const ogPngUrl = `${origin}/api/public/og/${domain}.png${cardTheme === "dark" ? "?theme=dark" : ""}`;
+    const pageUrl = `${origin}${pagePath}`;
     const content =
       type === "md"
         ? buildMarkdownSummary(result, origin)
         : type === "badge"
           ? buildScoreBadgeSvg(result)
           : type === "cardurl"
-            ? `${origin}/api/public/card?domain=${domain}&theme=${cardTheme}`
-            : `[![Boomer Index](${origin}/api/public/badge?domain=${domain})](${origin}/?company=${domain})`;
+            ? ogPngUrl
+            : type === "xpost"
+              ? buildSharePostText(result)
+              : type === "link"
+                ? pageUrl
+                : `[![Boomer Index](${origin}/api/public/badge?domain=${domain})](${pageUrl})`;
     try {
       await navigator.clipboard?.writeText(content);
       setCopiedType(type);
@@ -123,14 +150,11 @@ export function ShareModal({
   const nativeShare = async () => {
     setExportError(null);
     if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
-    const url = `${window.location.origin}/?company=${encodeURIComponent(result.company.domain)}`;
-    const text =
-      result.score !== null && !result.incomplete
-        ? `${result.company.name} scored ${result.score}/100 on Boomer Index.`
-        : `${result.company.name} on Boomer Index`;
+    const url = `${window.location.origin}${pagePath}`;
+    const text = buildSharePostText(result);
     try {
       await navigator.share({
-        title: `${result.company.name} — Boomer Index`,
+        title: `${result.company.name} on the Boomer Index`,
         text,
         url,
       });
@@ -148,12 +172,15 @@ export function ShareModal({
             Share {result.company.name} scorecard
           </DialogTitle>
           <DialogDescription>
-            Export a 1200×630 scorecard PNG/SVG or copy a sourced Markdown summary or README badge.
+            Share the canonical page link, post to X with a 1200×630 PNG preview, or export SVG,
+            Markdown, or a README badge.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-mono text-muted-foreground">Preview (1200×630)</span>
+          <span className="font-mono text-muted-foreground">
+            Preview (1200×630) · boomerindex.com{pagePath}
+          </span>
           <div className="inline-flex gap-1 rounded-lg border border-border bg-background p-0.5">
             {(
               [
@@ -198,15 +225,48 @@ export function ShareModal({
               Share via device
             </button>
           )}
-          <button
-            type="button"
-            disabled={renderingPng}
-            onClick={downloadPng}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+          <a
+            href={xIntentUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition ${
               canNativeShare
                 ? "border border-border bg-background text-foreground hover:bg-muted"
                 : "bg-primary text-primary-foreground hover:bg-ember"
             }`}
+          >
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+            Post on X
+          </a>
+          <button
+            type="button"
+            onClick={() => void copyText("link")}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+          >
+            {copiedType === "link" ? (
+              <Check className="size-3.5 text-fresh" aria-hidden="true" />
+            ) : (
+              <Link2 className="size-3.5" aria-hidden="true" />
+            )}
+            {copiedType === "link" ? "Copied page link" : "Copy page link"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void copyText("xpost")}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+          >
+            {copiedType === "xpost" ? (
+              <Check className="size-3.5 text-fresh" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
+            {copiedType === "xpost" ? "Copied X post" : "Copy X post"}
+          </button>
+          <button
+            type="button"
+            disabled={renderingPng}
+            onClick={downloadPng}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
           >
             <ImageDown className="size-3.5" aria-hidden="true" />
             {renderingPng ? "Rendering PNG…" : "Download PNG"}
@@ -218,6 +278,18 @@ export function ShareModal({
           >
             <Download className="size-3.5" aria-hidden="true" />
             Download SVG
+          </button>
+          <button
+            type="button"
+            onClick={() => void copyText("cardurl")}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+          >
+            {copiedType === "cardurl" ? (
+              <Check className="size-3.5 text-fresh" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
+            {copiedType === "cardurl" ? "Copied PNG card URL" : "Copy PNG card URL"}
           </button>
           <button
             type="button"
@@ -246,7 +318,7 @@ export function ShareModal({
           <button
             type="button"
             onClick={() => void copyText("readme")}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+            className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >
             {copiedType === "readme" ? (
               <Check className="size-3.5 text-fresh" aria-hidden="true" />
@@ -254,18 +326,6 @@ export function ShareModal({
               <Code2 className="size-3.5" aria-hidden="true" />
             )}
             {copiedType === "readme" ? "Copied live README badge" : "Copy live README badge"}
-          </button>
-          <button
-            type="button"
-            onClick={() => void copyText("cardurl")}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
-          >
-            {copiedType === "cardurl" ? (
-              <Check className="size-3.5 text-fresh" aria-hidden="true" />
-            ) : (
-              <Copy className="size-3.5" aria-hidden="true" />
-            )}
-            {copiedType === "cardurl" ? "Copied live card URL" : "Copy live card URL"}
           </button>
         </div>
 

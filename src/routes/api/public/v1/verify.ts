@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup, getCachedSubprocessors } from "@/lib/cached-reads.server";
 import {
+  canonicalCompanyPath,
   evaluateTrustPolicy,
   normalizePublicDomain,
   parseTrustPolicyParams,
@@ -40,7 +41,7 @@ export const Route = createFileRoute("/api/public/v1/verify")({
                 code: "not_found",
                 domain,
                 message: lookup.message,
-                reportUrl: `${url.origin}/?company=${encodeURIComponent(domain)}`,
+                reportUrl: `${url.origin}${canonicalCompanyPath(domain)}`,
               },
               { status: 404, headers: PUBLIC_CORS_HEADERS },
             );

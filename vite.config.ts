@@ -8,6 +8,40 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import type { Plugin } from "vite";
+
+const RESVG_WASM_ID = "@resvg/resvg-wasm/index_bg.wasm?module";
+const RESVG_WASM_DEV_VIRTUAL = "\0resvg-wasm-dev";
+
+function resvgWasmPlugins(): Plugin[] {
+  return [
+    {
+      name: "boomer:resvg-wasm-ssr-defer-to-nitro",
+      enforce: "pre",
+      apply: "build",
+      applyToEnvironment(env) {
+        return env.name === "ssr";
+      },
+      resolveId(id) {
+        if (id === RESVG_WASM_ID) return { id, external: true };
+        return null;
+      },
+    },
+    {
+      name: "boomer:resvg-wasm-dev-stub",
+      enforce: "pre",
+      apply: "serve",
+      resolveId(id) {
+        if (id === RESVG_WASM_ID) return RESVG_WASM_DEV_VIRTUAL;
+        return null;
+      },
+      load(id) {
+        if (id === RESVG_WASM_DEV_VIRTUAL) return "export default null;";
+        return null;
+      },
+    },
+  ];
+}
 
 export default defineConfig({
   tanstackStart: {
@@ -15,4 +49,15 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  nitro: {
+    cloudflare: {
+      wrangler: {
+        rules: [
+          { type: "ESModule", globs: ["**/*.mjs", "**/*.js"] },
+          { type: "CompiledWasm", globs: ["**/*.wasm"] },
+        ],
+      },
+    } as { nodeCompat?: boolean; deployConfig?: boolean },
+  },
+  plugins: resvgWasmPlugins(),
 });

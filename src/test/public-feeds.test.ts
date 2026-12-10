@@ -46,7 +46,7 @@ describe("public syndicated RSS & JSON feeds", () => {
     expect(xml).toContain("https://boomerindex.com/api/public/feed.xml?industry=Tech%2FCloud");
     expect(xml).toContain("Acme &amp; &quot;Sons&quot;");
     expect(xml).toContain("Confirmed breach &lt;500k records&gt;");
-    expect(xml).toContain("https://boomerindex.com/company/acme.test");
+    expect(xml).toContain("https://boomerindex.com/c/acme.test");
     expect(xml).toContain("<pubDate>");
     expect(xml).toContain("<category>Exploited CVE</category>");
   });
@@ -57,7 +57,7 @@ describe("public syndicated RSS & JSON feeds", () => {
     expect(feed.feed_url).toBe("https://boomerindex.com/api/public/feed.json");
     expect(feed.items).toHaveLength(2);
     expect(feed.items[0]).toMatchObject({
-      url: "https://boomerindex.com/company/acme.test",
+      url: "https://boomerindex.com/c/acme.test",
       external_url: "https://haveibeenpwned.com/PwnedWebsites#Acme",
       date_published: "2026-12-08T12:00:00.000Z",
     });

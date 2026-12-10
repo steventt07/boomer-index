@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as CDomainRouteImport } from './routes/c.$domain'
 import { Route as CompanyDomainRouteImport } from './routes/company.$domain'
 import { Route as ApiPublicBadgeRouteImport } from './routes/api/public/badge'
 import { Route as ApiPublicCardRouteImport } from './routes/api/public/card'
@@ -24,6 +25,7 @@ import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicMcpRouteImport } from './routes/api/public/mcp'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
+import { Route as ApiPublicOgChar123domainChar125DotpngRouteImport } from './routes/api/public/og.{$domain}[.]png'
 import { Route as ApiPublicV1AuditRouteImport } from './routes/api/public/v1/audit'
 import { Route as ApiPublicV1BlastRadiusRouteImport } from './routes/api/public/v1/blast-radius'
 import { Route as ApiPublicV1HygieneRouteImport } from './routes/api/public/v1/hygiene'
@@ -50,6 +52,11 @@ const DocsRoute = DocsRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CDomainRoute = CDomainRouteImport.update({
+  id: '/c/$domain',
+  path: '/c/$domain',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompanyDomainRoute = CompanyDomainRouteImport.update({
@@ -109,6 +116,12 @@ const ApiPublicJobsIngestFeedsRoute =
     path: '/api/public/jobs/ingest-feeds',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicOgChar123domainChar125DotpngRoute =
+  ApiPublicOgChar123domainChar125DotpngRouteImport.update({
+    id: '/api/public/og/{$domain}.png',
+    path: '/api/public/og/{$domain}.png',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicV1AuditRoute = ApiPublicV1AuditRouteImport.update({
   id: '/api/public/v1/audit',
   path: '/api/public/v1/audit',
@@ -150,6 +163,7 @@ export interface FileRoutesByFullPath {
   '/compare': typeof CompareRoute
   '/docs': typeof DocsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
@@ -161,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
@@ -174,6 +189,7 @@ export interface FileRoutesByTo {
   '/compare': typeof CompareRoute
   '/docs': typeof DocsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
@@ -185,6 +201,7 @@ export interface FileRoutesByTo {
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
@@ -199,6 +216,7 @@ export interface FileRoutesById {
   '/compare': typeof CompareRoute
   '/docs': typeof DocsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
@@ -210,6 +228,7 @@ export interface FileRoutesById {
   '/api/public/mcp': typeof ApiPublicMcpRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
@@ -225,6 +244,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/docs'
     | '/sitemap.xml'
+    | '/c/$domain'
     | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
@@ -236,6 +256,7 @@ export interface FileRouteTypes {
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
     | '/api/public/v1/hygiene'
@@ -249,6 +270,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/docs'
     | '/sitemap.xml'
+    | '/c/$domain'
     | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
@@ -260,6 +282,7 @@ export interface FileRouteTypes {
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
     | '/api/public/v1/hygiene'
@@ -273,6 +296,7 @@ export interface FileRouteTypes {
     | '/compare'
     | '/docs'
     | '/sitemap.xml'
+    | '/c/$domain'
     | '/company/$domain'
     | '/api/public/badge'
     | '/api/public/card'
@@ -284,6 +308,7 @@ export interface FileRouteTypes {
     | '/api/public/mcp'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
     | '/api/public/v1/hygiene'
@@ -298,6 +323,7 @@ export interface RootRouteChildren {
   CompareRoute: typeof CompareRoute
   DocsRoute: typeof DocsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  CDomainRoute: typeof CDomainRoute
   CompanyDomainRoute: typeof CompanyDomainRoute
   ApiPublicBadgeRoute: typeof ApiPublicBadgeRoute
   ApiPublicCardRoute: typeof ApiPublicCardRoute
@@ -309,6 +335,7 @@ export interface RootRouteChildren {
   ApiPublicMcpRoute: typeof ApiPublicMcpRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
+  ApiPublicOgChar123domainChar125DotpngRoute: typeof ApiPublicOgChar123domainChar125DotpngRoute
   ApiPublicV1AuditRoute: typeof ApiPublicV1AuditRoute
   ApiPublicV1BlastRadiusRoute: typeof ApiPublicV1BlastRadiusRoute
   ApiPublicV1HygieneRoute: typeof ApiPublicV1HygieneRoute
@@ -346,6 +373,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/$domain': {
+      id: '/c/$domain'
+      path: '/c/$domain'
+      fullPath: '/c/$domain'
+      preLoaderRoute: typeof CDomainRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/company/$domain': {
@@ -425,6 +459,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsIngestFeedsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/og/{$domain}.png': {
+      id: '/api/public/og/{$domain}.png'
+      path: '/api/public/og/{$domain}.png'
+      fullPath: '/api/public/og/{$domain}.png'
+      preLoaderRoute: typeof ApiPublicOgChar123domainChar125DotpngRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/audit': {
       id: '/api/public/v1/audit'
       path: '/api/public/v1/audit'
@@ -482,6 +523,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompareRoute: CompareRoute,
   DocsRoute: DocsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  CDomainRoute: CDomainRoute,
   CompanyDomainRoute: CompanyDomainRoute,
   ApiPublicBadgeRoute: ApiPublicBadgeRoute,
   ApiPublicCardRoute: ApiPublicCardRoute,
@@ -493,6 +535,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMcpRoute: ApiPublicMcpRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,
+  ApiPublicOgChar123domainChar125DotpngRoute:
+    ApiPublicOgChar123domainChar125DotpngRoute,
   ApiPublicV1AuditRoute: ApiPublicV1AuditRoute,
   ApiPublicV1BlastRadiusRoute: ApiPublicV1BlastRadiusRoute,
   ApiPublicV1HygieneRoute: ApiPublicV1HygieneRoute,

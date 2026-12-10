@@ -2,6 +2,7 @@ import type { BoomerResult } from "./scoring";
 import { normalizeVendor, VENDOR_DOMAINS } from "./subprocessors";
 import type { PublicSubprocessors } from "./subprocessors.server";
 import {
+  canonicalCompanyPath,
   evaluateTrustPolicy,
   normalizePublicDomain,
   parseTrustPolicyParams,
@@ -280,7 +281,7 @@ export function evaluateStackAudit(
         subprocessorCount: 0,
         subprocessorPenaltyPoints: 0,
         breachedSubprocessors: [],
-        reportUrl: `${cleanOrigin}/?company=${encodeURIComponent(cleanDomain)}`,
+        reportUrl: `${cleanOrigin}${canonicalCompanyPath(cleanDomain)}`,
       });
       continue;
     }

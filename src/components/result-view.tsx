@@ -594,7 +594,7 @@ export function ResultView({
   }, [inDrawer, r.company.domain]);
 
   const copyLink = async () => {
-    const url = `${window.location.origin}/?company=${encodeURIComponent(r.company.domain)}`;
+    const url = `${window.location.origin}${companyPagePath(r.company.domain)}`;
     try {
       await navigator.clipboard?.writeText(url);
       setCopied(true);

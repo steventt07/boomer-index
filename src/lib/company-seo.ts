@@ -1,15 +1,32 @@
 import { cookedLevel } from "./levels";
 import type { BoomerResult } from "./scoring";
-import { normalizePublicDomain } from "./trust-policy";
+import { canonicalCompanyPath, normalizePublicDomain } from "./trust-policy";
 
-export function companyPagePath(domain: string): string {
-  const clean =
-    normalizePublicDomain(domain) ??
-    domain
+function cleanCompanyDomain(rawDomain: string): string {
+  return (
+    normalizePublicDomain(rawDomain) ??
+    rawDomain
       .trim()
       .toLowerCase()
-      .replace(/^www\./, "");
-  return `/company/${encodeURIComponent(clean)}`;
+      .replace(/^www\./, "")
+  );
+}
+
+export const companyPagePath = canonicalCompanyPath;
+
+export function ogImageCacheKey(
+  result: Pick<BoomerResult, "methodVersion" | "researchedAt">,
+): string {
+  return `${result.methodVersion ?? "legacy"}_${result.researchedAt}`;
+}
+
+export function companyOgImagePath(
+  rawDomain: string,
+  result: Pick<BoomerResult, "methodVersion" | "researchedAt"> | null,
+): string {
+  const clean = cleanCompanyDomain(rawDomain);
+  const base = `/api/public/og/${encodeURIComponent(clean)}.png`;
+  return result ? `${base}?v=${encodeURIComponent(ogImageCacheKey(result))}` : base;
 }
 
 export function serializeJsonLd(data: unknown): string {
@@ -25,33 +42,32 @@ export function buildCompanyPageHead(
     /\/+$/,
     "",
   );
-  const cleanDomain =
-    normalizePublicDomain(rawDomain) ??
-    rawDomain
-      .trim()
-      .toLowerCase()
-      .replace(/^www\./, "");
+  const cleanDomain = cleanCompanyDomain(rawDomain);
   const path = companyPagePath(cleanDomain);
   const canonicalUrl = `${cleanOrigin}${path}`;
-  const imageUrl = `${cleanOrigin}/api/public/card?domain=${encodeURIComponent(cleanDomain)}`;
+  const imageUrl = `${cleanOrigin}${companyOgImagePath(cleanDomain, result)}`;
 
   const companyName = result?.company.name?.trim() || cleanDomain;
   const level =
     result && !result.incomplete && result.score !== null ? cookedLevel(result.score) : null;
+  const methodLabel = result?.methodVersion ?? "legacy";
 
   const title =
     level && result
-      ? `${companyName} (${cleanDomain}): ${result.score}/100 (${level.name}) — Boomer Index`
+      ? `${companyName} on the Boomer Index: ${result.score}/100 (${level.name})`
       : result
-        ? `${companyName} (${cleanDomain}): Incomplete — Boomer Index`
-        : `${cleanDomain} — Boomer Index Risk Report`;
+        ? `${companyName} on the Boomer Index: Incomplete`
+        : `${cleanDomain} on the Boomer Index`;
 
-  const description =
+  const subject = result ? companyName : cleanDomain;
+  const description = `What public signals show about ${subject}'s security, hygiene, patching, shipping, reliability and API readiness. Sources linked.`;
+
+  const imageAlt =
     level && result
-      ? `${companyName} scores ${result.score}/100 (${level.name}) on Boomer Index under ${result.methodVersion ?? "v8"}.${result.autoCookedReason ? ` ${result.autoCookedReason}` : " Public signals across Security posture, Email & web hygiene, CVEs, Deployment, Reliability, and Agentic readiness."}`
+      ? `${companyName}: Boomer Index ${result.score}/100, ${level.name}. Public-signal score, method ${methodLabel}`
       : result
-        ? `Incomplete Boomer Index scorecard for ${companyName} (${cleanDomain}). Verified public metrics shown without inventing missing security data.`
-        : `Public-signal security risk, DMARC/SPF hygiene, CVE fix speed, and sub-processor exposure scorecard for ${cleanDomain}.`;
+        ? `${companyName}: Boomer Index incomplete (security data missing). Public-signal score, method ${methodLabel}`
+        : `${cleanDomain} on the Boomer Index. Score any company at boomerindex.com`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -77,6 +93,7 @@ export function buildCompanyPageHead(
     description,
     canonicalUrl,
     imageUrl,
+    imageAlt,
     jsonLd,
     meta: [
       { title },
@@ -86,12 +103,15 @@ export function buildCompanyPageHead(
       { property: "og:type", content: "article" },
       { property: "og:url", content: canonicalUrl },
       { property: "og:image", content: imageUrl },
+      { property: "og:image:type", content: "image/png" },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: imageAlt },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: description },
       { name: "twitter:image", content: imageUrl },
+      { name: "twitter:image:alt", content: imageAlt },
     ],
     links: [{ rel: "canonical", href: canonicalUrl }],
   };

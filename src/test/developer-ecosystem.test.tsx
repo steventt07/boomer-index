@@ -81,7 +81,7 @@ const mocks = vi.hoisted(() => ({
           subprocessorCount: 4,
           subprocessorPenaltyPoints: 0,
           breachedSubprocessors: [],
-          reportUrl: "https://boomerindex.com/?company=stripe.com",
+          reportUrl: "https://boomerindex.com/c/stripe.com",
         },
         {
           scored: true as const,
@@ -98,7 +98,7 @@ const mocks = vi.hoisted(() => ({
           subprocessorCount: 3,
           subprocessorPenaltyPoints: 0,
           breachedSubprocessors: [],
-          reportUrl: "https://boomerindex.com/?company=okta.com",
+          reportUrl: "https://boomerindex.com/c/okta.com",
         },
       ],
       sharedSubprocessors: [

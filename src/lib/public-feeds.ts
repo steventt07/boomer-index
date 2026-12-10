@@ -1,3 +1,4 @@
+import { companyPagePath } from "./company-seo";
 import type { PublicFeedData, PublicFeedRow } from "./feeds";
 import { ALL_INDUSTRIES } from "./industry-stats";
 import { escapeXml } from "./share-card";
@@ -32,7 +33,7 @@ function itemTitle(row: PublicFeedRow): string {
 
 function itemBoomerUrl(row: PublicFeedRow, cleanOrigin: string): string {
   if (row.domain) {
-    return `${cleanOrigin}/company/${encodeURIComponent(row.domain)}`;
+    return `${cleanOrigin}${companyPagePath(row.domain)}`;
   }
   return `${cleanOrigin}/#feed`;
 }
