@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
-import { ChevronDown, Code2, ExternalLink, Flame, Layers, Loader2, Sparkles, Trophy } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, Sparkles } from "lucide-react";
 import {
   boomerScore,
   getCachedLookup,
@@ -461,40 +461,11 @@ function Index() {
           ? `Boomer Index scorecard and sourced evidence for ${res.result.company.domain}.`
           : "Boomer Index company scorecard.";
 
-  const workspaceTabs: ReadonlyArray<{
-    id: HomeWorkspace;
-    label: string;
-    icon: typeof Trophy;
-    badge?: number | undefined;
-  }> = [
-    { id: "rankings", label: "Rankings", icon: Trophy },
-    {
-      id: "radar",
-      label: "Daily Hacks",
-      icon: Flame,
-      badge: feed.stats?.hacksLast7d,
-    },
-    { id: "supply-chain", label: "Blast Radius", icon: Layers },
-    { id: "developers", label: "API & Stack Audit", icon: Code2 },
-  ];
-
-  const handleWorkspaceKeyDown = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) => {
-    let nextIndex = index;
-    if (event.key === "ArrowRight") nextIndex = (index + 1) % workspaceTabs.length;
-    else if (event.key === "ArrowLeft") {
-      nextIndex = (index - 1 + workspaceTabs.length) % workspaceTabs.length;
-    } else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = workspaceTabs.length - 1;
-    else return;
-    event.preventDefault();
-    const target = workspaceTabs[nextIndex];
-    if (target) {
-      selectWorkspace(target.id);
-      document.getElementById(`workspace-tab-${target.id}`)?.focus();
-    }
+  const workspaceLabels: Record<HomeWorkspace, string> = {
+    rankings: "Rankings",
+    radar: "Daily Hacks",
+    "supply-chain": "Blast Radius",
+    developers: "API & Stack Audit",
   };
 
   return (
@@ -590,60 +561,10 @@ function Index() {
           onViewRadar={() => selectWorkspace("radar", undefined, true)}
         />
 
-        <div id="workspace-tabs" className="mt-6 scroll-mt-24">
-          <div
-            role="tablist"
-            aria-label="Explore security data"
-            className="no-scrollbar hidden snap-x snap-proximity items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/80 bg-muted/60 p-1.5 md:flex"
-          >
-            {workspaceTabs.map((item, idx) => {
-              const active = workspace === item.id;
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  id={`workspace-tab-${item.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-controls="workspace-panel"
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => selectWorkspace(item.id)}
-                  onKeyDown={(event) => handleWorkspaceKeyDown(event, idx)}
-                  className={`inline-flex min-h-10 shrink-0 snap-start items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:flex-1 sm:justify-center sm:text-sm ${
-                    active
-                      ? "paper-btn text-foreground shadow-xs"
-                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground"
-                  }`}
-                >
-                  <Icon
-                    className={`size-4 shrink-0 ${
-                      item.id === "radar" && active ? "text-cooked" : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>{item.label}</span>
-                  {typeof item.badge === "number" && item.badge > 0 && (
-                    <Badge
-                      variant="destructive-light"
-                      size="xs"
-                      radius="full"
-                      className="font-mono font-bold tabular-nums"
-                    >
-                      {item.badge}
-                    </Badge>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Anchor for "scroll to workspace"; the sticky top nav is the switcher. */}
+        <div id="workspace-tabs" aria-hidden="true" className="scroll-mt-24" />
 
-        <div
-          id="workspace-panel"
-          role="tabpanel"
-          aria-labelledby={`workspace-tab-${workspace}`}
-        >
+        <section id="workspace-panel" aria-label={workspaceLabels[workspace]} className="mt-1">
           {workspace === "rankings" && (
             <>
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -746,7 +667,7 @@ function Index() {
               loading={busy}
             />
           )}
-        </div>
+        </section>
 
         {monetizationEnabled && (
           <DeepResearchSection
