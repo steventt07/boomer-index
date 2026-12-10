@@ -344,3 +344,8 @@ export function inspectLogoSvg(svgText: string): {
 
   return { ok: true };
 }
+
+/** True when an image is so wide that it is a wordmark rather than an icon. */
+export function isWordmarkAspect(width: number, height: number): boolean {
+  return width > 0 && height > 0 && width / height >= 2.5;
+}

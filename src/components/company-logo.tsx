@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isBrokenLogoUrl, needsDarkLogoTile } from "@/lib/logos";
+import { isBrokenLogoUrl, isWordmarkAspect, needsDarkLogoTile } from "@/lib/logos";
 
 const SIZE_CLASSES = {
   sm: "size-8",
@@ -29,11 +29,14 @@ export function CompanyLogo({
   eager?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // Wide wordmarks shrink to illegible slivers inside a square tile; show the
+  // monogram instead so every row stays scannable.
+  const [wideSrc, setWideSrc] = useState<string | null>(null);
   const shapeClass =
     shape === "circle" ? "rounded-full" : size === "sm" ? "rounded-md" : "rounded-lg";
   const sizeClass = SIZE_CLASSES[size];
 
-  if (src && !isBrokenLogoUrl(src) && failedSrc !== src) {
+  if (src && !isBrokenLogoUrl(src) && failedSrc !== src && wideSrc !== src) {
     const tileClass = needsDarkLogoTile(src) ? "bg-logo-tile-dark" : "bg-logo-tile";
     return (
       <img
@@ -43,6 +46,10 @@ export function CompanyLogo({
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailedSrc(src)}
+        onLoad={(event) => {
+          const { naturalWidth, naturalHeight } = event.currentTarget;
+          if (isWordmarkAspect(naturalWidth, naturalHeight)) setWideSrc(src);
+        }}
         className={`${sizeClass} shrink-0 ${shapeClass} ${tileClass} object-contain ${IMAGE_PADDING[size]}`}
       />
     );

@@ -1,6 +1,7 @@
 import { ArrowDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { PublicFeedRow } from "@/lib/feeds";
+import { displayCompanyName } from "@/lib/company-display";
 import { heat } from "@/lib/levels";
 
 const SHORT_ORIGIN_LABELS: Record<string, string> = {
@@ -67,9 +68,20 @@ export function DailyHacksBanner({
               <a
                 key={chipKey}
                 href="#feed"
+                title={item.companyName}
+                onClick={
+                  onViewRadar
+                    ? (event) => {
+                        event.preventDefault();
+                        onViewRadar();
+                      }
+                    : undefined
+                }
                 className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
               >
-                <span className="max-w-[120px] truncate">{item.companyName}</span>
+                <span className="max-w-[160px] truncate">
+                  {displayCompanyName(item.companyName)}
+                </span>
                 <span className="font-mono text-[10px] text-cooked">{originShort}</span>
               </a>
             );
@@ -80,12 +92,13 @@ export function DailyHacksBanner({
               key={chipKey}
               type="button"
               disabled={loading}
+              title={item.companyName}
               onClick={() =>
                 item.score !== null ? onSelect(item.domain!) : onLookup(item.domain!)
               }
               className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
             >
-              <span className="max-w-[120px] truncate">{item.companyName}</span>
+              <span className="max-w-[160px] truncate">{displayCompanyName(item.companyName)}</span>
               <span className="font-mono text-[10px] text-cooked">{originShort}</span>
               {item.score !== null && (
                 <span

@@ -594,7 +594,7 @@ function Index() {
           <div
             role="tablist"
             aria-label="Explore security data"
-            className="no-scrollbar flex snap-x snap-proximity items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/80 bg-muted/60 p-1.5"
+            className="no-scrollbar hidden snap-x snap-proximity items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/80 bg-muted/60 p-1.5 md:flex"
           >
             {workspaceTabs.map((item, idx) => {
               const active = workspace === item.id;
@@ -868,9 +868,8 @@ function Index() {
               }}
               className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
             >
-              Rankings
+              Cohort rankings
             </a>
-            <a href="#top" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Index</a>
             <a
               href="#board"
               onClick={(event) => {
@@ -879,7 +878,7 @@ function Index() {
               }}
               className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
             >
-              The board
+              All companies
             </a>
             <a
               href="#feed"

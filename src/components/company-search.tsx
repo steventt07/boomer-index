@@ -141,7 +141,7 @@ export function CompanySearch({
               setFocused(true);
             }}
             onKeyDown={handleKeyDown}
-            placeholder='Search company or domain, e.g. "okta.com" or "OpenAI"'
+            placeholder="Company or domain, e.g. okta.com"
             autoComplete="off"
             className="paper-well h-12 w-full rounded-xl pl-10 pr-11 text-base outline-hidden transition focus:border-ember/60 focus:bg-card focus:ring-4 focus:ring-ember/15"
           />
