@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readBackfillStatus, runBackfillRequeue } from "@/lib/backfill.server";
+import {
+  ensureBackfillRequeueOnce,
+  readBackfillStatus,
+  runBackfillRequeue,
+} from "@/lib/backfill.server";
 import { runLookup } from "@/lib/boomer.server";
 import { drainScoreQueue } from "@/lib/feeds.server";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
@@ -564,5 +568,45 @@ describe("priority backfill drain, rescore safety, and cron jobs", () => {
     const status = await readBackfillStatus(new Date("2026-12-10T20:30:00Z"));
     expect(status.totalRemaining).toBe(real1.total);
     expect(status.etaDays).toBe(Math.ceil(real1.total / 500));
+  });
+
+  it("auto-runs backfill requeue once after migration, logs dry-run counts & credits first, and becomes a no-op thereafter", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+
+    // Before priority column exists: waits cleanly without marking completion.
+    state.priorityColumnMissing = true;
+    const waiting = await ensureBackfillRequeueOnce(new Date("2026-12-10T21:20:00Z"));
+    expect(waiting).toEqual({ ran: false, reason: "migration_required" });
+    expect(state.feedState).toHaveLength(0);
+    expect(infoSpy).toHaveBeenCalledWith(
+      "[backfill] auto-requeue waiting for score_queue.priority migration (0011)",
+    );
+
+    // Once priority column exists: logs dry-run counts & credits, enqueues universe, and records feed_state.
+    state.priorityColumnMissing = false;
+    const first = await ensureBackfillRequeueOnce(new Date("2026-12-10T21:22:00Z"));
+    expect(first.ran).toBe(true);
+    if (first.ran) {
+      expect(first.result.total).toBeGreaterThan(500);
+      expect(state.scoreQueue.length).toBe(first.result.total);
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `[backfill] dry-run method=${CURRENT_METHOD_VERSION} total=${first.result.total}`,
+        ),
+      );
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`credits=${first.result.estimatedCredits}`),
+      );
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`[backfill] requeue applied total=${first.result.total}`),
+      );
+    }
+    expect(state.feedState.some((r) => r["id"] === "backfill_reset_max_attempts_v9")).toBe(true);
+
+    // Subsequent drain ticks skip immediately as already_completed.
+    const countBeforeSecond = state.scoreQueue.length;
+    const second = await ensureBackfillRequeueOnce(new Date("2026-12-10T21:24:00Z"));
+    expect(second).toEqual({ ran: false, reason: "already_completed" });
+    expect(state.scoreQueue).toHaveLength(countBeforeSecond);
   });
 });

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
+import { ensureBackfillRequeueOnce } from "@/lib/backfill.server";
 import { drainScoreQueue } from "@/lib/feeds.server";
 import { fillMissingLogos } from "@/lib/logos.server";
 import { backfillIndustries, emptyIndustryCounts } from "@/lib/industry-backfill.server";
@@ -15,6 +16,21 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
         const authFailure = await authenticateCronRequest(request);
         if (authFailure) return authFailure;
         try {
+          try {
+            const backfill = await ensureBackfillRequeueOnce();
+            if (backfill.ran) {
+              return Response.json({
+                ok: true,
+                backfillRequeue: backfill.result,
+                summary: { drained: 0, reason: "backfill_requeued" },
+                logos: 0,
+                ...emptyIndustryCounts(),
+              });
+            }
+          } catch {
+            console.error("Backfill auto-requeue check failed; continuing with drain.");
+          }
+
           let industries = emptyIndustryCounts();
           let logos = 0;
           const summary = await drainScoreQueue(1, async () => {

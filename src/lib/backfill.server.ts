@@ -1,5 +1,6 @@
 import {
   BACKFILL_RESET_STATE_ID,
+  BACKFILL_TIERS,
   CREDITS_PER_LOOKUP,
   PRIORITY_MIGRATION_SQL,
   buildBackfillPlan,
@@ -294,6 +295,7 @@ export async function runBackfillRequeue(opts: {
   dryRun: boolean;
   resetFailedBefore?: string;
   now?: Date;
+  logDryRun?: boolean;
 }): Promise<BackfillRequeueResult> {
   const now = opts.now ?? new Date();
   const nowIso = now.toISOString();
@@ -324,6 +326,9 @@ export async function runBackfillRequeue(opts: {
   }
 
   if (!priorityColumnReady) {
+    if (opts.logDryRun) {
+      console.info("[backfill] auto-requeue waiting for score_queue.priority migration (0011)");
+    }
     return {
       ok: false,
       code: "migration_required",
@@ -333,6 +338,16 @@ export async function runBackfillRequeue(opts: {
       migrationSql: PRIORITY_MIGRATION_SQL,
       ...summary,
     };
+  }
+
+  if (opts.logDryRun) {
+    const tierSummary = BACKFILL_TIERS.map(
+      (tier) =>
+        `${tier}:${plan.tiers[tier].total}(A:${plan.tiers[tier].bucketA},B:${plan.tiers[tier].bucketB})`,
+    ).join(" ");
+    console.info(
+      `[backfill] dry-run method=${CURRENT_METHOD_VERSION} total=${plan.total} bucketA=${plan.bucketA} bucketB=${plan.bucketB} credits=${plan.estimatedCredits} usd=$${plan.estimatedUsd.low}-$${plan.estimatedUsd.high} daysAtCap=${plan.daysAtCap ?? "n/a"} ${tierSummary}`,
+    );
   }
 
   const existingByDomain = new Map(scoreQueue.map((row) => [row.domain, row]));
@@ -403,11 +418,18 @@ export async function runBackfillRequeue(opts: {
         id: BACKFILL_RESET_STATE_ID,
         last_success_at: nowIso,
         last_item_count: plan.actions.resetFailed,
+        last_company_count: plan.total,
         updated_at: nowIso,
       },
       { onConflict: "id" },
     );
     if (stateError) throw stateError;
+  }
+
+  if (opts.logDryRun) {
+    console.info(
+      `[backfill] requeue applied total=${plan.total} inserted=${plan.actions.insert} requeued=${plan.actions.requeueDone} resetFailed=${plan.actions.resetFailed} loweredPriority=${plan.actions.lowerPriority}`,
+    );
   }
 
   return {
@@ -416,6 +438,45 @@ export async function runBackfillRequeue(opts: {
     priorityColumnReady: true,
     ...summary,
   };
+}
+
+export async function ensureBackfillRequeueOnce(
+  now = new Date(),
+): Promise<
+  | { ran: true; result: Extract<BackfillRequeueResult, { ok: true }> }
+  | { ran: false; reason: "already_completed" | "lease_busy" | "migration_required" }
+> {
+  const supabase = await admin();
+  if (await readAlreadyResetMaxAttempts(supabase)) {
+    return { ran: false, reason: "already_completed" };
+  }
+
+  const owner = crypto.randomUUID();
+  const { data: acquired, error: acquireError } = await supabase.rpc("acquire_job_lease", {
+    p_name: "backfill-requeue-once",
+    p_owner: owner,
+    p_seconds: 60,
+  });
+  if (acquireError) throw acquireError;
+  if (!acquired) return { ran: false, reason: "lease_busy" };
+
+  try {
+    if (await readAlreadyResetMaxAttempts(supabase)) {
+      return { ran: false, reason: "already_completed" };
+    }
+    const result = await runBackfillRequeue({ dryRun: false, now, logDryRun: true });
+    return result.ok ? { ran: true, result } : { ran: false, reason: result.code };
+  } finally {
+    try {
+      const { error: releaseError } = await supabase.rpc("release_job_lease", {
+        p_name: "backfill-requeue-once",
+        p_owner: owner,
+      });
+      if (releaseError) console.error("Could not release backfill-requeue-once lease.");
+    } catch {
+      console.error("Could not release backfill-requeue-once lease.");
+    }
+  }
 }
 
 export async function readBackfillStatus(now = new Date()) {

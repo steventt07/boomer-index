@@ -13,11 +13,16 @@ const jobs = vi.hoisted(() => ({
     await afterDrain();
     return { drained: 0, reason: "queue_empty" };
   }),
+  ensureBackfill: vi.fn(async (): Promise<{ ran: boolean; result?: unknown; reason?: string }> => ({
+    ran: false,
+    reason: "already_completed",
+  })),
   logos: vi.fn(async (_limit: number) => 0),
   snapshot: vi.fn(async () => ({ inserted: 0, skipped: 0, ran: false })),
 }));
 vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (config: unknown) => config }));
 vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: jobs.auth }));
+vi.mock("@/lib/backfill.server", () => ({ ensureBackfillRequeueOnce: jobs.ensureBackfill }));
 vi.mock("@/lib/feeds.server", () => ({ drainScoreQueue: jobs.drain }));
 vi.mock("@/lib/logos.server", () => ({ fillMissingLogos: jobs.logos }));
 vi.mock("@/lib/history.server", () => ({ runDailyHistorySnapshot: jobs.snapshot }));
@@ -57,6 +62,27 @@ describe("industry backfill scheduled callback", () => {
     expect(jobs.snapshot.mock.invocationCallOrder[0]).toBeGreaterThan(
       jobs.logos.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+  it("runs one-time priority backfill requeue before draining when migration is ready", async () => {
+    const backfillResult = { ok: true, total: 688 };
+    jobs.ensureBackfill.mockResolvedValueOnce({ ran: true, result: backfillResult });
+    const response = await handler({
+      request: new Request("http://localhost/api/public/jobs/drain-score-queue", {
+        method: "POST",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      backfillRequeue: backfillResult,
+      summary: { drained: 0, reason: "backfill_requeued" },
+      logos: 0,
+      checked: 0,
+      categorized: 0,
+      uncategorized: 0,
+      failed: 0,
+    });
+    expect(jobs.drain).not.toHaveBeenCalled();
   });
   it("skips secondary maintenance when a lookup ran on that drain call", async () => {
     jobs.drain.mockResolvedValueOnce({ drained: 1, reason: "drained" });
