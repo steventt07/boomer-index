@@ -5,6 +5,7 @@ import { IndustryFilterControl } from "@/components/industry-controls";
 import { Badge } from "@/components/ui/badge";
 import { displayDate } from "@/lib/display-date";
 import type { PublicFeedRow } from "@/lib/feeds";
+import { displayCompanyName } from "@/lib/company-display";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import type { IndustryFilter } from "@/lib/industry-stats";
 import { ALL_INDUSTRIES } from "@/lib/industry-stats";
@@ -385,7 +386,7 @@ function RadarCard({
         <CompanyLogo src={item.logo} name={item.companyName} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block break-words font-semibold leading-tight sm:truncate">
-            {item.companyName}
+            {displayCompanyName(item.companyName)}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
             <span
@@ -400,9 +401,9 @@ function RadarCard({
               </Badge>
             )}
           </span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">
-            {item.industry ?? UNCATEGORIZED_LABEL}
-          </span>
+          {item.industry && item.industry !== UNCATEGORIZED_LABEL && (
+            <span className="mt-0.5 block text-xs text-muted-foreground">{item.industry}</span>
+          )}
         </span>
         {item.rescorePending ? (
           <span className="shrink-0 text-right">

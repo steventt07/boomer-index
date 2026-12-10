@@ -11,7 +11,14 @@ describe("displayCompanyName", () => {
 
   it("keeps short acronyms and single-word names intact", () => {
     expect(displayCompanyName("AGCO")).toBe("AGCO");
-    expect(displayCompanyName("IBM CORP INC")).toBe("IBM Corp INC");
+    expect(displayCompanyName("IBM CORP INC")).toBe("IBM Corp Inc");
+  });
+
+  it("drops EDGAR state-of-incorporation suffixes", () => {
+    expect(displayCompanyName("AGCO CORP /DE")).toBe("AGCO Corp");
+    expect(displayCompanyName("INTERNATIONAL BANCSHARES CORP /TX/")).toBe(
+      "International Bancshares Corp",
+    );
   });
 
   it("leaves mixed-case names untouched", () => {
