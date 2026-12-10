@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Check,
@@ -30,6 +30,7 @@ import { getSubprocessors } from "@/lib/subprocessors.functions";
 import { hostLabel } from "@/lib/url-host";
 
 type ModalTab = "playbook" | "ledger" | "subprocessors" | "ultra";
+type PreviewReport = ReturnType<typeof buildPreviewDossier>;
 
 function downloadMarkdown(filename: string, content: string) {
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
@@ -41,6 +42,353 @@ function downloadMarkdown(filename: string, content: string) {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function requestButtonLabel(open: boolean, monetizationEnabled: boolean): string {
+  if (open) return monetizationEnabled ? "Hide Request Form" : "Hide Form";
+  return monetizationEnabled ? "Request Ultra Scan" : "Join Early Access";
+}
+
+function DossierScoreHeader({
+  result,
+  simulation,
+  safeSlug,
+  markdownContent,
+}: {
+  result: BoomerResult;
+  simulation: { projectedScore: number | null; delta: number };
+  safeSlug: string;
+  markdownContent: string;
+}) {
+  const hasScore = result.score !== null && !result.incomplete;
+  return (
+    <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/70 p-3.5 sm:grid-cols-3">
+      <div>
+        <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+          Current Score
+        </p>
+        {hasScore && result.score !== null ? (
+          <p
+            className="mt-0.5 font-display text-3xl font-bold tabular-nums"
+            style={{ color: heat(result.score) }}
+          >
+            {result.score}
+            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+              {cookedLevel(result.score).short}
+            </span>
+          </p>
+        ) : (
+          <p className="mt-1 text-sm font-medium text-muted-foreground">Incomplete</p>
+        )}
+      </div>
+      <div>
+        <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+          Simulated After Fixes
+        </p>
+        {simulation.projectedScore !== null ? (
+          <p
+            className="mt-0.5 font-display text-3xl font-bold tabular-nums"
+            style={{ color: heat(simulation.projectedScore) }}
+          >
+            {simulation.projectedScore}
+            {simulation.delta > 0 && (
+              <span className="ml-1.5 rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-xs font-semibold text-fresh">
+                −{simulation.delta} pts
+              </span>
+            )}
+          </p>
+        ) : (
+          <p className="mt-1 text-sm font-medium text-muted-foreground">—</p>
+        )}
+      </div>
+      <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
+        <button
+          type="button"
+          onClick={() => downloadMarkdown(`boomer-deep-research-${safeSlug}.md`, markdownContent)}
+          className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted sm:flex-initial"
+        >
+          <Download className="size-3.5" aria-hidden="true" />
+          Download Markdown
+        </button>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted sm:flex-initial"
+        >
+          <Printer className="size-3.5" aria-hidden="true" />
+          Print / PDF
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PlaybookTabPanel({
+  playbook,
+  excludedFixIds,
+  onToggleFix,
+}: {
+  playbook: PreviewReport["playbook"];
+  excludedFixIds: Set<string>;
+  onToggleFix: (id: string) => void;
+}) {
+  return (
+    <>
+      {playbook.breachFloorActive && (
+        <p className="rounded-lg border border-cooked/35 bg-cooked/10 p-3 text-xs text-cooked">
+          <ShieldAlert className="mr-1 inline size-3.5" aria-hidden="true" />
+          Confirmed first-party breach floor (81–100) stays active for 5 years; fixes below improve
+          ranking inside the band and clean up non-incident exposure.
+        </p>
+      )}
+      {playbook.actions.length === 0 ? (
+        <p className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
+          No deterministic control gaps detected across currently scored metrics.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {playbook.actions.map((action) => {
+            const checked = !excludedFixIds.has(action.id);
+            return (
+              <li key={action.id}>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  onClick={() => onToggleFix(action.id)}
+                  className={`flex min-h-11 w-full items-start gap-3 rounded-xl border p-3 text-left transition ${
+                    checked
+                      ? "border-ember/40 bg-background"
+                      : "border-border bg-muted/40 opacity-70"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded border ${
+                      checked
+                        ? "border-ember bg-ember text-accent-foreground"
+                        : "border-border bg-background"
+                    }`}
+                  >
+                    {checked && <Check className="size-3.5" aria-hidden="true" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-foreground">{action.title}</span>
+                      <span className="rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-fresh tabular-nums">
+                        −{action.overallPointsSaved} overall (−{action.metricPointsSaved}{" "}
+                        {action.category})
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {action.detail}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function ClaimLedgerTabPanel({
+  claimLedger,
+}: {
+  claimLedger: PreviewReport["dossier"]["claimLedger"];
+}) {
+  if (claimLedger.length === 0) {
+    return (
+      <ul className="space-y-2">
+        <li className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
+          Run an Ultra Deep Scan to populate a full multi-source claim ledger.
+        </li>
+      </ul>
+    );
+  }
+  return (
+    <ul className="space-y-2">
+      {claimLedger.map((entry) => (
+        <li
+          key={`${entry.status}:${entry.category}:${entry.claim}:${entry.sources[0] ?? ""}`}
+          className="rounded-xl border border-border bg-background p-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ember">
+              {entry.status} · {entry.category}
+            </span>
+            <span className="text-muted-foreground">{entry.impact}</span>
+          </div>
+          <p className="mt-1 text-sm text-foreground">{entry.claim}</p>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {entry.sources.map((url) => (
+              <a
+                key={url}
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-ember underline-offset-2 hover:underline"
+              >
+                {hostLabel(url)} <ExternalLink className="size-3" aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SubprocessorsTabPanel({
+  analysis,
+}: {
+  analysis: PreviewReport["dossier"]["subprocessorAnalysis"];
+}) {
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-background p-4 text-sm">
+      <p className="font-medium text-foreground">{analysis.summary}</p>
+      {analysis.criticalVendors.length > 0 && (
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-wider text-cooked">
+            Breached Sub-processors Contributing Points
+          </p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+            {analysis.criticalVendors.map((v) => (
+              <li key={v}>{v}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div>
+        <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+          Recommended Supply-Chain Actions
+        </p>
+        <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+          {analysis.recommendedActions.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function UltraComparisonTabPanel({ monetizationEnabled }: { monetizationEnabled: boolean }) {
+  return (
+    <div className="space-y-2.5 rounded-xl border border-border bg-background p-4 text-xs text-muted-foreground">
+      <p className="text-sm font-semibold text-foreground">
+        {monetizationEnabled
+          ? "Free Fast Score vs. Paid Ultra Deep Research (100 Work Credits)"
+          : "Free Fast Score vs. Ultra Deep Research"}
+      </p>
+      <ul className="list-disc space-y-1.5 pl-5">
+        <li>
+          <b className="text-foreground">context.dev ultra mode:</b> multi-hop primary research
+          across trust centers, compliance attestations, security disclosures, and release logs (vs.
+          60s fast pass).
+        </li>
+        <li>
+          <b className="text-foreground">Live sub-processor blast radius:</b> discovers and parses
+          the vendor list immediately, cross-checking every vendor against HIBP, SEC 8-K, and CISA
+          KEV.
+        </li>
+        <li>
+          <b className="text-foreground">AI Executive Claim Ledger:</b> synthesizes every citation
+          against industry peers with grounded links and downloadable Markdown / PDF.
+        </li>
+        {monetizationEnabled && (
+          <li>
+            <b className="text-foreground">0-credit continuous monitoring:</b> on monthly plans,
+            scheduled weekly/every-2-day/daily tracking &amp; breach alerts never spend your Work
+            Credits.
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+function DeepScanRequestFooter({
+  companyName,
+  companyDomain,
+  monetizationEnabled,
+  requestOpen,
+  requestEmail,
+  requestSubmitting,
+  requestResult,
+  onToggleOpen,
+  onEmailChange,
+  onSubmit,
+}: {
+  companyName: string;
+  companyDomain: string;
+  monetizationEnabled: boolean;
+  requestOpen: boolean;
+  requestEmail: string;
+  requestSubmitting: boolean;
+  requestResult: { ok: boolean; message?: string } | null;
+  onToggleOpen: () => void;
+  onEmailChange: (next: string) => void;
+  onSubmit: (e: FormEvent) => void;
+}) {
+  return (
+    <div className="rounded-xl border border-ember/30 bg-ember/5 p-3.5">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-xs">
+          <p className="font-semibold text-foreground">
+            {monetizationEnabled
+              ? `Run Ultra Deep Research for ${companyName} · ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39)`
+              : `Want a full Ultra Deep Research dossier for ${companyName}?`}
+          </p>
+          <p className="text-muted-foreground">
+            {monetizationEnabled
+              ? "Run an on-demand Ultra Deep Research scan with live sub-processor blast radius and grounded Claim Ledger."
+              : "On-demand Ultra Deep Scans are in private preview. Leave your email for early access."}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember"
+        >
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          {requestButtonLabel(requestOpen, monetizationEnabled)}
+        </button>
+      </div>
+      {requestOpen && (
+        <form onSubmit={onSubmit} className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input
+            type="email"
+            required
+            value={requestEmail}
+            onChange={(e) => onEmailChange(e.target.value)}
+            placeholder="you@company.com (for report delivery)"
+            aria-label="Work email for Deep Research report delivery"
+            className="min-h-11 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm"
+          />
+          <button
+            type="submit"
+            disabled={requestSubmitting}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ember px-4 py-2 text-xs font-semibold text-accent-foreground transition hover:opacity-90 disabled:opacity-50"
+          >
+            {requestSubmitting && <Loader2 className="size-3.5 animate-spin" />}
+            Submit Request
+          </button>
+        </form>
+      )}
+      {requestResult?.ok && (
+        <p role="status" className="mt-2 text-xs font-medium text-fresh">
+          Deep Research request logged for {companyDomain}. We&apos;ll notify your email!
+        </p>
+      )}
+      {requestResult && !requestResult.ok && (
+        <p role="alert" className="mt-2 text-xs text-cooked">
+          {requestResult.message}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function DeepScanModal({
@@ -88,23 +436,32 @@ export function DeepScanModal({
     return simulateSelectedFixes(result, selectedIds, report.playbook.actions);
   }, [result, report, selectedIds]);
 
-  const requestMutation = useMutation({
-    mutationFn: (e: FormEvent) => {
-      e.preventDefault();
-      const target = result
-        ? `${result.company.name} (${result.company.domain})`
-        : "selected company";
-      return submitRequest({
+  const [requestSubmitting, setRequestSubmitting] = useState(false);
+  const [requestResult, setRequestResult] = useState<{ ok: boolean; message?: string } | null>(
+    null,
+  );
+
+  const submitEarlyAccessRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!result || requestSubmitting) return;
+    setRequestSubmitting(true);
+    setRequestResult(null);
+    try {
+      const target = `${result.company.name} (${result.company.domain})`;
+      const res = await submitRequest({
         data: {
           message: `[Deep Research Request] Ultra Deep Scan (${WORK_CREDIT_COSTS.deepScan} credits) requested for ${target}.`,
           email: requestEmail,
         },
       });
-    },
-    onSuccess: (res) => {
+      setRequestResult(res);
       if (res.ok) setRequestEmail("");
-    },
-  });
+    } catch {
+      setRequestResult({ ok: false, message: "Couldn't submit request right now." });
+    } finally {
+      setRequestSubmitting(false);
+    }
+  };
 
   if (!result || !report) return null;
 
@@ -119,6 +476,12 @@ export function DeepScanModal({
 
   const markdownContent = renderDeepDossierMarkdown(report);
   const safeSlug = result.company.domain.replace(/[^a-z0-9.-]+/gi, "-");
+  const tabs: ReadonlyArray<{ id: ModalTab; label: string }> = [
+    { id: "playbook", label: `Fix Playbook (${report.playbook.actions.length})` },
+    { id: "ledger", label: `Claim Ledger (${report.dossier.claimLedger.length})` },
+    { id: "subprocessors", label: "Sub-processor Blast Radius" },
+    { id: "ultra", label: "What Ultra Adds" },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -141,80 +504,19 @@ export function DeepScanModal({
           <DialogDescription>{report.dossier.verdict}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/70 p-3.5 sm:grid-cols-3">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              Current Score
-            </p>
-            {result.score !== null && !result.incomplete ? (
-              <p
-                className="mt-0.5 font-display text-3xl font-bold tabular-nums"
-                style={{ color: heat(result.score) }}
-              >
-                {result.score}
-                <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                  {cookedLevel(result.score).short}
-                </span>
-              </p>
-            ) : (
-              <p className="mt-1 text-sm font-medium text-muted-foreground">Incomplete</p>
-            )}
-          </div>
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              Simulated After Fixes
-            </p>
-            {simulation.projectedScore !== null ? (
-              <p
-                className="mt-0.5 font-display text-3xl font-bold tabular-nums"
-                style={{ color: heat(simulation.projectedScore) }}
-              >
-                {simulation.projectedScore}
-                {simulation.delta > 0 && (
-                  <span className="ml-1.5 rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-xs font-semibold text-fresh">
-                    −{simulation.delta} pts
-                  </span>
-                )}
-              </p>
-            ) : (
-              <p className="mt-1 text-sm font-medium text-muted-foreground">—</p>
-            )}
-          </div>
-          <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
-            <button
-              type="button"
-              onClick={() =>
-                downloadMarkdown(`boomer-deep-research-${safeSlug}.md`, markdownContent)
-              }
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted sm:flex-initial"
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              Download Markdown
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted sm:flex-initial"
-            >
-              <Printer className="size-3.5" aria-hidden="true" />
-              Print / PDF
-            </button>
-          </div>
-        </div>
+        <DossierScoreHeader
+          result={result}
+          simulation={simulation}
+          safeSlug={safeSlug}
+          markdownContent={markdownContent}
+        />
 
         <div
           role="tablist"
           aria-label="Deep Research dossier sections"
           className="no-scrollbar flex snap-x gap-1.5 overflow-x-auto border-b border-border pb-2"
         >
-          {(
-            [
-              { id: "playbook", label: `Fix Playbook (${report.playbook.actions.length})` },
-              { id: "ledger", label: `Claim Ledger (${report.dossier.claimLedger.length})` },
-              { id: "subprocessors", label: "Sub-processor Blast Radius" },
-              { id: "ultra", label: "What Ultra Adds" },
-            ] as const
-          ).map((item) => (
+          {tabs.map((item) => (
             <button
               key={item.id}
               role="tab"
@@ -234,235 +536,31 @@ export function DeepScanModal({
 
         <div className="max-h-[42dvh] space-y-2.5 overflow-y-auto pr-1">
           {tab === "playbook" && (
-            <>
-              {report.playbook.breachFloorActive && (
-                <p className="rounded-lg border border-cooked/35 bg-cooked/10 p-3 text-xs text-cooked">
-                  <ShieldAlert className="mr-1 inline size-3.5" aria-hidden="true" />
-                  Confirmed first-party breach floor (81–100) stays active for 5 years; fixes below
-                  improve ranking inside the band and clean up non-incident exposure.
-                </p>
-              )}
-              {report.playbook.actions.length === 0 ? (
-                <p className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
-                  No deterministic control gaps detected across currently scored metrics.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {report.playbook.actions.map((action) => {
-                    const checked = !excludedFixIds.has(action.id);
-                    return (
-                      <li key={action.id}>
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={checked}
-                          onClick={() => toggleFix(action.id)}
-                          className={`flex min-h-11 w-full items-start gap-3 rounded-xl border p-3 text-left transition ${
-                            checked
-                              ? "border-ember/40 bg-background"
-                              : "border-border bg-muted/40 opacity-70"
-                          }`}
-                        >
-                          <span
-                            className={`mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded border ${
-                              checked
-                                ? "border-ember bg-ember text-accent-foreground"
-                                : "border-border bg-background"
-                            }`}
-                          >
-                            {checked && <Check className="size-3.5" aria-hidden="true" />}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-sm font-semibold text-foreground">
-                                {action.title}
-                              </span>
-                              <span className="rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-fresh tabular-nums">
-                                −{action.overallPointsSaved} overall (−{action.metricPointsSaved}{" "}
-                                {action.category})
-                              </span>
-                            </span>
-                            <span className="mt-1 block text-xs text-muted-foreground">
-                              {action.detail}
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
+            <PlaybookTabPanel
+              playbook={report.playbook}
+              excludedFixIds={excludedFixIds}
+              onToggleFix={toggleFix}
+            />
           )}
-
-          {tab === "ledger" && (
-            <ul className="space-y-2">
-              {report.dossier.claimLedger.length === 0 ? (
-                <li className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
-                  Run an Ultra Deep Scan to populate a full multi-source claim ledger.
-                </li>
-              ) : (
-                report.dossier.claimLedger.map((entry, idx) => (
-                  <li
-                    key={`${entry.claim}-${idx}`}
-                    className="rounded-xl border border-border bg-background p-3 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ember">
-                        {entry.status} · {entry.category}
-                      </span>
-                      <span className="text-muted-foreground">{entry.impact}</span>
-                    </div>
-                    <p className="mt-1 text-sm text-foreground">{entry.claim}</p>
-                    <div className="mt-1.5 flex flex-wrap gap-2">
-                      {entry.sources.map((url) => (
-                        <a
-                          key={url}
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-mono text-[11px] text-ember underline-offset-2 hover:underline"
-                        >
-                          {hostLabel(url)} <ExternalLink className="size-3" aria-hidden="true" />
-                        </a>
-                      ))}
-                    </div>
-                  </li>
-                ))
-              )}
-            </ul>
-          )}
-
+          {tab === "ledger" && <ClaimLedgerTabPanel claimLedger={report.dossier.claimLedger} />}
           {tab === "subprocessors" && (
-            <div className="space-y-3 rounded-xl border border-border bg-background p-4 text-sm">
-              <p className="font-medium text-foreground">
-                {report.dossier.subprocessorAnalysis.summary}
-              </p>
-              {report.dossier.subprocessorAnalysis.criticalVendors.length > 0 && (
-                <div>
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-cooked">
-                    Breached Sub-processors Contributing Points
-                  </p>
-                  <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-                    {report.dossier.subprocessorAnalysis.criticalVendors.map((v) => (
-                      <li key={v}>{v}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <div>
-                <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                  Recommended Supply-Chain Actions
-                </p>
-                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-                  {report.dossier.subprocessorAnalysis.recommendedActions.map((a) => (
-                    <li key={a}>{a}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+            <SubprocessorsTabPanel analysis={report.dossier.subprocessorAnalysis} />
           )}
-
-          {tab === "ultra" && (
-            <div className="space-y-2.5 rounded-xl border border-border bg-background p-4 text-xs text-muted-foreground">
-              <p className="text-sm font-semibold text-foreground">
-                {monetizationEnabled
-                  ? "Free Fast Score vs. Paid Ultra Deep Research (100 Work Credits)"
-                  : "Free Fast Score vs. Ultra Deep Research"}
-              </p>
-              <ul className="list-disc space-y-1.5 pl-5">
-                <li>
-                  <b className="text-foreground">context.dev ultra mode:</b> multi-hop primary
-                  research across trust centers, compliance attestations, security disclosures, and
-                  release logs (vs. 60s fast pass).
-                </li>
-                <li>
-                  <b className="text-foreground">Live sub-processor blast radius:</b> discovers and
-                  parses the vendor list immediately, cross-checking every vendor against HIBP, SEC
-                  8-K, and CISA KEV.
-                </li>
-                <li>
-                  <b className="text-foreground">AI Executive Claim Ledger:</b> synthesizes every
-                  citation against industry peers with grounded links and downloadable Markdown /
-                  PDF.
-                </li>
-                {monetizationEnabled && (
-                  <li>
-                    <b className="text-foreground">0-credit continuous monitoring:</b> on monthly
-                    plans, scheduled weekly/every-2-day/daily tracking &amp; breach alerts never
-                    spend your Work Credits.
-                  </li>
-                )}
-              </ul>
-            </div>
-          )}
+          {tab === "ultra" && <UltraComparisonTabPanel monetizationEnabled={monetizationEnabled} />}
         </div>
 
-        <div className="rounded-xl border border-ember/30 bg-ember/5 p-3.5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-xs">
-              <p className="font-semibold text-foreground">
-                {monetizationEnabled
-                  ? `Run Ultra Deep Research for ${result.company.name} · ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39)`
-                  : `Want a full Ultra Deep Research dossier for ${result.company.name}?`}
-              </p>
-              <p className="text-muted-foreground">
-                {monetizationEnabled
-                  ? "Run an on-demand Ultra Deep Research scan with live sub-processor blast radius and grounded Claim Ledger."
-                  : "On-demand Ultra Deep Scans are in private preview. Leave your email for early access."}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setRequestOpen((v) => !v)}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-ember"
-            >
-              <Sparkles className="size-3.5" aria-hidden="true" />
-              {requestOpen
-                ? monetizationEnabled
-                  ? "Hide Request Form"
-                  : "Hide Form"
-                : monetizationEnabled
-                  ? "Request Ultra Scan"
-                  : "Join Early Access"}
-            </button>
-          </div>
-          {requestOpen && (
-            <form
-              onSubmit={(e) => requestMutation.mutate(e)}
-              className="mt-3 flex flex-col gap-2 sm:flex-row"
-            >
-              <input
-                type="email"
-                required
-                value={requestEmail}
-                onChange={(e) => setRequestEmail(e.target.value)}
-                placeholder="you@company.com (for report delivery)"
-                aria-label="Work email for Deep Research report delivery"
-                className="min-h-11 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm"
-              />
-              <button
-                type="submit"
-                disabled={requestMutation.isPending}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ember px-4 py-2 text-xs font-semibold text-accent-foreground transition hover:opacity-90 disabled:opacity-50"
-              >
-                {requestMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
-                Submit Request
-              </button>
-            </form>
-          )}
-          {requestMutation.data?.ok && (
-            <p role="status" className="mt-2 text-xs font-medium text-fresh">
-              Deep Research request logged for {result.company.domain}. We&apos;ll notify your
-              email!
-            </p>
-          )}
-          {requestMutation.data && !requestMutation.data.ok && (
-            <p role="alert" className="mt-2 text-xs text-cooked">
-              {requestMutation.data.message}
-            </p>
-          )}
-        </div>
+        <DeepScanRequestFooter
+          companyName={result.company.name}
+          companyDomain={result.company.domain}
+          monetizationEnabled={monetizationEnabled}
+          requestOpen={requestOpen}
+          requestEmail={requestEmail}
+          requestSubmitting={requestSubmitting}
+          requestResult={requestResult}
+          onToggleOpen={() => setRequestOpen((v) => !v)}
+          onEmailChange={setRequestEmail}
+          onSubmit={(e) => void submitEarlyAccessRequest(e)}
+        />
       </DialogContent>
     </Dialog>
   );

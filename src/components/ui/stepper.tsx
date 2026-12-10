@@ -1,5 +1,3 @@
-/* eslint-disable react-hooks/exhaustive-deps */
-
 "use client";
 
 import type { HTMLAttributes, ReactElement } from "react";
@@ -9,7 +7,6 @@ import {
   isValidElement,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -71,6 +68,8 @@ interface StepperProps extends HTMLAttributes<HTMLDivElement> {
   indicators?: StepIndicators | undefined;
 }
 
+const DEFAULT_INDICATORS: StepIndicators = {};
+
 function Stepper({
   defaultValue = 1,
   value,
@@ -78,7 +77,7 @@ function Stepper({
   orientation = "horizontal",
   className,
   children,
-  indicators = {},
+  indicators = DEFAULT_INDICATORS,
   ...props
 }: StepperProps) {
   const [activeStep, setActiveStep] = useState(defaultValue);
@@ -105,17 +104,29 @@ function Stepper({
 
   const currentStep = value ?? activeStep;
 
-  const focusTrigger = (idx: number) => {
-    triggerNodes[idx]?.focus();
-  };
-  const focusNext = (currentIdx: number) =>
-    focusTrigger(triggerNodes.length > 0 ? (currentIdx + 1) % triggerNodes.length : 0);
-  const focusPrev = (currentIdx: number) =>
-    focusTrigger(
-      triggerNodes.length > 0 ? (currentIdx - 1 + triggerNodes.length) % triggerNodes.length : 0,
-    );
-  const focusFirst = () => focusTrigger(0);
-  const focusLast = () => focusTrigger(Math.max(0, triggerNodes.length - 1));
+  const focusTrigger = useCallback(
+    (idx: number) => {
+      triggerNodes[idx]?.focus();
+    },
+    [triggerNodes],
+  );
+  const focusNext = useCallback(
+    (currentIdx: number) =>
+      focusTrigger(triggerNodes.length > 0 ? (currentIdx + 1) % triggerNodes.length : 0),
+    [focusTrigger, triggerNodes.length],
+  );
+  const focusPrev = useCallback(
+    (currentIdx: number) =>
+      focusTrigger(
+        triggerNodes.length > 0 ? (currentIdx - 1 + triggerNodes.length) % triggerNodes.length : 0,
+      ),
+    [focusTrigger, triggerNodes.length],
+  );
+  const focusFirst = useCallback(() => focusTrigger(0), [focusTrigger]);
+  const focusLast = useCallback(
+    () => focusTrigger(Math.max(0, triggerNodes.length - 1)),
+    [focusTrigger, triggerNodes.length],
+  );
 
   const contextValue = useMemo<StepperContextValue>(
     () => ({
@@ -135,7 +146,19 @@ function Stepper({
       triggerNodes,
       indicators,
     }),
-    [currentStep, handleSetActiveStep, children, orientation, registerTrigger, triggerNodes],
+    [
+      currentStep,
+      handleSetActiveStep,
+      children,
+      orientation,
+      registerTrigger,
+      focusNext,
+      focusPrev,
+      focusFirst,
+      focusLast,
+      triggerNodes,
+      indicators,
+    ],
   );
 
   return (
@@ -176,9 +199,13 @@ function StepperItem({
     completed || step < activeStep ? "completed" : activeStep === step ? "active" : "inactive";
 
   const isLoading = loading && step === activeStep;
+  const itemContextValue = useMemo(
+    () => ({ step, state, isDisabled: disabled, isLoading }),
+    [step, state, disabled, isLoading],
+  );
 
   return (
-    <StepItemContext.Provider value={{ step, state, isDisabled: disabled, isLoading }}>
+    <StepItemContext.Provider value={itemContextValue}>
       <div
         data-slot="stepper-item"
         className={cn(
@@ -223,19 +250,19 @@ function StepperTrigger({
   const id = `stepper-tab-${step}`;
   const panelId = `stepper-panel-${step}`;
 
-  const btnRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (btnRef.current) {
-      registerTrigger(btnRef.current);
-    }
-  }, [btnRef.current]);
-
-  const myIdx = useMemo(
-    () => triggerNodes.findIndex((n: HTMLButtonElement) => n === btnRef.current),
-    [triggerNodes, btnRef.current],
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const handleTriggerRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      btnRef.current = node;
+      if (node) {
+        registerTrigger(node);
+      }
+    },
+    [registerTrigger],
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const myIdx = btnRef.current ? triggerNodes.indexOf(btnRef.current) : -1;
     switch (e.key) {
       case "ArrowRight":
       case "ArrowDown":
@@ -267,7 +294,7 @@ function StepperTrigger({
 
   return (
     <Comp
-      ref={btnRef}
+      ref={handleTriggerRef}
       role="tab"
       id={id}
       aria-selected={isSelected}
@@ -291,9 +318,19 @@ function StepperTrigger({
   );
 }
 
+function resolveStepIndicator(
+  indicators: StepIndicators,
+  state: StepState,
+  isLoading: boolean,
+): React.ReactNode {
+  if (isLoading && indicators.loading) return indicators.loading;
+  return indicators[state] ?? null;
+}
+
 function StepperIndicator({ children, className }: React.ComponentProps<"div">) {
   const { state, isLoading } = useStepItem();
   const { indicators } = useStepper();
+  const customIndicator = resolveStepIndicator(indicators, state, isLoading);
 
   return (
     <div
@@ -305,18 +342,7 @@ function StepperIndicator({ children, className }: React.ComponentProps<"div">) 
         className,
       )}
     >
-      <div className="absolute">
-        {indicators &&
-        ((isLoading && indicators.loading) ||
-          (state === "completed" && indicators.completed) ||
-          (state === "active" && indicators.active) ||
-          (state === "inactive" && indicators.inactive))
-          ? (isLoading && indicators.loading) ||
-            (state === "completed" && indicators.completed) ||
-            (state === "active" && indicators.active) ||
-            (state === "inactive" && indicators.inactive)
-          : children}
-      </div>
+      <div className="absolute">{customIndicator ?? children}</div>
     </div>
   );
 }

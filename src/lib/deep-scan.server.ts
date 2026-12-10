@@ -154,32 +154,38 @@ export async function executeDeepResearchScan(
 
   const domain = brand.domain.toLowerCase().replace(/^www\./, "");
   const title = brand.title?.trim() || domain;
-  const logo = await pickBrandLogo(brand.logos);
   const industryFields = industryStorage(brand.industries?.eic);
   const ticker = extractStockTicker(brand.stock);
   const now = Date.now();
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   const [
-    ultraRes,
-    newsRes,
-    officialRes,
-    githubRes,
-    agenticRes,
-    securityRes,
-    hibpRes,
-    feedHacksRes,
-    hygieneRes,
-  ] = await Promise.allSettled([
-    runUltraResearch(title, domain, key),
-    runDeepNewsSearch(title, now, key),
-    fetchOfficialRecords(domain, now, { ticker }),
-    fetchGithubReleases(domain, title, now),
-    fetchAgenticOfficialRecords(domain, now),
-    fetchSecurityOfficialRecords(domain, now),
-    findHibpBreachesForDomain(domain, now),
-    readDomainFeedHacks(domain, now),
-    fetchHygieneRecords(domain, new Date(now)),
+    logo,
+    { supabaseAdmin },
+    [
+      ultraRes,
+      newsRes,
+      officialRes,
+      githubRes,
+      agenticRes,
+      securityRes,
+      hibpRes,
+      feedHacksRes,
+      hygieneRes,
+    ],
+  ] = await Promise.all([
+    pickBrandLogo(brand.logos),
+    import("@/integrations/supabase/client.server"),
+    Promise.allSettled([
+      runUltraResearch(title, domain, key),
+      runDeepNewsSearch(title, now, key),
+      fetchOfficialRecords(domain, now, { ticker }),
+      fetchGithubReleases(domain, title, now),
+      fetchAgenticOfficialRecords(domain, now),
+      fetchSecurityOfficialRecords(domain, now),
+      findHibpBreachesForDomain(domain, now),
+      readDomainFeedHacks(domain, now),
+      fetchHygieneRecords(domain, new Date(now)),
+    ]),
   ]);
 
   if (
@@ -429,8 +435,12 @@ export async function createStripeCheckoutSession(
     body: params.toString(),
     signal: AbortSignal.timeout(15_000),
   });
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new Error("Could not create Stripe Checkout session.");
+  }
   const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!res.ok || !json || typeof json["id"] !== "string" || typeof json["url"] !== "string") {
+  if (!json || typeof json["id"] !== "string" || typeof json["url"] !== "string") {
     throw new Error("Could not create Stripe Checkout session.");
   }
   return { sessionId: json["id"], url: json["url"] };

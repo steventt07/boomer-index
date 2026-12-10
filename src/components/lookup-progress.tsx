@@ -17,52 +17,15 @@ const RESEARCH_STAGES = [
   "Scoring 5 pillars & verifying every public source URL",
 ] as const;
 
-export function LookupProgress({
-  mode,
-  label,
-}: {
-  mode: "cached" | "fresh";
-  label?: string | undefined;
-}) {
-  const [stageIndex, setStageIndex] = useState(0);
+function FreshLookupProgress({ label }: { label?: string | undefined }) {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
-    if (mode !== "fresh") return;
-    setStageIndex(0);
-    setElapsed(0);
-    const timers = [
-      window.setTimeout(() => setStageIndex(1), 3_000),
-      window.setTimeout(() => setStageIndex(2), 10_000),
-      window.setTimeout(() => setStageIndex(3), 20_000),
-    ];
     const ticker = window.setInterval(() => setElapsed((prev) => prev + 1), 1000);
-    return () => {
-      for (const id of timers) window.clearTimeout(id);
-      window.clearInterval(ticker);
-    };
-  }, [mode, label]);
+    return () => window.clearInterval(ticker);
+  }, []);
 
-  if (mode === "cached") {
-    return (
-      <Frame className="mx-auto max-w-2xl">
-        <FramePanel className="paper-sheet p-6">
-          <div className="flex items-center justify-center gap-2 text-sm font-medium text-foreground">
-            <Loader2 className="size-4 animate-spin text-ember" aria-hidden="true" />
-            <span>Opening saved breakdown…</span>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="h-14 animate-pulse rounded-xs bg-muted motion-reduce:animate-none" />
-            <div className="h-14 animate-pulse rounded-xs bg-muted motion-reduce:animate-none" />
-            <div className="h-14 animate-pulse rounded-xs bg-muted motion-reduce:animate-none" />
-          </div>
-          <p className="mt-3 text-center text-xs text-muted-foreground">
-            No fresh research needed.
-          </p>
-        </FramePanel>
-      </Frame>
-    );
-  }
+  const stageIndex = elapsed >= 20 ? 3 : elapsed >= 10 ? 2 : elapsed >= 3 ? 1 : 0;
 
   return (
     <Frame className="mx-auto max-w-xl">
@@ -146,4 +109,35 @@ export function LookupProgress({
       </FramePanel>
     </Frame>
   );
+}
+
+export function LookupProgress({
+  mode,
+  label,
+}: {
+  mode: "cached" | "fresh";
+  label?: string | undefined;
+}) {
+  if (mode === "cached") {
+    return (
+      <Frame className="mx-auto max-w-2xl">
+        <FramePanel className="paper-sheet p-6">
+          <div className="flex items-center justify-center gap-2 text-sm font-medium text-foreground">
+            <Loader2 className="size-4 animate-spin text-ember" aria-hidden="true" />
+            <span>Opening saved breakdown…</span>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="h-14 animate-pulse rounded-xs bg-muted motion-reduce:animate-none" />
+            <div className="h-14 animate-pulse rounded-xs bg-muted motion-reduce:animate-none" />
+            <div className="h-14 animate-pulse rounded-xs bg-muted motion-reduce:animate-none" />
+          </div>
+          <p className="mt-3 text-center text-xs text-muted-foreground">
+            No fresh research needed.
+          </p>
+        </FramePanel>
+      </Frame>
+    );
+  }
+
+  return <FreshLookupProgress key={label ?? "__default"} label={label} />;
 }

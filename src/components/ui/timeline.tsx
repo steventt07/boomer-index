@@ -1,7 +1,7 @@
 "use client";
 
 import type { HTMLAttributes, TimeHTMLAttributes } from "react";
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { Slot } from "@radix-ui/react-slot";
 
 import { cn } from "@/lib/utils";
@@ -50,9 +50,13 @@ function Timeline({
   );
 
   const currentStep = value ?? activeStep;
+  const timelineValue = useMemo(
+    () => ({ activeStep: currentStep, setActiveStep }),
+    [currentStep, setActiveStep],
+  );
 
   return (
-    <TimelineContext.Provider value={{ activeStep: currentStep, setActiveStep }}>
+    <TimelineContext.Provider value={timelineValue}>
       <div
         className={cn(
           "group/timeline flex data-[orientation=horizontal]:w-full data-[orientation=horizontal]:flex-row data-[orientation=vertical]:flex-col",

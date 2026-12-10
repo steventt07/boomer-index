@@ -495,8 +495,12 @@ async function queueFeedCompanies(
     })),
   ];
 
-  for (const batch of chunkList(upserts)) {
-    const { error } = await supabase.from("score_queue").upsert(batch, { onConflict: "domain" });
+  const batchResults = await Promise.all(
+    chunkList(upserts).map((batch) =>
+      supabase.from("score_queue").upsert(batch, { onConflict: "domain" }),
+    ),
+  );
+  for (const { error } of batchResults) {
     if (error) throw error;
   }
   console.info(

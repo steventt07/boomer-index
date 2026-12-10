@@ -1,7 +1,16 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type FormEvent,
+} from "react";
 import { ChevronDown, ExternalLink, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 import {
   boomerScore,
@@ -27,9 +36,10 @@ import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/
 import { displayDate } from "@/lib/display-date";
 import {
   clearRecentSearches,
-  readRecentSearches,
+  getRecentSearchesServerSnapshot,
+  getRecentSearchesSnapshot,
   recordRecentSearch,
-  type RecentSearch,
+  subscribeRecentSearches,
 } from "@/lib/recent-searches";
 import { BiggestMovers, CompositeHistory, MethodologyChangelog } from "@/components/leaderboard-history";
 import { CohortRankings } from "@/components/cohort-rankings";
@@ -54,7 +64,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { parseStackDomains } from "@/lib/stack-audit";
+import { parseStackDomains, STACK_PRESETS } from "@/lib/stack-audit";
 import type { BoomerResult } from "@/lib/scoring";
 import { hostLabel } from "@/lib/url-host";
 
@@ -163,6 +173,875 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
+type LeaderboardSnapshot = Awaited<ReturnType<typeof getLeaderboard>>;
+type FeedSnapshot = Awaited<ReturnType<typeof getVulnerabilityFeed>>;
+type Fortune500Snapshot = Awaited<ReturnType<typeof getFortune500>>;
+type CohortsSnapshot = Awaited<ReturnType<typeof getCohorts>>;
+type LookupResponse =
+  | Awaited<ReturnType<typeof getCachedLookup>>
+  | Awaited<ReturnType<typeof boomerScore>>;
+type SecuritySummaryState = Awaited<ReturnType<typeof getSecuritySummary>>;
+type SearchEntry = ReturnType<typeof buildSearchIndex>[number];
+type RecentSearchEntry = ReturnType<typeof getRecentSearchesSnapshot>[number];
+
+const WORKSPACE_LABELS: Record<HomeWorkspace, string> = {
+  rankings: "Rankings",
+  radar: "Daily Hacks",
+  "supply-chain": "Blast Radius",
+  developers: "API & Stack Audit",
+};
+
+function buildDrawerMeta({
+  busy,
+  pendingLabel,
+  lookupErrorMessage,
+  resOk,
+  compareOpen,
+  companyName,
+  companyDomain,
+}: {
+  busy: boolean;
+  pendingLabel?: string | undefined;
+  lookupErrorMessage: string | null;
+  resOk: boolean;
+  compareOpen: boolean;
+  companyName?: string | undefined;
+  companyDomain?: string | undefined;
+}) {
+  if (busy) {
+    return {
+      title: `Looking up ${pendingLabel ?? "company"}`,
+      description: "Fetching public security signals and computing Boomer Index score.",
+    };
+  }
+  if (lookupErrorMessage) {
+    return {
+      title: "Report unavailable",
+      description: "We could not load a security scorecard for that query.",
+    };
+  }
+  if (resOk && compareOpen && companyName) {
+    return {
+      title: `Compare ${companyName}`,
+      description: `Side-by-side security scorecard comparison starting with ${companyName}.`,
+    };
+  }
+  if (resOk && companyName && companyDomain) {
+    return {
+      title: `${companyName} report`,
+      description: `Boomer Index scorecard and sourced evidence for ${companyDomain}.`,
+    };
+  }
+  return {
+    title: "Company report",
+    description: "Boomer Index company scorecard.",
+  };
+}
+
+function getLookupErrorMessage(
+  busy: boolean,
+  isError: boolean,
+  res: LookupResponse | undefined,
+): string | null {
+  if (!busy && isError) return "Something went wrong reaching the server. Please try again.";
+  if (res && !res.ok && !busy) return res.message;
+  return null;
+}
+
+function getCompareErrorMessage(
+  isError: boolean,
+  compareRes: LookupResponse | undefined,
+): string | null {
+  if (isError) return "Couldn't load comparison target. Please try again.";
+  if (compareRes && !compareRes.ok) return compareRes.message;
+  return null;
+}
+
+function HomeFrontpageHeader({
+  lastUpdatedAt,
+  totalScoredCompanies,
+  query,
+  busy,
+  pendingLive,
+  searchIndex,
+  recentSearches,
+  searchInputRef,
+  onQueryChange,
+  onSubmitQuery,
+  onSelectCached,
+}: {
+  lastUpdatedAt?: string | null | undefined;
+  totalScoredCompanies: number;
+  query: string;
+  busy: boolean;
+  pendingLive: boolean;
+  searchIndex: SearchEntry[];
+  recentSearches: RecentSearchEntry[];
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  onQueryChange: (next: string) => void;
+  onSubmitQuery: (rawQuery: string) => void;
+  onSelectCached: (domain: string) => void;
+}) {
+  return (
+    <div className="paper-frontpage relative rounded-2xl px-5 py-5 sm:px-8 sm:py-7">
+      <header className="text-center">
+        <div className="inline-flex items-center justify-center gap-3 sm:gap-4">
+          <span className="shrink-0" aria-hidden="true">
+            <img
+              src="/brand-mark-light.png"
+              alt=""
+              width={56}
+              height={56}
+              loading="eager"
+              decoding="async"
+              className="size-12 object-contain select-none drop-shadow-[0_4px_12px_oklch(0.15_0.015_260/0.14)] dark:hidden sm:size-14"
+            />
+            <img
+              src="/brand-mark-dark.png"
+              alt=""
+              width={56}
+              height={56}
+              loading="eager"
+              decoding="async"
+              className="hidden size-12 object-contain select-none drop-shadow-[0_6px_14px_oklch(0_0_0/0.5)] dark:block sm:size-14"
+            />
+          </span>
+          <h1 className="font-display text-3xl leading-none font-bold tracking-[-0.03em] text-foreground sm:text-5xl">
+            Boomer <span className="text-ember">Index</span>
+          </h1>
+        </div>
+        <p className="mx-auto mt-2.5 max-w-lg font-sans text-sm text-muted-foreground sm:text-base">
+          How cooked is their stack? Public signals, real sources.
+        </p>
+
+        <div className="mt-3.5 inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-border/80 bg-muted/50 px-3 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+          <span>{lastUpdatedAt ? displayDate(lastUpdatedAt) : "Live edition"}</span>
+          <span aria-hidden="true" className="text-border">·</span>
+          <span>{totalScoredCompanies} scored companies</span>
+          <span aria-hidden="true" className="text-border">·</span>
+          <a href="#methodology" className="text-foreground transition hover:text-ember">
+            {PUBLIC_SOURCE_COUNT} verified public sources · 0 questionnaires
+          </a>
+        </div>
+      </header>
+
+      <div className="mx-auto mt-5 max-w-3xl">
+        <CompanySearch
+          query={query}
+          onQueryChange={onQueryChange}
+          onSubmitQuery={onSubmitQuery}
+          onSelectCached={onSelectCached}
+          busy={busy}
+          pendingLive={pendingLive}
+          searchIndex={searchIndex}
+          recentSearches={recentSearches}
+          onClearRecent={() => clearRecentSearches()}
+          inputRef={searchInputRef}
+        />
+      </div>
+
+      <div className="mx-auto mt-4 max-w-2xl">
+        <CookedScale />
+      </div>
+    </div>
+  );
+}
+
+function HomeWorkspaceSection({
+  workspace,
+  rankingsView,
+  totalScoredCompanies,
+  cohorts,
+  fortune500,
+  board,
+  boardSelection,
+  boardPending,
+  boardIndustry,
+  feed,
+  feedSelection,
+  feedPending,
+  activeDomain,
+  stackDraft,
+  stackRevision,
+  busy,
+  onSelectWorkspace,
+  onBoardIndustryChange,
+  onFeedIndustryChange,
+  onOpenCached,
+  onLookupCompany,
+}: {
+  workspace: HomeWorkspace;
+  rankingsView: RankingsView;
+  totalScoredCompanies: number;
+  cohorts: CohortsSnapshot;
+  fortune500: Fortune500Snapshot;
+  board: LeaderboardSnapshot;
+  boardSelection: IndustryFilter;
+  boardPending: boolean;
+  boardIndustry: IndustryFilter;
+  feed: FeedSnapshot;
+  feedSelection: IndustryFilter;
+  feedPending: boolean;
+  activeDomain?: string | undefined;
+  stackDraft?: string | undefined;
+  stackRevision: number;
+  busy: boolean;
+  onSelectWorkspace: (next: HomeWorkspace, subView?: RankingsView, scrollToTabs?: boolean) => void;
+  onBoardIndustryChange: (value: IndustryFilter) => void;
+  onFeedIndustryChange: (value: IndustryFilter) => void;
+  onOpenCached: (domain: string) => void;
+  onLookupCompany: (rawQuery: string) => void;
+}) {
+  return (
+    <section id="workspace-panel" aria-label={WORKSPACE_LABELS[workspace]} className="mt-1">
+      {workspace === "rankings" && (
+        <>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="group"
+              aria-label="Rankings view"
+              className="inline-flex items-center rounded-xl border border-border/80 bg-muted/60 p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={rankingsView === "cohorts"}
+                onClick={() => onSelectWorkspace("rankings", "cohorts")}
+                className={`inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  rankingsView === "cohorts"
+                    ? "paper-btn text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                By Cohort
+              </button>
+              <button
+                type="button"
+                aria-pressed={rankingsView === "board"}
+                onClick={() => onSelectWorkspace("rankings", "board")}
+                className={`inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
+                  rankingsView === "board"
+                    ? "paper-btn text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                All Companies ({totalScoredCompanies})
+              </button>
+            </div>
+          </div>
+
+          {rankingsView === "cohorts" ? (
+            <CohortRankings
+              aiLabs={cohorts.aiLabs}
+              yc={cohorts.yc}
+              fortune500={fortune500}
+              fortune500Summary={<SecuritySummaryCard />}
+              onSelect={onOpenCached}
+              onLookup={onLookupCompany}
+              loading={busy}
+              embedded
+            />
+          ) : (
+            <>
+              <UnifiedLeaderboard
+                board={board}
+                industry={boardSelection}
+                pending={boardPending}
+                filtered={boardIndustry !== ALL_INDUSTRIES}
+                onIndustryChange={onBoardIndustryChange}
+                onSelect={onOpenCached}
+                loading={busy}
+                embedded
+              />
+              <CompositeHistory />
+              <BiggestMovers onSelect={onOpenCached} loading={busy} />
+              <MethodologyChangelog />
+            </>
+          )}
+        </>
+      )}
+
+      {workspace === "radar" && (
+        <DailyHacksFeed
+          items={feed.items}
+          stats={feed.stats}
+          lastUpdatedAt={feed.lastUpdatedAt}
+          onSelect={onOpenCached}
+          onLookup={onLookupCompany}
+          loading={busy || feedPending}
+          industry={feedSelection}
+          filterPending={feedPending}
+          industries={availableIndustries([...board.industries, ...feed.industries])}
+          onIndustryChange={onFeedIndustryChange}
+          embedded
+        />
+      )}
+
+      {workspace === "supply-chain" && (
+        <SupplyChainRadar onSelect={onOpenCached} loading={busy} />
+      )}
+
+      {workspace === "developers" && (
+        <DeveloperEcosystemSection
+          key={`stack-${stackRevision}`}
+          activeDomain={activeDomain}
+          initialStackDomains={stackDraft}
+          onSelect={onOpenCached}
+          onLookup={onLookupCompany}
+          loading={busy}
+        />
+      )}
+    </section>
+  );
+}
+
+function updateWorkspaceHash(next: HomeWorkspace, subView?: RankingsView): void {
+  if (typeof window === "undefined") return;
+  const targetHash = next === "rankings" && subView === "board" ? "#board" : WORKSPACE_HASHES[next];
+  if (window.location.hash !== targetHash) {
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}${targetHash}`,
+    );
+  }
+}
+
+function scrollToWorkspaceTabs(): void {
+  window.requestAnimationFrame(() => {
+    document.getElementById("workspace-tabs")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  });
+}
+
+function recordCompanyLookup(
+  queryClient: ReturnType<typeof useQueryClient>,
+  result: BoomerResult,
+): void {
+  queryClient.setQueryData(["company-lookup", result.company.domain], result);
+  recordRecentSearch({
+    domain: result.company.domain,
+    name: result.company.name,
+    score: result.score,
+    incomplete: result.incomplete,
+  });
+}
+
+function getLookupResult(res: LookupResponse | undefined): BoomerResult | undefined {
+  return res?.ok ? res.result : undefined;
+}
+
+function HomeSheetBody({
+  drawerTitle,
+  drawerDescription,
+  busy,
+  pendingLive,
+  pendingLabel,
+  lookupErrorMessage,
+  primaryResult,
+  secondaryResult,
+  compareOpen,
+  compareBusy,
+  compareError,
+  showingReport,
+  searchIndex,
+  onClear,
+  onToggleCompare,
+  onPickCandidate,
+  onSubmitQuery,
+  onSwap,
+  onClearSecondary,
+  onSelect,
+  onAddToStack,
+  onRefreshStale,
+  onOpenDeepScan,
+}: {
+  drawerTitle: string;
+  drawerDescription: string;
+  busy: boolean;
+  pendingLive: boolean;
+  pendingLabel?: string | undefined;
+  lookupErrorMessage: string | null;
+  primaryResult: BoomerResult | undefined;
+  secondaryResult: BoomerResult | null;
+  compareOpen: boolean;
+  compareBusy: boolean;
+  compareError: string | null;
+  showingReport: boolean;
+  searchIndex: SearchEntry[];
+  onClear: () => void;
+  onToggleCompare: () => void;
+  onPickCandidate: (candidate: { domain: string; hasLookup: boolean }) => void;
+  onSubmitQuery: (q: string) => void;
+  onSwap: () => void;
+  onClearSecondary: (primaryDomain: string) => void;
+  onSelect: (domain: string) => void;
+  onAddToStack: (domain: string) => void;
+  onRefreshStale: (domain: string) => void;
+  onOpenDeepScan: (result: BoomerResult) => void;
+}) {
+  return (
+    <SheetContent
+      side="right"
+      hideClose={showingReport}
+      className="w-full overflow-y-auto overscroll-contain p-4 sm:max-w-2xl sm:p-6 lg:max-w-3xl"
+    >
+      <SheetTitle className="sr-only">{drawerTitle}</SheetTitle>
+      <SheetDescription className="sr-only">{drawerDescription}</SheetDescription>
+      {busy && (
+        <div className="pt-8">
+          <LookupProgress
+            mode={pendingLive ? "fresh" : "cached"}
+            label={pendingLive ? pendingLabel : undefined}
+          />
+        </div>
+      )}
+      {lookupErrorMessage && (
+        <div className="pt-8">
+          <ErrorBox message={lookupErrorMessage} />
+        </div>
+      )}
+      {primaryResult && !busy && compareOpen && (
+        <div className="mb-6 pt-6">
+          <CompareView
+            primary={primaryResult}
+            secondary={secondaryResult}
+            loadingSecondary={compareBusy}
+            errorSecondary={compareError}
+            searchIndex={searchIndex}
+            onPickCandidate={onPickCandidate}
+            onSubmitQuery={onSubmitQuery}
+            onSwap={onSwap}
+            onClearSecondary={() => onClearSecondary(primaryResult.company.domain)}
+            onCloseCompare={onToggleCompare}
+          />
+        </div>
+      )}
+      {showingReport && primaryResult && (
+        <ResultView
+          key={primaryResult.company.domain}
+          r={primaryResult}
+          onSelect={onSelect}
+          loading={busy}
+          onClear={onClear}
+          onCompare={onToggleCompare}
+          onAddToStack={onAddToStack}
+          onRefreshStale={onRefreshStale}
+          onOpenDeepScan={onOpenDeepScan}
+          comparing={compareOpen}
+          inDrawer
+        />
+      )}
+    </SheetContent>
+  );
+}
+
+function HomeReportSheet({
+  res,
+  busy,
+  pendingLive,
+  pendingLabel,
+  lookupErrorMessage,
+  searchCompany,
+  searchCompare,
+  compareOpen,
+  deepScanOpen,
+  loadedCompareRef,
+  loadedDomainRef,
+  searchIndex,
+  onClear,
+  onSetCompareOpen,
+  onSyncSearchParams,
+  onRefreshBoard,
+  onSelect,
+  onAddToStack,
+  onRefreshStale,
+  onOpenDeepScan,
+  onSwapPrimary,
+}: {
+  res: LookupResponse | undefined;
+  busy: boolean;
+  pendingLive: boolean;
+  pendingLabel?: string | undefined;
+  lookupErrorMessage: string | null;
+  searchCompany?: string | undefined;
+  searchCompare?: string | undefined;
+  compareOpen: boolean;
+  deepScanOpen: boolean;
+  loadedCompareRef: React.RefObject<string | null>;
+  loadedDomainRef: React.RefObject<string | null>;
+  searchIndex: SearchEntry[];
+  onClear: () => void;
+  onSetCompareOpen: (open: boolean) => void;
+  onSyncSearchParams: (company?: string, compare?: string) => void;
+  onRefreshBoard: () => void;
+  onSelect: (domain: string) => void;
+  onAddToStack: (domain: string) => void;
+  onRefreshStale: (domain: string) => void;
+  onOpenDeepScan: (result: BoomerResult) => void;
+  onSwapPrimary: (domain: string, compareWith: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const lookup = useServerFn(boomerScore);
+  const cachedLookup = useServerFn(getCachedLookup);
+
+  const onSecondarySuccess = (data: LookupResponse, refreshAfter: boolean) => {
+    if (!data.ok) return;
+    loadedCompareRef.current = data.result.company.domain;
+    queryClient.setQueryData(["company-lookup", data.result.company.domain], data.result);
+    if (refreshAfter) onRefreshBoard();
+    onSyncSearchParams(loadedDomainRef.current ?? searchCompany, data.result.company.domain);
+  };
+
+  const compareLive = useMutation({
+    mutationFn: (q: string) => lookup({ data: { query: q } }),
+    onSuccess: (data) => onSecondarySuccess(data, true),
+  });
+
+  const compareCached = useMutation({
+    mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
+    onSuccess: (data) => onSecondarySuccess(data, false),
+  });
+
+  const triggerCompareCached = compareCached.mutate;
+  const resetCompareLive = compareLive.reset;
+  useEffect(() => {
+    if (!searchCompare || searchCompare === loadedCompareRef.current) return;
+    loadedCompareRef.current = searchCompare;
+    onSetCompareOpen(true);
+    resetCompareLive();
+    triggerCompareCached(searchCompare);
+  }, [searchCompare, loadedCompareRef, onSetCompareOpen, resetCompareLive, triggerCompareCached]);
+
+  const primaryResult = getLookupResult(res);
+  const compareRes = compareCached.data ?? compareLive.data;
+  const secondaryResult = getLookupResult(compareRes) ?? null;
+  const compareBusy = compareCached.isPending || compareLive.isPending;
+  const compareError = getCompareErrorMessage(
+    compareLive.isError || compareCached.isError,
+    compareRes,
+  );
+  const showingReport = Boolean(primaryResult && !busy && !(compareOpen && secondaryResult));
+  const drawerOpen = Boolean((busy || lookupErrorMessage || primaryResult) && !deepScanOpen);
+  const drawerMeta = buildDrawerMeta({
+    busy,
+    pendingLabel,
+    lookupErrorMessage,
+    resOk: Boolean(primaryResult),
+    compareOpen,
+    companyName: primaryResult?.company.name,
+    companyDomain: primaryResult?.company.domain,
+  });
+
+  const resetCompare = () => {
+    compareLive.reset();
+    compareCached.reset();
+  };
+
+  const handleClear = () => {
+    resetCompare();
+    onClear();
+  };
+
+  const handleToggleCompare = () => {
+    const next = !compareOpen;
+    onSetCompareOpen(next);
+    if (!next) {
+      loadedCompareRef.current = null;
+      resetCompare();
+      onSyncSearchParams(loadedDomainRef.current ?? searchCompany);
+    }
+  };
+
+  const handleSwap = () => {
+    if (!primaryResult || !secondaryResult) return;
+    const first = primaryResult.company.domain;
+    const second = secondaryResult.company.domain;
+    loadedCompareRef.current = first;
+    compareLive.reset();
+    compareCached.mutate(first);
+    onSwapPrimary(second, first);
+  };
+
+  return (
+    <Sheet
+      open={drawerOpen}
+      onOpenChange={(open) => {
+        if (!open) handleClear();
+      }}
+    >
+      <HomeSheetBody
+        drawerTitle={drawerMeta.title}
+        drawerDescription={drawerMeta.description}
+        busy={busy}
+        pendingLive={pendingLive}
+        pendingLabel={pendingLabel}
+        lookupErrorMessage={lookupErrorMessage}
+        primaryResult={primaryResult}
+        secondaryResult={secondaryResult}
+        compareOpen={compareOpen}
+        compareBusy={compareBusy}
+        compareError={compareError}
+        showingReport={showingReport}
+        searchIndex={searchIndex}
+        onClear={handleClear}
+        onToggleCompare={handleToggleCompare}
+        onPickCandidate={({ domain, hasLookup }) => {
+          loadedCompareRef.current = domain;
+          resetCompare();
+          if (hasLookup) compareCached.mutate(domain);
+          else compareLive.mutate(domain);
+        }}
+        onSubmitQuery={(q) => {
+          compareCached.reset();
+          compareLive.mutate(q);
+        }}
+        onSwap={handleSwap}
+        onClearSecondary={(primaryDomain) => {
+          loadedCompareRef.current = null;
+          resetCompare();
+          onSyncSearchParams(primaryDomain);
+        }}
+        onSelect={onSelect}
+        onAddToStack={(domain) => {
+          resetCompare();
+          onAddToStack(domain);
+        }}
+        onRefreshStale={onRefreshStale}
+        onOpenDeepScan={onOpenDeepScan}
+      />
+    </Sheet>
+  );
+}
+
+function HomeFooter({
+  monetizationEnabled,
+  onSelectWorkspace,
+}: {
+  monetizationEnabled: boolean;
+  onSelectWorkspace: (next: HomeWorkspace, subView?: RankingsView, scrollToTabs?: boolean) => void;
+}) {
+  return (
+    <footer className="border-t border-border bg-card/75 px-5 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground md:pb-8">
+      <div className="mx-auto max-w-4xl space-y-3">
+        <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium sm:gap-x-5">
+          <button
+            type="button"
+            onClick={() => onSelectWorkspace("rankings", "cohorts", true)}
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            Cohort rankings
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectWorkspace("rankings", "board", true)}
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            All companies
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectWorkspace("radar", undefined, true)}
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            Daily hacks
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectWorkspace("supply-chain", undefined, true)}
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            Blast radius
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectWorkspace("developers", undefined, true)}
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            API &amp; tools
+          </button>
+          {monetizationEnabled && (
+            <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
+          )}
+          <a href="#methodology" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">How we score</a>
+          <Link to="/compare" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Compare</Link>
+          <Link to="/docs" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">API Docs</Link>
+          <a
+            href="https://github.com/steventt07/boomer-index"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            Open source on GitHub
+          </a>
+          <a
+            href="https://x.com/BoomerIndex"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            @BoomerIndex
+          </a>
+        </nav>
+        <p className="font-mono text-[11px] text-muted-foreground/90">
+          Data sources: SEC EDGAR · HIBP · CISA KEV · Cloudflare Zero Wire · cve.now · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry · Is Agentic · Manufact
+        </p>
+        <p className="text-xs">
+          Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.{" "}
+          <Badge variant="outline" size="xs" className="ml-1 bg-background font-mono">
+            {CURRENT_METHOD_VERSION}
+          </Badge>
+        </p>
+      </div>
+    </footer>
+  );
+}
+
+function HomeMainContent({
+  feed,
+  board,
+  cohorts,
+  fortune500,
+  totalScoredCompanies,
+  query,
+  busy,
+  pendingLive,
+  searchIndex,
+  recentSearches,
+  searchInputRef,
+  workspace,
+  rankingsView,
+  boardSelection,
+  boardPending,
+  boardIndustry,
+  feedSelection,
+  feedPending,
+  activeResult,
+  stackDraft,
+  stackRevision,
+  monetizationEnabled,
+  deepScanPreviewPending,
+  onQueryChange,
+  onSubmitQuery,
+  onSelectCached,
+  onSelectWorkspace,
+  onBoardIndustryChange,
+  onFeedIndustryChange,
+  onPreviewDossier,
+}: {
+  feed: FeedSnapshot;
+  board: LeaderboardSnapshot;
+  cohorts: CohortsSnapshot;
+  fortune500: Fortune500Snapshot;
+  totalScoredCompanies: number;
+  query: string;
+  busy: boolean;
+  pendingLive: boolean;
+  searchIndex: SearchEntry[];
+  recentSearches: RecentSearchEntry[];
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  workspace: HomeWorkspace;
+  rankingsView: RankingsView;
+  boardSelection: IndustryFilter;
+  boardPending: boolean;
+  boardIndustry: IndustryFilter;
+  feedSelection: IndustryFilter;
+  feedPending: boolean;
+  activeResult: BoomerResult | undefined;
+  stackDraft: string | undefined;
+  stackRevision: number;
+  monetizationEnabled: boolean;
+  deepScanPreviewPending: boolean;
+  onQueryChange: (next: string) => void;
+  onSubmitQuery: (rawQuery: string) => void;
+  onSelectCached: (domain: string) => void;
+  onSelectWorkspace: (next: HomeWorkspace, subView?: RankingsView, scrollToTabs?: boolean) => void;
+  onBoardIndustryChange: (value: IndustryFilter) => void;
+  onFeedIndustryChange: (value: IndustryFilter) => void;
+  onPreviewDossier: (domain?: string) => void;
+}) {
+  return (
+    <main className="relative flex-1 mx-auto w-full max-w-5xl px-4 pt-3 pb-14 sm:px-6 sm:pt-5 sm:pb-20">
+      <HomeFrontpageHeader
+        lastUpdatedAt={feed.lastUpdatedAt}
+        totalScoredCompanies={totalScoredCompanies}
+        query={query}
+        busy={busy}
+        pendingLive={pendingLive}
+        searchIndex={searchIndex}
+        recentSearches={recentSearches}
+        searchInputRef={searchInputRef}
+        onQueryChange={onQueryChange}
+        onSubmitQuery={onSubmitQuery}
+        onSelectCached={onSelectCached}
+      />
+
+      <DailyHacksBanner
+        items={feed.items}
+        hacksLast7d={feed.stats?.hacksLast7d ?? 0}
+        onSelect={onSelectCached}
+        onLookup={onSubmitQuery}
+        loading={busy}
+        onViewRadar={() => onSelectWorkspace("radar", undefined, true)}
+      />
+
+      <div id="workspace-tabs" aria-hidden="true" className="scroll-mt-24" />
+
+      <HomeWorkspaceSection
+        workspace={workspace}
+        rankingsView={rankingsView}
+        totalScoredCompanies={totalScoredCompanies}
+        cohorts={cohorts}
+        fortune500={fortune500}
+        board={board}
+        boardSelection={boardSelection}
+        boardPending={boardPending}
+        boardIndustry={boardIndustry}
+        feed={feed}
+        feedSelection={feedSelection}
+        feedPending={feedPending}
+        activeDomain={activeResult?.company.domain}
+        stackDraft={stackDraft}
+        stackRevision={stackRevision}
+        busy={busy}
+        onSelectWorkspace={onSelectWorkspace}
+        onBoardIndustryChange={onBoardIndustryChange}
+        onFeedIndustryChange={onFeedIndustryChange}
+        onOpenCached={onSelectCached}
+        onLookupCompany={onSubmitQuery}
+      />
+
+      {monetizationEnabled && (
+        <DeepResearchSection
+          activeCompanyName={activeResult?.company.name}
+          activeDomain={activeResult?.company.domain}
+          sampleDomain={board.mostCooked[0]?.domain ?? board.recent[0]?.domain}
+          previewLoading={deepScanPreviewPending}
+          onPreviewDossier={onPreviewDossier}
+        />
+      )}
+
+      <HowWeScore />
+      <FeedbackForm />
+    </main>
+  );
+}
+
+function appendDomainToStack(prev: string | undefined, domain: string): string {
+  const base = prev || STACK_PRESETS[0]!.domains.join(", ");
+  return parseStackDomains(`${base}, ${domain}`).join(", ");
+}
+
+function invalidateAllBoards(queryClient: ReturnType<typeof useQueryClient>): void {
+  void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+  void queryClient.invalidateQueries({ queryKey: ["vulnerability-feed"] });
+  void queryClient.invalidateQueries({ queryKey: ["fortune500"] });
+  void queryClient.invalidateQueries({ queryKey: ["cohorts"] });
+  void queryClient.invalidateQueries({ queryKey: ["history-composite"] });
+  void queryClient.invalidateQueries({ queryKey: ["history-movers"] });
+}
+
 function Index() {
   const { company: searchCompany, compare: searchCompare, stack: searchStack } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -175,15 +1054,18 @@ function Index() {
     searchStack ? "developers" : "rankings",
   );
   const [rankingsView, setRankingsView] = useState<RankingsView>("cohorts");
-  const [stackAddSignal, setStackAddSignal] = useState<
-    { domain: string; nonce: number } | undefined
-  >(undefined);
+  const [stackDraft, setStackDraft] = useState<string | undefined>(searchStack);
+  const [stackRevision, setStackRevision] = useState(0);
   const monetizationEnabled = isMonetizationEnabled(import.meta.env["VITE_ENABLE_MONETIZATION"]);
   const [boardIndustry, setBoardIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedIndustry, setFeedIndustry] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [boardSelection, setBoardSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
   const [feedSelection, setFeedSelection] = useState<IndustryFilter>(ALL_INDUSTRIES);
-  const [recentSearches, setRecentSearches] = useState<RecentSearch[]>([]);
+  const recentSearches = useSyncExternalStore(
+    subscribeRecentSearches,
+    getRecentSearchesSnapshot,
+    getRecentSearchesServerSnapshot,
+  );
   const [boardPending, transitionBoard] = useTransition();
   const [feedPending, transitionFeed] = useTransition();
   const queryClient = useQueryClient();
@@ -205,10 +1087,6 @@ function Index() {
   );
 
   useEffect(() => {
-    setRecentSearches(readRecentSearches());
-  }, []);
-
-  useEffect(() => {
     const applyHash = () => {
       const parsed = workspaceForHash(window.location.hash);
       if (!parsed) return;
@@ -224,25 +1102,8 @@ function Index() {
     (next: HomeWorkspace, subView?: RankingsView, scrollToTabs = false) => {
       setWorkspace(next);
       if (subView) setRankingsView(subView);
-      if (typeof window !== "undefined") {
-        const targetHash =
-          next === "rankings" && subView === "board" ? "#board" : WORKSPACE_HASHES[next];
-        if (window.location.hash !== targetHash) {
-          window.history.replaceState(
-            null,
-            "",
-            `${window.location.pathname}${window.location.search}${targetHash}`,
-          );
-        }
-      }
-      if (scrollToTabs) {
-        window.requestAnimationFrame(() => {
-          document.getElementById("workspace-tabs")?.scrollIntoView({
-            behavior: "smooth",
-            block: "start",
-          });
-        });
-      }
+      updateWorkspaceHash(next, subView);
+      if (scrollToTabs) scrollToWorkspaceTabs();
     },
     [],
   );
@@ -253,12 +1114,7 @@ function Index() {
   );
 
   const refreshBoard = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
-    void queryClient.invalidateQueries({ queryKey: ["vulnerability-feed"] });
-    void queryClient.invalidateQueries({ queryKey: ["fortune500"] });
-    void queryClient.invalidateQueries({ queryKey: ["cohorts"] });
-    void queryClient.invalidateQueries({ queryKey: ["history-composite"] });
-    void queryClient.invalidateQueries({ queryKey: ["history-movers"] });
+    invalidateAllBoards(queryClient);
   }, [queryClient]);
 
   const syncSearchParams = useCallback(
@@ -288,65 +1144,32 @@ function Index() {
     };
   }, [maintain, refreshBoard]);
 
+  const onPrimarySuccess = (data: LookupResponse, refreshAfter: boolean) => {
+    if (!data.ok) return;
+    loadedDomainRef.current = data.result.company.domain;
+    recordCompanyLookup(queryClient, data.result);
+    if (refreshAfter) refreshBoard();
+    const compareDomain = compareOpen ? (loadedCompareRef.current ?? undefined) : undefined;
+    syncSearchParams(data.result.company.domain, compareDomain);
+  };
+
   const m = useMutation({
     mutationFn: ({ q, refreshStale }: { q: string; refreshStale?: boolean }) =>
       lookup({ data: { query: q, ...(refreshStale ? { refreshStale: true } : {}) } }),
-    onSuccess: (data) => {
-      if (!data.ok) return;
-      loadedDomainRef.current = data.result.company.domain;
-      setRecentSearches(
-        recordRecentSearch({
-          domain: data.result.company.domain,
-          name: data.result.company.name,
-          score: data.result.score,
-          incomplete: data.result.incomplete,
-        }),
-      );
-      void refreshBoard();
-      syncSearchParams(data.result.company.domain, compareOpen ? loadedCompareRef.current ?? undefined : undefined);
-    },
+    onSuccess: (data) => onPrimarySuccess(data, true),
   });
 
   const cached = useMutation({
     mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
-    onSuccess: (data) => {
-      if (!data.ok) return;
-      loadedDomainRef.current = data.result.company.domain;
-      setRecentSearches(
-        recordRecentSearch({
-          domain: data.result.company.domain,
-          name: data.result.company.name,
-          score: data.result.score,
-          incomplete: data.result.incomplete,
-        }),
-      );
-      syncSearchParams(data.result.company.domain, compareOpen ? loadedCompareRef.current ?? undefined : undefined);
-    },
-  });
-
-  const compareLive = useMutation({
-    mutationFn: (q: string) => lookup({ data: { query: q } }),
-    onSuccess: (data) => {
-      if (!data.ok) return;
-      loadedCompareRef.current = data.result.company.domain;
-      void refreshBoard();
-      syncSearchParams(loadedDomainRef.current ?? searchCompany, data.result.company.domain);
-    },
-  });
-
-  const compareCached = useMutation({
-    mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
-    onSuccess: (data) => {
-      if (!data.ok) return;
-      loadedCompareRef.current = data.result.company.domain;
-      syncSearchParams(loadedDomainRef.current ?? searchCompany, data.result.company.domain);
-    },
+    onSuccess: (data) => onPrimarySuccess(data, false),
   });
 
   const deepScanPreview = useMutation({
     mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
     onSuccess: (data) => {
-      if (data.ok) setDeepScanTarget(data.result);
+      if (!data.ok) return;
+      queryClient.setQueryData(["company-lookup", data.result.company.domain], data.result);
+      setDeepScanTarget(data.result);
     },
   });
 
@@ -358,16 +1181,6 @@ function Index() {
     resetLookup();
     triggerCached(searchCompany);
   }, [searchCompany, resetLookup, triggerCached]);
-
-  const triggerCompareCached = compareCached.mutate;
-  const resetCompareLive = compareLive.reset;
-  useEffect(() => {
-    if (!searchCompare || searchCompare === loadedCompareRef.current) return;
-    loadedCompareRef.current = searchCompare;
-    setCompareOpen(true);
-    resetCompareLive();
-    triggerCompareCached(searchCompare);
-  }, [searchCompare, resetCompareLive, triggerCompareCached]);
 
   const busy = m.isPending || cached.isPending;
 
@@ -399,78 +1212,12 @@ function Index() {
     setCompareOpen(false);
     m.reset();
     cached.reset();
-    compareLive.reset();
-    compareCached.reset();
     syncSearchParams();
   };
 
-  const toggleCompare = () => {
-    const next = !compareOpen;
-    setCompareOpen(next);
-    if (!next) {
-      loadedCompareRef.current = null;
-      compareLive.reset();
-      compareCached.reset();
-      syncSearchParams(loadedDomainRef.current ?? searchCompany);
-    }
-  };
-
-  const swapComparison = () => {
-    const first = res?.ok ? res.result.company.domain : null;
-    const second = compareRes?.ok ? compareRes.result.company.domain : null;
-    if (!first || !second) return;
-    loadedDomainRef.current = second;
-    loadedCompareRef.current = first;
-    m.reset();
-    compareLive.reset();
-    cached.mutate(second);
-    compareCached.mutate(first);
-    syncSearchParams(second, first);
-  };
-
   const res = cached.data ?? m.data;
-  const compareRes = compareCached.data ?? compareLive.data;
-  const compareBusy = compareCached.isPending || compareLive.isPending;
-  const compareError = compareLive.isError || compareCached.isError
-    ? "Couldn't load comparison target. Please try again."
-    : compareRes && !compareRes.ok
-      ? compareRes.message
-      : null;
-  const showingReport = Boolean(res?.ok && !busy && !(compareOpen && compareRes?.ok));
-  const lookupErrorMessage =
-    !busy && (m.isError || cached.isError)
-      ? "Something went wrong reaching the server. Please try again."
-      : res && !res.ok && !busy
-        ? res.message
-        : null;
-  const drawerOpen = Boolean((busy || lookupErrorMessage || res?.ok) && !deepScanTarget);
-
-  const drawerTitle = busy
-    ? `Looking up ${pendingLabel ?? "company"}`
-    : lookupErrorMessage
-      ? "Report unavailable"
-      : res?.ok && compareOpen
-        ? `Compare ${res.result.company.name}`
-        : res?.ok
-          ? `${res.result.company.name} report`
-          : "Company report";
-
-  const drawerDescription = busy
-    ? "Fetching public security signals and computing Boomer Index score."
-    : lookupErrorMessage
-      ? "We could not load a security scorecard for that query."
-      : res?.ok && compareOpen
-        ? `Side-by-side security scorecard comparison starting with ${res.result.company.name}.`
-        : res?.ok
-          ? `Boomer Index scorecard and sourced evidence for ${res.result.company.domain}.`
-          : "Boomer Index company scorecard.";
-
-  const workspaceLabels: Record<HomeWorkspace, string> = {
-    rankings: "Rankings",
-    radar: "Daily Hacks",
-    "supply-chain": "Blast Radius",
-    developers: "API & Stack Audit",
-  };
+  const activeResult = res?.ok ? res.result : undefined;
+  const lookupErrorMessage = getLookupErrorMessage(busy, m.isError || cached.isError, res);
 
   return (
     <div id="top" className="min-h-screen flex flex-col">
@@ -488,295 +1235,85 @@ function Index() {
         recentSearches={recentSearches}
         onSelectCached={openCached}
         onLookup={(domain) => lookupCompany(domain)}
-        canCompare={Boolean(res?.ok)}
-        onStartCompare={() => {
-          setCompareOpen(true);
+        canCompare={Boolean(activeResult)}
+        onStartCompare={() => setCompareOpen(true)}
+      />
+
+      <HomeMainContent
+        feed={feed}
+        board={board}
+        cohorts={cohorts}
+        fortune500={fortune500}
+        totalScoredCompanies={totalScoredCompanies}
+        query={query}
+        busy={busy}
+        pendingLive={m.isPending}
+        searchIndex={searchIndex}
+        recentSearches={recentSearches}
+        searchInputRef={searchInputRef}
+        workspace={workspace}
+        rankingsView={rankingsView}
+        boardSelection={boardSelection}
+        boardPending={boardPending}
+        boardIndustry={boardIndustry}
+        feedSelection={feedSelection}
+        feedPending={feedPending}
+        activeResult={activeResult}
+        stackDraft={stackDraft}
+        stackRevision={stackRevision}
+        monetizationEnabled={monetizationEnabled}
+        deepScanPreviewPending={deepScanPreview.isPending}
+        onQueryChange={setQuery}
+        onSubmitQuery={lookupCompany}
+        onSelectCached={openCached}
+        onSelectWorkspace={selectWorkspace}
+        onBoardIndustryChange={(value) => {
+          setBoardSelection(value);
+          transitionBoard(() => setBoardIndustry(value));
+        }}
+        onFeedIndustryChange={(value) => {
+          setFeedSelection(value);
+          transitionFeed(() => setFeedIndustry(value));
+        }}
+        onPreviewDossier={(domain) => {
+          if (activeResult) setDeepScanTarget(activeResult);
+          else if (domain) deepScanPreview.mutate(domain);
         }}
       />
 
-      <main className="relative flex-1 mx-auto w-full max-w-5xl px-4 pt-3 pb-14 sm:px-6 sm:pt-5 sm:pb-20">
-        <div className="paper-frontpage relative rounded-2xl px-5 py-5 sm:px-8 sm:py-7">
-          <header className="text-center">
-            <div className="inline-flex items-center justify-center gap-3 sm:gap-4">
-              <span className="shrink-0" aria-hidden="true">
-                <img
-                  src="/brand-mark-light.png"
-                  alt=""
-                  width={56}
-                  height={56}
-                  loading="eager"
-                  decoding="async"
-                  className="size-12 object-contain select-none drop-shadow-[0_4px_12px_oklch(0.15_0.015_260/0.14)] dark:hidden sm:size-14"
-                />
-                <img
-                  src="/brand-mark-dark.png"
-                  alt=""
-                  width={56}
-                  height={56}
-                  loading="eager"
-                  decoding="async"
-                  className="hidden size-12 object-contain select-none drop-shadow-[0_6px_14px_oklch(0_0_0/0.5)] dark:block sm:size-14"
-                />
-              </span>
-              <h1 className="font-display text-3xl leading-none font-bold tracking-[-0.03em] text-foreground sm:text-5xl">
-                Boomer <span className="text-ember">Index</span>
-              </h1>
-            </div>
-            <p className="mx-auto mt-2.5 max-w-lg font-sans text-sm text-muted-foreground sm:text-base">
-              How cooked is their stack? Public signals, real sources.
-            </p>
-
-            <div className="mt-3.5 inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-border/80 bg-muted/50 px-3 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
-              <span>{feed.lastUpdatedAt ? displayDate(feed.lastUpdatedAt) : "Live edition"}</span>
-              <span aria-hidden="true" className="text-border">·</span>
-              <span>{totalScoredCompanies} scored companies</span>
-              <span aria-hidden="true" className="text-border">·</span>
-              <a
-                href="#methodology"
-                className="text-foreground transition hover:text-ember"
-              >
-                {PUBLIC_SOURCE_COUNT} verified public sources · 0 questionnaires
-              </a>
-            </div>
-          </header>
-
-          <div className="mx-auto mt-5 max-w-3xl">
-            <CompanySearch
-              query={query}
-              onQueryChange={setQuery}
-              onSubmitQuery={lookupCompany}
-              onSelectCached={openCached}
-              busy={busy}
-              pendingLive={m.isPending}
-              searchIndex={searchIndex}
-              recentSearches={recentSearches}
-              onClearRecent={() => {
-                clearRecentSearches();
-                setRecentSearches([]);
-              }}
-              inputRef={searchInputRef}
-            />
-          </div>
-
-          <div className="mx-auto mt-4 max-w-2xl">
-            <CookedScale />
-          </div>
-        </div>
-
-        <DailyHacksBanner
-          items={feed.items}
-          hacksLast7d={feed.stats?.hacksLast7d ?? 0}
-          onSelect={openCached}
-          onLookup={(domain) => lookupCompany(domain)}
-          loading={busy}
-          onViewRadar={() => selectWorkspace("radar", undefined, true)}
-        />
-
-        {/* Anchor for "scroll to workspace"; the sticky top nav is the switcher. */}
-        <div id="workspace-tabs" aria-hidden="true" className="scroll-mt-24" />
-
-        <section id="workspace-panel" aria-label={workspaceLabels[workspace]} className="mt-1">
-          {workspace === "rankings" && (
-            <>
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <div
-                  role="group"
-                  aria-label="Rankings view"
-                  className="inline-flex items-center rounded-xl border border-border/80 bg-muted/60 p-1"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={rankingsView === "cohorts"}
-                    onClick={() => selectWorkspace("rankings", "cohorts")}
-                    className={`inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
-                      rankingsView === "cohorts"
-                        ? "paper-btn text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    By Cohort
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={rankingsView === "board"}
-                    onClick={() => selectWorkspace("rankings", "board")}
-                    className={`inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
-                      rankingsView === "board"
-                        ? "paper-btn text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    All Companies ({totalScoredCompanies})
-                  </button>
-                </div>
-              </div>
-
-              {rankingsView === "cohorts" ? (
-                <CohortRankings
-                  aiLabs={cohorts.aiLabs}
-                  yc={cohorts.yc}
-                  fortune500={fortune500}
-                  fortune500Summary={<SecuritySummaryCard />}
-                  onSelect={openCached}
-                  onLookup={lookupCompany}
-                  loading={busy}
-                  embedded
-                />
-              ) : (
-                <>
-                  <UnifiedLeaderboard
-                    board={board}
-                    industry={boardSelection}
-                    pending={boardPending}
-                    filtered={boardIndustry !== ALL_INDUSTRIES}
-                    onIndustryChange={(value) => {
-                      setBoardSelection(value);
-                      transitionBoard(() => setBoardIndustry(value));
-                    }}
-                    onSelect={openCached}
-                    loading={busy}
-                    embedded
-                  />
-                  <CompositeHistory />
-                  <BiggestMovers onSelect={openCached} loading={busy} />
-                  <MethodologyChangelog />
-                </>
-              )}
-            </>
-          )}
-
-          {workspace === "radar" && (
-            <DailyHacksFeed
-              items={feed.items}
-              stats={feed.stats}
-              lastUpdatedAt={feed.lastUpdatedAt}
-              onSelect={openCached}
-              onLookup={lookupCompany}
-              loading={busy || feedPending}
-              industry={feedSelection}
-              filterPending={feedPending}
-              industries={availableIndustries([...board.industries, ...feed.industries])}
-              onIndustryChange={(value) => {
-                setFeedSelection(value);
-                transitionFeed(() => setFeedIndustry(value));
-              }}
-              embedded
-            />
-          )}
-
-          {workspace === "supply-chain" && (
-            <SupplyChainRadar onSelect={openCached} loading={busy} />
-          )}
-
-          {workspace === "developers" && (
-            <DeveloperEcosystemSection
-              activeDomain={res?.ok ? res.result.company.domain : undefined}
-              initialStackDomains={searchStack}
-              addedDomain={stackAddSignal}
-              onSelect={openCached}
-              onLookup={lookupCompany}
-              loading={busy}
-            />
-          )}
-        </section>
-
-        {monetizationEnabled && (
-          <DeepResearchSection
-            activeCompanyName={res?.ok ? res.result.company.name : undefined}
-            activeDomain={res?.ok ? res.result.company.domain : undefined}
-            sampleDomain={board.mostCooked[0]?.domain ?? board.recent[0]?.domain}
-            previewLoading={deepScanPreview.isPending}
-            onPreviewDossier={(domain) => {
-              if (res?.ok) {
-                setDeepScanTarget(res.result);
-                return;
-              }
-              if (domain) deepScanPreview.mutate(domain);
-            }}
-          />
-        )}
-
-        <HowWeScore />
-        <FeedbackForm />
-      </main>
-
-      <Sheet
-        open={drawerOpen}
-        onOpenChange={(open) => {
-          if (!open) clearResult();
+      <HomeReportSheet
+        res={res}
+        busy={busy}
+        pendingLive={m.isPending}
+        pendingLabel={pendingLabel}
+        lookupErrorMessage={lookupErrorMessage}
+        searchCompany={searchCompany}
+        searchCompare={searchCompare}
+        compareOpen={compareOpen}
+        deepScanOpen={deepScanTarget !== null}
+        loadedCompareRef={loadedCompareRef}
+        loadedDomainRef={loadedDomainRef}
+        searchIndex={searchIndex}
+        onClear={clearResult}
+        onSetCompareOpen={setCompareOpen}
+        onSyncSearchParams={syncSearchParams}
+        onRefreshBoard={refreshBoard}
+        onSelect={openCached}
+        onAddToStack={(domain) => {
+          setStackDraft((prev) => appendDomainToStack(prev, domain));
+          setStackRevision((rev) => rev + 1);
+          clearResult();
+          selectWorkspace("developers", undefined, true);
         }}
-      >
-        <SheetContent
-          side="right"
-          hideClose={showingReport}
-          className="w-full overflow-y-auto overscroll-contain p-4 sm:max-w-2xl sm:p-6 lg:max-w-3xl"
-        >
-          <SheetTitle className="sr-only">{drawerTitle}</SheetTitle>
-          <SheetDescription className="sr-only">{drawerDescription}</SheetDescription>
-          {busy && (
-            <div className="pt-8">
-              <LookupProgress
-                mode={m.isPending ? "fresh" : "cached"}
-                label={m.isPending ? pendingLabel : undefined}
-              />
-            </div>
-          )}
-          {lookupErrorMessage && (
-            <div className="pt-8">
-              <ErrorBox message={lookupErrorMessage} />
-            </div>
-          )}
-          {res && res.ok && !busy && compareOpen && (
-            <div className="mb-6 pt-6">
-              <CompareView
-                primary={res.result}
-                secondary={compareRes?.ok ? compareRes.result : null}
-                loadingSecondary={compareBusy}
-                errorSecondary={compareError}
-                searchIndex={searchIndex}
-                onPickCandidate={({ domain, hasLookup }) => {
-                  loadedCompareRef.current = domain;
-                  compareLive.reset();
-                  compareCached.reset();
-                  if (hasLookup) compareCached.mutate(domain);
-                  else compareLive.mutate(domain);
-                }}
-                onSubmitQuery={(q) => {
-                  compareCached.reset();
-                  compareLive.mutate(q);
-                }}
-                onSwap={swapComparison}
-                onClearSecondary={() => {
-                  loadedCompareRef.current = null;
-                  compareLive.reset();
-                  compareCached.reset();
-                  syncSearchParams(res.result.company.domain);
-                }}
-                onCloseCompare={toggleCompare}
-              />
-            </div>
-          )}
-          {showingReport && res?.ok && (
-            <ResultView
-              key={res.result.company.domain}
-              r={res.result}
-              onSelect={openCached}
-              loading={busy}
-              onClear={clearResult}
-              onCompare={toggleCompare}
-              onAddToStack={(domain) => {
-                setStackAddSignal((prev) => ({ domain, nonce: (prev?.nonce ?? 0) + 1 }));
-                clearResult();
-                selectWorkspace("developers", undefined, true);
-              }}
-              onRefreshStale={(domain) => lookupCompany(domain, { refreshStale: true })}
-              onOpenDeepScan={(result) => setDeepScanTarget(result)}
-              comparing={compareOpen}
-              inDrawer
-            />
-          )}
-        </SheetContent>
-      </Sheet>
+        onRefreshStale={(domain) => lookupCompany(domain, { refreshStale: true })}
+        onOpenDeepScan={(result) => setDeepScanTarget(result)}
+        onSwapPrimary={(second, first) => {
+          loadedDomainRef.current = second;
+          m.reset();
+          cached.mutate(second);
+          syncSearchParams(second, first);
+        }}
+      />
 
       <DeepScanModal
         result={deepScanTarget}
@@ -788,94 +1325,7 @@ function Index() {
       />
 
       <BackToTop bottomDockVisible={false} />
-
-      <footer className="border-t border-border bg-card/75 px-5 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground md:pb-8">
-        <div className="mx-auto max-w-4xl space-y-3">
-          <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-medium sm:gap-x-5">
-            <a
-              href="#rankings"
-              onClick={(event) => {
-                event.preventDefault();
-                selectWorkspace("rankings", "cohorts", true);
-              }}
-              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
-            >
-              Cohort rankings
-            </a>
-            <a
-              href="#board"
-              onClick={(event) => {
-                event.preventDefault();
-                selectWorkspace("rankings", "board", true);
-              }}
-              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
-            >
-              All companies
-            </a>
-            <a
-              href="#feed"
-              onClick={(event) => {
-                event.preventDefault();
-                selectWorkspace("radar", undefined, true);
-              }}
-              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
-            >
-              Daily hacks
-            </a>
-            <a
-              href="#supply-chain"
-              onClick={(event) => {
-                event.preventDefault();
-                selectWorkspace("supply-chain", undefined, true);
-              }}
-              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
-            >
-              Blast radius
-            </a>
-            <a
-              href="#developers"
-              onClick={(event) => {
-                event.preventDefault();
-                selectWorkspace("developers", undefined, true);
-              }}
-              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
-            >
-              API &amp; tools
-            </a>
-            {monetizationEnabled && (
-              <a href="#deep-research" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Deep Research</a>
-            )}
-            <a href="#methodology" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">How we score</a>
-            <a href="/compare" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">Compare</a>
-            <a href="/docs" className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground">API Docs</a>
-            <a
-              href="https://github.com/steventt07/boomer-index"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
-            >
-              Open source on GitHub
-            </a>
-            <a
-              href="https://x.com/BoomerIndex"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
-            >
-              @BoomerIndex
-            </a>
-          </nav>
-          <p className="font-mono text-[11px] text-muted-foreground/90">
-            Data sources: SEC EDGAR · HIBP · CISA KEV · Cloudflare Zero Wire · cve.now · NVD · CVE.org · OSV · Disclose.io · FedRAMP · APIs.guru · MCP Registry · Is Agentic · Manufact
-          </p>
-          <p className="text-xs">
-            Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.{" "}
-            <Badge variant="outline" size="xs" className="ml-1 bg-background font-mono">
-              {CURRENT_METHOD_VERSION}
-            </Badge>
-          </p>
-        </div>
-      </footer>
+      <HomeFooter monetizationEnabled={monetizationEnabled} onSelectWorkspace={selectWorkspace} />
     </div>
   );
 }
@@ -978,6 +1428,100 @@ function CookedScale({ score }: { score?: number | null }) {
   );
 }
 
+type SummaryData = SecuritySummaryState["summary"];
+type RefreshSummaryResult = Awaited<ReturnType<typeof refreshSecuritySummary>>;
+
+function SecuritySummaryStatus({
+  isPending,
+  isError,
+  mutationPending,
+  mutationData,
+  mutationError,
+  data,
+}: {
+  isPending: boolean;
+  isError: boolean;
+  mutationPending: boolean;
+  mutationData: RefreshSummaryResult | undefined;
+  mutationError: boolean;
+  data: SecuritySummaryState | undefined;
+}) {
+  return (
+    <>
+      {isPending && <p className="mt-4 text-sm text-muted-foreground">Loading…</p>}
+      {isError && (
+        <p className="mt-4 text-sm text-muted-foreground">The summary isn't available right now.</p>
+      )}
+      {mutationPending && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          Reading every sourced signal… this takes up to a minute.
+        </p>
+      )}
+      {mutationData && !mutationData.ok && (
+        <p className="mt-4 text-sm text-destructive">{mutationData.message}</p>
+      )}
+      {mutationError && (
+        <p className="mt-4 text-sm text-destructive">
+          Something went wrong reaching the server. Please try again.
+        </p>
+      )}
+      {data && data.companyCount === 0 && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          No scored Fortune 500 company has sourced security signals yet. Check back as scores
+          land.
+        </p>
+      )}
+      {data && data.companyCount > 0 && !data.summary && !mutationPending && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          No summary yet for the {data.companyCount} scored companies.
+        </p>
+      )}
+    </>
+  );
+}
+
+function SecuritySummaryBody({
+  summary,
+  stale,
+}: {
+  summary: NonNullable<SummaryData>;
+  stale: boolean;
+}) {
+  const date = displayDate(summary.generatedAt);
+  return (
+    <div className="mt-4">
+      <p className="font-medium">{summary.headline}</p>
+      <ul className="mt-3 space-y-3">
+        {summary.themes.map((theme) => (
+          <li key={theme.title} className="paper-clipping rounded-xs p-3.5">
+            <p className="font-display font-bold text-foreground">{theme.title}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{theme.summary}</p>
+            <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+              {theme.sources.map((url) => (
+                <li key={url}>
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
+                  >
+                    {hostLabel(url)} <ExternalLink className="size-3" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Covers {summary.companyCount} companies and {summary.signalCount} sourced signals · written{" "}
+        {date}
+        {stale ? " · newer scores have landed since" : ""}. AI-written; check the sources.
+      </p>
+    </div>
+  );
+}
+
 function SecuritySummaryCard() {
   const qc = useQueryClient();
   const fetchSummary = useServerFn(getSecuritySummary);
@@ -993,99 +1537,52 @@ function SecuritySummaryCard() {
     },
   });
   const summary = data?.summary ?? null;
-  const date = summary ? displayDate(summary.generatedAt) : null;
+  const showAction = Boolean(data && data.companyCount > 0 && (data.stale || !summary));
 
   return (
-    <section
-      className="mt-5"
-      aria-labelledby="f500-summary-title"
-      aria-busy={m.isPending}
-    >
+    <section className="mt-5" aria-labelledby="f500-summary-title" aria-busy={m.isPending}>
       <Frame>
         <FramePanel className="paper-sheet p-5 sm:p-6">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-        <div className="min-w-0">
-          <h3 id="f500-summary-title" className="flex items-center gap-2 font-display text-xl font-bold tracking-[-0.015em]">
-            <Sparkles className="size-4 shrink-0 text-ember" aria-hidden="true" /> What the security
-            signals say
-          </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            AI summary of the sourced security signals across scored Fortune 500 companies. Every
-            point links its sources.
-          </p>
-        </div>
-        {data && data.companyCount > 0 && (data.stale || !summary) && (
-          <button
-            type="button"
-            onClick={() => m.mutate()}
-            disabled={m.isPending}
-            className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-3 py-2.5 text-sm font-semibold transition disabled:opacity-50 sm:w-auto sm:py-2"
-          >
-            {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-            {summary ? "Update summary" : "Summarize"}
-          </button>
-        )}
-      </div>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+            <div className="min-w-0">
+              <h3
+                id="f500-summary-title"
+                className="flex items-center gap-2 font-display text-xl font-bold tracking-[-0.015em]"
+              >
+                <Sparkles className="size-4 shrink-0 text-ember" aria-hidden="true" /> What the
+                security signals say
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                AI summary of the sourced security signals across scored Fortune 500 companies.
+                Every point links its sources.
+              </p>
+            </div>
+            {showAction && (
+              <button
+                type="button"
+                onClick={() => m.mutate()}
+                disabled={m.isPending}
+                className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-3 py-2.5 text-sm font-semibold transition disabled:opacity-50 sm:w-auto sm:py-2"
+              >
+                {m.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
+                {summary ? "Update summary" : "Summarize"}
+              </button>
+            )}
+          </div>
 
-      {isPending && <p className="mt-4 text-sm text-muted-foreground">Loading…</p>}
-      {isError && (
-        <p className="mt-4 text-sm text-muted-foreground">The summary isn't available right now.</p>
-      )}
-      {m.isPending && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Reading every sourced signal… this takes up to a minute.
-        </p>
-      )}
-      {m.data && !m.data.ok && <p className="mt-4 text-sm text-destructive">{m.data.message}</p>}
-      {m.isError && (
-        <p className="mt-4 text-sm text-destructive">
-          Something went wrong reaching the server. Please try again.
-        </p>
-      )}
-      {data && data.companyCount === 0 && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          No scored Fortune 500 company has sourced security signals yet. Check back as scores
-          land.
-        </p>
-      )}
-      {data && data.companyCount > 0 && !summary && !m.isPending && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          No summary yet for the {data.companyCount} scored companies.
-        </p>
-      )}
-
-      {summary && (
-        <div className="mt-4">
-          <p className="font-medium">{summary.headline}</p>
-          <ul className="mt-3 space-y-3">
-            {summary.themes.map((theme) => (
-              <li key={theme.title} className="paper-clipping rounded-xs p-3.5">
-                <p className="font-display font-bold text-foreground">{theme.title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{theme.summary}</p>
-                <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-                  {theme.sources.map((url) => (
-                    <li key={url}>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
-                      >
-                        {hostLabel(url)} <ExternalLink className="size-3" aria-hidden="true" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Covers {summary.companyCount} companies and {summary.signalCount} sourced signals ·
-            written {date}
-            {data?.stale ? " · newer scores have landed since" : ""}. AI-written; check the sources.
-          </p>
-        </div>
-      )}
+          <SecuritySummaryStatus
+            isPending={isPending}
+            isError={isError}
+            mutationPending={m.isPending}
+            mutationData={m.data}
+            mutationError={m.isError}
+            data={data}
+          />
+          {summary && <SecuritySummaryBody summary={summary} stale={Boolean(data?.stale)} />}
         </FramePanel>
       </Frame>
     </section>
@@ -1215,12 +1712,12 @@ function HowWeScore() {
             <h3 className="font-display text-base font-bold text-foreground">
               Verified Public Signal Catalog ({PUBLIC_SOURCE_COUNT} sources)
             </h3>
-            <a
-              href="/docs"
+            <Link
+              to="/docs"
               className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-ember hover:underline"
             >
               Explore live public APIs &amp; OpenAPI spec →
-            </a>
+            </Link>
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {PUBLIC_SIGNAL_CATEGORIES.map((cat) => {
@@ -1268,18 +1765,28 @@ function FeedbackForm() {
   const send = useServerFn(sendFeedback);
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
-  const m = useMutation({
-    mutationFn: send,
-    onSuccess: (r) => {
+  const [pending, setPending] = useState(false);
+  const [sendResult, setSendResult] = useState<{ ok: boolean; message?: string } | null>(null);
+  const [sendError, setSendError] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setSendError(false);
+    setSendResult(null);
+    try {
+      const r = await send({ data: { message, email } });
+      setSendResult(r);
       if (r.ok) {
         setMessage("");
         setEmail("");
       }
-    },
-  });
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    m.mutate({ data: { message, email } });
+    } catch {
+      setSendError(true);
+    } finally {
+      setPending(false);
+    }
   };
   return (
     <section
@@ -1294,7 +1801,7 @@ function FeedbackForm() {
       <p className="mt-1 text-sm text-muted-foreground">
         Ideas, bugs, wrong data — tell us and we'll cook up a fix.
       </p>
-      <form onSubmit={submit} className="mt-4 space-y-3">
+      <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-3">
         <label className="block text-sm font-medium">
           Your feedback
           <textarea
@@ -1319,22 +1826,22 @@ function FeedbackForm() {
         </label>
         <button
           type="submit"
-          disabled={m.isPending}
+          disabled={pending}
           className="paper-btn-ink inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 sm:w-auto"
         >
-          {m.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Send feedback
+          {pending && <Loader2 className="h-4 w-4 animate-spin" />}Send feedback
         </button>
-        {m.data?.ok && (
+        {sendResult?.ok && (
           <Alert variant="success" role="status">
             <AlertDescription>Thanks — got it! 🙌</AlertDescription>
           </Alert>
         )}
-        {m.data && !m.data.ok && (
+        {sendResult && !sendResult.ok && (
           <Alert variant="destructive">
-            <AlertDescription className="text-cooked">{m.data.message}</AlertDescription>
+            <AlertDescription className="text-cooked">{sendResult.message}</AlertDescription>
           </Alert>
         )}
-        {m.isError && (
+        {sendError && (
           <Alert variant="destructive">
             <AlertDescription className="text-cooked">
               Couldn't send that. Please try again.

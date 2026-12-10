@@ -1,5 +1,5 @@
 import { Compass, GitCompareArrows, History, Monitor, Moon, Sparkles, Sun } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import {
   Command,
@@ -49,20 +49,25 @@ export function CommandPalette({
 }) {
   const [input, setInput] = useState("");
 
-  useEffect(() => {
-    if (!open) setInput("");
-  }, [open]);
+  const handleOpenChange = (next: boolean) => {
+    if (!next) setInput("");
+    onOpenChange(next);
+  };
+
+  const handleShortcut = useEffectEvent(() => {
+    handleOpenChange(!open);
+  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        onOpenChange(!open);
+        handleShortcut();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onOpenChange]);
+  }, []);
 
   const companies = useMemo(
     () =>
@@ -75,19 +80,19 @@ export function CommandPalette({
   const trimmed = input.trim();
 
   const pickCompany = (item: SearchCandidate) => {
-    onOpenChange(false);
+    handleOpenChange(false);
     if (item.hasLookup) onSelectCached(item.domain);
     else onLookup(item.domain);
   };
 
   const jumpTo = (hash: string) => {
-    onOpenChange(false);
+    handleOpenChange(false);
     const el = document.querySelector(hash);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="top-3 translate-y-0 overflow-hidden bg-popover p-0 text-popover-foreground sm:top-[50%] sm:-translate-y-1/2">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">
@@ -117,7 +122,7 @@ export function CommandPalette({
                     key={`recent-${item.domain}`}
                     value={`recent ${item.name} ${item.domain}`}
                     onSelect={() => {
-                      onOpenChange(false);
+                      handleOpenChange(false);
                       onSelectCached(item.domain);
                     }}
                     className="flex cursor-pointer items-center justify-between gap-3"
@@ -192,7 +197,7 @@ export function CommandPalette({
                 <CommandItem
                   value={`live-lookup-${trimmed}`}
                   onSelect={() => {
-                    onOpenChange(false);
+                    handleOpenChange(false);
                     onLookup(trimmed);
                   }}
                   className="cursor-pointer"
@@ -212,7 +217,7 @@ export function CommandPalette({
                 <CommandItem
                   value="compare-companies"
                   onSelect={() => {
-                    onOpenChange(false);
+                    handleOpenChange(false);
                     onStartCompare();
                   }}
                   className="cursor-pointer"
@@ -241,7 +246,7 @@ export function CommandPalette({
                 value="theme-light"
                 onSelect={() => {
                   setThemeMode("light");
-                  onOpenChange(false);
+                  handleOpenChange(false);
                 }}
                 className="cursor-pointer"
               >
@@ -252,7 +257,7 @@ export function CommandPalette({
                 value="theme-dark"
                 onSelect={() => {
                   setThemeMode("dark");
-                  onOpenChange(false);
+                  handleOpenChange(false);
                 }}
                 className="cursor-pointer"
               >
@@ -263,7 +268,7 @@ export function CommandPalette({
                 value="theme-system"
                 onSelect={() => {
                   setThemeMode("system");
-                  onOpenChange(false);
+                  handleOpenChange(false);
                 }}
                 className="cursor-pointer"
               >

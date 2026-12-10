@@ -80,6 +80,14 @@ const JSON_FORMAT = {
   },
 };
 
+function parseJsonRecord(text: string): Record<string, unknown> | null {
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 export async function post(
   path: string,
   key: string,
@@ -94,14 +102,12 @@ export async function post(
     body: JSON.stringify(body),
     signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
   });
-  const text = await res.text();
-  let json: unknown = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    /* non-JSON */
+  if (!res.ok) {
+    const errorText = await res.text();
+    return { status: res.status, ok: false, json: parseJsonRecord(errorText) };
   }
-  return { status: res.status, ok: res.ok, json: json as Record<string, unknown> | null };
+  const text = await res.text();
+  return { status: res.status, ok: true, json: parseJsonRecord(text) };
 }
 
 const researchTask = (title: string, domain: string) =>
@@ -198,18 +204,24 @@ export async function pickBrandLogo(
   logos: readonly BrandLogoCandidate[] | null | undefined,
   excludeUrls?: ReadonlySet<string>,
 ): Promise<string | null> {
-  const ranked = rankBrandLogos(logos, excludeUrls);
+  const candidates = rankBrandLogos(logos, excludeUrls)
+    .slice(0, 4)
+    .filter((candidate): candidate is BrandLogoCandidate & { url: string } => Boolean(candidate.url));
+  const checks = await Promise.all(
+    candidates.map((candidate) =>
+      /\.svg(?:$|\?)/i.test(candidate.url)
+        ? inspectRemoteSvgLogo(candidate.url)
+        : Promise.resolve({ ok: true as const }),
+    ),
+  );
   let whiteFallback: string | null = null;
-  for (const candidate of ranked.slice(0, 4)) {
-    const url = candidate.url;
-    if (!url) continue;
-    if (/\.svg(?:$|\?)/i.test(url)) {
-      const check = await inspectRemoteSvgLogo(url);
-      if (!check.ok) continue;
-      if (check.whiteOnly) {
-        if (!whiteFallback) whiteFallback = url;
-        continue;
-      }
+  for (let i = 0; i < candidates.length; i++) {
+    const url = candidates[i]!.url;
+    const check = checks[i]!;
+    if (!check.ok) continue;
+    if ("whiteOnly" in check && check.whiteOnly) {
+      if (!whiteFallback) whiteFallback = url;
+      continue;
     }
     return url;
   }

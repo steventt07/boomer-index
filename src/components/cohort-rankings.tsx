@@ -130,6 +130,276 @@ function StatusFilterGroup({
   );
 }
 
+function CohortFilterToolbar<TSort extends string>({
+  filterId,
+  filterLabel,
+  placeholder,
+  search,
+  onSearchChange,
+  statusFilter,
+  onStatusChange,
+  statusAriaLabel,
+  sort,
+  sortOptions,
+  sortAriaLabel,
+  onSortChange,
+  showExport,
+  exportAriaLabel,
+  onExportCsv,
+}: {
+  filterId: string;
+  filterLabel: string;
+  placeholder: string;
+  search: string;
+  onSearchChange: (next: string) => void;
+  statusFilter: StatusFilter;
+  onStatusChange: (next: StatusFilter) => void;
+  statusAriaLabel: string;
+  sort: TSort;
+  sortOptions: ReadonlyArray<{ value: TSort; label: string }>;
+  sortAriaLabel: string;
+  onSortChange: (next: TSort) => void;
+  showExport: boolean;
+  exportAriaLabel: string;
+  onExportCsv: () => void;
+}) {
+  return (
+    <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="relative w-full sm:min-w-[200px] sm:flex-1">
+        <label htmlFor={filterId} className="sr-only">
+          {filterLabel}
+        </label>
+        <input
+          id={filterId}
+          type="search"
+          inputMode="search"
+          enterKeyHint="search"
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder={placeholder}
+          className="paper-well h-11 w-full rounded-sm pl-3 pr-10 text-base outline-hidden focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:text-sm"
+        />
+        {search.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onSearchChange("")}
+            aria-label="Clear filter"
+            className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+        <StatusFilterGroup value={statusFilter} onChange={onStatusChange} label={statusAriaLabel} />
+        <div
+          className="paper-well grid w-full grid-cols-3 gap-1 rounded-sm p-1 sm:flex sm:w-auto sm:shrink-0"
+          role="group"
+          aria-label={sortAriaLabel}
+        >
+          {sortOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={sort === option.value}
+              onClick={() => onSortChange(option.value)}
+              className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
+                sort === option.value
+                  ? "paper-btn font-semibold text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {showExport && (
+          <button
+            type="button"
+            onClick={onExportCsv}
+            aria-label={exportAriaLabel}
+            className="paper-btn inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            Export CSV
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function rowStatusLabel(status: string, score: number | null): string {
+  if (status === "scored" && score !== null) return `Score ${score}, ${cookedLevel(score).name}`;
+  if (status === "incomplete") return "Incomplete";
+  if (status === "queued") return "Queued for scoring";
+  return "Pending live lookup";
+}
+
+function rowStatusDetail(status: string, score: number | null) {
+  if (status === "scored" && score !== null) return <LevelLabel level={cookedLevel(score)} />;
+  if (status === "incomplete") return "Not enough public security data";
+  if (status === "queued") return "Queued for auto-scoring";
+  if (status === "failed") return "Needs retry";
+  return "Click to run live lookup";
+}
+
+function RowScorePill({ status, score }: { status: string; score: number | null }) {
+  if (status === "scored" && score !== null) {
+    return (
+      <span className="font-mono text-lg font-semibold tabular-nums" style={{ color: heat(score) }}>
+        {score}
+      </span>
+    );
+  }
+  if (status === "incomplete") {
+    return (
+      <Badge variant="secondary" size="sm" radius="full" className="text-muted-foreground">
+        Incomplete
+      </Badge>
+    );
+  }
+  return (
+    <Badge
+      variant="outline"
+      size="xs"
+      radius="full"
+      className="bg-background font-medium text-muted-foreground"
+    >
+      <Search className="size-2.5" aria-hidden="true" />
+      Lookup
+    </Badge>
+  );
+}
+
+function CohortRowItem({
+  row,
+  displayPos,
+  onSelect,
+  onLookup,
+  loading,
+}: {
+  row: CohortRow;
+  displayPos: number;
+  onSelect: (domain: string) => void;
+  onLookup: (domain: string) => void;
+  loading: boolean;
+}) {
+  const date = row.scoredAt ? displayDate(row.scoredAt) : null;
+  const hasSaved = row.status === "scored" || row.status === "incomplete";
+  const label = rowStatusLabel(row.status, row.score);
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
+        aria-label={`${row.company} (${row.meta}), #${displayPos}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+      >
+        <span className="flex items-center gap-3">
+          <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+            #{displayPos}
+          </span>
+          <CompanyLogo src={row.logo} name={row.name} size="md" />
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="break-words font-semibold leading-tight sm:truncate">
+                {row.name}
+              </span>
+              <Badge variant="secondary" size="xs" className="font-mono text-muted-foreground">
+                {row.meta}
+              </Badge>
+            </span>
+            <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
+              {row.domain}
+            </span>
+          </span>
+          <RowScorePill status={row.status} score={row.score} />
+        </span>
+        <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>{rowStatusDetail(row.status, row.score)}</span>
+          {date && <time dateTime={row.scoredAt!}>{date}</time>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function Fortune500RowItem({
+  row,
+  onSelect,
+  onLookup,
+  loading,
+}: {
+  row: Fortune500Row;
+  onSelect: (domain: string) => void;
+  onLookup: (domain: string) => void;
+  loading: boolean;
+}) {
+  const date = row.scoredAt ? displayDate(row.scoredAt) : null;
+  const hasSaved = row.status === "scored" || row.status === "incomplete";
+  const label = rowStatusLabel(row.status, row.score);
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
+        aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+      >
+        <span className="flex items-center gap-3">
+          <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+            #{row.rank}
+          </span>
+          <CompanyLogo src={row.logo} name={row.name} size="md" />
+          <span className="min-w-0 flex-1">
+            <span className="block break-words font-semibold leading-tight sm:truncate">
+              {row.name}
+            </span>
+            <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
+              {row.domain}
+            </span>
+          </span>
+          <RowScorePill status={row.status} score={row.score} />
+        </span>
+        <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>{rowStatusDetail(row.status, row.score)}</span>
+          {date && <time dateTime={row.scoredAt!}>{date}</time>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function computeCohortState(
+  rows: readonly CohortRow[],
+  statusFilter: StatusFilter,
+  activeBand: number | null,
+  search: string,
+  sort: CohortSort,
+  expanded: boolean,
+) {
+  const scoredAll = rows.filter((row) => row.status === "scored" || row.status === "incomplete");
+  const unscoredAll = rows.filter((row) => row.status !== "scored" && row.status !== "incomplete");
+  const basePool =
+    statusFilter === "scored" ? scoredAll : statusFilter === "unscored" ? unscoredAll : [...rows];
+  const bandFiltered =
+    activeBand !== null
+      ? basePool.filter((row) => matchesCookedBand(row.score, activeBand))
+      : basePool;
+  const filteredMain = filterAndSortCohort(bandFiltered, search, sort);
+  const filteredUnscored = filterAndSortCohort(unscoredAll, search, "featured");
+  const isFiltering = search.trim().length > 0 || activeBand !== null;
+  const visible = expanded || isFiltering ? filteredMain : filteredMain.slice(0, 20);
+  const quickLookup =
+    statusFilter === "scored" && activeBand === null
+      ? (isFiltering ? filteredUnscored : unscoredAll).slice(0, 12)
+      : [];
+  return { basePool, filteredMain, isFiltering, visible, quickLookup };
+}
+
 function CohortPanel({
   data,
   onSelect,
@@ -147,12 +417,6 @@ function CohortPanel({
   const [activeBand, setActiveBand] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
 
-  const scoredAll = data.rows.filter(
-    (row) => row.status === "scored" || row.status === "incomplete",
-  );
-  const unscoredAll = data.rows.filter(
-    (row) => row.status !== "scored" && row.status !== "incomplete",
-  );
   const scoredScores = useMemo(
     () =>
       data.rows
@@ -160,30 +424,20 @@ function CohortPanel({
         .map((row) => row.score),
     [data.rows],
   );
-
-  const basePool =
-    statusFilter === "scored" ? scoredAll : statusFilter === "unscored" ? unscoredAll : data.rows;
-  const bandFiltered =
-    activeBand !== null
-      ? basePool.filter((row) => matchesCookedBand(row.score, activeBand))
-      : basePool;
-  const filteredMain = filterAndSortCohort(bandFiltered, search, sort);
-  const filteredUnscored = filterAndSortCohort(unscoredAll, search, "featured");
-  const isFiltering = search.trim().length > 0 || activeBand !== null;
-  const visible = expanded || isFiltering ? filteredMain : filteredMain.slice(0, 20);
-  const quickLookup =
-    statusFilter === "scored" && activeBand === null
-      ? isFiltering
-        ? filteredUnscored.slice(0, 12)
-        : unscoredAll.slice(0, 12)
-      : [];
+  const { basePool, filteredMain, isFiltering, visible, quickLookup } = computeCohortState(
+    data.rows,
+    statusFilter,
+    activeBand,
+    search,
+    sort,
+    expanded,
+  );
 
   const sortOptions: Array<{ value: CohortSort; label: string }> = [
     { value: "freshest", label: "Freshest" },
     { value: "cooked", label: "Most cooked" },
     { value: "featured", label: "Featured" },
   ];
-  const filterId = `${data.key}-filter`;
 
   const exportCsv = () => {
     const csv = buildRowsCsv(
@@ -219,80 +473,31 @@ function CohortPanel({
         }}
       />
 
-      <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative w-full sm:min-w-[200px] sm:flex-1">
-          <label htmlFor={filterId} className="sr-only">
-            Filter {data.title}
-          </label>
-          <input
-            id={filterId}
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              data.key === "yc"
-                ? "Filter YC by name, domain, batch (e.g. W20), or #rank…"
-                : "Filter AI labs by name, domain, category, or #rank…"
-            }
-            className="paper-well h-11 w-full rounded-sm pl-3 pr-10 text-base outline-hidden focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:text-sm"
-          />
-          {search.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              aria-label="Clear filter"
-              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-          <StatusFilterGroup
-            value={statusFilter}
-            onChange={(next) => {
-              setStatusFilter(next);
-              if (next === "unscored") setActiveBand(null);
-              setExpanded(false);
-            }}
-            label={`Filter ${data.title} status`}
-          />
-          <div
-            className="paper-well grid w-full grid-cols-3 gap-1 rounded-sm p-1 sm:flex sm:w-auto sm:shrink-0"
-            role="group"
-            aria-label={`Sort ${data.title}`}
-          >
-            {sortOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={sort === option.value}
-                onClick={() => setSort(option.value)}
-                className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
-                  sort === option.value
-                    ? "paper-btn font-semibold text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          {filteredMain.length > 0 && (
-            <button
-              type="button"
-              onClick={exportCsv}
-              aria-label={`Export ${data.title} CSV`}
-              className="paper-btn inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              Export CSV
-            </button>
-          )}
-        </div>
-      </div>
+      <CohortFilterToolbar
+        filterId={`${data.key}-filter`}
+        filterLabel={`Filter ${data.title}`}
+        placeholder={
+          data.key === "yc"
+            ? "Filter YC by name, domain, batch (e.g. W20), or #rank…"
+            : "Filter AI labs by name, domain, category, or #rank…"
+        }
+        search={search}
+        onSearchChange={setSearch}
+        statusFilter={statusFilter}
+        onStatusChange={(next) => {
+          setStatusFilter(next);
+          if (next === "unscored") setActiveBand(null);
+          setExpanded(false);
+        }}
+        statusAriaLabel={`Filter ${data.title} status`}
+        sort={sort}
+        sortOptions={sortOptions}
+        sortAriaLabel={`Sort ${data.title}`}
+        onSortChange={setSort}
+        showExport={filteredMain.length > 0}
+        exportAriaLabel={`Export ${data.title} CSV`}
+        onExportCsv={exportCsv}
+      />
 
       {basePool.length === 0 ? (
         <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
@@ -375,98 +580,39 @@ function CohortPanel({
   );
 }
 
-function CohortRowItem({
-  row,
-  displayPos,
-  onSelect,
-  onLookup,
-  loading,
-}: {
-  row: CohortRow;
-  displayPos: number;
-  onSelect: (domain: string) => void;
-  onLookup: (domain: string) => void;
-  loading: boolean;
-}) {
-  const date = row.scoredAt ? displayDate(row.scoredAt) : null;
-  const hasSaved = row.status === "scored" || row.status === "incomplete";
-  const label =
-    row.status === "scored"
-      ? `Score ${row.score}, ${cookedLevel(row.score!).name}`
-      : row.status === "incomplete"
-        ? "Incomplete"
-        : row.status === "queued"
-          ? "Queued for scoring"
-          : "Pending live lookup";
-  return (
-    <li>
-      <button
-        type="button"
-        disabled={loading}
-        onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${row.company} (${row.meta}), #${displayPos}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
-        className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
-      >
-        <span className="flex items-center gap-3">
-          <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-            #{displayPos}
-          </span>
-          <CompanyLogo src={row.logo} name={row.name} size="md" />
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-1.5">
-              <span className="break-words font-semibold leading-tight sm:truncate">
-                {row.name}
-              </span>
-              <Badge variant="secondary" size="xs" className="font-mono text-muted-foreground">
-                {row.meta}
-              </Badge>
-            </span>
-            <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
-              {row.domain}
-            </span>
-          </span>
-          {row.status === "scored" ? (
-            <span
-              className="font-mono text-lg font-semibold tabular-nums"
-              style={{ color: heat(row.score!) }}
-            >
-              {row.score}
-            </span>
-          ) : row.status === "incomplete" ? (
-            <Badge variant="secondary" size="sm" radius="full" className="text-muted-foreground">
-              Incomplete
-            </Badge>
-          ) : (
-            <Badge
-              variant="outline"
-              size="xs"
-              radius="full"
-              className="bg-background font-medium text-muted-foreground"
-            >
-              <Search className="size-2.5" aria-hidden="true" />
-              Lookup
-            </Badge>
-          )}
-        </span>
-        <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>
-            {row.status === "scored" ? (
-              <LevelLabel level={cookedLevel(row.score!)} />
-            ) : row.status === "incomplete" ? (
-              "Not enough public security data"
-            ) : row.status === "queued" ? (
-              "Queued for auto-scoring"
-            ) : row.status === "failed" ? (
-              "Needs retry"
-            ) : (
-              "Click to run live lookup"
-            )}
-          </span>
-          {date && <time dateTime={row.scoredAt!}>{date}</time>}
-        </span>
-      </button>
-    </li>
+function computeFortune500State(
+  fullRows: readonly Fortune500Row[],
+  statusFilter: StatusFilter,
+  activeBand: number | null,
+  search: string,
+  sort: Fortune500Sort,
+  expanded: boolean,
+) {
+  const scoredAll = fullRows.filter(
+    (row) => row.status === "scored" || row.status === "incomplete",
   );
+  const unscoredAll = fullRows.filter(
+    (row) => row.status !== "scored" && row.status !== "incomplete",
+  );
+  const basePool =
+    statusFilter === "scored"
+      ? scoredAll
+      : statusFilter === "unscored"
+        ? unscoredAll
+        : [...fullRows];
+  const bandFiltered =
+    activeBand !== null
+      ? basePool.filter((row) => matchesCookedBand(row.score, activeBand))
+      : basePool;
+  const filtered = filterAndSortFortune500(bandFiltered, search, sort);
+  const filteredUnscored = filterAndSortFortune500(unscoredAll, search, "rank");
+  const isFiltering = search.trim().length > 0 || activeBand !== null;
+  const visible = expanded || isFiltering ? filtered : filtered.slice(0, 20);
+  const quickLookup =
+    statusFilter === "scored" && activeBand === null && search.trim().length > 0
+      ? filteredUnscored.slice(0, 8)
+      : [];
+  return { basePool, filtered, isFiltering, visible, quickLookup };
 }
 
 function Fortune500Panel({
@@ -514,26 +660,14 @@ function Fortune500Panel({
     );
   }, [data.rows, data.maxRank]);
 
-  const scoredAll = fullRows.filter(
-    (row) => row.status === "scored" || row.status === "incomplete",
+  const { basePool, filtered, isFiltering, visible, quickLookup } = computeFortune500State(
+    fullRows,
+    statusFilter,
+    activeBand,
+    search,
+    sort,
+    expanded,
   );
-  const unscoredAll = fullRows.filter(
-    (row) => row.status !== "scored" && row.status !== "incomplete",
-  );
-  const basePool =
-    statusFilter === "scored" ? scoredAll : statusFilter === "unscored" ? unscoredAll : fullRows;
-  const bandFiltered =
-    activeBand !== null
-      ? basePool.filter((row) => matchesCookedBand(row.score, activeBand))
-      : basePool;
-  const filtered = filterAndSortFortune500(bandFiltered, search, sort);
-  const filteredUnscored = filterAndSortFortune500(unscoredAll, search, "rank");
-  const isFiltering = search.trim().length > 0 || activeBand !== null;
-  const visible = expanded || isFiltering ? filtered : filtered.slice(0, 20);
-  const quickLookup =
-    statusFilter === "scored" && activeBand === null && search.trim().length > 0
-      ? filteredUnscored.slice(0, 8)
-      : [];
 
   const sortOptions: Array<{ value: Fortune500Sort; label: string }> = [
     { value: "rank", label: "Rank" },
@@ -581,76 +715,27 @@ function Fortune500Panel({
 
       {summaryCard}
 
-      <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative w-full sm:min-w-[200px] sm:flex-1">
-          <label htmlFor="f500-filter" className="sr-only">
-            Filter Fortune 500 companies
-          </label>
-          <input
-            id="f500-filter"
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter Fortune 500 by name, domain, or #rank…"
-            className="paper-well h-11 w-full rounded-sm pl-3 pr-10 text-base outline-hidden focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:text-sm"
-          />
-          {search.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              aria-label="Clear filter"
-              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-          <StatusFilterGroup
-            value={statusFilter}
-            onChange={(next) => {
-              setStatusFilter(next);
-              if (next === "unscored") setActiveBand(null);
-              setExpanded(false);
-            }}
-            label="Filter Fortune 500 status"
-          />
-          <div
-            className="paper-well grid w-full grid-cols-3 gap-1 rounded-sm p-1 sm:flex sm:w-auto sm:shrink-0"
-            role="group"
-            aria-label="Sort Fortune 500"
-          >
-            {sortOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={sort === option.value}
-                onClick={() => setSort(option.value)}
-                className={`min-h-10 rounded-xs px-2.5 py-1.5 text-xs font-medium transition sm:min-h-9 ${
-                  sort === option.value
-                    ? "paper-btn font-semibold text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          {filtered.length > 0 && (
-            <button
-              type="button"
-              onClick={exportCsv}
-              aria-label="Export Fortune 500 CSV"
-              className="paper-btn inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:w-auto"
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              Export CSV
-            </button>
-          )}
-        </div>
-      </div>
+      <CohortFilterToolbar
+        filterId="f500-filter"
+        filterLabel="Filter Fortune 500 companies"
+        placeholder="Filter Fortune 500 by name, domain, or #rank…"
+        search={search}
+        onSearchChange={setSearch}
+        statusFilter={statusFilter}
+        onStatusChange={(next) => {
+          setStatusFilter(next);
+          if (next === "unscored") setActiveBand(null);
+          setExpanded(false);
+        }}
+        statusAriaLabel="Filter Fortune 500 status"
+        sort={sort}
+        sortOptions={sortOptions}
+        sortAriaLabel="Sort Fortune 500"
+        onSortChange={setSort}
+        showExport={filtered.length > 0}
+        exportAriaLabel="Export Fortune 500 CSV"
+        onExportCsv={exportCsv}
+      />
 
       {basePool.length === 0 ? (
         <div className="paper-sheet mt-5 rounded-sm border-dashed p-6 text-center text-sm text-muted-foreground">
@@ -725,89 +810,6 @@ function Fortune500Panel({
         </div>
       )}
     </div>
-  );
-}
-
-function Fortune500RowItem({
-  row,
-  onSelect,
-  onLookup,
-  loading,
-}: {
-  row: Fortune500Row;
-  onSelect: (domain: string) => void;
-  onLookup: (domain: string) => void;
-  loading: boolean;
-}) {
-  const date = row.scoredAt ? displayDate(row.scoredAt) : null;
-  const hasSaved = row.status === "scored" || row.status === "incomplete";
-  const label =
-    row.status === "scored"
-      ? `Score ${row.score}, ${cookedLevel(row.score!).name}`
-      : row.status === "incomplete"
-        ? "Incomplete"
-        : "Pending live lookup";
-  return (
-    <li>
-      <button
-        type="button"
-        disabled={loading}
-        onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
-        className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
-      >
-        <span className="flex items-center gap-3">
-          <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-            #{row.rank}
-          </span>
-          <CompanyLogo src={row.logo} name={row.name} size="md" />
-          <span className="min-w-0 flex-1">
-            <span className="block break-words font-semibold leading-tight sm:truncate">
-              {row.name}
-            </span>
-            <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
-              {row.domain}
-            </span>
-          </span>
-          {row.status === "scored" ? (
-            <span
-              className="font-mono text-lg font-semibold tabular-nums"
-              style={{ color: heat(row.score!) }}
-            >
-              {row.score}
-            </span>
-          ) : row.status === "incomplete" ? (
-            <Badge variant="secondary" size="sm" radius="full" className="text-muted-foreground">
-              Incomplete
-            </Badge>
-          ) : (
-            <Badge
-              variant="outline"
-              size="xs"
-              radius="full"
-              className="bg-background font-medium text-muted-foreground"
-            >
-              <Search className="size-2.5" aria-hidden="true" />
-              Lookup
-            </Badge>
-          )}
-        </span>
-        <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>
-            {row.status === "scored" ? (
-              <LevelLabel level={cookedLevel(row.score!)} />
-            ) : row.status === "incomplete" ? (
-              "Not enough public security data"
-            ) : row.status === "queued" ? (
-              "Queued for auto-scoring"
-            ) : (
-              "Click to run live lookup"
-            )}
-          </span>
-          {date && <time dateTime={row.scoredAt!}>{date}</time>}
-        </span>
-      </button>
-    </li>
   );
 }
 

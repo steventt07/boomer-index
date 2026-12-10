@@ -202,15 +202,11 @@ export function HistoryLineChart({
                     cy={dot.y}
                     r={isActive ? 5 : 3.5}
                     fill="currentColor"
-                    tabIndex={0}
-                    aria-label={`${displayDate(dot.date)}: score ${dot.score}`}
                     onMouseEnter={() => setActiveDate(dot.date)}
                     onMouseLeave={() =>
                       setActiveDate((current) => (current === dot.date ? null : current))
                     }
-                    onFocus={() => setActiveDate(dot.date)}
-                    onBlur={() => setActiveDate((current) => (current === dot.date ? null : current))}
-                    className={`${chart.colorClass} cursor-pointer focus:outline-none`}
+                    className={`${chart.colorClass} cursor-pointer`}
                   >
                     <title>
                       {displayDate(dot.date)}: {dot.score}
@@ -220,6 +216,24 @@ export function HistoryLineChart({
               );
             })}
           </svg>
+          {chart.dots.length > 0 && (
+            <input
+              type="range"
+              aria-label="Inspect score history points"
+              min={0}
+              max={chart.dots.length - 1}
+              value={Math.max(
+                0,
+                chart.dots.findIndex((dot) => dot.date === (activeDot?.date ?? chart.latest.date)),
+              )}
+              onChange={(event) => {
+                const dot = chart.dots[Number(event.target.value)];
+                if (dot) setActiveDate(dot.date);
+              }}
+              onBlur={() => setActiveDate(null)}
+              className="sr-only"
+            />
+          )}
           <div
             aria-hidden="true"
             className="mt-1 flex justify-between gap-3 font-mono text-[10px] text-muted-foreground"

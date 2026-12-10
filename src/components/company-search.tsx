@@ -19,6 +19,203 @@ import {
   type SearchCandidate,
 } from "@/lib/search-suggestions";
 
+function SearchSuggestionScore({ item }: { item: SearchCandidate }) {
+  if (item.hasLookup && !item.incomplete && item.score !== null) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
+        <LevelArtwork level={cookedLevel(item.score)} size="xs" className="[&_img]:size-4" />
+        <span style={{ color: heat(item.score) }}>{item.score}</span>
+        <span className="text-[10px] font-normal text-muted-foreground">Instant</span>
+      </span>
+    );
+  }
+  if (item.hasLookup) {
+    return (
+      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        Saved · Incomplete
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+      <Sparkles className="size-2.5 text-ember" aria-hidden="true" />
+      Live ~30s
+    </span>
+  );
+}
+
+function SearchSuggestionsDropdown({
+  listboxId,
+  suggestions,
+  activeIdx,
+  onHoverIdx,
+  onChoose,
+}: {
+  listboxId: string;
+  suggestions: readonly SearchCandidate[];
+  activeIdx: number;
+  onHoverIdx: (idx: number) => void;
+  onChoose: (item: SearchCandidate) => void;
+}) {
+  return (
+    <div className="paper-sheet absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 overflow-hidden rounded-xl bg-popover shadow-xl">
+      <ul
+        id={listboxId}
+        role="listbox"
+        aria-label="Matching companies"
+        className="max-h-[min(22rem,48dvh)] divide-y divide-border/60 overflow-y-auto overscroll-contain p-1.5"
+      >
+        {suggestions.map((item, idx) => {
+          const active = idx === activeIdx;
+          return (
+            <li
+              key={item.domain}
+              id={`${listboxId}-option-${idx}`}
+              role="option"
+              aria-selected={active}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                onChoose(item);
+              }}
+              onMouseEnter={() => onHoverIdx(idx)}
+              className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
+                active ? "bg-muted text-foreground" : "hover:bg-muted/70"
+              }`}
+            >
+              <CompanyLogo src={item.logo} name={item.name} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate text-sm font-semibold text-foreground">
+                    {item.name}
+                  </span>
+                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                    {item.tag}
+                  </span>
+                </span>
+                <span className="block truncate font-mono text-xs text-muted-foreground">
+                  {item.domain}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <SearchSuggestionScore item={item} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div
+        aria-hidden="true"
+        className="hidden items-center justify-between border-t border-border/70 bg-muted/40 px-3 py-1.5 font-mono text-[10px] text-muted-foreground sm:flex"
+      >
+        <span>↑↓ navigate · ↵ open · Esc close</span>
+        <span>
+          {suggestions.length} match{suggestions.length === 1 ? "" : "es"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function QuickTryRow({
+  quickTry,
+  busy,
+  onChoose,
+}: {
+  quickTry: readonly SearchCandidate[];
+  busy: boolean;
+  onChoose: (item: SearchCandidate) => void;
+}) {
+  if (quickTry.length === 0) return null;
+  return (
+    <div className="no-scrollbar mt-3 flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 text-xs sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
+      <span className="mr-1 shrink-0 text-muted-foreground">Try:</span>
+      {quickTry.map((item) => {
+        const scored = item.hasLookup && !item.incomplete && item.score !== null;
+        return (
+          <button
+            key={item.domain}
+            type="button"
+            disabled={busy}
+            onClick={() => onChoose(item)}
+            className="paper-btn inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-medium text-foreground transition disabled:opacity-50"
+          >
+            <span className="font-mono text-[11px]">{item.domain}</span>
+            {scored && (
+              <span
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums"
+                style={{ color: heat(item.score!) }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full"
+                  style={{ backgroundColor: heat(item.score!) }}
+                />
+                {item.score}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function RecentSearchesRow({
+  recentSearches,
+  busy,
+  onQueryChange,
+  onSelectCached,
+  onClearRecent,
+}: {
+  recentSearches: readonly RecentSearch[];
+  busy: boolean;
+  onQueryChange: (value: string) => void;
+  onSelectCached: (domain: string) => void;
+  onClearRecent?: (() => void) | undefined;
+}) {
+  if (recentSearches.length === 0) return null;
+  return (
+    <div className="no-scrollbar mt-2.5 flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 text-xs sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
+      <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground">
+        <History className="size-3" aria-hidden="true" />
+        <span>Recent:</span>
+      </span>
+      {recentSearches.map((item) => (
+        <button
+          key={item.domain}
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            onQueryChange(item.domain);
+            onSelectCached(item.domain);
+          }}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-1 text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
+        >
+          <span className="font-mono text-[11px]">{item.domain}</span>
+          {!item.incomplete && item.score !== null && (
+            <span
+              className="font-mono text-[11px] font-semibold tabular-nums"
+              style={{ color: heat(item.score) }}
+            >
+              {item.score}
+            </span>
+          )}
+        </button>
+      ))}
+      {onClearRecent && (
+        <button
+          type="button"
+          onClick={onClearRecent}
+          aria-label="Clear recent searches"
+          className="inline-flex min-h-9 shrink-0 items-center px-2 py-1 text-[11px] text-muted-foreground transition hover:text-foreground"
+        >
+          Clear
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function CompanySearch({
   query,
   onQueryChange,
@@ -43,7 +240,11 @@ export function CompanySearch({
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   const [focused, setFocused] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(-1);
+  const [selection, setSelection] = useState<{ query: string; index: number }>({
+    query: "",
+    index: -1,
+  });
+  const activeIdx = selection.query === query ? selection.index : -1;
   const containerRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
 
@@ -53,10 +254,6 @@ export function CompanySearch({
   );
   const quickTry = useMemo(() => pickQuickTryCompanies(searchIndex, 4), [searchIndex]);
   const showDropdown = focused && !busy && query.trim().length > 0 && suggestions.length > 0;
-
-  useEffect(() => {
-    setActiveIdx(-1);
-  }, [query]);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -70,13 +267,10 @@ export function CompanySearch({
 
   const choose = (item: SearchCandidate) => {
     setFocused(false);
-    setActiveIdx(-1);
+    setSelection({ query: item.domain, index: -1 });
     onQueryChange(item.domain);
-    if (item.hasLookup) {
-      onSelectCached(item.domain);
-    } else {
-      onSubmitQuery(item.domain);
-    }
+    if (item.hasLookup) onSelectCached(item.domain);
+    else onSubmitQuery(item.domain);
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -90,14 +284,20 @@ export function CompanySearch({
     if (!showDropdown) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIdx((idx) => (idx + 1 >= suggestions.length ? 0 : idx + 1));
+      setSelection((prev) => {
+        const cur = prev.query === query ? prev.index : -1;
+        return { query, index: cur + 1 >= suggestions.length ? 0 : cur + 1 };
+      });
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIdx((idx) => (idx <= 0 ? suggestions.length - 1 : idx - 1));
+      setSelection((prev) => {
+        const cur = prev.query === query ? prev.index : -1;
+        return { query, index: cur <= 0 ? suggestions.length - 1 : cur - 1 };
+      });
     } else if (event.key === "Escape") {
       event.preventDefault();
       setFocused(false);
-      setActiveIdx(-1);
+      setSelection({ query, index: -1 });
     } else if (event.key === "Enter" && activeIdx >= 0 && suggestions[activeIdx]) {
       event.preventDefault();
       choose(suggestions[activeIdx]!);
@@ -168,82 +368,13 @@ export function CompanySearch({
           )}
 
           {showDropdown && (
-            <div className="paper-sheet absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 overflow-hidden rounded-xl bg-popover shadow-xl">
-              <ul
-                id={listboxId}
-                role="listbox"
-                aria-label="Matching companies"
-                className="max-h-[min(22rem,48dvh)] divide-y divide-border/60 overflow-y-auto overscroll-contain p-1.5"
-              >
-                {suggestions.map((item, idx) => {
-                  const active = idx === activeIdx;
-                  return (
-                    <li
-                      key={item.domain}
-                      id={`${listboxId}-option-${idx}`}
-                      role="option"
-                      aria-selected={active}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        choose(item);
-                      }}
-                      onMouseEnter={() => setActiveIdx(idx)}
-                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition ${
-                        active ? "bg-muted text-foreground" : "hover:bg-muted/70"
-                      }`}
-                    >
-                      <CompanyLogo src={item.logo} name={item.name} size="sm" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-foreground">
-                            {item.name}
-                          </span>
-                          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                            {item.tag}
-                          </span>
-                        </span>
-                        <span className="block truncate font-mono text-xs text-muted-foreground">
-                          {item.domain}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right">
-                        {item.hasLookup && !item.incomplete && item.score !== null ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
-                            <LevelArtwork
-                              level={cookedLevel(item.score)}
-                              size="xs"
-                              className="[&_img]:size-4"
-                            />
-                            <span style={{ color: heat(item.score) }}>{item.score}</span>
-                            <span className="text-[10px] font-normal text-muted-foreground">
-                              Instant
-                            </span>
-                          </span>
-                        ) : item.hasLookup ? (
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                            Saved · Incomplete
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-                            <Sparkles className="size-2.5 text-ember" aria-hidden="true" />
-                            Live ~30s
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div
-                aria-hidden="true"
-                className="hidden items-center justify-between border-t border-border/70 bg-muted/40 px-3 py-1.5 font-mono text-[10px] text-muted-foreground sm:flex"
-              >
-                <span>↑↓ navigate · ↵ open · Esc close</span>
-                <span>
-                  {suggestions.length} match{suggestions.length === 1 ? "" : "es"}
-                </span>
-              </div>
-            </div>
+            <SearchSuggestionsDropdown
+              listboxId={listboxId}
+              suggestions={suggestions}
+              activeIdx={activeIdx}
+              onHoverIdx={(idx) => setSelection({ query, index: idx })}
+              onChoose={choose}
+            />
           )}
         </div>
 
@@ -261,78 +392,14 @@ export function CompanySearch({
         </button>
       </form>
 
-      {quickTry.length > 0 && (
-        <div className="no-scrollbar mt-3 flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 text-xs sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
-          <span className="mr-1 shrink-0 text-muted-foreground">Try:</span>
-          {quickTry.map((item) => {
-            const scored = item.hasLookup && !item.incomplete && item.score !== null;
-            return (
-              <button
-                key={item.domain}
-                type="button"
-                disabled={busy}
-                onClick={() => choose(item)}
-                className="paper-btn inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-medium text-foreground transition disabled:opacity-50"
-              >
-                <span className="font-mono text-[11px]">{item.domain}</span>
-                {scored && (
-                  <span
-                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums"
-                    style={{ color: heat(item.score!) }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full"
-                      style={{ backgroundColor: heat(item.score!) }}
-                    />
-                    {item.score}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {recentSearches.length > 0 && (
-        <div className="no-scrollbar mt-2.5 flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 text-xs sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
-          <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground">
-            <History className="size-3" aria-hidden="true" />
-            <span>Recent:</span>
-          </span>
-          {recentSearches.map((item) => (
-            <button
-              key={item.domain}
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                onQueryChange(item.domain);
-                onSelectCached(item.domain);
-              }}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-1 text-foreground transition hover:border-foreground/35 hover:bg-muted disabled:opacity-50"
-            >
-              <span className="font-mono text-[11px]">{item.domain}</span>
-              {!item.incomplete && item.score !== null && (
-                <span
-                  className="font-mono text-[11px] font-semibold tabular-nums"
-                  style={{ color: heat(item.score) }}
-                >
-                  {item.score}
-                </span>
-              )}
-            </button>
-          ))}
-          {onClearRecent && (
-            <button
-              type="button"
-              onClick={onClearRecent}
-              aria-label="Clear recent searches"
-              className="inline-flex min-h-9 shrink-0 items-center px-2 py-1 text-[11px] text-muted-foreground transition hover:text-foreground"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      )}
+      <QuickTryRow quickTry={quickTry} busy={busy} onChoose={choose} />
+      <RecentSearchesRow
+        recentSearches={recentSearches}
+        busy={busy}
+        onQueryChange={onQueryChange}
+        onSelectCached={onSelectCached}
+        onClearRecent={onClearRecent}
+      />
     </div>
   );
 }

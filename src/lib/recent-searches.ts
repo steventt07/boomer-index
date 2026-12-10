@@ -1,6 +1,7 @@
 // Browser-safe recent-search history persisted in localStorage. SSR returns [].
 const STORAGE_KEY = "boomer-index-recent-v1";
 const MAX_RECENT = 5;
+const EMPTY_RECENT: RecentSearch[] = [];
 
 export type RecentSearch = {
   domain: string;
@@ -8,6 +9,16 @@ export type RecentSearch = {
   score: number | null;
   incomplete: boolean;
 };
+
+let cachedRaw: string | null = null;
+let cachedSnapshot: RecentSearch[] = EMPTY_RECENT;
+const listeners = new Set<() => void>();
+
+function notifyListeners(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
 
 function storage(): Storage | null {
   try {
@@ -43,6 +54,49 @@ export function readRecentSearches(): RecentSearch[] {
   }
 }
 
+export function getRecentSearchesSnapshot(): RecentSearch[] {
+  const store = storage();
+  if (!store) return EMPTY_RECENT;
+  try {
+    const raw = store.getItem(STORAGE_KEY);
+    if (!raw) {
+      cachedRaw = null;
+      cachedSnapshot = EMPTY_RECENT;
+      return EMPTY_RECENT;
+    }
+    if (raw === cachedRaw) {
+      return cachedSnapshot;
+    }
+    cachedRaw = raw;
+    cachedSnapshot = readRecentSearches();
+    return cachedSnapshot;
+  } catch {
+    return EMPTY_RECENT;
+  }
+}
+
+export function getRecentSearchesServerSnapshot(): RecentSearch[] {
+  return EMPTY_RECENT;
+}
+
+export function subscribeRecentSearches(onStoreChange: () => void): () => void {
+  listeners.add(onStoreChange);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === STORAGE_KEY) {
+      onStoreChange();
+    }
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", onStorage);
+  }
+  return () => {
+    listeners.delete(onStoreChange);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", onStorage);
+    }
+  };
+}
+
 export function recordRecentSearch(entry: RecentSearch): RecentSearch[] {
   const cleanDomain = entry.domain.trim().toLowerCase();
   if (!cleanDomain) return readRecentSearches();
@@ -59,20 +113,28 @@ export function recordRecentSearch(entry: RecentSearch): RecentSearch[] {
   const store = storage();
   if (store) {
     try {
-      store.setItem(STORAGE_KEY, JSON.stringify(next));
+      const serialized = JSON.stringify(next);
+      store.setItem(STORAGE_KEY, serialized);
+      cachedRaw = serialized;
+      cachedSnapshot = next;
     } catch {
       /* ignore storage quota / privacy errors */
     }
   }
+  notifyListeners();
   return next;
 }
 
 export function clearRecentSearches(): void {
   const store = storage();
-  if (!store) return;
-  try {
-    store.removeItem(STORAGE_KEY);
-  } catch {
-    /* ignore */
+  if (store) {
+    try {
+      store.removeItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
   }
+  cachedRaw = null;
+  cachedSnapshot = EMPTY_RECENT;
+  notifyListeners();
 }

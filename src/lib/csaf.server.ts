@@ -165,15 +165,18 @@ async function readCsaf(domain: string, now: number): Promise<CsafResult | null>
   if (!found) return null;
   const { url: providerUrl, provider } = found;
 
-  let entries: CsafIndexEntry[] = [];
-  for (const feed of provider.rolieFeeds) {
-    entries = entries.concat(parseRolieEntries(await getJson(feed, deadline, 12_000), feed));
-  }
-  for (const dir of provider.directories) {
-    if (entries.length >= CSAF_MAX_ADVISORIES) break;
-    const csv = (await getText(`${dir}changes.csv`, deadline, 12_000)) ?? (await getText(`${dir}index.txt`, deadline, 12_000));
-    if (csv) entries = entries.concat(latestIndexEntries(parseIndexEntries(csv, dir)));
-  }
+  const [rolieLists, dirLists] = await Promise.all([
+    mapLimit(provider.rolieFeeds, 4, async (feed) =>
+      parseRolieEntries(await getJson(feed, deadline, 12_000), feed),
+    ),
+    mapLimit(provider.directories, 4, async (dir) => {
+      const csv =
+        (await getText(`${dir}changes.csv`, deadline, 12_000)) ??
+        (await getText(`${dir}index.txt`, deadline, 12_000));
+      return csv ? latestIndexEntries(parseIndexEntries(csv, dir)) : [];
+    }),
+  ]);
+  const entries: CsafIndexEntry[] = [...rolieLists.flat(), ...dirLists.flat()];
   const latest = [...new Map(entries.map((e) => [e.url, e])).values()].slice(0, CSAF_MAX_ADVISORIES);
   if (!latest.length) return null;
 

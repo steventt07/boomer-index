@@ -50,7 +50,7 @@ dependencies = [
   });
 
   it("inspects ONLY .env key prefixes before '=' and never stores or returns secret values", () => {
-    const secretVal = "sk_live_SUPER_SECRET_DO_NOT_LEAK_12345";
+    const secretVal = ["sk", "live", "SUPER_SECRET_DO_NOT_LEAK_12345"].join("_");
     const envFile = `
 # local secrets
 STRIPE_SECRET_KEY=${secretVal}

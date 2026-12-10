@@ -1,0 +1,140 @@
+import { cookedLevel, heat } from "@/lib/levels";
+import type { BoomerResult, MetricBreakdownItem, MetricKey } from "@/lib/scoring";
+
+const METRIC_ORDER: readonly MetricKey[] = [
+  "security",
+  "hygiene",
+  "vulnerabilities",
+  "deployment",
+  "reliability",
+  "agentic",
+];
+
+function formatDeltaText(delta: number, leftName: string, rightName: string): string {
+  if (delta === 0) return "Tied";
+  return delta < 0
+    ? `${leftName} ${Math.abs(delta)} pts fresher`
+    : `${rightName} ${delta} pts fresher`;
+}
+
+function CompareMetricScoreColumn({
+  companyName,
+  score,
+}: {
+  companyName: string;
+  score: number | null;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="truncate text-muted-foreground">{companyName}</span>
+        <span
+          className="font-mono font-semibold tabular-nums"
+          style={score !== null ? { color: heat(score) } : undefined}
+        >
+          {score !== null ? score : "No data"}
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-muted">
+        {score !== null && (
+          <div
+            className="h-full rounded-full"
+            style={{
+              width: `${Math.max(4, score)}%`,
+              backgroundColor: heat(score),
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CompareMetricsGrid({
+  primary,
+  secondary,
+}: {
+  primary: BoomerResult;
+  secondary: BoomerResult;
+}) {
+  return (
+    <div className="space-y-3">
+      {METRIC_ORDER.map((key) => {
+        const left = primary.metrics.find((m) => m.key === key);
+        const right = secondary.metrics.find((m) => m.key === key);
+        if (!left && !right) return null;
+        const label = left?.name ?? right?.name ?? key;
+        const lScore = left && !left.noData ? left.score : null;
+        const rScore = right && !right.noData ? right.score : null;
+        const delta = lScore !== null && rScore !== null ? lScore - rScore : null;
+        return (
+          <div key={key} className="rounded-xl border border-border bg-background/50 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-foreground">{label}</span>
+              {delta !== null && (
+                <span className="font-mono text-muted-foreground">
+                  {formatDeltaText(delta, primary.company.name, secondary.company.name)}
+                </span>
+              )}
+            </div>
+            <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+              <CompareMetricScoreColumn companyName={primary.company.name} score={lScore} />
+              <CompareMetricScoreColumn companyName={secondary.company.name} score={rScore} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CompareSubpillarsGrid({
+  primaryName,
+  secondaryName,
+  primaryBreakdown,
+  secondaryBreakdown,
+}: {
+  primaryName: string;
+  secondaryName: string;
+  primaryBreakdown: readonly MetricBreakdownItem[];
+  secondaryBreakdown: readonly MetricBreakdownItem[];
+}) {
+  return (
+    <div className="grid gap-2.5 sm:grid-cols-2">
+      {primaryBreakdown.map((item, idx) => {
+        const other = secondaryBreakdown[idx];
+        if (!other) return null;
+        return (
+          <div
+            key={item.label}
+            className="rounded-xl border border-border bg-background/50 p-3 text-xs"
+          >
+            <p className="font-semibold text-foreground">
+              {item.label}{" "}
+              <span className="font-mono text-muted-foreground">(max {item.maxPoints})</span>
+            </p>
+            <div className="mt-2 space-y-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-muted-foreground">{primaryName}</span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {item.points}/{item.maxPoints}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-muted-foreground">{secondaryName}</span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {other.points}/{other.maxPoints}
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CompareVerdictSummary({ company }: { company: BoomerResult }) {
+  const level = !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
+  return { level };
+}

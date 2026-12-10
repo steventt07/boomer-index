@@ -246,10 +246,11 @@ export const kevVendors = (domain: string): string[] => KEV_VENDORS[domain] ?? [
 export function parseKevForDomain(items: CisaKevItem[], domain: string, now: number): KevRecords | null {
   const vendors = kevVendors(domain);
   if (!vendors.length) return null;
+  const vendorSet = new Set(vendors);
   const seen = new Set<string>();
   const cves = items
     .filter((item) => {
-      if (!vendors.includes(item.vendorProject) || !/^CVE-\d{4}-\d+$/.test(item.cveID) || seen.has(item.cveID)) return false;
+      if (!vendorSet.has(item.vendorProject) || !/^CVE-\d{4}-\d+$/.test(item.cveID) || seen.has(item.cveID)) return false;
       const added = Date.parse(item.dateAdded);
       if (!Number.isFinite(added) || added > now || now - added > KEV_WINDOW_DAYS * 86_400_000) return false;
       seen.add(item.cveID);

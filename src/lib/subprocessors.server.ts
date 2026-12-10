@@ -47,9 +47,13 @@ export async function findSubprocessorPage(company: { domain: string; title: str
   const results = response.json?.["results"];
   if (!Array.isArray(results)) throw new SubprocessorFailure("Sub-processor search returned an invalid response.", 1);
   const urls: string[] = [];
+  const seenUrls = new Set<string>();
   for (const result of results) {
     const url = object(result)?.["url"];
-    if (typeof url === "string" && looksLikeSubprocessorUrl(url, company.domain) && safeHttps(url, company.domain) && !urls.includes(url)) urls.push(url);
+    if (typeof url === "string" && looksLikeSubprocessorUrl(url, company.domain) && safeHttps(url, company.domain) && !seenUrls.has(url)) {
+      seenUrls.add(url);
+      urls.push(url);
+    }
     if (urls.length === 2) break;
   }
   return { urls, quota: false, credits: 1 };

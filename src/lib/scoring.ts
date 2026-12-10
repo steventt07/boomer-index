@@ -773,13 +773,15 @@ export function splitIncidents(
     seen.add(o.source);
     extra.push(o);
   }
+  const movedSet = new Set(moved);
+  const movedNewsSet = new Set(movedNews);
   return {
     research: {
       ...r,
-      breaches: (r.breaches ?? []).filter((b) => !moved.includes(b)),
+      breaches: (r.breaches ?? []).filter((b) => !movedSet.has(b)),
       reliability: { ...(r.reliability ?? {}), notable_outages: [...existing, ...extra] },
     },
-    news: news.filter((a) => !movedNews.includes(a)),
+    news: news.filter((a) => !movedNewsSet.has(a)),
   };
 }
 

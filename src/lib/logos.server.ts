@@ -122,13 +122,13 @@ export async function fillMissingLogos(limit = 10): Promise<number> {
       .filter((r) => r.status === 200 || r.status === 404)
       .map((r) => ({ domain: r.domain, logo: r.logo, fetched_at: new Date().toISOString() }));
     if (rows.length) await supabase.from("brand_logos").upsert(rows);
-    for (const r of results) {
-      if ((r.status === 200 || r.status === 404) && lookupNeedsLogoUpdate.has(r.domain)) {
-        const table = supabase.from("lookups");
-        if ("update" in table && typeof table.update === "function") {
-          await table.update({ logo: r.logo }).eq("domain", r.domain);
-        }
-      }
+    const table = supabase.from("lookups");
+    if ("update" in table && typeof table.update === "function") {
+      await Promise.all(
+        results
+          .filter((r) => (r.status === 200 || r.status === 404) && lookupNeedsLogoUpdate.has(r.domain))
+          .map((r) => table.update({ logo: r.logo }).eq("domain", r.domain)),
+      );
     }
     filled += rows.filter((r) => r.logo).length;
     if (results.some((r) => r.status === 402 || r.status === 429)) break;

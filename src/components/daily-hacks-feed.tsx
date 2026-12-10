@@ -50,6 +50,214 @@ function externalLinkLabel(item: PublicFeedRow, sourceLabel: string): string {
   return hostLabel(item.sourceUrl);
 }
 
+function filterRadarItems(items: PublicFeedRow[], tab: RadarTab, search: string, limit: number) {
+  const hackItems = items.filter((item) => (item.kind ?? (item.cveId ? "cve" : "hack")) === "hack");
+  const cveItems = items.filter((item) => (item.kind ?? (item.cveId ? "cve" : "hack")) === "cve");
+  const tabItems = tab === "hack" ? hackItems : tab === "cve" ? cveItems : items;
+  const query = search.trim().toLowerCase();
+  const filteredItems = query
+    ? tabItems.filter(
+        (item) =>
+          item.companyName.toLowerCase().includes(query) ||
+          (item.domain ?? "").toLowerCase().includes(query) ||
+          item.headline.toLowerCase().includes(query) ||
+          (item.cveId ?? "").toLowerCase().includes(query) ||
+          (item.sourceLabel ?? "").toLowerCase().includes(query),
+      )
+    : tabItems;
+  const visibleItems = query ? filteredItems : filteredItems.slice(0, limit);
+  const remainingCount = query ? 0 : Math.max(0, filteredItems.length - visibleItems.length);
+  return {
+    hackItems,
+    cveItems,
+    counts: { all: items.length, hack: hackItems.length, cve: cveItems.length } as Record<
+      RadarTab,
+      number
+    >,
+    filteredItems,
+    visibleItems,
+    remainingCount,
+    query,
+  };
+}
+
+function radarEmptyMessage(query: string, industry: IndustryFilter, tab: RadarTab): string {
+  if (query) return "No threat radar items match that filter.";
+  if (industry !== ALL_INDUSTRIES) {
+    return "No recent feed items match this filter and industry. Try All industries or All.";
+  }
+  if (tab === "hack") return "No confirmed daily hacks recorded in the latest feed window yet.";
+  if (tab === "cve") return "No CISA KEV items matched in the latest 90-day window.";
+  return "Nothing mappable in the latest public feeds yet.";
+}
+
+function nextRadarTab(key: string, index: number): RadarTab | null {
+  let nextIndex = index;
+  if (key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
+  else if (key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
+  else if (key === "Home") nextIndex = 0;
+  else if (key === "End") nextIndex = TABS.length - 1;
+  else return null;
+  return TABS[nextIndex]?.id ?? null;
+}
+
+function RadarToolbar({
+  tab,
+  counts,
+  hacks7d,
+  hacks90d,
+  cves90d,
+  lastUpdatedAt,
+  rssHref,
+  jsonFeedHref,
+  copiedFeed,
+  onSelectTab,
+  onCopySlack,
+}: {
+  tab: RadarTab;
+  counts: Record<RadarTab, number>;
+  hacks7d: number;
+  hacks90d: number;
+  cves90d: number;
+  lastUpdatedAt?: string | null | undefined;
+  rssHref: string;
+  jsonFeedHref: string;
+  copiedFeed: boolean;
+  onSelectTab: (next: RadarTab) => void;
+  onCopySlack: () => void;
+}) {
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const target = nextRadarTab(event.key, index);
+    if (!target) return;
+    event.preventDefault();
+    onSelectTab(target);
+    document.getElementById(`radar-tab-${target}`)?.focus();
+  };
+
+  return (
+    <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+      <div
+        role="tablist"
+        aria-label="Threat feed filter"
+        className="paper-well grid w-full grid-cols-3 rounded-xl p-1 sm:inline-flex sm:w-auto"
+      >
+        {TABS.map((t, index) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              id={`radar-tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              onClick={() => onSelectTab(t.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center text-[11px] leading-tight font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
+                active ? "paper-btn text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t.id === "hack" && (
+                <Flame className="size-3.5 shrink-0 text-cooked" aria-hidden="true" />
+              )}
+              <span>{t.label}</span>
+              <span className="font-mono text-[10px] opacity-80 tabular-nums sm:text-[11px]">
+                ({counts[t.id]})
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+        <Badge variant="destructive-outline" size="xs" className="font-mono">
+          <ShieldAlert className="size-3" aria-hidden="true" />
+          {hacks7d > 0 ? `${hacks7d} hacks (7d)` : `${hacks90d} hacks (90d)`}
+        </Badge>
+        <Badge variant="outline" size="xs" className="bg-card font-mono text-muted-foreground">
+          {cves90d} exploited CVEs (90d)
+        </Badge>
+        {lastUpdatedAt && (
+          <Badge variant="outline" size="xs" className="bg-card font-mono text-muted-foreground">
+            Checked <time dateTime={lastUpdatedAt}>{displayDate(lastUpdatedAt)}</time>
+          </Badge>
+        )}
+        <a
+          href={rssHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
+        >
+          <Rss className="size-3 text-ember" aria-hidden="true" />
+          RSS XML
+        </a>
+        <a
+          href={jsonFeedHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
+        >
+          JSON Feed
+        </a>
+        <button
+          type="button"
+          onClick={onCopySlack}
+          className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
+        >
+          {copiedFeed ? (
+            <Check className="size-3 text-fresh" aria-hidden="true" />
+          ) : (
+            <Copy className="size-3" aria-hidden="true" />
+          )}
+          {copiedFeed ? "Copied Slack /feed" : "Slack /feed"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RadarSearchInput({
+  search,
+  onChange,
+  onClear,
+}: {
+  search: string;
+  onChange: (next: string) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="relative mt-4">
+      <label htmlFor="radar-search" className="sr-only">
+        Filter daily hacks and CVEs
+      </label>
+      <Search
+        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <input
+        id="radar-search"
+        type="search"
+        inputMode="search"
+        enterKeyHint="search"
+        value={search}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Filter by company, domain, CVE, or source…"
+        className="paper-well h-11 w-full rounded-xl pl-9 pr-11 text-base outline-hidden transition focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:h-10 sm:text-sm"
+      />
+      {search.length > 0 && (
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label="Clear radar filter"
+          className="absolute right-1.5 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function DailyHacksFeed({
   items,
   stats,
@@ -107,66 +315,15 @@ export function DailyHacksFeed({
     }
   };
 
-  const withKind = items.map((item) => ({
-    item,
-    kind: item.kind ?? (item.cveId ? ("cve" as const) : ("hack" as const)),
-  }));
-  const hackItems = withKind.filter((entry) => entry.kind === "hack").map((entry) => entry.item);
-  const cveItems = withKind.filter((entry) => entry.kind === "cve").map((entry) => entry.item);
-  const tabItems =
-    tab === "hack" ? hackItems : tab === "cve" ? cveItems : withKind.map((entry) => entry.item);
-
-  const q = search.trim().toLowerCase();
-  const filteredItems = q
-    ? tabItems.filter(
-        (item) =>
-          item.companyName.toLowerCase().includes(q) ||
-          (item.domain ?? "").toLowerCase().includes(q) ||
-          item.headline.toLowerCase().includes(q) ||
-          (item.cveId ?? "").toLowerCase().includes(q) ||
-          (item.sourceLabel ?? "").toLowerCase().includes(q),
-      )
-    : tabItems;
-  const visibleItems = q ? filteredItems : filteredItems.slice(0, limit);
-  const remainingCount = q ? 0 : Math.max(0, filteredItems.length - visibleItems.length);
-
-  const counts: Record<RadarTab, number> = {
-    all: items.length,
-    hack: hackItems.length,
-    cve: cveItems.length,
-  };
-
-  const hacks7d = stats?.hacksLast7d ?? 0;
-  const hacks90d = stats?.hacksLast90d ?? hackItems.length;
-  const cves90d = stats?.cvesLast90d ?? cveItems.length;
+  const { hackItems, cveItems, counts, filteredItems, visibleItems, remainingCount, query } =
+    filterRadarItems(items, tab, search, limit);
   const referenceDay = lastUpdatedAt ?? items[0]?.date ?? "";
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let nextIndex = index;
-    if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
-    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = TABS.length - 1;
-    else return;
-    event.preventDefault();
-    const target = TABS[nextIndex];
-    if (target) {
-      setTab(target.id);
-      setLimit(PAGE_SIZE);
-      document.getElementById(`radar-tab-${target.id}`)?.focus();
-    }
-  };
+  const sectionClass = embedded
+    ? "mt-6 scroll-mt-24"
+    : "mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24";
 
   return (
-    <section
-      id="feed"
-      className={
-        embedded
-          ? "mt-6 scroll-mt-24"
-          : "mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
-      }
-      aria-labelledby="feed-title"
-    >
+    <section id="feed" className={sectionClass} aria-labelledby="feed-title">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="feed-title" className="font-display text-2xl font-bold sm:text-3xl">
@@ -187,159 +344,63 @@ export function DailyHacksFeed({
         />
       </div>
 
-      <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-        <div
-          role="tablist"
-          aria-label="Threat feed filter"
-          className="paper-well grid w-full grid-cols-3 rounded-xl p-1 sm:inline-flex sm:w-auto"
-        >
-          {TABS.map((t, index) => {
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                id={`radar-tab-${t.id}`}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                onClick={() => {
-                  setTab(t.id);
-                  setLimit(PAGE_SIZE);
-                }}
-                onKeyDown={(e) => handleTabKeyDown(e, index)}
-                className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center text-[11px] leading-tight font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:min-h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
-                  active
-                    ? "paper-btn text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t.id === "hack" && (
-                  <Flame className="size-3.5 shrink-0 text-cooked" aria-hidden="true" />
-                )}
-                <span>{t.label}</span>
-                <span className="font-mono text-[10px] opacity-80 tabular-nums sm:text-[11px]">
-                  ({counts[t.id]})
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
-          <Badge variant="destructive-outline" size="xs" className="font-mono">
-            <ShieldAlert className="size-3" aria-hidden="true" />
-            {hacks7d > 0 ? `${hacks7d} hacks (7d)` : `${hacks90d} hacks (90d)`}
-          </Badge>
-          <Badge variant="outline" size="xs" className="bg-card font-mono text-muted-foreground">
-            {cves90d} exploited CVEs (90d)
-          </Badge>
-          {lastUpdatedAt && (
-            <Badge variant="outline" size="xs" className="bg-card font-mono text-muted-foreground">
-              Checked <time dateTime={lastUpdatedAt}>{displayDate(lastUpdatedAt)}</time>
-            </Badge>
-          )}
-          <a
-            href={rssHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
-          >
-            <Rss className="size-3 text-ember" aria-hidden="true" />
-            RSS XML
-          </a>
-          <a
-            href={jsonFeedHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
-          >
-            JSON Feed
-          </a>
-          <button
-            type="button"
-            onClick={() => void copySlackFeed()}
-            className="paper-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-foreground transition"
-          >
-            {copiedFeed ? (
-              <Check className="size-3 text-fresh" aria-hidden="true" />
-            ) : (
-              <Copy className="size-3" aria-hidden="true" />
-            )}
-            {copiedFeed ? "Copied Slack /feed" : "Slack /feed"}
-          </button>
-        </div>
-      </div>
+      <RadarToolbar
+        tab={tab}
+        counts={counts}
+        hacks7d={stats?.hacksLast7d ?? 0}
+        hacks90d={stats?.hacksLast90d ?? hackItems.length}
+        cves90d={stats?.cvesLast90d ?? cveItems.length}
+        lastUpdatedAt={lastUpdatedAt}
+        rssHref={rssHref}
+        jsonFeedHref={jsonFeedHref}
+        copiedFeed={copiedFeed}
+        onSelectTab={(next) => {
+          setTab(next);
+          setLimit(PAGE_SIZE);
+        }}
+        onCopySlack={() => void copySlackFeed()}
+      />
 
       {items.length > 0 && (
-        <div className="relative mt-4">
-          <label htmlFor="radar-search" className="sr-only">
-            Filter daily hacks and CVEs
-          </label>
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            id="radar-search"
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setLimit(PAGE_SIZE);
-            }}
-            placeholder="Filter by company, domain, CVE, or source…"
-            className="paper-well h-11 w-full rounded-xl pl-9 pr-11 text-base outline-hidden transition focus:border-foreground focus:ring-2 focus:ring-ember/30 sm:h-10 sm:text-sm"
-          />
-          {search.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch("");
-                setLimit(PAGE_SIZE);
-              }}
-              aria-label="Clear radar filter"
-              className="absolute right-1.5 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <RadarSearchInput
+          search={search}
+          onChange={(next) => {
+            setSearch(next);
+            setLimit(PAGE_SIZE);
+          }}
+          onClear={() => {
+            setSearch("");
+            setLimit(PAGE_SIZE);
+          }}
+        />
       )}
 
       {visibleItems.length === 0 ? (
         <div className="paper-sheet mt-5 rounded-xl border-dashed p-6 text-center text-sm text-muted-foreground">
-          {q
-            ? "No threat radar items match that filter."
-            : industry === ALL_INDUSTRIES
-              ? tab === "hack"
-                ? "No confirmed daily hacks recorded in the latest feed window yet."
-                : tab === "cve"
-                  ? "No CISA KEV items matched in the latest 90-day window."
-                  : "Nothing mappable in the latest public feeds yet."
-              : "No recent feed items match this filter and industry. Try All industries or All."}
+          {radarEmptyMessage(query, industry, tab)}
         </div>
       ) : (
         <>
-          <div
-            role="list"
+          <ul
             className={`mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 transition-opacity ${
               filterPending ? "opacity-60" : ""
             }`}
           >
             {visibleItems.map((item) => (
-              <RadarCard
+              <li
                 key={`${item.domain ?? item.companyName}:${item.cveId ?? item.sourceUrl}`}
-                item={item}
-                referenceDay={referenceDay}
-                onSelect={onSelect}
-                onLookup={onLookup}
-                loading={loading}
-              />
+                className="min-w-0"
+              >
+                <RadarCard
+                  item={item}
+                  referenceDay={referenceDay}
+                  onSelect={onSelect}
+                  onLookup={onLookup}
+                  loading={loading}
+                />
+              </li>
             ))}
-          </div>
+          </ul>
           {remainingCount > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <button
@@ -366,6 +427,79 @@ export function DailyHacksFeed({
   );
 }
 
+function RadarCardScoreStatus({ item, canLookup }: { item: PublicFeedRow; canLookup: boolean }) {
+  if (item.rescorePending) {
+    return (
+      <span className="shrink-0 text-right">
+        {item.score !== null && (
+          <span
+            className="block font-mono text-base font-semibold tabular-nums line-through opacity-60"
+            style={{ color: heat(item.score) }}
+          >
+            {item.score}
+          </span>
+        )}
+        <Badge variant="destructive-outline" size="xs" radius="full" className="mt-0.5">
+          Queued → 🔥 Fully cooked
+        </Badge>
+      </span>
+    );
+  }
+  if (item.score !== null) {
+    const level = cookedLevel(item.score);
+    return (
+      <span className="shrink-0 text-right">
+        <span
+          className="block font-mono text-lg font-semibold tabular-nums"
+          style={{ color: heat(item.score) }}
+        >
+          {item.score}
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          <span aria-hidden="true" className="mr-1">
+            {level.emoji}
+          </span>
+          {level.name}
+        </span>
+      </span>
+    );
+  }
+  if (canLookup) {
+    return (
+      <Badge variant="warning-outline" size="sm" radius="full" className="shrink-0">
+        Queued · Click to score
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="secondary" size="sm" radius="full" className="shrink-0 text-muted-foreground">
+      Not scored yet
+    </Badge>
+  );
+}
+
+function radarCardAction(
+  item: PublicFeedRow,
+  onSelect: (domain: string) => void,
+  onLookup?: (domain: string) => void,
+): { onClick: () => void; ariaLabel: string } | null {
+  const domain = item.domain;
+  if (!domain) return null;
+  if (item.score !== null) {
+    return {
+      onClick: () => onSelect(domain),
+      ariaLabel: `${item.companyName}, score ${item.score}. Open saved breakdown.`,
+    };
+  }
+  if (onLookup) {
+    return {
+      onClick: () => onLookup(domain),
+      ariaLabel: `${item.companyName} (${domain}). Score company now.`,
+    };
+  }
+  return null;
+}
+
 function RadarCard({
   item,
   referenceDay,
@@ -383,6 +517,8 @@ function RadarCard({
   const sourceLabel = item.sourceLabel ?? (kind === "cve" ? "CISA KEV" : "Public news");
   const isNew = isRecentDay(item.date, referenceDay);
   const date = displayDate(item.date);
+  const showIndustry = item.industry && item.industry !== UNCATEGORIZED_LABEL;
+  const action = radarCardAction(item, onSelect, onLookup);
 
   const cardBody = (
     <>
@@ -405,60 +541,11 @@ function RadarCard({
               </Badge>
             )}
           </span>
-          {item.industry && item.industry !== UNCATEGORIZED_LABEL && (
+          {showIndustry && (
             <span className="mt-0.5 block text-xs text-muted-foreground">{item.industry}</span>
           )}
         </span>
-        {item.rescorePending ? (
-          <span className="shrink-0 text-right">
-            {item.score !== null && (
-              <span
-                className="block font-mono text-base font-semibold tabular-nums line-through opacity-60"
-                style={{ color: heat(item.score) }}
-              >
-                {item.score}
-              </span>
-            )}
-            <Badge variant="destructive-outline" size="xs" radius="full" className="mt-0.5">
-              Queued → 🔥 Fully cooked
-            </Badge>
-          </span>
-        ) : item.score !== null ? (
-          <span className="shrink-0 text-right">
-            <span
-              className="block font-mono text-lg font-semibold tabular-nums"
-              style={{ color: heat(item.score) }}
-            >
-              {item.score}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {(() => {
-                const level = cookedLevel(item.score);
-                return (
-                  <>
-                    <span aria-hidden="true" className="mr-1">
-                      {level.emoji}
-                    </span>
-                    {level.name}
-                  </>
-                );
-              })()}
-            </span>
-          </span>
-        ) : item.domain && onLookup ? (
-          <Badge variant="warning-outline" size="sm" radius="full" className="shrink-0">
-            Queued · Click to score
-          </Badge>
-        ) : (
-          <Badge
-            variant="secondary"
-            size="sm"
-            radius="full"
-            className="shrink-0 text-muted-foreground"
-          >
-            Not scored yet
-          </Badge>
-        )}
+        <RadarCardScoreStatus item={item} canLookup={Boolean(item.domain && onLookup)} />
       </span>
       <span className="mt-3 block break-words text-sm font-medium leading-snug">
         {item.headline}
@@ -471,22 +558,12 @@ function RadarCard({
       role="listitem"
       className="paper-clipping flex min-w-0 flex-col justify-between rounded-xl p-4 transition hover:border-foreground/45"
     >
-      {item.score !== null && item.domain ? (
+      {action ? (
         <button
           type="button"
           disabled={loading}
-          onClick={() => onSelect(item.domain!)}
-          aria-label={`${item.companyName}, score ${item.score}. Open saved breakdown.`}
-          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
-        >
-          {cardBody}
-        </button>
-      ) : item.domain && onLookup ? (
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => onLookup(item.domain!)}
-          aria-label={`${item.companyName} (${item.domain}). Score company now.`}
+          onClick={action.onClick}
+          aria-label={action.ariaLabel}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
         >
           {cardBody}

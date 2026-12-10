@@ -113,9 +113,15 @@ export function parseAdvisory(json: unknown, url: string): CsafAdvisory | null {
 
 /** Distinct fixed CVE ids to look up on CVE.org, newest advisories first, capped. */
 export function cveIdsToLookUp(advisories: CsafAdvisory[], now: number, limit = CSAF_MAX_CVES): string[] {
+  const seen = new Set<string>();
   const ids: string[] = [];
   for (const a of inWindow(advisories, now)) {
-    for (const c of a.cves) if (c.fixed && !ids.includes(c.id) && ids.length < limit) ids.push(c.id);
+    for (const c of a.cves) {
+      if (c.fixed && !seen.has(c.id) && ids.length < limit) {
+        seen.add(c.id);
+        ids.push(c.id);
+      }
+    }
   }
   return ids;
 }
