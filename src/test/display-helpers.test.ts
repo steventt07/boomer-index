@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isWordmarkAspect } from "@/lib/logos";
+import { LOGO_REPLACEMENTS } from "@/lib/logo-replacements";
+import { displayLogoUrl, isWordmarkAspect } from "@/lib/logos";
 import { displayCompanyName } from "@/lib/company-display";
 
 describe("displayCompanyName", () => {
@@ -33,5 +34,20 @@ describe("isWordmarkAspect", () => {
     expect(isWordmarkAspect(272, 92)).toBe(false); // google.com wordmark
     expect(isWordmarkAspect(128, 128)).toBe(false);
     expect(isWordmarkAspect(0, 0)).toBe(false);
+  });
+});
+
+describe("displayLogoUrl", () => {
+  it("swaps audited wordmarks for their reviewed icon and passes everything else through", () => {
+    const [stored, icon] = [...LOGO_REPLACEMENTS][0]!;
+    expect(displayLogoUrl(stored)).toBe(icon);
+    expect(displayLogoUrl("https://cdn.example/other.png")).toBe("https://cdn.example/other.png");
+    expect(displayLogoUrl(null)).toBeNull();
+  });
+
+  it("never maps to a URL that is itself broken or replaced again", () => {
+    for (const icon of LOGO_REPLACEMENTS.values()) {
+      expect(LOGO_REPLACEMENTS.has(icon)).toBe(false);
+    }
   });
 });

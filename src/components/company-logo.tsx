@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isBrokenLogoUrl, isWordmarkAspect, needsDarkLogoTile } from "@/lib/logos";
+import { displayLogoUrl, isBrokenLogoUrl, isWordmarkAspect, needsDarkLogoTile } from "@/lib/logos";
 
 const SIZE_CLASSES = {
   sm: "size-8",
@@ -16,7 +16,7 @@ const IMAGE_PADDING = {
 } as const;
 
 export function CompanyLogo({
-  src,
+  src: storedSrc,
   name = "",
   size = "md",
   shape = "rounded",
@@ -28,6 +28,7 @@ export function CompanyLogo({
   shape?: "rounded" | "circle";
   eager?: boolean;
 }) {
+  const src = displayLogoUrl(storedSrc);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   // Very wide wordmarks shrink to illegible slivers inside a square tile; show
   // the monogram instead so every row stays scannable.

@@ -1,3 +1,5 @@
+import { LOGO_REPLACEMENTS } from "./logo-replacements";
+
 export type BrandLogoCandidate = {
   type?: string | null;
   url?: string | null;
@@ -162,6 +164,11 @@ const PARKED_OR_HOSTING_DOMAINS = new Set([
   "afternic.com",
   "namecheap.com",
 ]);
+
+/** The URL to render for a stored logo: its audited square-icon replacement, if any. */
+export function displayLogoUrl<T extends string | null | undefined>(url: T): T | string {
+  return (url && LOGO_REPLACEMENTS.get(url)) || url;
+}
 
 export function isBrokenLogoUrl(url: string | null | undefined): boolean {
   return Boolean(url && BROKEN_LOGO_URLS.has(url));

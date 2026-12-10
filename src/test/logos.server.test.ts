@@ -3,21 +3,17 @@ import { AI_LABS, YC_COMPANIES } from "@/lib/cohorts";
 import { FORTUNE_500 } from "@/lib/fortune500";
 import { BROKEN_LOGO_URLS, TINY_LOGO_URLS } from "@/lib/logos";
 import { fillMissingLogos, readBrandLogos } from "@/lib/logos.server";
-import { WORDMARK_LOGO_URLS } from "@/lib/wordmark-logos";
 
 const mock = vi.hoisted(() => ({
-  brandLogos: [] as Array<{ domain: string; logo: string | null; fetched_at?: string }>,
+  brandLogos: [] as Array<{ domain: string; logo: string | null }>,
   lookups: [] as Array<{ domain: string; logo: string | null }>,
   feedItems: [] as Array<{ id: number; domain: string | null }>,
   inBatchSizes: [] as number[],
   pageRanges: [] as Array<{ table: string; from: number; to: number }>,
-  brandUpserts: [] as Array<{ domain: string; logo: string | null; fetched_at?: string }>,
+  brandUpserts: [] as Array<{ domain: string; logo: string | null }>,
   lookupUpdates: [] as Array<{ domain: string; logo: string | null }>,
   fetchBrandLogo: vi.fn(
-    async (
-      domain: string,
-      _options?: { excludeUrls?: ReadonlySet<string> | undefined },
-    ): Promise<{ status: number; logo: string | null }> => ({
+    async (domain: string, _options?: { excludeUrls?: ReadonlySet<string> | undefined }) => ({
       status: 200,
       logo: `https://cdn.example/${domain}.png`,
     }),
@@ -168,62 +164,5 @@ describe("logos.server", () => {
     expect(mock.lookupUpdates).toEqual([
       { domain: "ibm.com", logo: "https://cdn.example/ibm.com.png" },
     ]);
-  });
-
-  describe("one-time wordmark upgrades", () => {
-    const [wordmarkA, wordmarkB] = [...WORDMARK_LOGO_URLS];
-    const catalogWithLogos = () =>
-      [
-        ...new Set([
-          ...AI_LABS.map((c) => c.domain),
-          ...YC_COMPANIES.map((c) => c.domain),
-          ...FORTUNE_500.map((c) => c.domain),
-        ]),
-      ].map((domain) => ({ domain, logo: `https://cdn.example/${domain}.png` }));
-
-    it("refetches audited wordmarks without exclusions and replaces the lookup logo", async () => {
-      vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
-      mock.lookups = [{ domain: "wordmark.example", logo: wordmarkA! }];
-      mock.brandLogos = catalogWithLogos();
-
-      await fillMissingLogos(5);
-
-      expect(mock.fetchBrandLogo).toHaveBeenCalledTimes(1);
-      expect(mock.fetchBrandLogo).toHaveBeenCalledWith("wordmark.example");
-      expect(mock.lookupUpdates).toEqual([
-        { domain: "wordmark.example", logo: "https://cdn.example/wordmark.example.png" },
-      ]);
-      expect(mock.brandUpserts[0]).toMatchObject({
-        domain: "wordmark.example",
-        logo: "https://cdn.example/wordmark.example.png",
-      });
-    });
-
-    it("keeps the existing wordmark when no better logo is found", async () => {
-      vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
-      mock.fetchBrandLogo.mockResolvedValueOnce({ status: 404, logo: null });
-      mock.lookups = [{ domain: "wordmark.example", logo: wordmarkA! }];
-      mock.brandLogos = catalogWithLogos();
-
-      await fillMissingLogos(5);
-
-      expect(mock.lookupUpdates).toEqual([]);
-      expect(mock.brandUpserts[0]).toMatchObject({ domain: "wordmark.example", logo: wordmarkA });
-    });
-
-    it("skips domains already refetched since the audit", async () => {
-      vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
-      mock.lookups = [{ domain: "done.example", logo: wordmarkA! }];
-      mock.brandLogos = [
-        ...catalogWithLogos(),
-        { domain: "done.example", logo: wordmarkA!, fetched_at: "2026-12-11T00:00:00Z" },
-        { domain: "stale.example", logo: wordmarkB!, fetched_at: "2026-11-01T00:00:00Z" },
-      ];
-
-      await fillMissingLogos(5);
-
-      expect(mock.fetchBrandLogo).toHaveBeenCalledTimes(1);
-      expect(mock.fetchBrandLogo).toHaveBeenCalledWith("stale.example");
-    });
   });
 });
