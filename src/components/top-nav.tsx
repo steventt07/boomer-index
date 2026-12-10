@@ -1,33 +1,175 @@
-import { Search } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Code2, Network, Search, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export type HomeWorkspace = "rankings" | "radar" | "supply-chain" | "developers";
 
-type NavLink = {
+type PrimaryLink = {
   href: string;
   id: string;
   label: string;
   section?: HomeWorkspace;
 };
 
-const BASE_NAV_LINKS: readonly NavLink[] = [
+const PRIMARY_LINKS: readonly PrimaryLink[] = [
   { href: "#rankings", id: "rankings", label: "Rankings", section: "rankings" },
   { href: "#feed", id: "feed", label: "Daily Hacks", section: "radar" },
-  { href: "#supply-chain", id: "supply-chain", label: "Blast Radius", section: "supply-chain" },
-  { href: "#developers", id: "developers", label: "API & Tools", section: "developers" },
   { href: "/compare", id: "page-compare", label: "Compare" },
-  { href: "/docs", id: "page-docs", label: "Docs" },
 ];
 
-function buildNavLinks(showDeepResearchNav: boolean): NavLink[] {
-  if (!showDeepResearchNav) return [...BASE_NAV_LINKS];
-  return [
-    ...BASE_NAV_LINKS.slice(0, 4),
-    { href: "#deep-research", id: "deep-research", label: "Deep Research" },
-    ...BASE_NAV_LINKS.slice(4),
-  ];
+const OBSERVER_SECTION_IDS = [
+  "rankings",
+  "feed",
+  "supply-chain",
+  "developers",
+  "deep-research",
+] as const;
+
+const SECTION_TO_ID: Record<HomeWorkspace, string> = {
+  rankings: "rankings",
+  radar: "feed",
+  "supply-chain": "supply-chain",
+  developers: "developers",
+};
+
+function navItemClass(active: boolean, mobile: boolean): string {
+  if (mobile) {
+    const state = active
+      ? "paper-btn font-semibold text-foreground"
+      : "font-medium text-muted-foreground hover:text-foreground";
+    return `inline-flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full px-2.5 py-1 text-xs transition ${state}`;
+  }
+  const state = active
+    ? "bg-muted font-semibold text-foreground"
+    : "font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground";
+  return `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${state}`;
+}
+
+function PrimaryNavLink({
+  link,
+  active,
+  hacksLast7d,
+  mobile,
+  onSelectSection,
+  linkRef,
+}: {
+  link: PrimaryLink;
+  active: boolean;
+  hacksLast7d?: number | undefined;
+  mobile: boolean;
+  onSelectSection?: ((section: HomeWorkspace) => void) | undefined;
+  linkRef?: ((el: HTMLAnchorElement | null) => void) | undefined;
+}) {
+  const showCount = link.id === "feed" && typeof hacksLast7d === "number" && hacksLast7d > 0;
+  return (
+    <a
+      ref={linkRef}
+      href={link.href}
+      aria-current={active ? "location" : undefined}
+      onClick={
+        link.section && onSelectSection
+          ? (event) => {
+              event.preventDefault();
+              onSelectSection(link.section!);
+            }
+          : undefined
+      }
+      className={navItemClass(active, mobile)}
+    >
+      <span>{link.label}</span>
+      {showCount && (
+        <Badge
+          variant="destructive-light"
+          size="xs"
+          radius="full"
+          className="font-mono font-bold tabular-nums"
+        >
+          {hacksLast7d}
+        </Badge>
+      )}
+    </a>
+  );
+}
+
+function ToolsMenu({
+  activeId,
+  showDeepResearchNav,
+  mobile,
+  onSelectSection,
+}: {
+  activeId: string | null;
+  showDeepResearchNav: boolean;
+  mobile: boolean;
+  onSelectSection?: ((section: HomeWorkspace) => void) | undefined;
+}) {
+  const toolsActive = activeId === "supply-chain" || activeId === "developers";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={navItemClass(toolsActive, mobile)}>
+          <span>Tools</span>
+          <ChevronDown className="size-3.5 opacity-70" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52 rounded-xl">
+        {onSelectSection ? (
+          <DropdownMenuItem onSelect={() => onSelectSection("supply-chain")}>
+            <Network className="mr-2 size-3.5" aria-hidden="true" />
+            <span>Blast Radius</span>
+            {activeId === "supply-chain" && (
+              <Check className="ml-auto size-3.5 text-ember" aria-hidden="true" />
+            )}
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem asChild>
+            <a href="#supply-chain">
+              <Network className="mr-2 size-3.5" aria-hidden="true" />
+              <span>Blast Radius</span>
+            </a>
+          </DropdownMenuItem>
+        )}
+        {onSelectSection ? (
+          <DropdownMenuItem onSelect={() => onSelectSection("developers")}>
+            <Code2 className="mr-2 size-3.5" aria-hidden="true" />
+            <span>API &amp; Stack Audit</span>
+            {activeId === "developers" && (
+              <Check className="ml-auto size-3.5 text-ember" aria-hidden="true" />
+            )}
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem asChild>
+            <a href="#developers">
+              <Code2 className="mr-2 size-3.5" aria-hidden="true" />
+              <span>API &amp; Stack Audit</span>
+            </a>
+          </DropdownMenuItem>
+        )}
+        {showDeepResearchNav && (
+          <DropdownMenuItem asChild>
+            <a href="#deep-research">
+              <Sparkles className="mr-2 size-3.5" aria-hidden="true" />
+              <span>Deep Research</span>
+            </a>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <a href="/docs">
+            <BookOpen className="mr-2 size-3.5" aria-hidden="true" />
+            <span>API Docs</span>
+          </a>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 export function TopNav({
@@ -45,7 +187,6 @@ export function TopNav({
   activeSection?: HomeWorkspace;
   onSelectSection?: (section: HomeWorkspace) => void;
 }) {
-  const navLinks = buildNavLinks(showDeepResearchNav);
   const [activeId, setActiveId] = useState<string | null>(null);
   const mobileNavRef = useRef<HTMLElement>(null);
   const mobileLinkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -72,11 +213,11 @@ export function TopNav({
 
   useEffect(() => {
     if (activeSection !== undefined || typeof IntersectionObserver === "undefined") return;
-    const activeList = buildNavLinks(showDeepResearchNav).filter((link) =>
-      link.href.startsWith("#"),
-    );
-    const elements = activeList
-      .map((link) => document.getElementById(link.id))
+    const ids = showDeepResearchNav
+      ? OBSERVER_SECTION_IDS
+      : OBSERVER_SECTION_IDS.filter((id) => id !== "deep-research");
+    const elements = ids
+      .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => el !== null);
     if (!elements.length) return;
 
@@ -87,8 +228,7 @@ export function TopNav({
           if (entry.isIntersecting) visible.add(entry.target.id);
           else visible.delete(entry.target.id);
         }
-        const firstActive = activeList.find((link) => visible.has(link.id));
-        setActiveId(firstActive?.id ?? null);
+        setActiveId(ids.find((id) => visible.has(id)) ?? null);
       },
       { rootMargin: "-25% 0px -60% 0px", threshold: 0 },
     );
@@ -96,10 +236,7 @@ export function TopNav({
     return () => observer.disconnect();
   }, [activeSection, showDeepResearchNav]);
 
-  const currentActiveId =
-    activeSection !== undefined
-      ? (navLinks.find((link) => link.section === activeSection)?.id ?? null)
-      : activeId;
+  const currentActiveId = activeSection !== undefined ? SECTION_TO_ID[activeSection] : activeId;
 
   useEffect(() => {
     if (!currentActiveId) return;
@@ -121,7 +258,7 @@ export function TopNav({
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
           <a
             href="#top"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xs py-0.5 pr-1 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:pr-2"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xs py-0.5 pr-1 font-display text-base font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:pr-2"
           >
             <img
               src="/favicon.svg"
@@ -136,55 +273,33 @@ export function TopNav({
           </a>
 
           <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
-            {navLinks.map((link) => {
-              const active = currentActiveId === link.id;
-              return (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  aria-current={active ? "location" : undefined}
-                  onClick={
-                    link.section && onSelectSection
-                      ? (event) => {
-                          event.preventDefault();
-                          onSelectSection(link.section!);
-                        }
-                      : undefined
-                  }
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
-                    active
-                      ? "bg-muted font-semibold text-foreground"
-                      : "font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                  }`}
-                >
-                  <span>{link.label}</span>
-                  {link.id === "feed" && typeof hacksLast7d === "number" && hacksLast7d > 0 && (
-                    <Badge
-                      variant="destructive-light"
-                      size="xs"
-                      radius="full"
-                      className="font-mono font-bold tabular-nums"
-                    >
-                      {hacksLast7d}
-                    </Badge>
-                  )}
-                </a>
-              );
-            })}
+            {PRIMARY_LINKS.map((link) => (
+              <PrimaryNavLink
+                key={link.href}
+                link={link}
+                active={currentActiveId === link.id}
+                hacksLast7d={hacksLast7d}
+                mobile={false}
+                onSelectSection={onSelectSection}
+              />
+            ))}
+            <ToolsMenu
+              activeId={currentActiveId}
+              showDeepResearchNav={showDeepResearchNav}
+              mobile={false}
+              onSelectSection={onSelectSection}
+            />
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={onOpenPalette}
-              className="paper-btn inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:gap-2 sm:px-3.5"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 px-2.5 text-xs text-muted-foreground transition hover:border-foreground/25 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
               aria-label="Open command search (Command+K)"
             >
               <Search className="size-3.5" aria-hidden="true" />
-              <span>Search</span>
-              <kbd className="hidden rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-block">
-                ⌘K
-              </kbd>
+              <kbd className="hidden font-mono text-[10px] sm:inline">⌘K</kbd>
             </button>
             <ThemeToggle />
           </div>
@@ -195,44 +310,25 @@ export function TopNav({
           aria-label="Mobile section navigation"
           className="no-scrollbar flex snap-x snap-proximity items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-border/80 px-3 py-1.5 md:hidden"
         >
-          {navLinks.map((link) => {
-            const active = currentActiveId === link.id;
-            return (
-              <a
-                key={link.href}
-                ref={(el) => {
-                  mobileLinkRefs.current[link.id] = el;
-                }}
-                href={link.href}
-                aria-current={active ? "location" : undefined}
-                onClick={
-                  link.section && onSelectSection
-                    ? (event) => {
-                        event.preventDefault();
-                        onSelectSection(link.section!);
-                      }
-                    : undefined
-                }
-                className={`inline-flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full px-2.5 py-1 text-xs transition ${
-                  active
-                    ? "paper-btn font-semibold text-foreground"
-                    : "font-medium text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span>{link.label}</span>
-                {link.id === "feed" && typeof hacksLast7d === "number" && hacksLast7d > 0 && (
-                  <Badge
-                    variant="destructive-light"
-                    size="xs"
-                    radius="full"
-                    className="font-mono font-bold tabular-nums"
-                  >
-                    {hacksLast7d}
-                  </Badge>
-                )}
-              </a>
-            );
-          })}
+          {PRIMARY_LINKS.map((link) => (
+            <PrimaryNavLink
+              key={link.href}
+              link={link}
+              active={currentActiveId === link.id}
+              hacksLast7d={hacksLast7d}
+              mobile
+              onSelectSection={onSelectSection}
+              linkRef={(el) => {
+                mobileLinkRefs.current[link.id] = el;
+              }}
+            />
+          ))}
+          <ToolsMenu
+            activeId={currentActiveId}
+            showDeepResearchNav={showDeepResearchNav}
+            mobile
+            onSelectSection={onSelectSection}
+          />
         </nav>
       </div>
     </header>
