@@ -91,6 +91,100 @@ describe("share card & badge generation", () => {
     expect(dark).toContain(">26<");
   });
 
+  it("keeps score card left and right footer text compact without overlap on long method versions", () => {
+    const stripeLike: BoomerResult = {
+      company: { name: "Stripe", domain: "stripe.com", logo: null },
+      industry: "Finance",
+      score: 9,
+      incomplete: false,
+      methodVersion: "v4-signals",
+      researchedAt: "2026-12-09T12:00:00Z",
+      cached: true,
+      missingMetrics: [],
+      metrics: [
+        {
+          key: "security",
+          name: "Security posture",
+          baseWeight: 45,
+          usedWeight: 45,
+          score: 9,
+          noData: false,
+          explanation: "Strong security",
+          signals: Array.from({ length: 14 }, (_, i) => ({
+            text: i === 0 ? "Disclosure policy" : `Signal ${i + 1}`,
+            sourceUrl: i === 0 ? "https://stripe.com/security" : `https://example.com/${i}`,
+          })),
+        },
+        {
+          key: "agentic",
+          name: "Agentic readiness",
+          baseWeight: 10,
+          usedWeight: 10,
+          score: 0,
+          noData: false,
+          explanation: "OpenAPI and MCP available",
+          signals: [],
+        },
+        {
+          key: "deployment",
+          name: "Time to deployment",
+          baseWeight: 15,
+          usedWeight: 15,
+          score: 20,
+          noData: false,
+          explanation: "Frequent updates",
+          signals: [],
+        },
+        {
+          key: "vulnerabilities",
+          name: "Vulnerabilities fixed",
+          baseWeight: 15,
+          usedWeight: 15,
+          score: 0,
+          noData: false,
+          explanation: "Clean record",
+          signals: [],
+        },
+        {
+          key: "reliability",
+          name: "Reliability",
+          baseWeight: 15,
+          usedWeight: 15,
+          score: 15,
+          noData: false,
+          explanation: "Status page active",
+          signals: [],
+        },
+      ],
+    };
+
+    for (const [result, expectedMethod] of [
+      [stripeLike, "scored under v4-signals"],
+      [sampleResult, "scored under v7-subprocessor-hacks"],
+    ] as const) {
+      const svg = buildScoreCardSvg(result, { omitEmoji: true });
+      expect(svg).toContain(expectedMethod);
+
+      const leftMatch = /<text x="88" y="562"[^>]*>([\s\S]*?)<\/text>/.exec(svg);
+      const rightMatch = /<text x="1112" y="562"[^>]*>([\s\S]*?)<\/text>/.exec(svg);
+      expect(leftMatch).toBeTruthy();
+      expect(rightMatch).toBeTruthy();
+
+      const stripTags = (raw: string) =>
+        raw
+          .replace(/<[^>]+>/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+      const leftText = stripTags(leftMatch![1]!);
+      const rightText = stripTags(rightMatch![1]!);
+
+      expect(leftText).not.toContain("Disclosure");
+      expect(leftText.length).toBeLessThanOrEqual(52);
+      expect(rightText.length).toBeLessThanOrEqual(74);
+      expect(leftText.length + rightText.length).toBeLessThanOrEqual(122);
+    }
+  });
+
   it("renders a compact SVG badge and sourced Markdown summary", () => {
     const badge = buildScoreBadgeSvg(sampleResult);
     expect(badge).toContain("<svg");

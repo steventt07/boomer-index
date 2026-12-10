@@ -80,6 +80,7 @@ export function buildScoreCardSvg(
     : r.methodVersion
       ? `scored under ${r.methodVersion}`
       : "scored under legacy method";
+  const footerMethod = escapeXml(truncateText(r.methodVersion ?? "legacy", 24));
   const name = escapeXml(truncateText(r.company.name, 30));
   const domain = escapeXml(truncateText(r.company.domain, 42));
   const industry = escapeXml(truncateText(r.industry ?? "Uncategorized", 28));
@@ -97,10 +98,8 @@ export function buildScoreCardSvg(
         : `${level.emoji} ${level.name}`
       : "Incomplete: security data missing",
   );
-  const evidenceRaw = `${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}${
-    evidence.officialSources.length ? ` · ${evidence.officialSources.slice(0, 4).join(", ")}` : ""
-  }`;
-  const evidenceLine = escapeXml(truncateText(evidenceRaw, 56));
+  const evidenceRaw = `${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}`;
+  const evidenceLine = escapeXml(truncateText(evidenceRaw, 52));
 
   const leftPanelSvg =
     level && r.score !== null
@@ -111,8 +110,8 @@ export function buildScoreCardSvg(
     <text x="0" y="214" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
     ${
       isCurrentMethod
-        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
-        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
+        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
+        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
     }
   `
       : `
@@ -122,8 +121,8 @@ export function buildScoreCardSvg(
     <text x="0" y="186" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
     ${
       isCurrentMethod
-        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
-        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
+        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
+        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
     }
   `;
 
@@ -167,9 +166,9 @@ export function buildScoreCardSvg(
   ${barsSvg}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">${evidenceLine}</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.fg}">
-    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodFooter)} · ${escapeXml(researchedDate)} · boomerindex.com
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.muted}">${evidenceLine}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${footerMethod} · ${escapeXml(researchedDate)} · boomerindex.com
   </text>
 </svg>`;
 }
@@ -356,11 +355,10 @@ export function buildStackScoreCardSvg(
     .join("");
 
   const topShared = audit.sharedSubprocessors[0];
-  const sharedSummary = escapeXml(
-    topShared
-      ? `Top shared sub-processor: ${topShared.name} (${topShared.count}/${audit.requestedCount} vendors · ${topShared.sharePct}%)`
-      : `${audit.passCount}/${audit.requestedCount} passed · ${audit.breachedCount} breached`,
-  );
+  const sharedSummaryRaw = topShared
+    ? `Top shared sub-processor: ${topShared.name} (${topShared.count}/${audit.requestedCount} vendors · ${topShared.sharePct}%)`
+    : `${audit.passCount}/${audit.requestedCount} passed · ${audit.breachedCount} breached`;
+  const sharedSummary = escapeXml(truncateText(sharedSummaryRaw, 58));
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Boomer Index Stack Audit Card">
   <rect width="1200" height="630" fill="${palette.bg}" />
@@ -383,8 +381,8 @@ export function buildStackScoreCardSvg(
   ${vendorBars}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">${sharedSummary}</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">${sharedSummary}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${generatedDay} · boomerindex.com
   </text>
 </svg>`;
@@ -444,7 +442,10 @@ export function buildCompareCardSvg(
   const verdictA = escapeXml(levelA ? `${levelA.emoji} ${levelA.name}` : "Incomplete");
   const verdictB = escapeXml(levelB ? `${levelB.emoji} ${levelB.name}` : "Incomplete");
   const deltaText = escapeXml(truncateText(compareDeltaHeadline(primary, secondary), 78));
-  const methodLabel = primary.methodVersion ?? secondary.methodVersion ?? CURRENT_METHOD_VERSION;
+  const methodLabel = truncateText(
+    primary.methodVersion ?? secondary.methodVersion ?? CURRENT_METHOD_VERSION,
+    24,
+  );
 
   const cellsSvg = COMPARE_METRIC_KEYS.map((key, idx) => {
     const col = idx % 2;
@@ -505,8 +506,8 @@ export function buildCompareCardSvg(
   ${cellsSvg}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">${escapeXml(displayDate(primary.researchedAt))} vs ${escapeXml(displayDate(secondary.researchedAt))} · 0 = fresh, 100 = cooked</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">${escapeXml(displayDate(primary.researchedAt))} vs ${escapeXml(displayDate(secondary.researchedAt))} · 0 = fresh, 100 = cooked</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodLabel)} · boomerindex.com
   </text>
 </svg>`;
