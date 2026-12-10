@@ -68,6 +68,21 @@ describe("logos ranking and hygiene", () => {
     expect(rankBrandLogos([{ url: lightIcon, type: "icon" }], new Set([lightIcon]))).toEqual([]);
   });
 
+  it("prefers a square icon without a mode hint over a light-mode wordmark", () => {
+    const wordmark = "https://cdn.example/wordmark.svg";
+    const icon = "https://cdn.example/icon.png";
+    const ranked = rankBrandLogos([
+      {
+        url: wordmark,
+        type: "logo",
+        mode: "light",
+        resolution: { width: 300, height: 100, aspect_ratio: 3 },
+      },
+      { url: icon, type: "icon", resolution: { width: 128, height: 128, aspect_ratio: 1 } },
+    ]);
+    expect(ranked.map((c) => c.url)).toEqual([icon, wordmark]);
+  });
+
   it("rejects broken SVG anti-patterns and flags white-only SVGs", () => {
     expect(inspectLogoSvg('<svg><path fill="var(--primary-logo-path)" d="M0 0"/></svg>')).toEqual({
       ok: false,

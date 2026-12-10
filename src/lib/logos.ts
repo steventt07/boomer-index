@@ -28,6 +28,12 @@ export const BROKEN_LOGO_URLS: ReadonlySet<string> = new Set([
   "https://media.brand.dev/0c3a6c72-7b89-425b-99b1-3149b9eda61d.svg", // thermofisher.com (missing style -> black box)
   "https://media.brand.dev/00afd3f0-6019-416a-8a63-e7cf135d8620.svg", // tysonfoods.com (missing style -> black oval)
   "https://media.brand.dev/313571ee-d7cd-42aa-978a-8b9b1e79c84a.png", // afginc.com (cropped red fragment)
+  "https://media.brand.dev/e7d07e5a-8468-4fa6-af73-fc678ce1944e.png", // abc.xyz ("Alphabet Investor Relations" banner)
+  "https://media.brand.dev/a5a6e66e-5107-4f20-8aba-f521a53c8678.svg", // perplexity.ai (cropped black arch)
+  "https://media.brand.dev/6aad6971-88d8-403d-8c10-d725f307e189.png", // supabase.com (PostgreSQL elephant)
+  "https://media.brand.dev/f4a9bf40-f647-4947-a02e-c92bd73b3717.svg", // mintlify.com (page screenshot)
+  "https://media.brand.dev/5f3ac6a0-3aba-4662-abdb-73745c251553.svg", // tysonfoods.com (solid black square)
+  "https://media.brand.dev/27194fa0-3955-431b-a7b4-3aa3f935fccc.png", // caterpillar.com (yellow triangle only)
 ]);
 
 /**
@@ -40,6 +46,7 @@ export const TINY_LOGO_URLS: ReadonlySet<string> = new Set([
   "https://media.brand.dev/9e0c8f8a-3378-46eb-8e5b-b0ab5e1c594e.png", // pfgc.com (16x16)
   "https://media.brand.dev/88640658-60de-43b6-a1b6-b5262ab0c304.png", // southwest.com (16x16)
   "https://media.brand.dev/96dc9a33-c594-4f23-ab87-8dcd6a9a3990.png", // stanleyblackanddecker.com (16x16)
+  "https://media.brand.dev/a7fe46e2-ecc1-490f-b07e-390622eab190.png", // key.com (pixelated low-res key)
 ]);
 
 /**
@@ -141,6 +148,10 @@ export const DARK_TILE_LOGO_URLS: ReadonlySet<string> = new Set([
   "https://media.brand.dev/bb7c476d-5ab3-4228-b8df-093c7da89ef8.svg", // wm.com
   "https://media.brand.dev/8f1eaa27-63d6-481c-9e47-e8f39f98ac00.svg", // xcelenergy.com
   "https://media.brand.dev/150442f6-4d7b-49ec-b818-bf5df069667d.svg", // xylem.com
+  "https://media.brand.dev/4964ebc9-b27e-4fce-ac30-6772c0d025a5.svg", // exxonmobil.com (light grey wordmark)
+  "https://media.brand.dev/bd253872-b114-4e74-a1ae-4686b5b34bf1.svg", // pornhub.com (white "Porn")
+  "https://media.brand.dev/c1de60c7-95b2-433d-be71-2e9a91c9beb3.png", // soundchecklive.io
+  "https://media.brand.dev/94e57502-451d-4bcd-a742-172dea07d581.svg", // synmax.com
 ]);
 
 const PARKED_OR_HOSTING_DOMAINS = new Set([
@@ -244,11 +255,14 @@ function scoreLogoCandidate(candidate: BrandLogoCandidate): number {
   if (candidate.type === "icon") score += 25;
   else if (candidate.type === "logo") score += 10;
 
+  // Logos render in square tiles, so a square icon must outrank a light-mode
+  // wordmark even when the icon carries no mode hint.
   const ratio = candidateAspectRatio(candidate);
   if (ratio !== null) {
-    if (ratio >= 0.65 && ratio <= 1.8) score += 20;
+    if (ratio >= 0.65 && ratio <= 1.8) score += 40;
     else if (ratio > 8 || ratio < 0.125) score -= 45;
     else if (ratio > 4.5 || ratio < 0.22) score -= 25;
+    else if (ratio >= 2.5) score -= 10;
   }
 
   const w = candidate.resolution?.width;
@@ -345,7 +359,11 @@ export function inspectLogoSvg(svgText: string): {
   return { ok: true };
 }
 
-/** True when an image is so wide that it is a wordmark rather than an icon. */
+/**
+ * True when a wordmark is so wide that it becomes illegible inside a square
+ * tile (Google DeepMind, Anthropic, UnitedHealth). Moderately wide marks such as
+ * Stripe or Google stay recognisable and keep rendering.
+ */
 export function isWordmarkAspect(width: number, height: number): boolean {
-  return width > 0 && height > 0 && width / height >= 2.5;
+  return width > 0 && height > 0 && width / height >= 3.5;
 }

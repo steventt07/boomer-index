@@ -29,8 +29,8 @@ export function CompanyLogo({
   eager?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  // Wide wordmarks shrink to illegible slivers inside a square tile; show the
-  // monogram instead so every row stays scannable.
+  // Very wide wordmarks shrink to illegible slivers inside a square tile; show
+  // the monogram instead so every row stays scannable.
   const [wideSrc, setWideSrc] = useState<string | null>(null);
   const shapeClass =
     shape === "circle" ? "rounded-full" : size === "sm" ? "rounded-md" : "rounded-lg";

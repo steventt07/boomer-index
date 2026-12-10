@@ -20,8 +20,10 @@ describe("displayCompanyName", () => {
 });
 
 describe("isWordmarkAspect", () => {
-  it("flags wide wordmarks but not square icons", () => {
-    expect(isWordmarkAspect(400, 80)).toBe(true);
+  it("flags illegibly wide wordmarks but keeps square icons and moderate wordmarks", () => {
+    expect(isWordmarkAspect(170, 24)).toBe(true); // anthropic.com wordmark
+    expect(isWordmarkAspect(60, 25)).toBe(false); // stripe.com wordmark
+    expect(isWordmarkAspect(272, 92)).toBe(false); // google.com wordmark
     expect(isWordmarkAspect(128, 128)).toBe(false);
     expect(isWordmarkAspect(0, 0)).toBe(false);
   });
