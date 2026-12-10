@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
-import { ChevronDown, ExternalLink, Loader2, Sparkles } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 import {
   boomerScore,
   getCachedLookup,
@@ -15,6 +15,12 @@ import {
   refreshSecuritySummary,
 } from "@/lib/boomer.functions";
 import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
+import {
+  PUBLIC_METRICS_GUARANTEES,
+  PUBLIC_SIGNAL_CATEGORIES,
+  PUBLIC_SIGNAL_SOURCES,
+  PUBLIC_SOURCE_COUNT,
+} from "@/lib/public-metrics";
 import { sendFeedback } from "@/lib/feedback.functions";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/industry-stats";
@@ -524,6 +530,13 @@ function Index() {
               <span>{feed.lastUpdatedAt ? displayDate(feed.lastUpdatedAt) : "Live edition"}</span>
               <span aria-hidden="true" className="text-border">·</span>
               <span>{totalScoredCompanies} scored companies</span>
+              <span aria-hidden="true" className="text-border">·</span>
+              <a
+                href="#methodology"
+                className="text-foreground transition hover:text-ember"
+              >
+                {PUBLIC_SOURCE_COUNT} verified public sources · 0 questionnaires
+              </a>
             </div>
           </header>
 
@@ -1083,10 +1096,27 @@ function HowWeScore() {
   return (
     <details id="methodology" className="paper-sheet group mt-10 scroll-mt-28 rounded-2xl p-4 sm:p-5 md:scroll-mt-24">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-display text-xl font-bold text-foreground">
-        How we score
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>How we score</span>
+          <span className="rounded-full border border-border bg-background/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
+            {PUBLIC_SOURCE_COUNT} public sources · 0 questionnaires
+          </span>
+        </span>
         <ChevronDown className="size-5 shrink-0 transition group-open:rotate-180" />
       </summary>
-      <div className="mt-4 space-y-3 text-sm text-muted-foreground">
+      <div className="mt-4 space-y-4 text-sm text-muted-foreground">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {PUBLIC_METRICS_GUARANTEES.map((g) => (
+            <div key={g.id} className="paper-clipping rounded-xl p-3">
+              <p className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-foreground">
+                <ShieldCheck className="size-3.5 shrink-0 text-ember" aria-hidden="true" />
+                {g.title}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{g.detail}</p>
+            </div>
+          ))}
+        </div>
+
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
         <p>The scale: {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -1126,16 +1156,17 @@ function HowWeScore() {
           <li>
             <b className="text-foreground">Email &amp; web hygiene — 15%.</b> Passive public DNS
             (via DNS-over-HTTPS) and RFC 9116 <code className="font-mono text-xs">/.well-known/security.txt</code>{" "}
-            checks totaling 0–100: DMARC policy (35 pts: reject 0, quarantine 10, none 25, missing
+            checks normalized across observed checks: DMARC policy (35 pts: reject 0, quarantine 10, none 25, missing
             35), SPF record (25 pts: hard fail <code className="font-mono text-xs">-all</code> 0, soft fail <code className="font-mono text-xs">~all</code> 8, permissive 20, missing 25),{" "}
-            <code className="font-mono text-xs">security.txt</code> (15 pts: valid 0, incomplete 7, expired 12, missing 15), CAA records (15 pts: restricted 0, missing 15), and DNSSEC (10 pts: AD bit set 0, unset 10).
+            <code className="font-mono text-xs">security.txt</code> (15 pts: valid 0, incomplete 7, expired 12, missing 15), CAA records (15 pts: restricted 0, missing 15), DNSSEC (10 pts: AD bit set 0, unset 10), plus optional Cloudflare Radar Post-Quantum TLS (10 pts) and Google PageSpeed mobile performance (10 pts; strictly neutral when unavailable).
           </li>
           <li>
             <b className="text-foreground">Vulnerabilities fixed — 15%.</b> Combines the unpatched
             CVE share from the last 3 years with a graduated median fix-speed curve (up to 7 days 0,
             30 days 10, 60 days 25, 90 days 40, longer 60), plus up to +35 penalty pts for active
             recent or overdue CISA KEV entries (and scores KEV-affected vendors even with fewer than
-            3 dated fixes). Candidates are prioritized via CISA KEV and FIRST EPSS exploitation
+            3 dated fixes). Candidates are prioritized via CISA KEV, Cloudflare Radar Zero Wire,{" "}
+            <code className="font-mono text-xs">cve.now</code>, and FIRST EPSS exploitation
             probability, with dated fix evidence from CVE.org timelines, GitHub commits/PRs/releases,
             OSV.dev fix links, GitHub Security Advisories, vendor CSAF feeds, or MITRE CNA-verified
             NVD records (at least 3 official dated fixes needed otherwise).
@@ -1153,10 +1184,11 @@ function HowWeScore() {
             status-page feeds, max +60), −15 for a public status page.
           </li>
           <li>
-            <b className="text-foreground">Agentic readiness — 10%.</b> 100, minus 35 for a public
+            <b className="text-foreground">Agentic readiness — 10%.</b> Starts at 100, minus 35 for a public
             API, 25 for OpenAPI docs (including APIs.guru &amp; verified GitHub org repos), 40 for an
-            official MCP server (including the MCP Registry &amp; verified GitHub org repos). Claims
-            require public source URLs.
+            official MCP server (MCP Registry, Manufact catalog, &amp; verified GitHub org repos), and
+            blends 65/35 with Is Agentic (Vercel/Ora) readiness scans when present. Claims require public
+            source URLs.
           </li>
         </ul>
         <p>
@@ -1172,11 +1204,57 @@ function HowWeScore() {
         <p>
           <b className="text-foreground">Daily hacks radar &amp; automatic rescoring.</b> Every feed
           run monitors verified Have I Been Pwned (HIBP) breaches, daily SEC Form 8-K Item 1.05
-          filings, curated security press RSS feeds, breaking breach news, and CISA KEV across
+          filings, curated security press RSS feeds, Cloudflare Radar Zero Wire,{" "}
+          <code className="font-mono text-xs">cve.now</code>, breaking breach news, and CISA KEV across
           Fortune 500, AI labs, YC companies, and previously looked-up domains. Newly hacked
           companies jump to the front of the rescore queue and automatically refresh cached lookups
           into 🔥 Fully cooked.
         </p>
+        <div className="space-y-2 border-t border-border/70 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-base font-bold text-foreground">
+              Verified Public Signal Catalog ({PUBLIC_SOURCE_COUNT} sources)
+            </h3>
+            <a
+              href="/docs"
+              className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-ember hover:underline"
+            >
+              Explore live public APIs &amp; OpenAPI spec →
+            </a>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {PUBLIC_SIGNAL_CATEGORIES.map((cat) => {
+              const items = PUBLIC_SIGNAL_SOURCES.filter((s) => s.category === cat.id);
+              return (
+                <div key={cat.id} className="paper-clipping rounded-xl p-3">
+                  <p className="font-sans text-xs font-semibold text-foreground">{cat.title}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">{cat.summary}</p>
+                  <ul className="mt-2 flex flex-wrap gap-1.5">
+                    {items.map((src) => (
+                      <li key={src.id}>
+                        <a
+                          href={src.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={src.description}
+                          className="inline-flex items-center gap-1 rounded border border-border bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground transition hover:border-ember hover:text-ember"
+                        >
+                          <span>{src.name}</span>
+                          {src.liveFreeCheck && (
+                            <span className="text-fresh" title="Included in free live /api/public/v1/signals check">
+                              •
+                            </span>
+                          )}
+                          <ExternalLink className="size-2.5 opacity-60" aria-hidden="true" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </div>
         <p>
           Results are cached for 7 days unless a newer confirmed hack invalidates the cache. Scores
           saved before a rule change keep the old rules until they're re-researched.

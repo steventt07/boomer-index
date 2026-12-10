@@ -60,10 +60,17 @@ describe("trust policy and badge helpers", () => {
     expect(normalizePublicDomain("localhost")).toBeNull();
   });
 
-  it("evaluates maxScore, breached floor, incomplete scores, and critical subprocessors", () => {
+  it("evaluates maxScore, breached floor, incomplete scores, critical subprocessors, and evidence provenance", () => {
     const clean = evaluateTrustPolicy(makeSampleResult(), cleanSubs, parseTrustPolicyParams({}));
     expect(clean.pass).toBe(true);
     expect(clean.verdict).toBe("Lightly toasted");
+    expect(clean.evidence).toMatchObject({
+      confidence: "limited",
+      scoredMetrics: 1,
+      signalCount: 1,
+      officialSignalCount: 0,
+      officialSources: [],
+    });
 
     const breached = evaluateTrustPolicy(
       makeSampleResult({ score: 85, autoCookedReason: "Confirmed breach in the last 5 years." }),
@@ -253,6 +260,8 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
     );
     expect(parsedScore.result.score).toBe(28);
     expect(parsedScore.subprocessors.totalPenaltyPoints).toBe(0);
+    expect(parsedScore.evidence.confidence).toBe("limited");
+    expect(parsedScore.evidence.label).toBe("Limited public data");
 
     const verifyRes = await handleMcpJsonRpc(
       {

@@ -3,7 +3,7 @@
   "info": {
     "title": "Boomer Index Public Read API",
     "version": "1.0.0",
-    "description": "Database-only public endpoints for Boomer Index security scores, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. All endpoints read only cached records and never trigger paid research."
+    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v9-ecosystem-signals scorecards, deterministic evidence confidence & primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research."
   },
   "servers": [{ "url": "https://boomerindex.com", "description": "Production" }],
   "paths": {
@@ -92,7 +92,7 @@
     },
     "/api/public/v1/score": {
       "get": {
-        "summary": "Read cached company scorecard and evidence summary",
+        "summary": "Read cached company scorecard, 6-pillar evidence citations, and confidence provenance",
         "parameters": [
           { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
         ],
@@ -103,9 +103,21 @@
         }
       }
     },
+    "/api/public/v1/signals": {
+      "get": {
+        "summary": "Free live multi-registry public signals check (DoH DNS, security.txt, Is Agentic, Manufact MCP, Official MCP Registry, APIs.guru + cached summary, 0 credits)",
+        "parameters": [
+          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Live public signal check results with 0 paid credits" },
+          "400": { "description": "Invalid domain" }
+        }
+      }
+    },
     "/api/public/v1/verify": {
       "get": {
-        "summary": "Evaluate CI/CD and agentic trust guardrails for a cached vendor domain",
+        "summary": "Evaluate CI/CD and agentic trust guardrails with evidence confidence and primary-source provenance",
         "parameters": [
           { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } },
           {

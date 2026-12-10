@@ -17,6 +17,12 @@ import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { MCP_TOOLS } from "@/lib/mcp-server";
+import {
+  PUBLIC_METRICS_GUARANTEES,
+  PUBLIC_SIGNAL_CATEGORIES,
+  PUBLIC_SIGNAL_SOURCES,
+  PUBLIC_SOURCE_COUNT,
+} from "@/lib/public-metrics";
 import { normalizePublicDomain } from "@/lib/trust-policy";
 
 type SnippetLang = "curl" | "typescript" | "python" | "action" | "mcp";
@@ -25,7 +31,7 @@ type EndpointSpec = {
   id: string;
   method: "GET" | "GET / POST" | "POST / GET";
   path: string;
-  tag: "DB-only" | "Passive DNS";
+  tag: "DB-only" | "Passive DNS" | "Live free";
   format: "json" | "svg" | "xml";
   summary: string;
   buildPath: (domain: string, compareDomain: string) => string;
@@ -49,8 +55,19 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     path: "/api/public/v1/score",
     tag: "DB-only",
     format: "json",
-    summary: "Read cached 0–100 scorecard, 6-pillar metrics, evidence citations & cohorts.",
+    summary:
+      "Read cached 0–100 scorecard, 6-pillar metrics, evidence confidence & primary-source citations.",
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
+  },
+  {
+    id: "signals",
+    method: "GET",
+    path: "/api/public/v1/signals",
+    tag: "Live free",
+    format: "json",
+    summary:
+      "Free live multi-registry audit: DoH DNS, security.txt, Is Agentic, Manufact, MCP Registry & APIs.guru (0 credits).",
+    buildPath: (d) => `/api/public/v1/signals?domain=${encodeURIComponent(d)}`,
   },
   {
     id: "verify",
@@ -322,22 +339,25 @@ function DocsPage() {
   };
 
   const snippets: Record<SnippetLang, string> = {
-    curl: `# 1. Cached company scorecard (DB-only, zero auth)
-curl -fsS "${origin}/api/public/v1/score?domain=${domain}" | jq .result.score
+    curl: `# 1. Cached company scorecard + evidence confidence (DB-only, zero auth)
+curl -fsS "${origin}/api/public/v1/score?domain=${domain}" | jq '{score: .result.score, evidence}'
 
-# 2. Free live passive DNS & security.txt hygiene audit
+# 2. Free live multi-registry public signals check (DoH DNS + security.txt + Is Agentic + MCP + OpenAPI)
+curl -fsS "${origin}/api/public/v1/signals?domain=${domain}" | jq '{paidCreditsUsed, liveSourcesChecked, agentic: .agentic.metric.score}'
+
+# 3. Free live passive DNS & security.txt hygiene audit
 curl -fsS "${origin}/api/public/v1/hygiene?domain=${domain}" | jq .remediations
 
-# 3. CI / procurement guardrail (HTTP 422 on failure)
+# 4. CI / procurement guardrail (HTTP 422 on failure)
 curl -i "${origin}/api/public/v1/verify?domain=${domain}&maxScore=60&blockBreached=true&strictStatus=true"`,
     typescript: `const base = "${origin}";
 
-const [scoreRes, hygieneRes] = await Promise.all([
+const [scoreRes, liveSignalsRes] = await Promise.all([
   fetch(\`\${base}/api/public/v1/score?domain=${domain}\`).then((r) => r.json()),
-  fetch(\`\${base}/api/public/v1/hygiene?domain=${domain}\`).then((r) => r.json()),
+  fetch(\`\${base}/api/public/v1/signals?domain=${domain}\`).then((r) => r.json()),
 ]);
 
-console.log(scoreRes.result?.score, hygieneRes.metric?.score);`,
+console.log(scoreRes.result?.score, scoreRes.evidence?.label, liveSignalsRes.liveSignalCount);`,
     python: `import requests
 
 base = "${origin}"
@@ -435,8 +455,10 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
             Developer Docs &amp; Scoring Methodology
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Every public API endpoint, SVG badge, RSS/JSON threat feed, and MCP tool is zero-auth,
-            CORS-enabled, and strictly read-only or passive DNS — never triggering paid lookups.
+            Grounded across {PUBLIC_SOURCE_COUNT} independent public sources with zero vendor
+            questionnaires or infrastructure probing. Every API endpoint, SVG badge, RSS/JSON threat
+            feed, and MCP tool is zero-auth, CORS-enabled, and strictly read-only or live passive
+            checks — never spending paid credits.
           </p>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -492,10 +514,14 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                         {spec.method}
                       </Badge>
                       <Badge
-                        variant={spec.tag === "Passive DNS" ? "success-outline" : "outline"}
+                        variant={
+                          spec.tag === "Passive DNS" || spec.tag === "Live free"
+                            ? "success-outline"
+                            : "outline"
+                        }
                         size="xs"
                         className={
-                          spec.tag === "Passive DNS"
+                          spec.tag === "Passive DNS" || spec.tag === "Live free"
                             ? "font-mono"
                             : "bg-muted font-mono text-muted-foreground"
                         }
@@ -664,6 +690,74 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
                     <p className="mt-1 text-xs text-muted-foreground">{tool.description}</p>
                   </div>
                 ))}
+              </div>
+            </FramePanel>
+          </Frame>
+        </section>
+
+        <section aria-labelledby="public-proof-heading">
+          <Frame>
+            <FramePanel className="paper-sheet p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
+                    <ShieldCheck className="size-3.5" aria-hidden="true" /> Public-Signal Proof
+                  </p>
+                  <h2
+                    id="public-proof-heading"
+                    className="mt-1 font-display text-xl font-bold tracking-[-0.015em]"
+                  >
+                    Why Public Metrics ({PUBLIC_SOURCE_COUNT} Verified Sources)
+                  </h2>
+                </div>
+                <span className="font-mono text-xs text-muted-foreground">
+                  Green dot = live $0 check
+                </span>
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {PUBLIC_METRICS_GUARANTEES.map((g) => (
+                  <div key={g.id} className="paper-clipping rounded-xs p-3.5">
+                    <p className="font-sans text-xs font-bold text-foreground">{g.title}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{g.detail}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {PUBLIC_SIGNAL_CATEGORIES.map((cat) => {
+                  const items = PUBLIC_SIGNAL_SOURCES.filter((s) => s.category === cat.id);
+                  return (
+                    <div key={cat.id} className="paper-clipping rounded-xs p-3.5">
+                      <p className="font-sans text-xs font-bold text-foreground">{cat.title}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{cat.summary}</p>
+                      <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                        {items.map((src) => (
+                          <li key={src.id}>
+                            <a
+                              href={src.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={src.description}
+                              className="inline-flex items-center gap-1 rounded border border-border bg-background/80 px-2 py-0.5 font-mono text-[11px] text-foreground transition hover:border-ember hover:text-ember"
+                            >
+                              <span>{src.name}</span>
+                              {src.liveFreeCheck && (
+                                <span
+                                  className="text-fresh"
+                                  title="Verified live at 0 credits via /api/public/v1/signals"
+                                >
+                                  •
+                                </span>
+                              )}
+                              <ExternalLink className="size-2.5 opacity-60" aria-hidden="true" />
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
               </div>
             </FramePanel>
           </Frame>

@@ -37,7 +37,8 @@ import { displayDate } from "@/lib/display-date";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { cookedLevel, heat, type CookedLevel } from "@/lib/levels";
-import { evidenceSummary, type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
+import { assessEvidence } from "@/lib/public-metrics";
+import { type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
 import { signalSourceTag } from "@/lib/signal-tags";
 import { hostLabel } from "@/lib/url-host";
 
@@ -133,7 +134,7 @@ export function ResultView({
 
   const missingOthers = r.metrics.filter((m) => m.key !== "security" && m.noData);
   const allOthersMissing = missingOthers.length === 4;
-  const evidence = evidenceSummary(r);
+  const evidence = assessEvidence(r);
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
   const methodShort = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
@@ -482,12 +483,39 @@ export function ResultView({
             </>
           )}
         </div>
-        <p className="mt-1.5 text-center text-xs text-muted-foreground">
-          {evidence.scoredMetrics} of {evidence.totalMetrics} metrics · {evidence.signalCount}{" "}
-          sourced {evidence.signalCount === 1 ? "signal" : "signals"}
-          {evidence.officialSources.length > 0 &&
-            ` · includes ${evidence.officialSources.join(", ")}`}
-        </p>
+        <div className="mt-2.5 flex flex-col items-center gap-1 text-center">
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <Badge
+              variant={
+                evidence.confidence === "high"
+                  ? "success-light"
+                  : evidence.confidence === "moderate"
+                    ? "warning-light"
+                    : "secondary"
+              }
+              size="xs"
+              title={evidence.reason}
+              className="font-mono"
+            >
+              {evidence.confidence === "limited" ? (
+                <Info className="size-3" aria-hidden="true" />
+              ) : (
+                <ShieldCheck className="size-3" aria-hidden="true" />
+              )}
+              {evidence.label}
+            </Badge>
+            <span>
+              {evidence.scoredMetrics} of {evidence.totalMetrics} metrics · {evidence.signalCount}{" "}
+              cited {evidence.signalCount === 1 ? "signal" : "signals"}
+              {evidence.officialSignalCount > 0 && ` · ${evidence.officialSharePct}% primary`}
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {evidence.officialSources.length > 0
+              ? `Verified via ${evidence.officialSources.join(" · ")} · 100% public signals · zero infrastructure probing`
+              : "100% public signals · zero infrastructure probing"}
+          </p>
+        </div>
       </div>
 
       <ScoreHistory key={r.company.domain} domain={r.company.domain} />

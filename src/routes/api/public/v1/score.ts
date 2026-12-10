@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup, getCachedSubprocessors } from "@/lib/cached-reads.server";
 import { companyCohortBadges } from "@/lib/company-badges";
-import { evidenceSummary } from "@/lib/scoring";
+import { assessEvidence } from "@/lib/public-metrics";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
 export const Route = createFileRoute("/api/public/v1/score")({
@@ -43,7 +43,7 @@ export const Route = createFileRoute("/api/public/v1/score")({
               cached: true,
               domain,
               result: lookup.result,
-              evidence: evidenceSummary(lookup.result),
+              evidence: assessEvidence(lookup.result),
               cohorts: companyCohortBadges(domain),
               subprocessors,
             },

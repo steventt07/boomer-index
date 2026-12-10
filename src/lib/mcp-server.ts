@@ -3,7 +3,7 @@ import type { PublicFeedData } from "./feeds";
 import type { LiveHygieneAuditResponse } from "./hygiene.server";
 import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
 import type { LookupResponse } from "./boomer.server";
-import { evidenceSummary } from "./scoring";
+import { assessEvidence } from "./public-metrics";
 import type { PublicSubprocessors } from "./subprocessors.server";
 import type { StackAuditPolicyInput } from "./stack-audit.server";
 import type { StackAuditResult } from "./stack-audit";
@@ -34,7 +34,7 @@ export const MCP_TOOLS = [
   {
     name: "lookup_company_score",
     description:
-      "Read cached Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
+      "Read cached v9-ecosystem-signals Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, deterministic evidence confidence & official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -50,7 +50,7 @@ export const MCP_TOOLS = [
   {
     name: "verify_domain_trust",
     description:
-      "Evaluate whether a vendor domain passes deterministic procurement/agentic guardrails (maxScore threshold, first-party breach policy, and optional critical sub-processor block).",
+      "Evaluate whether a vendor domain passes deterministic procurement/agentic guardrails (maxScore threshold, first-party breach policy, optional critical sub-processor block) with evidence confidence & primary-source provenance.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -99,7 +99,7 @@ export const MCP_TOOLS = [
   {
     name: "list_daily_hacks",
     description:
-      "List recent public security breaches, SEC 8-K cyber filings, and HIBP/news incidents tracked on the Boomer Index Daily Hacks feed.",
+      "List recent public security breaches, SEC 8-K cyber filings, Cloudflare Radar Zero Wire / cve.now CVEs, CISA KEV advisories, and HIBP/news incidents tracked on the Boomer Index Daily Hacks feed.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -149,7 +149,7 @@ export const MCP_TOOLS = [
   {
     name: "check_domain_hygiene",
     description:
-      "Run a free passive DNS-over-HTTPS (DMARC, SPF, CAA, DNSSEC AD bit) and RFC 9116 /.well-known/security.txt hygiene check for any public domain, returning 0-100 penalty score and copy-paste remediation snippets. Zero paid credits.",
+      "Run a free passive DNS-over-HTTPS (DMARC, SPF, CAA, DNSSEC AD bit), RFC 9116 /.well-known/security.txt, and optional Cloudflare Radar Post-Quantum TLS hygiene check for any public domain, returning 0-100 penalty score and copy-paste remediation snippets. Zero paid credits.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -283,7 +283,7 @@ export async function handleMcpJsonRpc(
         result: toolText({
           domain,
           result: lookup.result,
-          evidence: evidenceSummary(lookup.result),
+          evidence: assessEvidence(lookup.result),
           cohorts: companyCohortBadges(domain),
           subprocessors,
         }),

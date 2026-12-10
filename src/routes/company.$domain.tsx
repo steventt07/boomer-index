@@ -12,6 +12,7 @@ import {
   Loader2,
   Network,
   Search,
+  ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ResultView } from "@/components/result-view";
@@ -20,8 +21,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { getCompanyPageData } from "@/lib/company-page.functions";
 import { buildCompanyPageHead, serializeJsonLd } from "@/lib/company-seo";
-import { checkDomainHygiene } from "@/lib/hygiene.functions";
 import { heat } from "@/lib/levels";
+import { checkDomainPublicSignals } from "@/lib/public-signals.functions";
 
 export const Route = createFileRoute("/company/$domain")({
   staticData: { sitemap: true },
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/company/$domain")({
 function CompanyReportPage() {
   const data = Route.useLoaderData();
   const navigate = useNavigate();
-  const runHygieneFn = useServerFn(checkDomainHygiene);
+  const runSignalsFn = useServerFn(checkDomainPublicSignals);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -51,8 +52,8 @@ function CompanyReportPage() {
     };
   }, []);
 
-  const hygieneMutation = useMutation({
-    mutationFn: () => runHygieneFn({ data: { domain: data.domain } }),
+  const signalsMutation = useMutation({
+    mutationFn: () => runSignalsFn({ data: { domain: data.domain } }),
   });
 
   const copyFix = async (id: string, text: string) => {
@@ -68,12 +69,13 @@ function CompanyReportPage() {
 
   const result = data.lookup.ok ? data.lookup.result : null;
   const seo = buildCompanyPageHead(data.domain, result);
-  const hygieneAudit = hygieneMutation.data?.ok ? hygieneMutation.data.audit : null;
-  const hygieneError =
-    hygieneMutation.data && !hygieneMutation.data.ok
-      ? hygieneMutation.data.message
-      : hygieneMutation.isError
-        ? "Could not complete live hygiene check right now."
+  const signalsAudit = signalsMutation.data?.ok ? signalsMutation.data.audit : null;
+  const hygieneAudit = signalsAudit?.hygiene ?? null;
+  const signalsError =
+    signalsMutation.data && !signalsMutation.data.ok
+      ? signalsMutation.data.message
+      : signalsMutation.isError
+        ? "Could not complete live public signals check right now."
         : null;
 
   return (
@@ -241,16 +243,16 @@ function CompanyReportPage() {
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <button
                   type="button"
-                  disabled={hygieneMutation.isPending}
-                  onClick={() => hygieneMutation.mutate()}
+                  disabled={signalsMutation.isPending}
+                  onClick={() => signalsMutation.mutate()}
                   className="paper-btn inline-flex min-h-11 items-center gap-2 rounded-sm border-ember/55 px-5 py-2 text-sm font-semibold text-foreground transition hover:border-ember disabled:opacity-50"
                 >
-                  {hygieneMutation.isPending ? (
+                  {signalsMutation.isPending ? (
                     <Loader2 className="size-4 animate-spin text-ember" aria-hidden="true" />
                   ) : (
                     <Globe className="size-4 text-ember" aria-hidden="true" />
                   )}
-                  Run free live DNS &amp; security.txt check
+                  Run free live public signals check
                 </button>
                 <Link
                   to="/"
@@ -268,106 +270,175 @@ function CompanyReportPage() {
                   <ExternalLink className="size-3.5" aria-hidden="true" />
                 </Link>
               </div>
+              <p className="mt-2.5 font-mono text-[11px] text-muted-foreground">
+                0 paid credits · live DoH DNS, security.txt, Is Agentic, Manufact, MCP Registry
+                &amp; OpenAPI
+              </p>
 
-              {hygieneError && (
+              {signalsError && (
                 <Alert variant="destructive" className="mt-4 text-left">
                   <AlertDescription className="text-xs text-cooked">
-                    {hygieneError}
+                    {signalsError}
                   </AlertDescription>
                 </Alert>
               )}
             </div>
 
-            {hygieneAudit && (
-              <section
-                aria-label="Free passive hygiene results"
-                className="paper-sheet space-y-4 rounded-sm p-5 text-left sm:p-6"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                  <div>
-                    <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ember">
-                      Free Passive Hygiene Check (Zero Paid Credits)
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {hygieneAudit.metric.explanation}
-                    </p>
-                  </div>
-                  <div className="shrink-0 font-mono text-2xl font-bold tabular-nums">
-                    <span
-                      style={{
-                        color:
-                          hygieneAudit.metric.score !== null
-                            ? heat(hygieneAudit.metric.score)
-                            : undefined,
-                      }}
-                    >
-                      {hygieneAudit.metric.score !== null ? hygieneAudit.metric.score : "—"}
-                    </span>
-                    <span className="ml-0.5 text-xs text-muted-foreground">/100</span>
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {hygieneAudit.remediations.map((item) => {
-                    const fixId = `company-hyg-${item.check}`;
-                    return (
-                      <div
-                        key={item.check}
-                        className="paper-clipping flex flex-col justify-between rounded-xs p-3 text-xs"
+            {hygieneAudit && signalsAudit && (
+              <>
+                <section
+                  aria-label="Free passive hygiene results"
+                  className="paper-sheet space-y-4 rounded-sm p-5 text-left sm:p-6"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                    <div>
+                      <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ember">
+                        Free Passive Hygiene Check (Zero Paid Credits)
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {hygieneAudit.metric.explanation}
+                      </p>
+                    </div>
+                    <div className="shrink-0 font-mono text-2xl font-bold tabular-nums">
+                      <span
+                        style={{
+                          color:
+                            hygieneAudit.metric.score !== null
+                              ? heat(hygieneAudit.metric.score)
+                              : undefined,
+                        }}
                       >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono font-bold text-foreground">
-                              {item.check}
-                            </span>
-                            <Badge
-                              variant={
-                                item.status === "pass"
-                                  ? "success-light"
-                                  : item.status === "warn"
-                                    ? "warning-light"
-                                    : item.status === "fail"
-                                      ? "destructive-light"
-                                      : "secondary"
-                              }
-                              size="xs"
-                              radius="full"
-                              className="font-mono font-semibold uppercase"
-                            >
-                              {item.status}
-                              {item.pointsLost > 0 ? ` · +${item.pointsLost}` : ""}
-                            </Badge>
-                          </div>
-                          <p className="mt-1 font-semibold text-foreground">{item.title}</p>
-                          <p className="mt-0.5 text-muted-foreground">{item.recommendation}</p>
-                        </div>
+                        {hygieneAudit.metric.score !== null ? hygieneAudit.metric.score : "—"}
+                      </span>
+                      <span className="ml-0.5 text-xs text-muted-foreground">/100</span>
+                    </div>
+                  </div>
 
-                        {item.snippet && (
-                          <div className="mt-2.5 space-y-1">
-                            <div className="flex justify-end">
-                              <button
-                                type="button"
-                                onClick={() => void copyFix(fixId, item.snippet!)}
-                                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-ember hover:underline"
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {hygieneAudit.remediations.map((item) => {
+                      const fixId = `company-hyg-${item.check}`;
+                      return (
+                        <div
+                          key={item.check}
+                          className="paper-clipping flex flex-col justify-between rounded-xs p-3 text-xs"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono font-bold text-foreground">
+                                {item.check}
+                              </span>
+                              <Badge
+                                variant={
+                                  item.status === "pass"
+                                    ? "success-light"
+                                    : item.status === "warn"
+                                      ? "warning-light"
+                                      : item.status === "fail"
+                                        ? "destructive-light"
+                                        : "secondary"
+                                }
+                                size="xs"
+                                radius="full"
+                                className="font-mono font-semibold uppercase"
                               >
-                                {copiedId === fixId ? (
-                                  <Check className="size-3 text-fresh" aria-hidden="true" />
-                                ) : (
-                                  <Copy className="size-3" aria-hidden="true" />
-                                )}
-                                {copiedId === fixId ? "Copied" : "Copy fix"}
-                              </button>
+                                {item.status}
+                                {item.pointsLost > 0 ? ` · +${item.pointsLost}` : ""}
+                              </Badge>
                             </div>
-                            <pre className="overflow-x-auto rounded border border-border bg-card p-2 font-mono text-[10px] text-muted-foreground">
-                              {item.snippet}
-                            </pre>
+                            <p className="mt-1 font-semibold text-foreground">{item.title}</p>
+                            <p className="mt-0.5 text-muted-foreground">{item.recommendation}</p>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
+
+                          {item.snippet && (
+                            <div className="mt-2.5 space-y-1">
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => void copyFix(fixId, item.snippet!)}
+                                  className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-ember hover:underline"
+                                >
+                                  {copiedId === fixId ? (
+                                    <Check className="size-3 text-fresh" aria-hidden="true" />
+                                  ) : (
+                                    <Copy className="size-3" aria-hidden="true" />
+                                  )}
+                                  {copiedId === fixId ? "Copied" : "Copy fix"}
+                                </button>
+                              </div>
+                              <pre className="overflow-x-auto rounded border border-border bg-card p-2 font-mono text-[10px] text-muted-foreground">
+                                {item.snippet}
+                              </pre>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section
+                  aria-label="Live agentic and ecosystem registries"
+                  className="paper-sheet space-y-3 rounded-sm p-5 text-left sm:p-6"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                    <div>
+                      <p className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-ember">
+                        <ShieldCheck className="size-3.5" aria-hidden="true" /> Live Agentic &amp;
+                        Ecosystem Registries ({signalsAudit.paidCreditsUsed} Paid Credits)
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {signalsAudit.agentic.metric.score !== null
+                          ? signalsAudit.agentic.metric.explanation
+                          : "No public registry entries found — Agentic readiness stays neutral (No data)."}
+                      </p>
+                    </div>
+                    <div className="shrink-0 font-mono text-xl font-bold tabular-nums">
+                      {signalsAudit.agentic.metric.score !== null ? (
+                        <>
+                          <span style={{ color: heat(signalsAudit.agentic.metric.score) }}>
+                            {signalsAudit.agentic.metric.score}
+                          </span>
+                          <span className="ml-0.5 text-xs text-muted-foreground">/100</span>
+                        </>
+                      ) : (
+                        <Badge variant="secondary" size="xs" className="font-mono">
+                          Neutral
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  {signalsAudit.agentic.metric.signals.length > 0 && (
+                    <ul className="space-y-1.5 text-xs">
+                      {signalsAudit.agentic.metric.signals.map((sig) => (
+                        <li
+                          key={`${sig.text}-${sig.sourceUrl}`}
+                          className="paper-clipping flex flex-wrap items-center justify-between gap-2 rounded-xs px-3 py-2"
+                        >
+                          <span className="text-foreground">{sig.text}</span>
+                          <a
+                            href={sig.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-ember hover:underline"
+                          >
+                            {sig.evidenceLabel ?? "Verify"}{" "}
+                            <ExternalLink className="size-3" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[11px] text-muted-foreground">
+                    <span>
+                      Checked {signalsAudit.liveSourcesChecked.length} live sources:{" "}
+                      {signalsAudit.liveSourcesChecked.join(" · ")}
+                    </span>
+                    <span>{signalsAudit.liveSignalCount} live signals observed</span>
+                  </div>
+                </section>
+              </>
             )}
           </div>
         )}

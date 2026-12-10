@@ -83,6 +83,7 @@ describe("share card & badge generation", () => {
     expect(light).toContain("acme.test");
     expect(light).toContain("Security posture");
     expect(light).toContain("v7-subprocessor-hacks");
+    expect(light).toContain("Moderate confidence");
     expect(light).toContain("#f8f4ec");
 
     const dark = buildScoreCardSvg(sampleResult, { theme: "dark" });
@@ -99,6 +100,7 @@ describe("share card & badge generation", () => {
     const md = buildMarkdownSummary(sampleResult, "https://boomerindex.com/");
     expect(md).toContain('**Acme & "Sons" <Cloud>** (`acme.test`): **26/100**');
     expect(md).toContain("- Security posture (45%): 18/100");
+    expect(md).toContain("Evidence: **Moderate confidence**");
     expect(md).toContain("https://boomerindex.com/?company=acme.test");
   });
 

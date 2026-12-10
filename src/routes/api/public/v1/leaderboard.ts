@@ -5,6 +5,7 @@ import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { ALL_INDUSTRIES, type IndustryFilter } from "@/lib/industry-stats";
 import { cookedLevel } from "@/lib/levels";
+import { PUBLIC_METRICS_GUARANTEES, PUBLIC_SOURCE_COUNT } from "@/lib/public-metrics";
 import { PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
 export const Route = createFileRoute("/api/public/v1/leaderboard")({
@@ -73,6 +74,8 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
               ok: true,
               cached: true,
               methodVersion: CURRENT_METHOD_VERSION,
+              sourceCount: PUBLIC_SOURCE_COUNT,
+              guarantees: PUBLIC_METRICS_GUARANTEES.map((g) => g.title),
               industry,
               count: companies.length,
               companies,

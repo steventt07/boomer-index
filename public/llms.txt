@@ -2,26 +2,33 @@
 
 > Public-signal software risk index (0 = Fresh, 100 = Fully cooked) across Fortune 500, Y Combinator, and AI labs. Every claim cites a verifiable public source.
 
-## Scoring Methodology (`v8-hygiene-kev`)
+## Scoring Methodology (`v9-ecosystem-signals`)
 - **Security posture (40%)**: Incident history (HIBP, SEC 8-K Item 1.05, news), VDP/bounty (Disclose.io), SOC 2 / ISO 27001 / FedRAMP credits, public trust center, and 0–25 sub-processor breach contagion. Confirmed breaches in the last 5 years apply an automatic 81–100 Fully cooked floor.
-- **Email & web hygiene (15%)**: Passive public DoH DNS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt`.
-- **Vulnerabilities fixed (15%)**: CVE.org/NVD/CSAF/OSV/GHSA dated fix turnaround + up to +35 CISA KEV active exploitation penalty.
+- **Email & web hygiene (15%)**: Passive public DoH DNS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit), RFC 9116 `/.well-known/security.txt`, and optional Cloudflare Radar Post-Quantum TLS + mobile PageSpeed Insights audits.
+- **Vulnerabilities fixed (15%)**: CVE.org/NVD/CSAF/OSV/GHSA dated fix turnaround + up to +35 CISA KEV active exploitation penalty, prioritized via CISA KEV, Cloudflare Radar Zero Wire, `cve.now`, and FIRST EPSS.
 - **Time to deployment (10%)**: GitHub org releases + changelog Atom/RSS cadence.
 - **Reliability (10%)**: Public status page feed outages (2y window).
-- **Agentic readiness (10%)**: Public API, OpenAPI (including APIs.guru), and official MCP server (MCP Registry / GitHub).
+- **Agentic readiness (10%)**: Public API, OpenAPI (APIs.guru), official MCP servers (MCP Registry & Manufact catalog), blended 65/35 with Is Agentic (Vercel/Ora).
 - **Reweighting cap**: Missing non-security metrics scale up proportionally, capped at 2x base weight with overflow routed to Security posture.
+
+## Why Public Metrics (Verification Guarantees)
+- **Every signal cites a public URL**: Unsourced claims are dropped before scoring; missing non-security pillars stay `No data`, never a penalty.
+- **Zero self-reporting bias**: Derived from regulatory filings, live exploitation feeds, passive DNS, and public registries rather than vendor questionnaires.
+- **Zero intrusive probing**: Only passive DNS-over-HTTPS, standard `/.well-known/security.txt`, and public read-only APIs/feeds — no port scans or fuzzing.
+- **Deterministic & open-source**: Fixed `v9-ecosystem-signals` weights and rules in public `src/lib/scoring.ts` with deterministic evidence confidence (`High`, `Moderate`, `Limited`).
 
 ## Public Read-Only & Passive APIs (Zero Auth, Zero Paid Credits)
 - Canonical company report pages: `GET /company/<domain>` (SSR + OG card + Schema.org JSON-LD, indexed in `/sitemap.xml`)
 - Shareable head-to-head VS comparison page: `GET /compare?a=<domainA>&b=<domainB>` (SSR + VS OG card, DB-only)
-- Interactive API Explorer & v8 methodology spec: `GET /docs`
+- Interactive API Explorer & v9 methodology spec: `GET /docs`
 - Shareable vendor stack auditor URL: `/?stack=openai.com,stripe.com#developers`
 - Live README badge SVG: `GET /api/public/badge?domain=stripe.com`
 - Live 1200x630 scorecard SVG: `GET /api/public/card?domain=stripe.com&theme=light`
 - Side-by-side VS comparison SVG card: `GET /api/public/compare-card?a=openai.com&b=anthropic.com&theme=light`
-- Full scorecard JSON: `GET /api/public/v1/score?domain=stripe.com`
+- Full scorecard JSON (with evidence confidence): `GET /api/public/v1/score?domain=stripe.com`
+- Free live multi-registry public signals check: `GET /api/public/v1/signals?domain=stripe.com` (DoH DNS, `security.txt`, Is Agentic, Manufact MCP, Official MCP Registry, APIs.guru + cached summary, 0 paid credits)
 - Free live passive DNS & `security.txt` audit: `GET /api/public/v1/hygiene?domain=stripe.com` (DMARC, SPF, CAA, DNSSEC AD bit + copy-paste fixes, 10m cache)
-- CI / Agent procurement guardrail: `GET /api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
+- CI / Agent procurement guardrail (with evidence provenance): `GET /api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
 - Batch stack audit & shared sub-processor risk: `GET` / `POST /api/public/v1/audit` (`{ domains, maxScore?, blockBreached?, blockCriticalSubprocessor?, failOnUnscored? }`)
 - N-hop supply-chain blast radius: `GET /api/public/v1/blast-radius?vendor=cloudflare.com&hops=4`
 - Research dataset JSON: `GET /api/public/v1/leaderboard?industry=...&limit=100`

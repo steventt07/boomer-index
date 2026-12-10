@@ -29,6 +29,7 @@ import { Route as ApiPublicV1BlastRadiusRouteImport } from './routes/api/public/
 import { Route as ApiPublicV1HygieneRouteImport } from './routes/api/public/v1/hygiene'
 import { Route as ApiPublicV1LeaderboardRouteImport } from './routes/api/public/v1/leaderboard'
 import { Route as ApiPublicV1ScoreRouteImport } from './routes/api/public/v1/score'
+import { Route as ApiPublicV1SignalsRouteImport } from './routes/api/public/v1/signals'
 import { Route as ApiPublicV1VerifyRouteImport } from './routes/api/public/v1/verify'
 
 const IndexRoute = IndexRouteImport.update({
@@ -133,6 +134,11 @@ const ApiPublicV1ScoreRoute = ApiPublicV1ScoreRouteImport.update({
   path: '/api/public/v1/score',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicV1SignalsRoute = ApiPublicV1SignalsRouteImport.update({
+  id: '/api/public/v1/signals',
+  path: '/api/public/v1/signals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicV1VerifyRoute = ApiPublicV1VerifyRouteImport.update({
   id: '/api/public/v1/verify',
   path: '/api/public/v1/verify',
@@ -160,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
+  '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
 export interface FileRoutesByTo {
@@ -183,6 +190,7 @@ export interface FileRoutesByTo {
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
+  '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
 export interface FileRoutesById {
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
+  '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
 }
 export interface FileRouteTypes {
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
+    | '/api/public/v1/signals'
     | '/api/public/v1/verify'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
+    | '/api/public/v1/signals'
     | '/api/public/v1/verify'
   id:
     | '__root__'
@@ -278,6 +289,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
     | '/api/public/v1/score'
+    | '/api/public/v1/signals'
     | '/api/public/v1/verify'
   fileRoutesById: FileRoutesById
 }
@@ -302,6 +314,7 @@ export interface RootRouteChildren {
   ApiPublicV1HygieneRoute: typeof ApiPublicV1HygieneRoute
   ApiPublicV1LeaderboardRoute: typeof ApiPublicV1LeaderboardRoute
   ApiPublicV1ScoreRoute: typeof ApiPublicV1ScoreRoute
+  ApiPublicV1SignalsRoute: typeof ApiPublicV1SignalsRoute
   ApiPublicV1VerifyRoute: typeof ApiPublicV1VerifyRoute
 }
 
@@ -447,6 +460,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1ScoreRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/signals': {
+      id: '/api/public/v1/signals'
+      path: '/api/public/v1/signals'
+      fullPath: '/api/public/v1/signals'
+      preLoaderRoute: typeof ApiPublicV1SignalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/verify': {
       id: '/api/public/v1/verify'
       path: '/api/public/v1/verify'
@@ -478,6 +498,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicV1HygieneRoute: ApiPublicV1HygieneRoute,
   ApiPublicV1LeaderboardRoute: ApiPublicV1LeaderboardRoute,
   ApiPublicV1ScoreRoute: ApiPublicV1ScoreRoute,
+  ApiPublicV1SignalsRoute: ApiPublicV1SignalsRoute,
   ApiPublicV1VerifyRoute: ApiPublicV1VerifyRoute,
 }
 export const routeTree = rootRouteImport

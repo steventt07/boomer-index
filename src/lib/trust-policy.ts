@@ -1,4 +1,5 @@
 import { cookedLevel } from "./levels";
+import { assessEvidence, type EvidenceAssessment } from "./public-metrics";
 import type { BoomerResult } from "./scoring";
 import type { PublicSubprocessors } from "./subprocessors.server";
 
@@ -50,6 +51,7 @@ export type TrustPolicyEvaluation = {
     severity: string | null;
     points: number;
   }>;
+  evidence: EvidenceAssessment;
   reportUrl: string;
 };
 
@@ -159,6 +161,7 @@ export function evaluateTrustPolicy(
     policy,
     reasons,
     breachedSubprocessors,
+    evidence: assessEvidence(result),
     reportUrl: `${cleanOrigin}/?company=${encodeURIComponent(result.company.domain)}`,
   };
 }

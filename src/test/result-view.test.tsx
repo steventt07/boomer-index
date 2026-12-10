@@ -120,6 +120,8 @@ describe("ResultView", () => {
     expect(screen.getByText("26")).toBeInTheDocument();
     expect(screen.getByText("v9")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
+    expect(screen.getByText("Moderate confidence")).toBeInTheDocument();
+    expect(screen.getByText(/Verified via SEC · Disclose\.io/i)).toBeInTheDocument();
 
     const toastedArtwork = document.querySelector('[data-level-artwork="toasted"]');
     expect(toastedArtwork).toBeInTheDocument();

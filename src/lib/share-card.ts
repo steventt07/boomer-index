@@ -3,7 +3,8 @@ import { compareDeltaHeadline } from "./compare-seo";
 import { displayDate } from "./display-date";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { cookedLevel } from "./levels";
-import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
+import { assessEvidence } from "./public-metrics";
+import type { BoomerResult, MetricKey } from "./scoring";
 import type { StackAuditResult } from "./stack-audit";
 
 const METRIC_LABELS: Record<MetricKey, string> = {
@@ -70,7 +71,7 @@ export function buildScoreCardSvg(
 
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
   const accent = r.score !== null && !r.incomplete ? heatHex(r.score) : palette.muted;
-  const evidence = evidenceSummary(r);
+  const evidence = assessEvidence(r);
   const researchedDate = displayDate(r.researchedAt);
   const methodLabel = r.methodVersion ?? CURRENT_METHOD_VERSION;
   const name = escapeXml(truncateText(r.company.name, 30));
@@ -86,8 +87,8 @@ export function buildScoreCardSvg(
   const verdict = escapeXml(level ? `${level.emoji} ${level.name}` : "Incomplete");
   const scoreDisplay = level && r.score !== null ? String(r.score) : "—";
   const evidenceLine = escapeXml(
-    `${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} sourced signals${
-      evidence.officialSources.length ? ` · ${evidence.officialSources.slice(0, 5).join(", ")}` : ""
+    `${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}${
+      evidence.officialSources.length ? ` · ${evidence.officialSources.slice(0, 4).join(", ")}` : ""
     }`,
   );
 
@@ -242,11 +243,14 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
     return `- ${label} (${weight}): ${score}`;
   });
 
+  const evidence = assessEvidence(r);
+  const evidenceRow = `Evidence: **${evidence.label}** (${evidence.scoredMetrics}/${evidence.totalMetrics} pillars, ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}${evidence.officialSources.length ? ` via ${evidence.officialSources.join(", ")}` : ""})`;
   const cleanOrigin = origin.replace(/\/+$/, "");
   const link = `${cleanOrigin}/?company=${encodeURIComponent(r.company.domain)}`;
   return [
     headline,
     ...lines,
+    evidenceRow,
     `Source report (public signals only, researched ${displayDate(r.researchedAt)}): ${link}`,
   ].join("\n");
 }
