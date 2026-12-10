@@ -14,13 +14,17 @@ import {
 } from "./history";
 
 const PAGE_SIZE = 1000;
-type StoredPoint = Pick<Tables<"score_history">, "domain" | "snapshot_date" | "score" | "method_version" | "restated">;
+type StoredPoint = Pick<
+  Tables<"score_history">,
+  "domain" | "snapshot_date" | "score" | "method_version" | "restated"
+>;
 const POINT_COLUMNS = "domain, snapshot_date, score, method_version, restated";
 // This server-only module never enters the browser graph; the generated client is lazy.
 const admin = async () => supabaseAdmin;
 let cacheGeneration = 0;
 let readCache: { expires: number; rows: StoredPoint[]; annotations: Annotation[] } | undefined;
-let readInFlight: Promise<{ expires: number; rows: StoredPoint[]; annotations: Annotation[] }> | undefined;
+let readInFlight:
+  Promise<{ expires: number; rows: StoredPoint[]; annotations: Annotation[] }> | undefined;
 
 function invalidateReadCache() {
   cacheGeneration += 1;
@@ -30,18 +34,36 @@ function invalidateReadCache() {
 
 function storedRow(row: HistoryRow): TablesInsert<"score_history"> {
   return {
-    domain: row.domain, snapshot_date: row.snapshotDate, score: row.score, incomplete: row.incomplete,
-    security: row.security, agentic: row.agentic, deployment: row.deployment,
-    vulnerabilities: row.vulnerabilities, reliability: row.reliability, weights: row.weights,
-    source: row.source, method_version: row.methodVersion, restated: row.restated,
+    domain: row.domain,
+    snapshot_date: row.snapshotDate,
+    score: row.score,
+    incomplete: row.incomplete,
+    security: row.security,
+    agentic: row.agentic,
+    deployment: row.deployment,
+    vulnerabilities: row.vulnerabilities,
+    reliability: row.reliability,
+    weights: row.weights,
+    source: row.source,
+    method_version: row.methodVersion,
+    restated: row.restated,
   };
 }
 
-export async function recordScoreHistory(result: BoomerResult): Promise<void> {
+export async function recordScoreHistory(
+  result: BoomerResult,
+  opts: { restated?: boolean } = {},
+): Promise<void> {
   try {
     const db = await admin();
-    const row = storedRow(historyRowFromResult(result, "scored", result.researchedAt));
-    const { error } = await db.from("score_history").upsert(row, { onConflict: "domain,snapshot_date" });
+    const row = storedRow(
+      historyRowFromResult(result, "scored", result.researchedAt, {
+        restated: opts.restated ?? false,
+      }),
+    );
+    const { error } = await db
+      .from("score_history")
+      .upsert(row, { onConflict: "domain,snapshot_date" });
     if (error) throw new Error("History write failed");
     invalidateReadCache();
   } catch {
@@ -50,8 +72,11 @@ export async function recordScoreHistory(result: BoomerResult): Promise<void> {
   }
 }
 
-export function recordScoreHistoryInBackground(result: BoomerResult): void {
-  const task = recordScoreHistory(result).catch(() => {
+export function recordScoreHistoryInBackground(
+  result: BoomerResult,
+  opts: { restated?: boolean } = {},
+): void {
+  const task = recordScoreHistory(result, opts).catch(() => {
     console.error("Score history recording failed; lookup result is unaffected.");
   });
   try {
@@ -70,7 +95,10 @@ async function readPoints(domain?: string, before?: string): Promise<StoredPoint
     let query = db.from("score_history").select(POINT_COLUMNS);
     if (domain !== undefined) query = query.eq("domain", domain);
     if (before !== undefined) query = query.lt("snapshot_date", before);
-    const page = await query.order("snapshot_date").order("domain").range(offset, offset + PAGE_SIZE - 1);
+    const page = await query
+      .order("snapshot_date")
+      .order("domain")
+      .range(offset, offset + PAGE_SIZE - 1);
     if (page.error) throw new Error("Score history is unavailable right now.");
     rows.push(...(page.data ?? []));
     if ((page.data?.length ?? 0) < PAGE_SIZE) return rows;
@@ -81,18 +109,38 @@ async function readAnnotations(): Promise<Annotation[]> {
   const db = await admin();
   const annotations: Annotation[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const page = await db.from("methodology_annotations").select("key, effective_at, title, description, impacts")
-      .order("effective_at").order("key").range(offset, offset + PAGE_SIZE - 1);
+    const page = await db
+      .from("methodology_annotations")
+      .select("key, effective_at, title, description, impacts")
+      .order("effective_at")
+      .order("key")
+      .range(offset, offset + PAGE_SIZE - 1);
     if (page.error) throw new Error("Methodology notes are unavailable right now.");
     for (const row of page.data ?? []) {
       const impacts: Annotation["impacts"] = [];
       for (const impact of Array.isArray(row.impacts) ? row.impacts : []) {
-        if (impact && typeof impact === "object" && !Array.isArray(impact)
-          && typeof impact["domain"] === "string" && typeof impact["before"] === "number" && typeof impact["after"] === "number") {
-          impacts.push({ domain: impact["domain"], before: impact["before"], after: impact["after"] });
+        if (
+          impact &&
+          typeof impact === "object" &&
+          !Array.isArray(impact) &&
+          typeof impact["domain"] === "string" &&
+          typeof impact["before"] === "number" &&
+          typeof impact["after"] === "number"
+        ) {
+          impacts.push({
+            domain: impact["domain"],
+            before: impact["before"],
+            after: impact["after"],
+          });
         }
       }
-      annotations.push({ key: row.key, effectiveAt: row.effective_at, title: row.title, description: row.description, impacts });
+      annotations.push({
+        key: row.key,
+        effectiveAt: row.effective_at,
+        title: row.title,
+        description: row.description,
+        impacts,
+      });
     }
     if ((page.data?.length ?? 0) < PAGE_SIZE) return annotations;
   }
@@ -116,7 +164,10 @@ async function readAllHistory() {
 }
 
 const toPoint = (row: StoredPoint): HistoryPoint => ({
-  date: row.snapshot_date, score: row.score, methodVersion: row.method_version, restated: row.restated,
+  date: row.snapshot_date,
+  score: row.score,
+  methodVersion: row.method_version,
+  restated: row.restated,
 });
 
 async function ensureCurrentMethodologyAnnotation(db: typeof supabaseAdmin): Promise<void> {
@@ -138,18 +189,31 @@ async function ensureCurrentMethodologyAnnotation(db: typeof supabaseAdmin): Pro
   }
 }
 
-export async function runDailyHistorySnapshot(now = new Date()): Promise<{ inserted: number; skipped: number; ran: boolean }> {
+export async function runDailyHistorySnapshot(
+  now = new Date(),
+): Promise<{ inserted: number; skipped: number; ran: boolean }> {
   const db = await admin();
   const dateIso = now.toISOString();
   const today = dateIso.slice(0, 10);
   const owner = crypto.randomUUID();
-  const lease = await db.rpc("acquire_job_lease", { p_name: "history_snapshot", p_owner: owner, p_seconds: 300 });
+  const lease = await db.rpc("acquire_job_lease", {
+    p_name: "history_snapshot",
+    p_owner: owner,
+    p_seconds: 300,
+  });
   if (lease.error) throw new Error("History snapshot lock unavailable.");
   if (!lease.data) return { inserted: 0, skipped: 0, ran: false };
   try {
-    const state = await db.from("feed_state").select("last_success_at").eq("id", "history_snapshot").maybeSingle();
+    const state = await db
+      .from("feed_state")
+      .select("last_success_at")
+      .eq("id", "history_snapshot")
+      .maybeSingle();
     if (state.error) throw new Error("History snapshot state unavailable.");
-    if (state.data?.last_success_at && new Date(state.data.last_success_at).toISOString().slice(0, 10) === today) {
+    if (
+      state.data?.last_success_at &&
+      new Date(state.data.last_success_at).toISOString().slice(0, 10) === today
+    ) {
       return { inserted: 0, skipped: 0, ran: false };
     }
     const previous = new Map<string, StoredPoint>();
@@ -157,20 +221,33 @@ export async function runDailyHistorySnapshot(now = new Date()): Promise<{ inser
     let inserted = 0;
     let skipped = 0;
     for (let offset = 0; ; offset += PAGE_SIZE) {
-      const page = await db.from("lookups").select("domain, result").order("domain").range(offset, offset + PAGE_SIZE - 1);
+      const page = await db
+        .from("lookups")
+        .select("domain, result")
+        .order("domain")
+        .range(offset, offset + PAGE_SIZE - 1);
       if (page.error) throw new Error("Saved scores unavailable for history snapshot.");
       const rows: TablesInsert<"score_history">[] = [];
       for (const lookup of page.data ?? []) {
         const result = lookup.result as unknown as BoomerResult | null;
-        if (!result || !Array.isArray(result.metrics) || !result.company) { skipped += 1; continue; }
+        if (!result || !Array.isArray(result.metrics) || !result.company) {
+          skipped += 1;
+          continue;
+        }
         const prev = previous.get(lookup.domain);
-        const method = snapshotMethod(prev ? { score: prev.score, methodVersion: prev.method_version } : null, result.incomplete ? null : result.score);
+        const method = snapshotMethod(
+          prev ? { score: prev.score, methodVersion: prev.method_version } : null,
+          result.incomplete ? null : result.score,
+        );
         const row = historyRowFromResult(result, "snapshot", dateIso, method);
         // The stored lookup key, not a brand alias, is the history company ID.
         rows.push(storedRow({ ...row, domain: lookup.domain }));
       }
       if (rows.length) {
-        const write = await db.from("score_history").upsert(rows, { onConflict: "domain,snapshot_date", ignoreDuplicates: true }).select("domain");
+        const write = await db
+          .from("score_history")
+          .upsert(rows, { onConflict: "domain,snapshot_date", ignoreDuplicates: true })
+          .select("domain");
         if (write.error) throw new Error("History snapshot insert failed.");
         const count = write.data?.length ?? 0;
         inserted += count;
@@ -180,25 +257,37 @@ export async function runDailyHistorySnapshot(now = new Date()): Promise<{ inser
       if ((page.data?.length ?? 0) < PAGE_SIZE) break;
     }
     await ensureCurrentMethodologyAnnotation(db);
-    const stateWrite = await db.from("feed_state").upsert({ id: "history_snapshot", last_success_at: dateIso, updated_at: dateIso });
+    const stateWrite = await db
+      .from("feed_state")
+      .upsert({ id: "history_snapshot", last_success_at: dateIso, updated_at: dateIso });
     if (stateWrite.error) throw new Error("History snapshot completion could not be saved.");
     return { inserted, skipped, ran: true };
   } finally {
     try {
-      const release = await db.rpc("release_job_lease", { p_name: "history_snapshot", p_owner: owner });
+      const release = await db.rpc("release_job_lease", {
+        p_name: "history_snapshot",
+        p_owner: owner,
+      });
       if (release.error) console.error("History snapshot lock release failed.");
-    } catch { console.error("History snapshot lock release failed."); }
+    } catch {
+      console.error("History snapshot lock release failed.");
+    }
   }
 }
 
-export async function readCompanyHistory(domain: string): Promise<{ points: HistoryPoint[]; annotations: Annotation[] }> {
+export async function readCompanyHistory(
+  domain: string,
+): Promise<{ points: HistoryPoint[]; annotations: Annotation[] }> {
   const [rows, annotations] = await Promise.all([readPoints(domain), readAnnotations()]);
   return { points: rows.map(toPoint), annotations };
 }
 
 export async function readCompositeHistory() {
   const { rows, annotations } = await readAllHistory();
-  return { series: compositeSeries(rows.map((row) => ({ date: row.snapshot_date, score: row.score }))), annotations };
+  return {
+    series: compositeSeries(rows.map((row) => ({ date: row.snapshot_date, score: row.score }))),
+    annotations,
+  };
 }
 
 export async function readBiggestMovers() {
@@ -208,14 +297,26 @@ export async function readBiggestMovers() {
   const movers = biggestMovers(byDomain, 7, 5);
   if (!movers.length) return { movers: [], annotations };
   const db = await admin();
-  const companies = await db.from("lookups").select("domain, name, logo, industry")
-    .in("domain", movers.map((mover) => mover.domain)).order("domain").limit(5);
+  const companies = await db
+    .from("lookups")
+    .select("domain, name, logo, industry")
+    .in(
+      "domain",
+      movers.map((mover) => mover.domain),
+    )
+    .order("domain")
+    .limit(5);
   if (companies.error) throw new Error("Company details unavailable for history movers.");
   const details = new Map((companies.data ?? []).map((row) => [row.domain, row]));
   return {
     movers: movers.map((mover) => {
       const company = details.get(mover.domain);
-      return { ...mover, name: company?.name ?? mover.domain, logo: company?.logo ?? null, industry: company?.industry ?? null };
+      return {
+        ...mover,
+        name: company?.name ?? mover.domain,
+        logo: company?.logo ?? null,
+        industry: company?.industry ?? null,
+      };
     }),
     annotations,
   };

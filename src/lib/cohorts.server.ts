@@ -1,5 +1,6 @@
 // Cohort coverage & queueing: service-role reads of saved lookups plus non-blocking queue writes.
 // Zero scores are invented here — every row only shows a score saved by a real lookup.
+import { upsertScoreQueueWithPriorityFallback } from "./backfill.server";
 import {
   AI_LABS,
   COHORTS,
@@ -25,9 +26,6 @@ const LOOKUP_COLUMNS = "domain, name, logo, score, incomplete, scored_at" as con
 const QUEUE_LOOKUP_COLUMNS =
   "domain, name, logo, score, incomplete, scored_at, method_version:result->>methodVersion" as const;
 const BATCH_SIZE = 200;
-// Fixed 2020 epochs keep AI Labs & YC cohorts ahead of Fortune 500 queue timestamps in FIFO drain.
-const COHORT_PENDING_EPOCH_MS = Date.UTC(2020, 0, 1, 0, 0, 0);
-const COHORT_STALE_EPOCH_MS = Date.UTC(2020, 0, 1, 1, 0, 0);
 
 async function admin(): Promise<AdminClient> {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
@@ -156,8 +154,16 @@ export async function queueCohorts(): Promise<{
   const ycStale = cohortStaleToRequeue(YC_COMPANIES, lookups, queue, CURRENT_METHOD_VERSION);
 
   const nameByDomain = new Map<string, string>();
-  for (const entry of allEntries) {
+  const rankByDomain = new Map<string, { cohort: CohortKey; rank: number }>();
+  for (const entry of AI_LABS) {
     if (!nameByDomain.has(entry.domain)) nameByDomain.set(entry.domain, entry.company);
+    if (!rankByDomain.has(entry.domain))
+      rankByDomain.set(entry.domain, { cohort: "ai-labs", rank: entry.rank });
+  }
+  for (const entry of YC_COMPANIES) {
+    if (!nameByDomain.has(entry.domain)) nameByDomain.set(entry.domain, entry.company);
+    if (!rankByDomain.has(entry.domain))
+      rankByDomain.set(entry.domain, { cohort: "yc", rank: entry.rank });
   }
   const queueStatusByDomain = new Map(queue.map((row) => [row.domain, row.status]));
 
@@ -169,25 +175,27 @@ export async function queueCohorts(): Promise<{
   if (!pendingOrdered.length && !staleOrdered.length) return { queued: 0, byCohort };
 
   const nowIso = new Date().toISOString();
-  const buildQueueRow = (item: { domain: string; cohort: CohortKey }, createdAtMs: number) => ({
-    cohort: item.cohort,
-    row: {
-      domain: item.domain,
-      company_name: nameByDomain.get(item.domain)!,
-      status: "queued" as const,
-      attempts: 0,
-      last_error: null,
-      created_at: new Date(createdAtMs).toISOString(),
-      updated_at: nowIso,
-    },
-  });
+  const buildQueueRow = (item: { domain: string; cohort: CohortKey }) => {
+    const info = rankByDomain.get(item.domain);
+    const priority =
+      info?.cohort === "ai-labs"
+        ? Math.min(299, 200 + info.rank)
+        : Math.min(399, 300 + (info?.rank ?? 99));
+    return {
+      cohort: item.cohort,
+      row: {
+        domain: item.domain,
+        company_name: nameByDomain.get(item.domain)!,
+        status: "queued" as const,
+        attempts: 0,
+        last_error: null,
+        priority,
+        updated_at: nowIso,
+      },
+    };
+  };
 
-  const allBuilt = [
-    ...pendingOrdered.map((item, index) =>
-      buildQueueRow(item, COHORT_PENDING_EPOCH_MS + index * 1000),
-    ),
-    ...staleOrdered.map((item, index) => buildQueueRow(item, COHORT_STALE_EPOCH_MS + index * 1000)),
-  ];
+  const allBuilt = [...pendingOrdered, ...staleOrdered].map((item) => buildQueueRow(item));
 
   const freshInserts: Array<(typeof allBuilt)[number]["row"]> = [];
   const requeueDone: Array<(typeof allBuilt)[number]["row"]> = [];
@@ -203,18 +211,19 @@ export async function queueCohorts(): Promise<{
   }
 
   if (freshInserts.length) {
-    const { error } = await supabase
-      .from("score_queue")
-      .upsert(freshInserts, { onConflict: "domain", ignoreDuplicates: true });
+    const { error } = await upsertScoreQueueWithPriorityFallback(supabase, freshInserts, {
+      onConflict: "domain",
+      ignoreDuplicates: true,
+    });
     if (error) {
       console.error("Cohort queueing failed", error);
       throw new Error("Could not line up cohorts for scoring.");
     }
   }
   if (requeueDone.length) {
-    const { error } = await supabase
-      .from("score_queue")
-      .upsert(requeueDone, { onConflict: "domain" });
+    const { error } = await upsertScoreQueueWithPriorityFallback(supabase, requeueDone, {
+      onConflict: "domain",
+    });
     if (error) {
       console.error("Cohort re-queueing failed", error);
       throw new Error("Could not line up cohorts for scoring.");

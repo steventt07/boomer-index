@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchPublicNews } from "@/lib/boomer.server";
 import { drainScoreQueue, ingestPublicFeeds } from "@/lib/feeds.server";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 
 const state = vi.hoisted(() => ({
   lookups: [] as Array<Record<string, unknown>>,
@@ -284,7 +285,7 @@ describe("event-driven feed re-scoring", () => {
     expect(state.runLookupCalls).toEqual(["cisco.com"]);
   });
 
-  it("short-circuits as done without calling runLookup when lookups.created_at is already >= score_queue.updated_at", async () => {
+  it("short-circuits as done without calling runLookup only when lookups.created_at >= score_queue.updated_at AND methodVersion is current", async () => {
     state.scoreQueue = [
       {
         domain: "adobe.com",
@@ -299,6 +300,7 @@ describe("event-driven feed re-scoring", () => {
         domain: "adobe.com",
         incomplete: false,
         score: 40,
+        method_version: CURRENT_METHOD_VERSION,
         created_at: "2026-12-07T08:00:00.000Z",
       },
     ];
@@ -311,7 +313,32 @@ describe("event-driven feed re-scoring", () => {
     ).toBe(true);
   });
 
-  it("ingests daily HIBP/SEC/RSS hacks under source='news', urgent-queues with 2019 epoch, and caps external HIBP domains at 25", async () => {
+  it("does NOT skip queue items whose cached lookup is from an older method version", async () => {
+    state.scoreQueue = [
+      {
+        domain: "oldco.com",
+        company_name: "OldCo",
+        status: "queued",
+        attempts: 0,
+        updated_at: "2026-12-06T08:00:00.000Z",
+      },
+    ];
+    state.lookups = [
+      {
+        domain: "oldco.com",
+        incomplete: false,
+        score: 40,
+        method_version: "v8-hygiene-kev",
+        created_at: "2026-12-08T08:00:00.000Z",
+      },
+    ];
+
+    const drained = await drainScoreQueue(1);
+    expect(drained).toEqual({ drained: 1, reason: "drained" });
+    expect(state.runLookupCalls).toEqual(["oldco.com"]);
+  });
+
+  it("ingests daily HIBP/SEC/RSS hacks under source='news', urgent-queues with priority=0, and caps external HIBP domains at 25", async () => {
     state.dailyHackItems = [
       {
         companyName: "Adobe",
@@ -378,7 +405,8 @@ describe("event-driven feed re-scoring", () => {
     expect(queuedDomains).not.toContain("cisco.com");
     // 1 directory domain (adobe.com) + 25 capped external HIBP domains = 26
     expect(state.queueUpserts).toHaveLength(26);
-    expect(String(state.queueUpserts[0]?.["created_at"])).toMatch(/^2019-01-01T00:00:/);
+    expect(state.queueUpserts[0]?.["priority"]).toBe(0);
+    expect(state.queueUpserts[0]?.["created_at"]).toBeUndefined();
     expect(state.queueUpserts[0]?.["attempts"]).toBe(0);
   });
 
@@ -451,8 +479,8 @@ describe("event-driven feed re-scoring", () => {
     expect(queued).not.toContain("already-fresh.example");
     const dependentRow = state.queueUpserts.find((r) => r["domain"] === "dependent-client.example");
     expect(dependentRow?.["status"]).toBe("queued");
-    // Cascade re-queue must not jump ahead of urgent direct breaches (2019 epoch)
-    expect(String(dependentRow?.["created_at"] ?? "")).not.toMatch(/^2019-/);
+    // Cascade re-queue must not jump ahead of urgent direct breaches (priority=0)
+    expect(dependentRow?.["priority"]).toBe(100);
   });
 
   it("ingests Zero Wire and cve.now CVEs under source='cisa' with real cve_id and deduplicates against CISA KEV", async () => {
@@ -505,7 +533,7 @@ describe("event-driven feed re-scoring", () => {
 
     const jetbrainsQueue = state.queueUpserts.find((r) => r["domain"] === "jetbrains.com");
     expect(jetbrainsQueue?.["status"]).toBe("queued");
-    // CVE rows must NEVER jump ahead into the 2019 urgent breach epoch
-    expect(String(jetbrainsQueue?.["created_at"] ?? "")).not.toMatch(/^2019-/);
+    // CVE rows must NEVER jump ahead into urgent breach priority=0
+    expect(jetbrainsQueue?.["priority"]).toBe(100);
   });
 });

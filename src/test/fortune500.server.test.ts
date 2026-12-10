@@ -179,12 +179,10 @@ describe("fortune500.server batching", () => {
     const staleRank1 = freshCall!.rows.find((r) => r["domain"] === FORTUNE_500[0]!.domain)!;
     const staleRank2 = doneRequeueCall!.rows.find((r) => r["domain"] === FORTUNE_500[1]!.domain)!;
 
-    expect(Date.parse(String(pendingRank6["created_at"]))).toBeLessThan(
-      Date.parse(String(staleRank1["created_at"])),
-    );
-    expect(Date.parse(String(staleRank1["created_at"]))).toBeLessThan(
-      Date.parse(String(staleRank2["created_at"])),
-    );
+    expect(staleRank1["priority"]).toBe(401);
+    expect(staleRank2["priority"]).toBe(402);
+    expect(pendingRank6["priority"]).toBe(406);
+    expect(pendingRank6["created_at"]).toBeUndefined();
     expect(staleRank2).toMatchObject({ status: "queued", attempts: 0 });
   });
 });

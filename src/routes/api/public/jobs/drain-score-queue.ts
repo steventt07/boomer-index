@@ -16,21 +16,22 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
         if (authFailure) return authFailure;
         try {
           let industries = emptyIndustryCounts();
-          const summary = await drainScoreQueue(5, async () => {
+          let logos = 0;
+          const summary = await drainScoreQueue(1, async () => {
             industries = await backfillIndustries(25);
+            try {
+              await drainSubprocessors();
+              await queueMajorVendors(supabaseAdmin);
+            } catch {
+              console.error("Sub-processor maintenance failed.");
+            }
+            logos = await fillMissingLogos(20).catch(() => 0);
+            try {
+              await runDailyHistorySnapshot();
+            } catch {
+              console.error("Daily score history snapshot failed; auto-scoring is unaffected.");
+            }
           });
-          try {
-            await drainSubprocessors();
-            await queueMajorVendors(supabaseAdmin);
-          } catch {
-            console.error("Sub-processor maintenance failed.");
-          }
-          const logos = await fillMissingLogos(20).catch(() => 0);
-          try {
-            await runDailyHistorySnapshot();
-          } catch {
-            console.error("Daily score history snapshot failed; auto-scoring is unaffected.");
-          }
           return Response.json({ ok: true, summary, logos, ...industries });
         } catch {
           return Response.json({ ok: false, message: "Score queue drain failed" }, { status: 500 });

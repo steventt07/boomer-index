@@ -36,6 +36,9 @@ import {
 import { UNCATEGORIZED_LABEL } from "./industry";
 import { invalidateServerCaches } from "./server-cache";
 import { matchSubprocessorDependents } from "./subprocessors";
+import { isMissingPriorityColumnError, tierLabelForPriority } from "./backfill";
+import { upsertScoreQueueWithPriorityFallback } from "./backfill.server";
+import { CURRENT_METHOD_VERSION } from "./history";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
 const MAINTAIN_COOLDOWN_MS = 5 * 60_000;
@@ -43,8 +46,9 @@ const FEED_STATE_ID = "public_feeds";
 const AUTO_SCORE_ACTOR = "auto-score-queue";
 const MAX_NEW_EXTERNAL_HACKS_PER_INGEST = 25;
 const MAX_SUBPROCESSOR_CASCADE_PER_INGEST = 25;
-const URGENT_HACK_EPOCH_MS = Date.UTC(2019, 0, 1, 0, 0, 0);
 const DB_BATCH_SIZE = 200;
+const DRAIN_LEASE_SECONDS = 180;
+const STALE_RUNNING_MS = 5 * 60_000;
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 type FeedInsert = {
@@ -477,13 +481,13 @@ async function queueFeedCompanies(
 
   const nowIso = now.toISOString();
   const upserts = [
-    ...urgentHacks.map((domain, index) => ({
+    ...urgentHacks.map((domain) => ({
       domain,
       company_name: companies.get(domain)!,
       status: "queued",
       attempts: 0,
       last_error: null,
-      created_at: new Date(URGENT_HACK_EPOCH_MS + index * 1000).toISOString(),
+      priority: 0,
       updated_at: nowIso,
     })),
     ...cisaOnly.map((domain) => ({
@@ -491,13 +495,14 @@ async function queueFeedCompanies(
       company_name: companies.get(domain)!,
       status: "queued",
       last_error: null,
+      priority: 100,
       updated_at: nowIso,
     })),
   ];
 
   const batchResults = await Promise.all(
     chunkList(upserts).map((batch) =>
-      supabase.from("score_queue").upsert(batch, { onConflict: "domain" }),
+      upsertScoreQueueWithPriorityFallback(supabase, batch, { onConflict: "domain" }),
     ),
   );
   for (const { error } of batchResults) {
@@ -603,16 +608,16 @@ export async function ingestPublicFeeds(
 }
 
 export async function drainScoreQueue(
-  limit = 2,
+  limit = 1,
   afterDrain?: () => Promise<void>,
 ): Promise<DrainSummary | null> {
   if (!process.env["CONTEXT_DEV_API_KEY"]) return { drained: 0, reason: "missing_api_key" };
   const boundedLimit = Math.max(0, Math.min(5, Math.floor(limit)));
   if (boundedLimit === 0) return { drained: 0, reason: "empty_limit" };
 
-  return withLease("score-drain", afterDrain ? 900 : 300, async (supabase) => {
+  return withLease("score-drain", DRAIN_LEASE_SECONDS, async (supabase) => {
     const cap = autoScoreDailyCap(process.env["AUTO_SCORE_DAILY_CAP"]);
-    const staleRunning = new Date(Date.now() - 15 * 60_000).toISOString();
+    const staleRunning = new Date(Date.now() - STALE_RUNNING_MS).toISOString();
     const recoveredAt = new Date().toISOString();
     const { error: exhaustedRecoveryError } = await supabase
       .from("score_queue")
@@ -638,9 +643,35 @@ export async function drainScoreQueue(
     if (exhaustedQueuedError) throw exhaustedQueuedError;
 
     let drained = 0;
+    let attemptedLookup = false;
+    let hasPriorityColumn = true;
     let reason = "queue_empty";
-    for (let index = 0; index < boundedLimit; index += 1) {
-      const { data: item, error } = await supabase
+
+    const selectNextQueued = async () => {
+      if (hasPriorityColumn) {
+        const res = await supabase
+          .from("score_queue")
+          .select("domain, company_name, attempts, updated_at, priority" as never)
+          .eq("status", "queued")
+          .lt("attempts", MAX_ATTEMPTS)
+          .order("priority" as never, { ascending: true })
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (!res.error) {
+          return res.data as unknown as {
+            domain: string;
+            company_name: string;
+            attempts: number;
+            updated_at: string;
+            priority?: number | null;
+          } | null;
+        }
+        if (!isMissingPriorityColumnError(res.error)) throw res.error;
+        hasPriorityColumn = false;
+      }
+
+      const fallbackRes = await supabase
         .from("score_queue")
         .select("domain, company_name, attempts, updated_at")
         .eq("status", "queued")
@@ -648,22 +679,55 @@ export async function drainScoreQueue(
         .order("created_at", { ascending: true })
         .limit(1)
         .maybeSingle();
-      if (error) throw error;
+      if (fallbackRes.error) throw fallbackRes.error;
+      return fallbackRes.data as {
+        domain: string;
+        company_name: string;
+        attempts: number;
+        updated_at: string;
+        priority?: number | null;
+      } | null;
+    };
+
+    const countRemainingQueued = async (): Promise<number> => {
+      try {
+        const remRes = await supabase
+          .from("score_queue")
+          .select("domain", { count: "exact", head: true })
+          .eq("status", "queued")
+          .lt("attempts", MAX_ATTEMPTS);
+        if (typeof remRes.count === "number") return remRes.count;
+        return Array.isArray(remRes.data) ? remRes.data.length : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    for (let index = 0; index < boundedLimit; index += 1) {
+      const item = await selectNextQueued();
       if (!item) break;
 
       const freshSince = new Date(Date.now() - CACHE_MS).toISOString();
       const { data: cached, error: cachedError } = await supabase
         .from("lookups")
-        .select("domain, created_at")
+        .select("domain, created_at, method_version:result->>methodVersion")
         .eq("domain", item.domain)
         .gte("created_at", freshSince)
         .eq("incomplete", false)
         .not("score", "is", null)
         .maybeSingle();
       if (cachedError) throw cachedError;
+      const cachedRow = cached as {
+        domain?: string;
+        created_at?: string | null;
+        method_version?: string | null;
+        result?: { methodVersion?: string | null } | null;
+      } | null;
+      const cachedMethod = cachedRow?.method_version ?? cachedRow?.result?.methodVersion ?? null;
       if (
-        cached &&
-        (!item.updated_at || (cached.created_at && cached.created_at >= item.updated_at))
+        cachedRow &&
+        cachedMethod === CURRENT_METHOD_VERSION &&
+        (!item.updated_at || (cachedRow.created_at && cachedRow.created_at >= item.updated_at))
       ) {
         await supabase
           .from("score_queue")
@@ -689,10 +753,13 @@ export async function drainScoreQueue(
         .eq("domain", item.domain);
       if (runningError) throw runningError;
 
+      attemptedLookup = true;
       const result = await runLookup(item.domain, AUTO_SCORE_ACTOR, {
         forceFresh: true,
         queueJob: true,
       });
+      const tier = tierLabelForPriority(hasPriorityColumn ? item.priority : null);
+
       if (result.ok) {
         drained += 1;
         reason = "drained";
@@ -700,6 +767,12 @@ export async function drainScoreQueue(
           .from("score_queue")
           .update({ status: "done", last_error: null, updated_at: new Date().toISOString() })
           .eq("domain", item.domain);
+        const remaining = await countRemainingQueued();
+        const outcome =
+          result.result.incomplete || result.result.score === null ? "incomplete" : "ok";
+        console.info(
+          `[backfill] domain=${item.domain} tier=${tier} result=${outcome} remaining=${remaining}`,
+        );
         continue;
       }
 
@@ -707,17 +780,28 @@ export async function drainScoreQueue(
         result.code === "provider_quota" ||
         result.code === "rate_limited" ||
         result.code === "research_failed" ||
-        result.code === "upstream_error";
+        result.code === "upstream_error" ||
+        result.code === "incomplete_rescore";
       const stoppedForAttempts = retryable && maxAttemptsReached(attempts);
+      const finalError = stoppedForAttempts
+        ? result.code === "incomplete_rescore"
+          ? "incomplete_rescore"
+          : "max_attempts"
+        : result.code;
       await supabase
         .from("score_queue")
         .update({
           status: retryable && !stoppedForAttempts ? "queued" : "failed",
-          last_error: stoppedForAttempts ? "max_attempts" : result.code,
+          last_error: finalError,
           updated_at: new Date().toISOString(),
         })
         .eq("domain", item.domain);
-      reason = stoppedForAttempts ? "max_attempts" : result.code;
+      reason = stoppedForAttempts ? finalError : result.code;
+      const remaining = await countRemainingQueued();
+      const outcome = result.code === "incomplete_rescore" ? "incomplete" : "failed";
+      console.info(
+        `[backfill] domain=${item.domain} tier=${tier} result=${outcome} remaining=${remaining}`,
+      );
       if (result.code === "provider_quota")
         await stopAutoScoreForDay(
           supabase,
@@ -728,7 +812,7 @@ export async function drainScoreQueue(
     console.info(
       `[feed] Auto-score drain completed ${drained} fresh lookups; stop reason: ${reason}; daily cap: ${cap}`,
     );
-    if (afterDrain) await afterDrain();
+    if (afterDrain && !attemptedLookup) await afterDrain();
     return { drained, reason };
   });
 }

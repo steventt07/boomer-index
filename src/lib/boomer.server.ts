@@ -206,7 +206,9 @@ export async function pickBrandLogo(
 ): Promise<string | null> {
   const candidates = rankBrandLogos(logos, excludeUrls)
     .slice(0, 4)
-    .filter((candidate): candidate is BrandLogoCandidate & { url: string } => Boolean(candidate.url));
+    .filter((candidate): candidate is BrandLogoCandidate & { url: string } =>
+      Boolean(candidate.url),
+    );
   const checks = await Promise.all(
     candidates.map((candidate) =>
       /\.svg(?:$|\?)/i.test(candidate.url)
@@ -615,6 +617,43 @@ export async function runLookup(
       cached: false,
       methodVersion: CURRENT_METHOD_VERSION,
     };
+
+    const { data: existingLookup } = await supabaseAdmin
+      .from("lookups")
+      .select("score, incomplete, result")
+      .eq("domain", domain)
+      .maybeSingle();
+    const existingRow = existingLookup as {
+      score?: number | null;
+      incomplete?: boolean | null;
+      result?: Partial<BoomerResult> | null;
+    } | null;
+    const prevResult = existingRow?.result ?? null;
+    const prevScore =
+      typeof existingRow?.score === "number"
+        ? existingRow.score
+        : typeof prevResult?.score === "number"
+          ? prevResult.score
+          : null;
+    const prevIncomplete =
+      typeof existingRow?.incomplete === "boolean"
+        ? existingRow.incomplete
+        : Boolean(prevResult?.incomplete);
+    const prevHasRealScore = !prevIncomplete && prevScore !== null;
+    const prevMethodVersion =
+      typeof prevResult?.methodVersion === "string" ? prevResult.methodVersion : null;
+
+    if (prevHasRealScore && (result.incomplete || result.score === null)) {
+      console.warn(
+        `[rescore] preserved existing score for domain=${domain} (new lookup was incomplete: security data missing)`,
+      );
+      return {
+        ok: false,
+        code: "incomplete_rescore",
+        message: "Security signals were unavailable during rescore; kept existing score.",
+      };
+    }
+
     const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,
       result: result as never,
@@ -627,7 +666,8 @@ export async function runLookup(
       ...industryFields,
     });
     if (!savedLookup.error) {
-      recordScoreHistoryInBackground(result);
+      const restated = Boolean(existingRow && prevMethodVersion !== CURRENT_METHOD_VERSION);
+      recordScoreHistoryInBackground(result, { restated });
       invalidateServerCaches({
         scopes: ["leaderboard", "feed", "fortune500", "cohorts", "supply-chain"],
       });

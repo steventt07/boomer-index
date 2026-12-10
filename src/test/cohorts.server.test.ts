@@ -234,15 +234,15 @@ describe("cohorts.server batching and queue interleaving", () => {
     expect(freshCall!.options).toEqual({ onConflict: "domain", ignoreDuplicates: true });
     expect(doneRequeueCall!.options).toEqual({ onConflict: "domain" });
 
-    // openai.com is fresh insert at stale epoch (2020-01-01T01:00:00Z), strictly after pending cohorts (2020-01-01T00:00:00Z)
     const pendingFirst = freshCall!.rows[0]!;
     const staleOpenAi = freshCall!.rows.find((r) => r["domain"] === "openai.com")!;
     const staleStripe = doneRequeueCall!.rows.find((r) => r["domain"] === "stripe.com")!;
 
     expect(pendingFirst["domain"]).toBe("deepmind.google");
-    expect(String(pendingFirst["created_at"])).toBe("2020-01-01T00:00:00.000Z");
-    expect(String(staleOpenAi["created_at"])).toBe("2020-01-01T01:00:00.000Z");
-    expect(String(staleStripe["created_at"])).toBe("2020-01-01T01:00:01.000Z");
+    expect(pendingFirst["priority"]).toBe(203);
+    expect(pendingFirst["created_at"]).toBeUndefined();
+    expect(staleOpenAi["priority"]).toBe(201);
+    expect(staleStripe["priority"]).toBe(301);
     expect(staleStripe).toMatchObject({ domain: "stripe.com", status: "queued", attempts: 0 });
 
     const allQueuedDomains = [...freshCall!.rows, ...doneRequeueCall!.rows].map((r) => r["domain"]);

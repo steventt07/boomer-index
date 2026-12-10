@@ -23,8 +23,10 @@ import { Route as ApiPublicFeedDotxmlRouteImport } from './routes/api/public/fee
 import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedback'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicMcpRouteImport } from './routes/api/public/mcp'
+import { Route as ApiPublicJobsBackfillStatusRouteImport } from './routes/api/public/jobs/backfill-status'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
+import { Route as ApiPublicJobsRequeueBackfillRouteImport } from './routes/api/public/jobs/requeue-backfill'
 import { Route as ApiPublicOgChar123domainChar125DotpngRouteImport } from './routes/api/public/og.{$domain}[.]png'
 import { Route as ApiPublicV1AuditRouteImport } from './routes/api/public/v1/audit'
 import { Route as ApiPublicV1BlastRadiusRouteImport } from './routes/api/public/v1/blast-radius'
@@ -104,6 +106,12 @@ const ApiPublicMcpRoute = ApiPublicMcpRouteImport.update({
   path: '/api/public/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicJobsBackfillStatusRoute =
+  ApiPublicJobsBackfillStatusRouteImport.update({
+    id: '/api/public/jobs/backfill-status',
+    path: '/api/public/jobs/backfill-status',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicJobsDrainScoreQueueRoute =
   ApiPublicJobsDrainScoreQueueRouteImport.update({
     id: '/api/public/jobs/drain-score-queue',
@@ -114,6 +122,12 @@ const ApiPublicJobsIngestFeedsRoute =
   ApiPublicJobsIngestFeedsRouteImport.update({
     id: '/api/public/jobs/ingest-feeds',
     path: '/api/public/jobs/ingest-feeds',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicJobsRequeueBackfillRoute =
+  ApiPublicJobsRequeueBackfillRouteImport.update({
+    id: '/api/public/jobs/requeue-backfill',
+    path: '/api/public/jobs/requeue-backfill',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicOgChar123domainChar125DotpngRoute =
@@ -173,8 +187,10 @@ export interface FileRoutesByFullPath {
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
+  '/api/public/jobs/backfill-status': typeof ApiPublicJobsBackfillStatusRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/jobs/requeue-backfill': typeof ApiPublicJobsRequeueBackfillRoute
   '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
@@ -199,8 +215,10 @@ export interface FileRoutesByTo {
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
+  '/api/public/jobs/backfill-status': typeof ApiPublicJobsBackfillStatusRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/jobs/requeue-backfill': typeof ApiPublicJobsRequeueBackfillRoute
   '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
@@ -226,8 +244,10 @@ export interface FileRoutesById {
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
+  '/api/public/jobs/backfill-status': typeof ApiPublicJobsBackfillStatusRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/jobs/requeue-backfill': typeof ApiPublicJobsRequeueBackfillRoute
   '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
@@ -254,8 +274,10 @@ export interface FileRouteTypes {
     | '/api/public/feedback'
     | '/api/public/health'
     | '/api/public/mcp'
+    | '/api/public/jobs/backfill-status'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/jobs/requeue-backfill'
     | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
@@ -280,8 +302,10 @@ export interface FileRouteTypes {
     | '/api/public/feedback'
     | '/api/public/health'
     | '/api/public/mcp'
+    | '/api/public/jobs/backfill-status'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/jobs/requeue-backfill'
     | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
@@ -306,8 +330,10 @@ export interface FileRouteTypes {
     | '/api/public/feedback'
     | '/api/public/health'
     | '/api/public/mcp'
+    | '/api/public/jobs/backfill-status'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/jobs/requeue-backfill'
     | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
@@ -333,8 +359,10 @@ export interface RootRouteChildren {
   ApiPublicFeedbackRoute: typeof ApiPublicFeedbackRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicMcpRoute: typeof ApiPublicMcpRoute
+  ApiPublicJobsBackfillStatusRoute: typeof ApiPublicJobsBackfillStatusRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
+  ApiPublicJobsRequeueBackfillRoute: typeof ApiPublicJobsRequeueBackfillRoute
   ApiPublicOgChar123domainChar125DotpngRoute: typeof ApiPublicOgChar123domainChar125DotpngRoute
   ApiPublicV1AuditRoute: typeof ApiPublicV1AuditRoute
   ApiPublicV1BlastRadiusRoute: typeof ApiPublicV1BlastRadiusRoute
@@ -445,6 +473,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/backfill-status': {
+      id: '/api/public/jobs/backfill-status'
+      path: '/api/public/jobs/backfill-status'
+      fullPath: '/api/public/jobs/backfill-status'
+      preLoaderRoute: typeof ApiPublicJobsBackfillStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/drain-score-queue': {
       id: '/api/public/jobs/drain-score-queue'
       path: '/api/public/jobs/drain-score-queue'
@@ -457,6 +492,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/jobs/ingest-feeds'
       fullPath: '/api/public/jobs/ingest-feeds'
       preLoaderRoute: typeof ApiPublicJobsIngestFeedsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/jobs/requeue-backfill': {
+      id: '/api/public/jobs/requeue-backfill'
+      path: '/api/public/jobs/requeue-backfill'
+      fullPath: '/api/public/jobs/requeue-backfill'
+      preLoaderRoute: typeof ApiPublicJobsRequeueBackfillRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/og/{$domain}.png': {
@@ -533,8 +575,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFeedbackRoute: ApiPublicFeedbackRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicMcpRoute: ApiPublicMcpRoute,
+  ApiPublicJobsBackfillStatusRoute: ApiPublicJobsBackfillStatusRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,
+  ApiPublicJobsRequeueBackfillRoute: ApiPublicJobsRequeueBackfillRoute,
   ApiPublicOgChar123domainChar125DotpngRoute:
     ApiPublicOgChar123domainChar125DotpngRoute,
   ApiPublicV1AuditRoute: ApiPublicV1AuditRoute,
