@@ -54,7 +54,10 @@ export function buildComparePageHead(
   secondary: BoomerResult | null,
   origin = "https://boomerindex.com",
 ) {
-  const cleanOrigin = origin.replace(/\/+$/, "");
+  const cleanOrigin = (/^https?:\/\//i.test(origin) ? origin : "https://boomerindex.com").replace(
+    /\/+$/,
+    "",
+  );
   const cleanA = normalizePublicDomain(rawA);
   const cleanB = normalizePublicDomain(rawB);
   const hasPair = Boolean(cleanA && cleanB);
@@ -98,6 +101,8 @@ export function buildComparePageHead(
       { property: "og:type", content: "website" },
       { property: "og:url", content: canonicalUrl },
       { property: "og:image", content: imageUrl },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: description },

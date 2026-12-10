@@ -227,6 +227,8 @@ export const Route = createFileRoute("/docs")({
     const description =
       "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v9-ecosystem-signals scoring specification.";
     const canonical = "https://boomerindex.com/docs";
+    const imageUrl = "https://boomerindex.com/og-broadsheet.png";
+    const imageAlt = "Boomer Index — Public API & Scoring Methodology";
     return {
       meta: [
         { title },
@@ -235,9 +237,16 @@ export const Route = createFileRoute("/docs")({
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
         { property: "og:url", content: canonical },
-        { name: "twitter:card", content: "summary" },
+        { property: "og:image", content: imageUrl },
+        { property: "og:image:type", content: "image/png" },
+        { property: "og:image:width", content: "1200" },
+        { property: "og:image:height", content: "630" },
+        { property: "og:image:alt", content: imageAlt },
+        { name: "twitter:card", content: "summary_large_image" },
         { name: "twitter:title", content: title },
         { name: "twitter:description", content: description },
+        { name: "twitter:image", content: imageUrl },
+        { name: "twitter:image:alt", content: imageAlt },
       ],
       links: [{ rel: "canonical", href: canonical }],
     };

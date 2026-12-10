@@ -21,7 +21,10 @@ export function buildCompanyPageHead(
   result: BoomerResult | null,
   origin = "https://boomerindex.com",
 ) {
-  const cleanOrigin = origin.replace(/\/+$/, "");
+  const cleanOrigin = (/^https?:\/\//i.test(origin) ? origin : "https://boomerindex.com").replace(
+    /\/+$/,
+    "",
+  );
   const cleanDomain =
     normalizePublicDomain(rawDomain) ??
     rawDomain
@@ -83,6 +86,8 @@ export function buildCompanyPageHead(
       { property: "og:type", content: "article" },
       { property: "og:url", content: canonicalUrl },
       { property: "og:image", content: imageUrl },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: description },
