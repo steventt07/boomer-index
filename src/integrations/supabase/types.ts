@@ -378,6 +378,7 @@ export type Database = {
           created_at: string
           domain: string
           last_error: string | null
+          priority: number
           status: string
           updated_at: string
         }
@@ -388,6 +389,7 @@ export type Database = {
           created_at?: string
           domain: string
           last_error?: string | null
+          priority?: number
           status?: string
           updated_at?: string
         }
@@ -397,6 +399,7 @@ export type Database = {
           created_at?: string
           domain?: string
           last_error?: string | null
+          priority?: number
           status?: string
           updated_at?: string
         }
