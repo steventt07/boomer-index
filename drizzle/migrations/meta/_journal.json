@@ -78,6 +78,13 @@
       "when": 1796499590532,
       "tag": "0010_add_subprocessor_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796961992562,
+      "tag": "0011_add_score_queue_priority",
+      "breakpoints": true
     }
   ]
 }
