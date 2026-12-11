@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { autoScoreDailyCap, dedupeFeedItems, MAX_ATTEMPTS, maxAttemptsReached, resolveNewsCompany, resolveVendor, type StoredFeedItem } from "@/lib/feeds";
+import {
+  autoScoreDailyCap,
+  dedupeFeedItems,
+  estimateNextLookupMs,
+  MAX_ATTEMPTS,
+  maxAttemptsReached,
+  resolveNewsCompany,
+  resolveVendor,
+  scoreDrainBudgetMs,
+  scoreDrainWorkers,
+  type StoredFeedItem,
+} from "@/lib/feeds";
 
 const item = (overrides: Partial<StoredFeedItem>): StoredFeedItem => ({
   company_name: "Cisco",
@@ -40,16 +51,53 @@ describe("public feed mapping", () => {
 });
 
 describe("automatic score cap configuration", () => {
-  it("defaults to 500 per UTC day and never exceeds 500", () => {
-    expect(autoScoreDailyCap(undefined)).toBe(500);
-    expect(autoScoreDailyCap("abc")).toBe(500);
-    expect(autoScoreDailyCap("600")).toBe(500);
+  it("defaults to 1000 per UTC day and never exceeds 1000", () => {
+    expect(autoScoreDailyCap(undefined)).toBe(1000);
+    expect(autoScoreDailyCap("abc")).toBe(1000);
+    expect(autoScoreDailyCap("1200")).toBe(1000);
+    expect(autoScoreDailyCap("1000")).toBe(1000);
   });
 
   it("accepts a non-negative integer override", () => {
+    expect(autoScoreDailyCap("600")).toBe(600);
     expect(autoScoreDailyCap("12")).toBe(12);
     expect(autoScoreDailyCap("0")).toBe(0);
-    expect(autoScoreDailyCap("1.5")).toBe(500);
+    expect(autoScoreDailyCap("1.5")).toBe(1000);
+  });
+});
+
+describe("score drain worker and budget configuration", () => {
+  it("clamps SCORE_DRAIN_WORKERS to 1..8 and falls back to 4 on invalid inputs", () => {
+    expect(scoreDrainWorkers(undefined)).toBe(4);
+    expect(scoreDrainWorkers("")).toBe(4);
+    expect(scoreDrainWorkers("   ")).toBe(4);
+    expect(scoreDrainWorkers("abc")).toBe(4);
+    expect(scoreDrainWorkers("1.5")).toBe(4);
+    expect(scoreDrainWorkers("0")).toBe(1);
+    expect(scoreDrainWorkers("-2")).toBe(1);
+    expect(scoreDrainWorkers("1")).toBe(1);
+    expect(scoreDrainWorkers("4")).toBe(4);
+    expect(scoreDrainWorkers("8")).toBe(8);
+    expect(scoreDrainWorkers("9")).toBe(8);
+    expect(scoreDrainWorkers("99")).toBe(8);
+  });
+
+  it("clamps SCORE_DRAIN_BUDGET_MS to 30_000..130_000 and defaults to 120_000", () => {
+    expect(scoreDrainBudgetMs(undefined)).toBe(120_000);
+    expect(scoreDrainBudgetMs("")).toBe(120_000);
+    expect(scoreDrainBudgetMs("abc")).toBe(120_000);
+    expect(scoreDrainBudgetMs("1.5")).toBe(120_000);
+    expect(scoreDrainBudgetMs("10000")).toBe(30_000);
+    expect(scoreDrainBudgetMs("60000")).toBe(60_000);
+    expect(scoreDrainBudgetMs("200000")).toBe(130_000);
+  });
+
+  it("estimates next lookup duration as max(30s, 1.25 * longestObservedMs)", () => {
+    expect(estimateNextLookupMs(0)).toBe(30_000);
+    expect(estimateNextLookupMs(-100)).toBe(30_000);
+    expect(estimateNextLookupMs(Number.NaN)).toBe(30_000);
+    expect(estimateNextLookupMs(20_000)).toBe(30_000);
+    expect(estimateNextLookupMs(40_000)).toBe(50_000);
   });
 });
 

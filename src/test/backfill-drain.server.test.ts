@@ -151,8 +151,14 @@ vi.mock("@/integrations/supabase/client.server", () => {
         if (f.op === "eq") return cur === f.val;
         if (f.op === "not_null") return cur !== null && cur !== undefined;
         if (f.op === "in") return Array.isArray(f.val) && f.val.includes(cur);
-        if (f.op === "lt") return typeof cur === typeof f.val && String(cur) < String(f.val);
-        if (f.op === "gte") return typeof cur === typeof f.val && String(cur) >= String(f.val);
+        if (f.op === "lt") {
+          if (typeof cur === "number" && typeof f.val === "number") return cur < f.val;
+          return typeof cur === typeof f.val && String(cur) < String(f.val);
+        }
+        if (f.op === "gte") {
+          if (typeof cur === "number" && typeof f.val === "number") return cur >= f.val;
+          return typeof cur === typeof f.val && String(cur) >= String(f.val);
+        }
         return true;
       });
     }
@@ -175,10 +181,14 @@ vi.mock("@/integrations/supabase/client.server", () => {
       }
 
       if (this.pendingUpdate) {
+        const matched: Array<Record<string, unknown>> = [];
         for (const row of this.tableRows()) {
-          if (this.matches(row)) Object.assign(row, this.pendingUpdate);
+          if (this.matches(row)) {
+            Object.assign(row, this.pendingUpdate);
+            matched.push({ ...row });
+          }
         }
-        return { data: [], error: null };
+        return { data: matched, error: null };
       }
 
       if (this.pendingUpsert) {
@@ -263,7 +273,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
       from: (table: string) => new Query(table),
       rpc: vi.fn(async (fn: string, args?: Record<string, unknown>) => {
         if (fn === "claim_auto_score_slot") {
-          const cap = Number(args?.["p_cap"] ?? 500);
+          const cap = Number(args?.["p_cap"] ?? 1000);
           if (state.dailyCapStop || state.dailySlotsClaimed >= cap) {
             return { data: false, error: null };
           }
@@ -567,7 +577,7 @@ describe("priority backfill drain, rescore safety, and cron jobs", () => {
 
     const status = await readBackfillStatus(new Date("2026-12-10T20:30:00Z"));
     expect(status.totalRemaining).toBe(real1.total);
-    expect(status.etaDays).toBe(Math.ceil(real1.total / 500));
+    expect(status.etaDays).toBe(Math.ceil(real1.total / 1000));
   });
 
   it("auto-runs backfill requeue once after migration, logs dry-run counts & credits first, and becomes a no-op thereafter", async () => {

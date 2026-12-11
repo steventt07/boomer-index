@@ -162,10 +162,14 @@ vi.mock("@/integrations/supabase/client.server", () => {
         const domainFilter = this.filters.find((f) => f.col === "domain" && f.op === "eq");
         if (domainFilter)
           state.queueUpdates.push({ domain: domainFilter.val, values: this.pendingUpdate });
+        const matched: Array<Record<string, unknown>> = [];
         for (const row of state.scoreQueue) {
-          if (this.matches(row)) Object.assign(row, this.pendingUpdate);
+          if (this.matches(row)) {
+            Object.assign(row, this.pendingUpdate);
+            matched.push({ ...row });
+          }
         }
-        return { data: [], error: null };
+        return { data: matched, error: null };
       }
       if (this.pendingUpsert) return { data: this.pendingUpsert, error: null };
       const source =

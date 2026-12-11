@@ -6,10 +6,18 @@ import { isUrl } from "./scoring";
 import {
   autoScoreDailyCap,
   dedupeFeedItems,
+  estimateNextLookupMs,
   MAX_ATTEMPTS,
   maxAttemptsReached,
   resolveNewsCompany,
   resolveVendor,
+  SCORE_DRAIN_BUDGET_MAX_MS,
+  SCORE_DRAIN_BUDGET_MIN_MS,
+  SCORE_DRAIN_MIN_ESTIMATE_MS,
+  SCORE_DRAIN_WORKERS_MAX,
+  SCORE_DRAIN_WORKERS_MIN,
+  scoreDrainBudgetMs,
+  scoreDrainWorkers,
   type PublicFeedData,
   type PublicFeedRow,
   type StoredFeedItem,
@@ -48,6 +56,11 @@ const MAX_NEW_EXTERNAL_HACKS_PER_INGEST = 25;
 const MAX_SUBPROCESSOR_CASCADE_PER_INGEST = 25;
 const DB_BATCH_SIZE = 200;
 const DRAIN_LEASE_SECONDS = 180;
+const DRAIN_MAX_ITEMS_PER_TICK = 25;
+const MAX_CONSECUTIVE_LOST_RACES = 20;
+const MAINTENANCE_LEASE_NAME = "score-maintenance";
+const MAINTENANCE_LEASE_SECONDS = 55;
+const MAINTENANCE_MIN_REMAINING_MS = 20_000;
 const STALE_RUNNING_MS = 5 * 60_000;
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
@@ -112,8 +125,18 @@ export async function readDomainFeedHacks(
   }
 }
 
+let adminClientPromise: Promise<AdminClient> | null = null;
+
 async function admin(): Promise<AdminClient> {
-  return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
+  if (!adminClientPromise) {
+    adminClientPromise = import("@/integrations/supabase/client.server")
+      .then((mod) => mod.supabaseAdmin)
+      .catch((error) => {
+        adminClientPromise = null;
+        throw error;
+      });
+  }
+  return adminClientPromise;
 }
 
 export async function withLease<T>(
@@ -138,6 +161,72 @@ export async function withLease<T>(
       p_owner: owner,
     });
     if (releaseError) console.error(`Could not release ${name} lease`, releaseError);
+  }
+}
+
+async function withDrainSlotLease<T>(
+  workers: number,
+  seconds: number,
+  work: (supabase: AdminClient, slot: number) => Promise<T>,
+): Promise<T | null> {
+  const supabase = await admin();
+  // Mutual exclusion note: industry-backfill ("industry-backfill"), drainSubprocessors
+  // ("subprocessor_drain"), and runDailyHistorySnapshot ("history_snapshot") never reference
+  // the legacy "score-drain" lease directly. Instead, they execute via afterDrain inside a
+  // worker holding score-drain-${slot} and are additionally gated by the dedicated
+  // "score-maintenance" lease (55s cooldown) plus each job's own lease.
+  for (let slot = 0; slot < workers; slot += 1) {
+    const leaseName = `score-drain-${slot}`;
+    const owner = crypto.randomUUID();
+    const { data: acquired, error } = await supabase.rpc("acquire_job_lease", {
+      p_name: leaseName,
+      p_owner: owner,
+      p_seconds: seconds,
+    });
+    if (error) throw error;
+    if (!acquired) continue;
+    try {
+      return await work(supabase, slot);
+    } finally {
+      const { error: releaseError } = await supabase.rpc("release_job_lease", {
+        p_name: leaseName,
+        p_owner: owner,
+      });
+      if (releaseError) console.error(`Could not release ${leaseName} lease`, releaseError);
+    }
+  }
+  return null;
+}
+
+type QueuedScoreRow = {
+  domain: string;
+  company_name: string;
+  attempts: number;
+  updated_at: string;
+  priority?: number | null;
+};
+
+async function restoreClaimedRow(
+  supabase: AdminClient,
+  item: Pick<QueuedScoreRow, "domain" | "attempts" | "updated_at">,
+  claimedAttempts: number,
+): Promise<void> {
+  try {
+    const { error } = await supabase
+      .from("score_queue")
+      .update({
+        status: "queued",
+        attempts: item.attempts,
+        updated_at: item.updated_at || new Date().toISOString(),
+      })
+      .eq("domain", item.domain)
+      .eq("status", "running")
+      .eq("attempts", claimedAttempts);
+    if (error) {
+      console.error(`Could not restore claimed score_queue row for ${item.domain}`, error);
+    }
+  } catch (error) {
+    console.error(`Could not restore claimed score_queue row for ${item.domain}`, error);
   }
 }
 
@@ -607,15 +696,52 @@ export async function ingestPublicFeeds(
   });
 }
 
-export async function drainScoreQueue(
-  limit = 1,
-  afterDrain?: () => Promise<void>,
-): Promise<DrainSummary | null> {
-  if (!process.env["CONTEXT_DEV_API_KEY"]) return { drained: 0, reason: "missing_api_key" };
-  const boundedLimit = Math.max(0, Math.min(5, Math.floor(limit)));
-  if (boundedLimit === 0) return { drained: 0, reason: "empty_limit" };
+export type DrainScoreQueueOptions = {
+  budgetMs?: number;
+  maxItems?: number;
+  workers?: number;
+  afterDrain?: () => Promise<void>;
+};
 
-  return withLease("score-drain", DRAIN_LEASE_SECONDS, async (supabase) => {
+export async function drainScoreQueue(
+  optionsOrLimit?: DrainScoreQueueOptions | number,
+  afterDrainArg?: () => Promise<void>,
+): Promise<DrainSummary> {
+  if (!process.env["CONTEXT_DEV_API_KEY"]) return { drained: 0, reason: "missing_api_key" };
+
+  const startedAt = Date.now();
+  let maxItems = DRAIN_MAX_ITEMS_PER_TICK;
+  let budgetMs = scoreDrainBudgetMs(process.env["SCORE_DRAIN_BUDGET_MS"]);
+  let workers = scoreDrainWorkers(process.env["SCORE_DRAIN_WORKERS"]);
+  let afterDrain = afterDrainArg;
+
+  if (typeof optionsOrLimit === "number") {
+    maxItems = Number.isFinite(optionsOrLimit)
+      ? Math.max(0, Math.min(DRAIN_MAX_ITEMS_PER_TICK, Math.floor(optionsOrLimit)))
+      : DRAIN_MAX_ITEMS_PER_TICK;
+  } else {
+    const opts = optionsOrLimit ?? {};
+    if (opts.maxItems !== undefined && Number.isFinite(opts.maxItems)) {
+      maxItems = Math.max(0, Math.min(DRAIN_MAX_ITEMS_PER_TICK, Math.floor(opts.maxItems)));
+    }
+    if (opts.budgetMs !== undefined && Number.isFinite(opts.budgetMs)) {
+      budgetMs = Math.max(
+        SCORE_DRAIN_BUDGET_MIN_MS,
+        Math.min(SCORE_DRAIN_BUDGET_MAX_MS, Math.floor(opts.budgetMs)),
+      );
+    }
+    if (opts.workers !== undefined && Number.isFinite(opts.workers)) {
+      workers = Math.max(
+        SCORE_DRAIN_WORKERS_MIN,
+        Math.min(SCORE_DRAIN_WORKERS_MAX, Math.floor(opts.workers)),
+      );
+    }
+    afterDrain = opts.afterDrain ?? afterDrainArg;
+  }
+
+  if (maxItems === 0) return { drained: 0, reason: "empty_limit" };
+
+  const result = await withDrainSlotLease(workers, DRAIN_LEASE_SECONDS, async (supabase, slot) => {
     const cap = autoScoreDailyCap(process.env["AUTO_SCORE_DAILY_CAP"]);
     const staleRunning = new Date(Date.now() - STALE_RUNNING_MS).toISOString();
     const recoveredAt = new Date().toISOString();
@@ -643,11 +769,17 @@ export async function drainScoreQueue(
     if (exhaustedQueuedError) throw exhaustedQueuedError;
 
     let drained = 0;
-    let attemptedLookup = false;
-    let hasPriorityColumn = true;
+    let attemptedLookups = 0;
+    let longestLookupMs = 0;
     let reason = "queue_empty";
+    let hasPriorityColumn = true;
+    let consecutiveLostRaces = 0;
+    let totalLoopSteps = 0;
+    const maxLoopSteps = Math.max(50, maxItems * 4);
+    const attemptedDomains = new Set<string>();
 
-    const selectNextQueued = async () => {
+    const selectCandidates = async (fetchLimit: number): Promise<QueuedScoreRow[]> => {
+      const boundedFetchLimit = Math.max(1, Math.min(DRAIN_MAX_ITEMS_PER_TICK, fetchLimit));
       if (hasPriorityColumn) {
         const res = await supabase
           .from("score_queue")
@@ -656,16 +788,9 @@ export async function drainScoreQueue(
           .lt("attempts", MAX_ATTEMPTS)
           .order("priority" as never, { ascending: true })
           .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
+          .limit(boundedFetchLimit);
         if (!res.error) {
-          return res.data as unknown as {
-            domain: string;
-            company_name: string;
-            attempts: number;
-            updated_at: string;
-            priority?: number | null;
-          } | null;
+          return (res.data ?? []) as unknown as QueuedScoreRow[];
         }
         if (!isMissingPriorityColumnError(res.error)) throw res.error;
         hasPriorityColumn = false;
@@ -677,16 +802,9 @@ export async function drainScoreQueue(
         .eq("status", "queued")
         .lt("attempts", MAX_ATTEMPTS)
         .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
+        .limit(boundedFetchLimit);
       if (fallbackRes.error) throw fallbackRes.error;
-      return fallbackRes.data as {
-        domain: string;
-        company_name: string;
-        attempts: number;
-        updated_at: string;
-        priority?: number | null;
-      } | null;
+      return (fallbackRes.data ?? []) as unknown as QueuedScoreRow[];
     };
 
     const countRemainingQueued = async (): Promise<number> => {
@@ -703,9 +821,33 @@ export async function drainScoreQueue(
       }
     };
 
-    for (let index = 0; index < boundedLimit; index += 1) {
-      const item = await selectNextQueued();
-      if (!item) break;
+    const canStartLookup = (): boolean => {
+      const elapsed = Date.now() - startedAt;
+      const estimate = estimateNextLookupMs(longestLookupMs);
+      if (elapsed + estimate < budgetMs) return true;
+      // When configured at the 30s minimum clamp, still permit the first lookup if barely any time has elapsed.
+      if (attemptedLookups === 0 && budgetMs <= SCORE_DRAIN_MIN_ESTIMATE_MS && elapsed < 5_000) {
+        return true;
+      }
+      return false;
+    };
+
+    while (attemptedLookups < maxItems && totalLoopSteps < maxLoopSteps) {
+      totalLoopSteps += 1;
+      if (!canStartLookup()) {
+        reason = "time_budget";
+        break;
+      }
+
+      const rawCandidates = await selectCandidates(workers + attemptedDomains.size);
+      const candidates = rawCandidates.filter((row) => !attemptedDomains.has(row.domain));
+      if (candidates.length === 0) break;
+
+      // Spread startup burst and collision retries across top candidates by slot to avoid hot-spotting,
+      // while keeping slot 0 (and steady-state subsequent iterations) on the highest-priority row.
+      const pickIndex =
+        attemptedLookups === 0 || consecutiveLostRaces > 0 ? slot % candidates.length : 0;
+      const item = candidates[pickIndex]!;
 
       const freshSince = new Date(Date.now() - CACHE_MS).toISOString();
       const { data: cached, error: cachedError } = await supabase
@@ -732,32 +874,65 @@ export async function drainScoreQueue(
         await supabase
           .from("score_queue")
           .update({ status: "done", last_error: null, updated_at: new Date().toISOString() })
-          .eq("domain", item.domain);
+          .eq("domain", item.domain)
+          .eq("status", "queued");
+        consecutiveLostRaces = 0;
         continue;
       }
 
-      const { data: claimed, error: claimError } = await supabase.rpc("claim_auto_score_slot", {
-        p_day: utcDay(),
-        p_cap: cap,
-      });
-      if (claimError) throw claimError;
-      if (!claimed) {
+      // Atomically claim the queue row BEFORE claiming a daily auto-score slot so a lost race
+      // never burns daily quota and a denied daily slot always rolls back the row cleanly.
+      const nextAttempts = item.attempts + 1;
+      const { data: claimedRows, error: claimRowError } = await supabase
+        .from("score_queue")
+        .update({
+          status: "running",
+          attempts: nextAttempts,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("domain", item.domain)
+        .eq("status", "queued")
+        .eq("attempts", item.attempts)
+        .select("domain");
+      if (claimRowError) throw claimRowError;
+      if (!claimedRows || claimedRows.length === 0) {
+        // Lost race to another worker: do not consume a daily cap slot; re-select immediately.
+        consecutiveLostRaces += 1;
+        if (consecutiveLostRaces >= MAX_CONSECUTIVE_LOST_RACES) {
+          if (drained === 0) reason = "claim_contention";
+          break;
+        }
+        continue;
+      }
+      consecutiveLostRaces = 0;
+
+      let capClaimed = false;
+      try {
+        const { data, error: claimError } = await supabase.rpc("claim_auto_score_slot", {
+          p_day: utcDay(),
+          p_cap: cap,
+        });
+        if (claimError) throw claimError;
+        capClaimed = Boolean(data);
+      } catch (error) {
+        await restoreClaimedRow(supabase, item, nextAttempts);
+        throw error;
+      }
+      if (!capClaimed) {
+        await restoreClaimedRow(supabase, item, nextAttempts);
         reason = "daily_cap_or_provider_pause";
         break;
       }
 
-      const attempts = item.attempts + 1;
-      const { error: runningError } = await supabase
-        .from("score_queue")
-        .update({ status: "running", attempts, updated_at: new Date().toISOString() })
-        .eq("domain", item.domain);
-      if (runningError) throw runningError;
-
-      attemptedLookup = true;
+      attemptedLookups += 1;
+      attemptedDomains.add(item.domain);
+      const lookupStartedAt = Date.now();
       const result = await runLookup(item.domain, AUTO_SCORE_ACTOR, {
         forceFresh: true,
         queueJob: true,
       });
+      const lookupDurationMs = Math.max(0, Date.now() - lookupStartedAt);
+      if (lookupDurationMs > longestLookupMs) longestLookupMs = lookupDurationMs;
       const tier = tierLabelForPriority(hasPriorityColumn ? item.priority : null);
 
       if (result.ok) {
@@ -766,7 +941,9 @@ export async function drainScoreQueue(
         await supabase
           .from("score_queue")
           .update({ status: "done", last_error: null, updated_at: new Date().toISOString() })
-          .eq("domain", item.domain);
+          .eq("domain", item.domain)
+          .eq("status", "running")
+          .eq("attempts", nextAttempts);
         const remaining = await countRemainingQueued();
         const outcome =
           result.result.incomplete || result.result.score === null ? "incomplete" : "ok";
@@ -782,7 +959,7 @@ export async function drainScoreQueue(
         result.code === "research_failed" ||
         result.code === "upstream_error" ||
         result.code === "incomplete_rescore";
-      const stoppedForAttempts = retryable && maxAttemptsReached(attempts);
+      const stoppedForAttempts = retryable && maxAttemptsReached(nextAttempts);
       const finalError = stoppedForAttempts
         ? result.code === "incomplete_rescore"
           ? "incomplete_rescore"
@@ -795,26 +972,68 @@ export async function drainScoreQueue(
           last_error: finalError,
           updated_at: new Date().toISOString(),
         })
-        .eq("domain", item.domain);
+        .eq("domain", item.domain)
+        .eq("status", "running")
+        .eq("attempts", nextAttempts);
       reason = stoppedForAttempts ? finalError : result.code;
       const remaining = await countRemainingQueued();
       const outcome = result.code === "incomplete_rescore" ? "incomplete" : "failed";
       console.info(
         `[backfill] domain=${item.domain} tier=${tier} result=${outcome} remaining=${remaining}`,
       );
-      if (result.code === "provider_quota")
+      if (result.code === "provider_quota") {
         await stopAutoScoreForDay(
           supabase,
           "context.dev returned 402 or 429 during automatic scoring",
         );
-      break;
+        break;
+      }
+      if (result.code === "rate_limited") {
+        break;
+      }
     }
+
     console.info(
-      `[feed] Auto-score drain completed ${drained} fresh lookups; stop reason: ${reason}; daily cap: ${cap}`,
+      `[feed] Auto-score drain slot=${slot} completed ${drained} fresh lookups; stop reason: ${reason}; daily cap: ${cap}; elapsedMs: ${Date.now() - startedAt}`,
     );
-    if (afterDrain && !attemptedLookup) await afterDrain();
+
+    if (afterDrain) {
+      const remainingBudgetMs = budgetMs - (Date.now() - startedAt);
+      if (remainingBudgetMs >= MAINTENANCE_MIN_REMAINING_MS) {
+        const maintenanceOwner = crypto.randomUUID();
+        const { data: maintenanceAcquired, error: maintenanceError } = await supabase.rpc(
+          "acquire_job_lease",
+          {
+            p_name: MAINTENANCE_LEASE_NAME,
+            p_owner: maintenanceOwner,
+            p_seconds: MAINTENANCE_LEASE_SECONDS,
+          },
+        );
+        if (maintenanceError) {
+          console.error("Could not acquire score-maintenance lease", maintenanceError);
+        } else if (maintenanceAcquired) {
+          // Keep score-maintenance leased through its 55s TTL on success so concurrent
+          // ticks run maintenance at most ~once per minute; release only if it throws.
+          try {
+            await afterDrain();
+          } catch (error) {
+            const { error: releaseError } = await supabase.rpc("release_job_lease", {
+              p_name: MAINTENANCE_LEASE_NAME,
+              p_owner: maintenanceOwner,
+            });
+            if (releaseError) {
+              console.error(`Could not release ${MAINTENANCE_LEASE_NAME} lease`, releaseError);
+            }
+            throw error;
+          }
+        }
+      }
+    }
+
     return { drained, reason };
   });
+
+  return result ?? { drained: 0, reason: "all_workers_busy" };
 }
 
 let lastMaintainAt = 0;

@@ -9,8 +9,8 @@ const jobs = vi.hoisted(() => ({
     uncategorized: 2,
     failed: 1,
   })),
-  drain: vi.fn(async (_limit: number, afterDrain: () => Promise<void>) => {
-    await afterDrain();
+  drain: vi.fn(async (options?: { afterDrain?: () => Promise<void> }) => {
+    await options?.afterDrain?.();
     return { drained: 0, reason: "queue_empty" };
   }),
   ensureBackfill: vi.fn(async (): Promise<{ ran: boolean; result?: unknown; reason?: string }> => ({
@@ -56,7 +56,7 @@ describe("industry backfill scheduled callback", () => {
       uncategorized: 2,
       failed: 1,
     });
-    expect(jobs.drain).toHaveBeenCalledWith(1, expect.any(Function));
+    expect(jobs.drain).toHaveBeenCalledWith({ afterDrain: expect.any(Function) });
     expect(jobs.backfill).toHaveBeenCalledWith(25);
     expect(jobs.snapshot).toHaveBeenCalledOnce();
     expect(jobs.snapshot.mock.invocationCallOrder[0]).toBeGreaterThan(
@@ -84,7 +84,30 @@ describe("industry backfill scheduled callback", () => {
     });
     expect(jobs.drain).not.toHaveBeenCalled();
   });
-  it("skips secondary maintenance when a lookup ran on that drain call", async () => {
+  it("runs maintenance after draining companies when spare budget is available", async () => {
+    jobs.drain.mockImplementationOnce(async (options?: { afterDrain?: () => Promise<void> }) => {
+      await options?.afterDrain?.();
+      return { drained: 3, reason: "drained" };
+    });
+    const response = await handler({
+      request: new Request("http://localhost/api/public/jobs/drain-score-queue", {
+        method: "POST",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      summary: { drained: 3, reason: "drained" },
+      logos: 0,
+      checked: 25,
+      categorized: 22,
+      uncategorized: 2,
+      failed: 1,
+    });
+    expect(jobs.backfill).toHaveBeenCalledWith(25);
+    expect(jobs.snapshot).toHaveBeenCalledOnce();
+  });
+  it("skips secondary maintenance when drainScoreQueue does not invoke afterDrain (busy lease or low budget)", async () => {
     jobs.drain.mockResolvedValueOnce({ drained: 1, reason: "drained" });
     const response = await handler({
       request: new Request("http://localhost/api/public/jobs/drain-score-queue", {

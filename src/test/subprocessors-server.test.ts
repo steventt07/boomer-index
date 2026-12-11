@@ -205,9 +205,9 @@ describe("leased drain, retries, and unchanged automatic cap", () => {
     expect(db.state.queries.some((q) => q.table === "subprocessor_lists" && q.head && q.countWanted && q.filters.some((f) => f.column === "fetched_at" && f.value === "2026-12-05T00:00:00.000Z"))).toBe(true);
     expect(db.rpc.mock.calls.some(([name]) => name === "claim_auto_score_slot")).toBe(false);
   });
-  it("keeps the hard maximum at 500 even when the secret is higher", async () => {
-    vi.stubEnv("AUTO_SCORE_DAILY_CAP", "999"); db.state.tables["lookups"] = [lookup("client.example")];
-    db.state.tables["subprocessor_lists"] = Array.from({ length: 500 }, (_, i) => list(`count${i}.example`, "not_found", at(0), []));
+  it("keeps the hard maximum at 1000 even when the secret is higher", async () => {
+    vi.stubEnv("AUTO_SCORE_DAILY_CAP", "1500"); db.state.tables["lookups"] = [lookup("client.example")];
+    db.state.tables["subprocessor_lists"] = Array.from({ length: 1000 }, (_, i) => list(`count${i}.example`, "not_found", at(0), []));
     const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
     expect(await drainSubprocessors()).toMatchObject({ processed: 0, reason: "daily_cap" }); expect(fetchMock).not.toHaveBeenCalled();
   });
