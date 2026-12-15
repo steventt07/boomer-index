@@ -18,9 +18,13 @@ inputs:
     required: false
     default: "60"
   block-breached:
-    description: "Fail when a vendor has a confirmed 5-year security breach."
+    description: "Fail when a vendor has a v9 five-year incident flag."
     required: false
     default: "true"
+  block-active-critical:
+    description: "Fail for a confirmed active critical incident, independent of the score."
+    required: false
+    default: "false"
   block-critical-subprocessor:
     description: "Fail when a vendor depends on a critically breached sub-processor."
     required: false
@@ -59,6 +63,7 @@ runs:
         INPUT_MANIFEST_FILES: ${{ inputs.manifest-files }}
         INPUT_MAX_SCORE: ${{ inputs.max-score }}
         INPUT_BLOCK_BREACHED: ${{ inputs.block-breached }}
+        INPUT_BLOCK_ACTIVE_CRITICAL: ${{ inputs.block-active-critical }}
         INPUT_BLOCK_CRITICAL_SUBPROCESSOR: ${{ inputs.block-critical-subprocessor }}
         INPUT_FAIL_ON_UNSCORED: ${{ inputs.fail-on-unscored }}
         INPUT_API_BASE: ${{ inputs.api-base }}

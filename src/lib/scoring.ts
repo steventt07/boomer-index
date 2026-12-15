@@ -49,6 +49,9 @@ export type BoomerResult = {
   methodVersion?: string;
   autoCookedReason?: string;
   pendingBreachAlert?: PendingBreachAlert;
+  /** Content revisions are persisted for queue decisions and stripped on public reads. */
+  reportRevisions?: string[];
+  incidentWatch?: import("./incident-watch").Watch;
 };
 
 type Nullable<T> = T | null | undefined;
@@ -118,6 +121,9 @@ export type CveOfficialRecord = {
   published: string;
   sourceUrl: string;
   kev: boolean;
+  // v10 requires explicit vendor-release evidence independently of the v9 proxy date.
+  releaseOn?: string;
+  openOn?: string;
   fixDate: string | null;
   daysToFix: number | null;
   fixSource: CveFixSource | null;

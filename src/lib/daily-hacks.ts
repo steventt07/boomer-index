@@ -678,13 +678,26 @@ export function feedOriginLabel(
   return { label: "Public news", kind: "hack" };
 }
 
+type FeedEvidence = Pick<
+  import("./feeds").StoredFeedItem,
+  "source_url" | "published_on" | "headline" | "product"
+>;
+// Feed updated_at changes on every poll. Only a new source or a content revision counts.
+export function reportRevision(row: FeedEvidence) {
+  return JSON.stringify([
+    row.source_url,
+    row.published_on,
+    row.product ?? null,
+    row.headline.trim(),
+  ]);
+}
 export function isHackNewerThanLookup(
-  latestHackDay: string,
+  row: FeedEvidence,
   scoredAt: string | null | undefined,
-  score: number | null | undefined,
+  seen: readonly string[] | null | undefined,
 ): boolean {
   if (!scoredAt) return true;
-  const scoredDay = scoredAt.slice(0, 10);
-  if (latestHackDay > scoredDay) return true;
-  return latestHackDay === scoredDay && (score ?? 0) < 81;
+  if (seen?.includes(reportRevision(row))) return false;
+  if (seen?.some((key) => key.startsWith("[" + JSON.stringify(row.source_url) + ","))) return true;
+  return row.published_on >= scoredAt.slice(0, 10);
 }

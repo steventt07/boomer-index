@@ -6,6 +6,7 @@ import {
   formatHibpHeadline,
   isConfirmedHackHeadline,
   isHackNewerThanLookup,
+  reportRevision,
   parseHibpBreaches,
   parseSecDailyFilings,
   parseSecurityRssFeed,
@@ -263,12 +264,17 @@ describe("parseSecurityRssFeed & freshness helpers", () => {
     ]);
   });
 
-  it("flags stale or under-scored same-day lookups as needing rescore and resolves origin labels", () => {
-    expect(isHackNewerThanLookup("2026-12-08", "2026-12-07T18:00:00Z", 95)).toBe(true);
-    expect(isHackNewerThanLookup("2026-12-08", "2026-12-08T01:00:00Z", 42)).toBe(true);
-    expect(isHackNewerThanLookup("2026-12-08", "2026-12-08T01:00:00Z", 88)).toBe(false);
-    expect(isHackNewerThanLookup("2026-12-07", "2026-12-08T01:00:00Z", 20)).toBe(false);
-
+  it("refreshes on content revisions regardless of the prior score and resolves origin labels", () => {
+    const row = { published_on: "2026-12-08", source_url: "https://news.test/a", headline: "One" };
+    const at = "2026-12-08T01:00:00Z";
+    const seen = [reportRevision(row)];
+    expect(isHackNewerThanLookup(row, at, [])).toBe(true);
+    expect(isHackNewerThanLookup(row, at, seen)).toBe(false);
+    expect(isHackNewerThanLookup({ ...row, headline: "Correction" }, at, seen)).toBe(true);
+    expect(isHackNewerThanLookup({ ...row, source_url: "https://news.test/b" }, at, seen)).toBe(
+      true,
+    );
+    expect(isHackNewerThanLookup({ ...row, published_on: "2026-12-07" }, at, [])).toBe(false);
     expect(feedOriginLabel("hibp", null)).toEqual({ label: "HIBP Verified", kind: "hack" });
     expect(feedOriginLabel("sec_8k", null)).toEqual({ label: "SEC 8-K", kind: "hack" });
     expect(feedOriginLabel("rss:bleepingcomputer", null)).toEqual({

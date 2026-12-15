@@ -80,6 +80,7 @@ export type StackAuditScoredVendor = {
   incomplete: boolean;
   verdict: string | null;
   breached: boolean;
+  incidentLevel?: "urgent" | "review" | "none" | "unknown";
   methodVersion: string | null;
   researchedAt: string;
   reasons: string[];
@@ -161,6 +162,7 @@ export function parseStackDomains(input: string | readonly string[]): string[] {
 export function parseStackAuditPolicy(params: {
   maxScore?: string | number | null | undefined;
   blockBreached?: string | boolean | null | undefined;
+  blockActiveCritical?: string | boolean | null | undefined;
   blockCriticalSubprocessor?: string | boolean | null | undefined;
   allowIncomplete?: string | boolean | null | undefined;
   failOnUnscored?: string | boolean | null | undefined;
@@ -188,7 +190,7 @@ function formatMarkdownReport(audit: Omit<StackAuditResult, "markdownReport">): 
     "",
     `- **Vendors audited:** ${audit.requestedCount} (${audit.scoredCount} scored, ${audit.unscoredCount} unscored)`,
     `- **Stack average:** ${scoreSummary} · **Worst:** ${audit.worstScore !== null && audit.worstDomain ? `${audit.worstDomain} (${audit.worstScore}/100)` : "n/a"} · **First-party breached:** ${audit.breachedCount}`,
-    `- **Policy:** \`maxScore <= ${audit.policy.maxScore}\` · \`blockBreached=${audit.policy.blockBreached}\` · \`blockCriticalSubprocessor=${audit.policy.blockCriticalSubprocessor}\` · \`failOnUnscored=${audit.policy.failOnUnscored}\``,
+    `- **Policy:** \`maxScore <= ${audit.policy.maxScore}\` · \`blockBreached=${audit.policy.blockBreached}\` · \`blockActiveCritical=${audit.policy.blockActiveCritical ?? false}\` · \`blockCriticalSubprocessor=${audit.policy.blockCriticalSubprocessor}\` · \`failOnUnscored=${audit.policy.failOnUnscored}\``,
     "",
     "| Domain | Score | Verdict | Status | Notes |",
     "| --- | ---: | --- | --- | --- |",
@@ -310,6 +312,7 @@ export function evaluateStackAudit(
       incomplete: evaluation.incomplete,
       verdict: evaluation.verdict,
       breached: evaluation.breached,
+      incidentLevel: evaluation.incidentLevel ?? "unknown",
       methodVersion: evaluation.methodVersion,
       researchedAt: evaluation.researchedAt,
       reasons: evaluation.reasons,

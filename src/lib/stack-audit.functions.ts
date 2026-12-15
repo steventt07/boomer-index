@@ -5,6 +5,7 @@ export type StackAuditFnInput = {
   domains: string | string[];
   maxScore?: number | undefined;
   blockBreached?: boolean | undefined;
+  blockActiveCritical?: boolean | undefined;
   blockCriticalSubprocessor?: boolean | undefined;
   allowIncomplete?: boolean | undefined;
   failOnUnscored?: boolean | undefined;
@@ -20,6 +21,7 @@ export const auditVendorStack = createServerFn({ method: "POST" })
       : String(data?.domains ?? "").slice(0, 4000),
     maxScore: data?.maxScore,
     blockBreached: data?.blockBreached,
+    blockActiveCritical: data?.blockActiveCritical,
     blockCriticalSubprocessor: data?.blockCriticalSubprocessor,
     allowIncomplete: data?.allowIncomplete,
     failOnUnscored: data?.failOnUnscored,
@@ -29,6 +31,7 @@ export const auditVendorStack = createServerFn({ method: "POST" })
     return await runStackAudit(data.domains, {
       maxScore: data.maxScore,
       blockBreached: data.blockBreached,
+      blockActiveCritical: data.blockActiveCritical,
       blockCriticalSubprocessor: data.blockCriticalSubprocessor,
       allowIncomplete: data.allowIncomplete,
       failOnUnscored: data.failOnUnscored,

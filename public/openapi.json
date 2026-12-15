@@ -133,6 +133,13 @@
             "schema": { "type": "boolean", "default": true }
           },
           {
+            "name": "blockActiveCritical",
+            "in": "query",
+            "description": "Hold when a reviewed, active critical incident directly affects the vendor.",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
             "name": "blockCriticalSubprocessor",
             "in": "query",
             "required": false,
@@ -206,6 +213,13 @@
             "in": "query",
             "required": false,
             "schema": { "type": "boolean", "default": true }
+          },
+          {
+            "name": "blockActiveCritical",
+            "in": "query",
+            "description": "Hold when a reviewed, active critical incident directly affects the vendor.",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
           },
           {
             "name": "blockCriticalSubprocessor",

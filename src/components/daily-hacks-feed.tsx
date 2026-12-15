@@ -17,7 +17,7 @@ const PAGE_SIZE = 12;
 
 const TABS: Array<{ id: RadarTab; label: string }> = [
   { id: "all", label: "All" },
-  { id: "hack", label: "Confirmed hacks" },
+  { id: "hack", label: "Incident reports" },
   { id: "cve", label: "Exploited CVEs" },
 ];
 
@@ -86,7 +86,7 @@ function radarEmptyMessage(query: string, industry: IndustryFilter, tab: RadarTa
   if (industry !== ALL_INDUSTRIES) {
     return "No recent feed items match this filter and industry. Try All industries or All.";
   }
-  if (tab === "hack") return "No confirmed daily hacks recorded in the latest feed window yet.";
+  if (tab === "hack") return "No incident reports recorded in the latest feed window yet.";
   if (tab === "cve") return "No CISA KEV items matched in the latest 90-day window.";
   return "Nothing mappable in the latest public feeds yet.";
 }

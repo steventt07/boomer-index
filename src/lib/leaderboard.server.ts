@@ -1,5 +1,5 @@
-import { feedOriginLabel, isHackNewerThanLookup } from "./daily-hacks";
-import { readDomainFeedHacks } from "./feeds.server";
+import { presentLookup } from "./scoring-trial.server";
+import { readDomainFeedEvidence } from "./feeds.server";
 import { isBrokenLogoUrl, resolveDisplayLogo } from "./logos";
 import { readBrandLogos } from "./logos.server";
 import type { BoomerResult } from "./scoring";
@@ -98,28 +98,18 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
   const needsFallbackLogo = Boolean(saved.company && isBrokenLogoUrl(saved.company.logo));
   const [fallbackLogos, hacks] = await Promise.all([
     needsFallbackLogo ? readBrandLogos([domain]).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
-    readDomainFeedHacks(domain),
+    readDomainFeedEvidence(domain),
   ]);
   const normalizedCompany = saved.company
     ? { ...saved.company, logo: resolveDisplayLogo(saved.company.logo, fallbackLogos.get(domain)) }
     : saved.company;
-  const newestPending = hacks.find((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
-  const pendingBreachAlert = newestPending
-    ? {
-        headline: newestPending.headline,
-        date: newestPending.published_on,
-        sourceUrl: newestPending.source_url,
-        sourceLabel: feedOriginLabel(newestPending.product, null, newestPending.source_url).label,
-      }
-    : undefined;
   return {
     ok: true,
     result: {
-      ...saved,
+      ...presentLookup(saved, hacks ?? [], Date.now(), hacks !== null),
       ...(normalizedCompany ? { company: normalizedCompany } : {}),
       industry: saved.industry ?? null,
       cached: true,
-      ...(pendingBreachAlert ? { pendingBreachAlert } : {}),
     },
   };
 }
@@ -212,21 +202,11 @@ export async function readCachedLookupsBatch(rawDomains: readonly string[]): Pro
       ? { ...saved.company, logo: resolveDisplayLogo(saved.company.logo, brandLogos.get(domain)) }
       : saved.company;
     const hacks = hacksByDomain.get(domain) ?? [];
-    const newestPending = hacks.find((h) => isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score));
-    const pendingBreachAlert = newestPending
-      ? {
-          headline: newestPending.headline,
-          date: newestPending.published_on,
-          sourceUrl: newestPending.source_url,
-          sourceLabel: feedOriginLabel(newestPending.product, null, newestPending.source_url).label,
-        }
-      : undefined;
     out.set(domain, {
-      ...saved,
+      ...presentLookup(saved, hacks, Date.now(), hackPages.every((p) => !p.error && Array.isArray(p.data))),
       ...(normalizedCompany ? { company: normalizedCompany } : {}),
       industry: saved.industry ?? null,
       cached: true,
-      ...(pendingBreachAlert ? { pendingBreachAlert } : {}),
     });
   }
 

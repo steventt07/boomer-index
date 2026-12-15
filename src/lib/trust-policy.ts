@@ -40,6 +40,7 @@ export function canonicalCompanyPath(rawDomain: string): string {
 export type TrustPolicyOptions = {
   maxScore: number;
   blockBreached: boolean;
+  blockActiveCritical?: boolean;
   blockCriticalSubprocessor: boolean;
   allowIncomplete: boolean;
 };
@@ -52,6 +53,7 @@ export type TrustPolicyEvaluation = {
   incomplete: boolean;
   verdict: string | null;
   breached: boolean;
+  incidentLevel?: "urgent" | "review" | "none" | "unknown";
   methodVersion: string | null;
   researchedAt: string;
   policy: TrustPolicyOptions;
@@ -76,6 +78,7 @@ function parseBoolParam(value: string | null | undefined, fallback: boolean): bo
 export function parseTrustPolicyParams(params: {
   maxScore?: string | number | null | undefined;
   blockBreached?: string | boolean | null | undefined;
+  blockActiveCritical?: string | boolean | null | undefined;
   blockCriticalSubprocessor?: string | boolean | null | undefined;
   allowIncomplete?: string | boolean | null | undefined;
 }): TrustPolicyOptions {
@@ -107,6 +110,10 @@ export function parseTrustPolicyParams(params: {
   return {
     maxScore,
     blockBreached,
+    blockActiveCritical:
+      typeof params.blockActiveCritical === "boolean"
+        ? params.blockActiveCritical
+        : parseBoolParam(params.blockActiveCritical, false),
     blockCriticalSubprocessor,
     allowIncomplete,
   };
@@ -148,6 +155,10 @@ export function evaluateTrustPolicy(
     reasons.push(`Score ${result.score}/100 exceeds policy threshold maxScore=${policy.maxScore}.`);
   }
 
+  if (policy.blockActiveCritical && result.incidentWatch?.level === "urgent") {
+    reasons.push("Confirmed active critical incident affecting the vendor directly.");
+  }
+
   if (policy.blockCriticalSubprocessor) {
     const critical = breachedSubprocessors.filter((v) => v.severity === "critical");
     if (critical.length > 0) {
@@ -166,6 +177,7 @@ export function evaluateTrustPolicy(
     incomplete: result.incomplete,
     verdict,
     breached,
+    incidentLevel: result.incidentWatch?.level ?? "unknown",
     methodVersion: result.methodVersion ?? null,
     researchedAt: result.researchedAt,
     policy,

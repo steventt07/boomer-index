@@ -12,6 +12,7 @@ import {
 export type StackAuditPolicyInput = {
   maxScore?: string | number | null | undefined;
   blockBreached?: string | boolean | null | undefined;
+  blockActiveCritical?: string | boolean | null | undefined;
   blockCriticalSubprocessor?: string | boolean | null | undefined;
   allowIncomplete?: string | boolean | null | undefined;
   failOnUnscored?: string | boolean | null | undefined;

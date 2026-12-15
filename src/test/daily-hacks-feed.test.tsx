@@ -83,14 +83,14 @@ describe("DailyHacksFeed", () => {
     expect(screen.getByText("Queued → 🔥 Fully cooked")).toBeInTheDocument();
     expect(screen.getAllByText("NEW")).toHaveLength(2);
 
-    // Filter to Confirmed hacks tab
-    fireEvent.click(screen.getByRole("tab", { name: /Confirmed hacks/i }));
+    // Filter to Incident reports tab
+    fireEvent.click(screen.getByRole("tab", { name: /Incident reports/i }));
     expect(screen.getByText(/DoorDash/)).toBeInTheDocument();
     expect(screen.getByText(/Amgen/)).toBeInTheDocument();
     expect(screen.queryByText(/CVE-2026-1000/)).not.toBeInTheDocument();
 
     // Keyboard ArrowRight switches to Exploited CVEs
-    const hacksTab = screen.getByRole("tab", { name: /Confirmed hacks/i });
+    const hacksTab = screen.getByRole("tab", { name: /Incident reports/i });
     fireEvent.keyDown(hacksTab, { key: "ArrowRight" });
     expect(screen.getByText(/CVE-2026-1000/)).toBeInTheDocument();
     expect(screen.queryByText(/DoorDash/)).not.toBeInTheDocument();

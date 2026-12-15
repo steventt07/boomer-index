@@ -4,6 +4,7 @@ export type BoomerGateConfig = {
   manifestFiles: string[];
   maxScore: number;
   blockBreached: boolean;
+  blockActiveCritical?: boolean;
   blockCriticalSubprocessor: boolean;
   failOnUnscored: boolean;
   summaryFile: string;

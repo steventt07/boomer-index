@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IncidentWatch } from "@/components/incident-watch";
 import { CompanyLogo } from "@/components/company-logo";
 import { LevelArtwork } from "@/components/level-artwork";
 import { ScoreHistory } from "@/components/score-history";
@@ -256,7 +257,7 @@ function ResultHeroScore({
         >
           <ShieldAlert className="size-4 text-cooked" aria-hidden="true" />
           <AlertDescription className="text-xs text-foreground">
-            <strong className="text-cooked">New hack detected</strong> (
+            <strong className="text-cooked">New incident report</strong> (
             <time dateTime={r.pendingBreachAlert.date}>
               {displayDate(r.pendingBreachAlert.date)}
             </time>{" "}
@@ -440,7 +441,11 @@ function ResultEvidenceMeta({
             ) : (
               <ShieldCheck className="size-3" aria-hidden="true" />
             )}
-            {evidence.label}
+            {r.incidentWatch
+              ? evidence.confidence.charAt(0).toUpperCase() +
+                evidence.confidence.slice(1) +
+                " evidence coverage"
+              : evidence.label}
           </Badge>
           <span>
             {evidence.scoredMetrics} of {evidence.totalMetrics} metrics · {evidence.signalCount}{" "}
@@ -688,6 +693,7 @@ export function ResultView({
           />
         </div>
 
+        {r.incidentWatch && <IncidentWatch watch={r.incidentWatch} />}
         <ResultHeroScore r={r} level={level} loading={loading} onRefreshStale={onRefreshStale} />
         <ResultOverviewPillars metrics={r.metrics} />
         <ResultEvidenceMeta
@@ -715,7 +721,12 @@ export function ResultView({
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {r.metrics.map((m) => (
-          <MetricCard key={m.key} m={m} wide={m.key === "security" || m.key === "hygiene"} />
+          <MetricCard
+            key={m.key}
+            m={m}
+            checkedAt={r.researchedAt}
+            wide={m.key === "security" || m.key === "hygiene"}
+          />
         ))}
       </div>
       {onOpenDeepScan && playbook.actions.length > 0 && (
@@ -768,7 +779,7 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
           Sub-pillar subtotal:{" "}
           <span className="font-mono font-semibold text-foreground">{m.rawScore}/100</span> →{" "}
           <span className="font-mono font-semibold text-cooked">{m.score}/100</span> (automatic
-          Fully cooked floor applied for confirmed breach/hack).
+          Fully cooked floor applied under the v9 incident rule).
         </p>
       )}
     </div>
@@ -892,7 +903,15 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
   );
 }
 
-export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
+export function MetricCard({
+  m,
+  wide,
+  checkedAt,
+}: {
+  m: Metric;
+  wide: boolean;
+  checkedAt?: string;
+}) {
   return (
     <article
       id={`metric-${m.key}`}
@@ -904,6 +923,14 @@ export function MetricCard({ m, wide }: { m: Metric; wide: boolean }) {
           <p className="font-mono text-xs text-muted-foreground">
             weight {fmtW(m.usedWeight)}
             {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}
+            {checkedAt && (
+              <span className="block mt-1 text-[11px]">
+                Checked {displayDate(checkedAt)} ·{" "}
+                {m.noData
+                  ? "Insufficient evidence"
+                  : m.signals.length + " cited " + (m.signals.length === 1 ? "signal" : "signals")}
+              </span>
+            )}
           </p>
         </div>
         {m.noData || m.score === null ? (

@@ -55,16 +55,22 @@ export function StickyReportBar({
               >
                 {result.score}
               </span>
-              {(result.autoCookedReason || result.pendingBreachAlert) && (
+              {(result.autoCookedReason ||
+                result.pendingBreachAlert ||
+                result.incidentWatch?.level === "urgent") && (
                 <span
                   title={
                     result.pendingBreachAlert
-                      ? "New hack detected since last snapshot"
-                      : "Confirmed security breach — Fully cooked floor applied"
+                      ? "New incident report since the previous score"
+                      : "See the incident status for current evidence"
                   }
                   className="hidden shrink-0 rounded-full bg-cooked/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-cooked sm:inline-flex"
                 >
-                  {result.pendingBreachAlert ? "New hack" : "Breached"}
+                  {result.incidentWatch?.level === "urgent"
+                    ? "Urgent"
+                    : result.pendingBreachAlert
+                      ? "New report"
+                      : "v9 incident"}
                 </span>
               )}
             </>

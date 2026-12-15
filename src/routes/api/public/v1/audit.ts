@@ -20,6 +20,7 @@ export const Route = createFileRoute("/api/public/v1/audit")({
             {
               maxScore: url.searchParams.get("maxScore"),
               blockBreached: url.searchParams.get("blockBreached"),
+              blockActiveCritical: url.searchParams.get("blockActiveCritical"),
               blockCriticalSubprocessor: url.searchParams.get("blockCriticalSubprocessor"),
               allowIncomplete: url.searchParams.get("allowIncomplete"),
               failOnUnscored: url.searchParams.get("failOnUnscored"),
@@ -87,6 +88,11 @@ export const Route = createFileRoute("/api/public/v1/audit")({
                 typeof obj["blockBreached"] === "boolean" ||
                 typeof obj["blockBreached"] === "string"
                   ? obj["blockBreached"]
+                  : undefined,
+              blockActiveCritical:
+                typeof obj["blockActiveCritical"] === "boolean" ||
+                typeof obj["blockActiveCritical"] === "string"
+                  ? obj["blockActiveCritical"]
                   : undefined,
               blockCriticalSubprocessor:
                 typeof obj["blockCriticalSubprocessor"] === "boolean" ||

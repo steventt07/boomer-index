@@ -107,6 +107,14 @@ export async function readDomainFeedHacks(
   domain: string,
   now = Date.now(),
 ): Promise<StoredFeedItem[]> {
+  return (await readDomainFeedEvidence(domain, now)) ?? [];
+}
+
+// Distinguish a failed read from a successful check with no reports.
+export async function readDomainFeedEvidence(
+  domain: string,
+  now = Date.now(),
+): Promise<StoredFeedItem[] | null> {
   try {
     const supabase = await admin();
     const cutoff = utcDay(new Date(now - 5 * 365 * DAY_MS));
@@ -118,10 +126,10 @@ export async function readDomainFeedHacks(
       .gte("published_on", cutoff)
       .order("published_on", { ascending: false })
       .limit(20);
-    if (error || !Array.isArray(data)) return [];
+    if (error || !Array.isArray(data)) return null;
     return (data as StoredFeedItem[]).filter((row) => row.cve_id === null);
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -440,12 +448,16 @@ async function queueFeedCompanies(
 ): Promise<void> {
   const companies = new Map<string, string>();
   const latestHackDay = new Map<string, string>();
+  const evidence = new Map<string, FeedInsert[]>();
   const latestCisaDay = new Map<string, string>();
 
   for (const row of rows) {
     if (!row.domain) continue;
     companies.set(row.domain, directory.byDomain.get(row.domain) ?? row.company_name);
     if (row.cve_id === null) {
+      const reports = evidence.get(row.domain) ?? [];
+      reports.push(row);
+      evidence.set(row.domain, reports);
       const prev = latestHackDay.get(row.domain);
       if (!prev || row.published_on > prev) latestHackDay.set(row.domain, row.published_on);
     } else {
@@ -512,14 +524,18 @@ async function queueFeedCompanies(
 
   const freshSince = new Date(now.getTime() - CACHE_MS).toISOString();
   const batches = chunkList(domains);
-  const lookupRows: Array<{ domain: string; scored_at: string | null; score?: number | null }> = [];
+  const lookupRows: Array<{
+    domain: string;
+    scored_at: string | null;
+    report_revisions?: unknown;
+  }> = [];
   const queueRows: Array<{ domain: string; status: string }> = [];
 
   for (const batch of batches) {
     const [cached, queued] = await Promise.all([
       supabase
         .from("lookups")
-        .select("domain, scored_at, score")
+        .select("domain, scored_at, report_revisions:result->reportRevisions")
         .in("domain", batch)
         .gte("created_at", freshSince)
         .eq("incomplete", false)
@@ -532,21 +548,23 @@ async function queueFeedCompanies(
       ...((cached.data ?? []) as Array<{
         domain: string;
         scored_at: string | null;
-        score?: number | null;
+        report_revisions?: unknown;
       }>),
     );
     queueRows.push(...((queued.data ?? []) as Array<{ domain: string; status: string }>));
   }
 
-  // Treat a cached lookup as up-to-date only if it reflects the latest CISA item, any direct confirmed hack,
-  // and any breached sub-processor hack published after scored_at.
+  // Match direct reports by content. Supplier and vulnerability queues use the most recent feed day.
   const complete = new Set(
     lookupRows
       .filter((row) => {
         if (typeof row.scored_at !== "string") return false;
         const scoredDay = row.scored_at.slice(0, 10);
-        const hackDay = latestHackDay.get(row.domain);
-        if (hackDay && isHackNewerThanLookup(hackDay, row.scored_at, row.score)) return false;
+        const revisions = Array.isArray(row.report_revisions) ? row.report_revisions : null;
+        if (
+          evidence.get(row.domain)?.some((h) => isHackNewerThanLookup(h, row.scored_at, revisions))
+        )
+          return false;
         const subHackDay = cascadeHackDay.get(row.domain);
         if (subHackDay && scoredDay < subHackDay) return false;
         const cisaDay = latestCisaDay.get(row.domain);
@@ -558,7 +576,9 @@ async function queueFeedCompanies(
   // Failed rows stay failed on later ingests; only an explicit manual retry should reset them.
   const preserved = new Set(
     queueRows
-      .filter((row) => row.status === "running" || row.status === "failed")
+      .filter(
+        (row) => row.status === "running" || row.status === "failed" || row.status === "queued",
+      )
       .map((row) => row.domain),
   );
 
@@ -583,6 +603,9 @@ async function queueFeedCompanies(
       domain,
       company_name: companies.get(domain)!,
       status: "queued",
+      // PostgREST unifies keys across a bulk upsert. Never send a null attempt count
+      // when a batch contains both urgent and regular jobs.
+      attempts: 0,
       last_error: null,
       priority: 100,
       updated_at: nowIso,
@@ -1063,7 +1086,7 @@ export async function maintainPublicFeeds(
       if (error) throw error;
       const lastIngest = state?.last_ingest_at ? Date.parse(state.last_ingest_at) : 0;
       let ingested = false;
-      if (Date.now() - lastIngest >= 2 * 3_600_000) {
+      if (Date.now() - lastIngest >= 3_600_000) {
         const summary = await ingestPublicFeeds({ includePaidNews: false });
         ingested = summary !== null;
       }
@@ -1132,6 +1155,7 @@ export async function readVulnerabilityFeed(
       incomplete: boolean | null;
       industry: string | null;
       scored_at: string | null;
+      report_revisions?: unknown;
     }
   >();
   const [cachedPages, brandLogos] = await Promise.all([
@@ -1139,7 +1163,9 @@ export async function readVulnerabilityFeed(
       chunkList(domains).map((batch) =>
         supabase
           .from("lookups")
-          .select("domain, logo, score, incomplete, industry, scored_at")
+          .select(
+            "domain, logo, score, incomplete, industry, scored_at, report_revisions:result->reportRevisions",
+          )
           .in("domain", batch),
       ),
     ),
@@ -1163,7 +1189,11 @@ export async function readVulnerabilityFeed(
       kind === "hack" &&
       item.domain !== null &&
       complete &&
-      isHackNewerThanLookup(item.published_on, cached?.scored_at, cached?.score);
+      isHackNewerThanLookup(
+        item,
+        cached?.scored_at,
+        Array.isArray(cached?.report_revisions) ? cached.report_revisions : null,
+      );
 
     return {
       companyName: item.company_name,

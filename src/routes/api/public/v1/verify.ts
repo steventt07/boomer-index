@@ -50,6 +50,7 @@ export const Route = createFileRoute("/api/public/v1/verify")({
           const policy = parseTrustPolicyParams({
             maxScore: url.searchParams.get("maxScore"),
             blockBreached: url.searchParams.get("blockBreached"),
+            blockActiveCritical: url.searchParams.get("blockActiveCritical"),
             blockCriticalSubprocessor: url.searchParams.get("blockCriticalSubprocessor"),
             allowIncomplete: url.searchParams.get("allowIncomplete"),
           });

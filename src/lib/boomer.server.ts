@@ -1,3 +1,4 @@
+import { attachTrial, presentLookup, TRIAL_STATE_ID, trialIsActive } from "./scoring-trial.server";
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { extractStockTicker } from "./official-records";
 import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
@@ -15,9 +16,9 @@ import {
 import { CURRENT_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
 import { invalidateServerCaches } from "./server-cache";
-import { extractHibpBreachDate, formatHibpHeadline, isHackNewerThanLookup } from "./daily-hacks";
+import { extractHibpBreachDate, formatHibpHeadline } from "./daily-hacks";
 import { findHibpBreachesForDomain } from "./daily-hacks.server";
-import { readDomainFeedHacks } from "./feeds.server";
+import { readDomainFeedEvidence } from "./feeds.server";
 import { readSubprocessorBreachesForScoring } from "./subprocessor-breaches.server";
 import {
   CHANGELOG_MIN_DATES,
@@ -286,12 +287,15 @@ export async function runLookup(
   const aliasKey = `${input.kind}:${input.value.toLowerCase()}`;
   const isCacheReusable = (saved: BoomerResult) =>
     !options.refreshStale || saved.methodVersion === CURRENT_METHOD_VERSION;
-  const hasPendingHack = async (targetDomain: string | undefined, saved: BoomerResult) => {
-    if (!targetDomain) return false;
-    const hacks = await readDomainFeedHacks(targetDomain);
-    return hacks.some((h) =>
-      isHackNewerThanLookup(h.published_on, saved.researchedAt, saved.score),
-    );
+  const cachedResponse = async (saved: BoomerResult, targetDomain?: string) => {
+    if (!isCacheReusable(saved)) return null;
+    const reports = targetDomain ? await readDomainFeedEvidence(targetDomain) : [];
+    const result = presentLookup(saved, reports ?? [], Date.now(), reports !== null);
+    if (options.refreshStale && result.pendingBreachAlert) return null;
+    return {
+      ok: true as const,
+      result: { ...result, industry: result.industry ?? null, cached: true },
+    };
   };
 
   // Cache: exact input alias → domain → result
@@ -314,9 +318,8 @@ export async function runLookup(
       .maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
-      if (isCacheReusable(saved) && !(await hasPendingHack(saved.company?.domain, saved))) {
-        return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
-      }
+      const cached = await cachedResponse(saved, saved.company?.domain);
+      if (cached) return cached;
     }
   }
   if (!options.forceFresh && cachedDomain) {
@@ -328,9 +331,8 @@ export async function runLookup(
       .maybeSingle();
     if (data) {
       const saved = data.result as unknown as BoomerResult;
-      if (isCacheReusable(saved) && !(await hasPendingHack(cachedDomain, saved))) {
-        return { ok: true, result: { ...saved, industry: saved.industry ?? null, cached: true } };
-      }
+      const cached = await cachedResponse(saved, cachedDomain);
+      if (cached) return cached;
     }
   }
 
@@ -407,7 +409,8 @@ export async function runLookup(
         .maybeSingle();
       if (hit) {
         const rawHit = hit.result as unknown as BoomerResult;
-        if (isCacheReusable(rawHit) && !(await hasPendingHack(domain, rawHit))) {
+        const cached = await cachedResponse(rawHit, domain);
+        if (cached) {
           const saved = { ...rawHit, industry };
           await supabaseAdmin
             .from("lookups")
@@ -416,7 +419,7 @@ export async function runLookup(
               ...industryFields,
             })
             .eq("domain", domain);
-          return { ok: true, result: { ...saved, cached: true } };
+          return { ok: true, result: { ...cached.result, industry } };
         }
       }
     }
@@ -428,7 +431,7 @@ export async function runLookup(
     const agenticPromise = fetchAgenticOfficialRecords(domain, now).catch(() => null);
     const securityOfficialPromise = fetchSecurityOfficialRecords(domain, now).catch(() => null);
     const hibpPromise = findHibpBreachesForDomain(domain, now).catch(() => []);
-    const feedHacksPromise = readDomainFeedHacks(domain, now).catch(() => []);
+    const feedHacksPromise = readDomainFeedEvidence(domain, now).catch(() => null);
     const subprocessorBreachesPromise = readSubprocessorBreachesForScoring(domain, now).catch(
       () => [],
     );
@@ -499,7 +502,7 @@ export async function runLookup(
       agenticOfficial,
       securityOfficial,
       hibpBreaches,
-      feedHacks,
+      feedRead,
       subprocessorBreaches,
       hygieneOfficial,
     ] = await Promise.all([
@@ -517,6 +520,7 @@ export async function runLookup(
       hygienePromise,
     ]);
 
+    const feedHacks = feedRead ?? [];
     const existingDated = (official.cves ?? []).filter(
       (cve) => cve.fixDate && typeof cve.daysToFix === "number",
     ).length;
@@ -654,9 +658,35 @@ export async function runLookup(
       };
     }
 
+    // Only fresh lookups record a pair. A missing trial clock never blocks public scoring.
+    let recording = false;
+    try {
+      const state = await supabaseAdmin
+        .from("feed_state")
+        .select("last_ingest_at")
+        .eq("id", TRIAL_STATE_ID)
+        .maybeSingle();
+      if (!state.error) recording = trialIsActive(state.data?.last_ingest_at, now);
+    } catch {
+      console.warn("Scoring trial clock unavailable. Public scoring unaffected.");
+    }
+    const stored = attachTrial(
+      result,
+      {
+        domain,
+        now,
+        official,
+        research: mergedResearch,
+        news: mergedArticles,
+        verified: hibpBreaches,
+        reports: feedHacks,
+      },
+      prevResult,
+      recording,
+    );
     const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,
-      result: result as never,
+      result: stored as never,
       created_at: result.researchedAt,
       name: title,
       logo,
@@ -673,7 +703,7 @@ export async function runLookup(
       });
       invalidateServerCaches({ scopes: ["lookup", "subprocessors"], key: domain });
     }
-    return { ok: true, result };
+    return { ok: true, result: presentLookup(stored, feedHacks, now, feedRead !== null) };
   } catch (e) {
     console.error("lookup failed", e);
     return {

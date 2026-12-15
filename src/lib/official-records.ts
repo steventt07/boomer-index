@@ -327,6 +327,8 @@ export type CveFixEvidence = { date: string; source: CveFixSource; sourceUrl: st
 export type ParsedCveOrg = {
   id: string;
   published: string;
+  releaseOn?: string;
+  openOn?: string;
   timelineFix: CveFixEvidence | null;
   advisoryFix: CveFixEvidence | null;
   githubReferences: GithubFixReference[];
@@ -382,6 +384,34 @@ export function parseCveOrg(json: CveOrgJson, expectedId: string, fallbackPublis
   const published = validIsoDate(metadata.datePublished) ?? validIsoDate(fallbackPublished);
   if (!published) return null;
   const recordUrl = `https://cveawg.mitre.org/api/cve/${expectedId}`;
+  // Separate explicit vendor releases from v9's broad keyword proxy for paired evaluation.
+  const evidence: { releaseOn?: string; openOn?: string } = {};
+  for (const entry of cna.timeline ?? []) {
+    const date = validIsoDate(entry.time)?.slice(0, 10);
+    const text = entry.value?.trim() ?? "";
+    if (!date || !text || text.includes("?")) continue;
+    if (
+      /\b(?:no (?:fix|patch) (?:is )?(?:yet )?available|remains unpatched|still unpatched)\b/i.test(
+        text,
+      )
+    ) {
+      if (!evidence.openOn || date > evidence.openOn) evidence.openOn = date;
+      continue;
+    }
+    if (
+      /\b(?:not|no|pending|pending release|planned|plans?|expected|unreleased|future|unavailable|will|without|scheduled|may|withdrawn|reverted|failed|testing|beta|proposed|partial|incomplete)\b/i.test(
+        text,
+      )
+    )
+      continue;
+    if (
+      /\b(?:(?:patch|fix|security update) (?:was |is |has been )?(?:released|shipped|published|now available|made available)|(?:released|shipped|published) (?:a |the )?(?:fix|patch|security update)|fixed in (?:version |release )?v?\d)/i.test(
+        text,
+      )
+    ) {
+      if (!evidence.releaseOn || date < evidence.releaseOn) evidence.releaseOn = date;
+    }
+  }
   let timelineFix: CveFixEvidence | null = null;
   for (const entry of cna.timeline ?? []) {
     if (!entry.value || !/fix|patch|resolved|remediat|released|update/i.test(entry.value)) continue;
@@ -398,7 +428,7 @@ export function parseCveOrg(json: CveOrgJson, expectedId: string, fallbackPublis
     .filter((reference) => (reference.tags ?? []).some((tag) => ["patch", "vendor-advisory", "release-notes"].includes(tag.toLowerCase())))
     .map((reference) => (reference.url ? githubFixReference(reference.url) : null))
     .filter((reference): reference is GithubFixReference => reference !== null);
-  return { id: expectedId, published, timelineFix, advisoryFix, githubReferences };
+  return { ...evidence, id: expectedId, published, timelineFix, advisoryFix, githubReferences };
 }
 
 export function daysToFix(published: string, fixDate: string): number | null {
@@ -416,6 +446,8 @@ export function makeCveOfficialRecord(
 ): CveOfficialRecord {
   return {
     id: parsed.id,
+    ...(parsed.releaseOn ? { releaseOn: parsed.releaseOn } : {}),
+    ...(parsed.openOn ? { openOn: parsed.openOn } : {}),
     published: parsed.published,
     sourceUrl: `https://nvd.nist.gov/vuln/detail/${parsed.id}`,
     kev,

@@ -1,0 +1,298 @@
+// Pure, paired experiment. No changes to v9's inputs, weights, or stored history.
+import {
+  combine,
+  fixSpeedPenalty,
+  scoreHygiene,
+  scoreSecurity,
+  type BoomerResult,
+  type OfficialRecords,
+  type Research,
+} from "./scoring";
+import {
+  DAY,
+  directlyConfirmed,
+  validDay,
+  safePublicUrl,
+  watchFor,
+  type Episode,
+} from "./incident-watch";
+import { SHADOW_METHOD_VERSION } from "./history";
+
+const points = { limited: 10, serious: 30, critical: 55 };
+export const RISK_WEIGHTS = {
+  history: 30,
+  remediation: 25,
+  supplyChain: 15,
+  controls: 15,
+  response: 10,
+  resilience: 5,
+};
+const days = (a: string, b: string) =>
+  Math.max(0, Math.floor((Date.parse(b) - Date.parse(a)) / DAY));
+const unique = (values: string[]) => [...new Set(values)];
+function median(values: number[]) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return (
+    (sorted[Math.floor((sorted.length - 1) / 2)]! + sorted[Math.floor(sorted.length / 2)]!) / 2
+  );
+}
+export function remediationStats(r: Research, official: OfficialRecords, now: number) {
+  type Evidence = {
+    published: string[];
+    releases: string[];
+    open: string[];
+    kev: boolean;
+    sources: string[];
+  };
+  const sample = new Map<string, Evidence>();
+  function item(id: string | undefined | null) {
+    if (!id || !/^CVE-\d{4}-\d+$/i.test(id)) return;
+    const key = id.toUpperCase();
+    if (!sample.has(key))
+      sample.set(key, { published: [], releases: [], open: [], kev: false, sources: [] });
+    return sample.get(key)!;
+  }
+  for (const c of official.kev?.cves ?? []) {
+    if (!validDay(c.dateAdded, now)) continue;
+    const row = item(c.id);
+    if (row) row.kev = true;
+  }
+  for (const v of r.vulnerabilities ?? []) {
+    if (!v?.source || !safePublicUrl(v.source)) continue;
+    // A boolean web claim is context, never proof of a dated release or outstanding issue.
+    const year = Number(v.id?.slice(4, 8));
+    if (year >= new Date(now).getUTCFullYear() - 3 && year <= new Date(now).getUTCFullYear())
+      item(v.id);
+  }
+  for (const c of official.cves ?? []) {
+    if (!safePublicUrl(c.sourceUrl) || !validDay(c.published?.slice(0, 10), now)) continue;
+    const row = item(c.id);
+    if (!row) continue;
+    row.kev ||= c.kev;
+    row.published.push(c.published.slice(0, 10));
+    if (validDay(c.openOn, now)) row.open.push(c.openOn);
+    if (validDay(c.releaseOn, now)) row.releases.push(c.releaseOn);
+    const shipped = c.fixSource === "github-release" || c.fixSource === "csaf-advisory";
+    if (
+      shipped &&
+      c.fixSourceUrl &&
+      safePublicUrl(c.fixSourceUrl) &&
+      validDay(c.fixDate?.slice(0, 10), now)
+    ) {
+      row.releases.push(c.fixDate!.slice(0, 10));
+      row.sources.push(c.fixSourceUrl);
+    }
+    row.sources.push(c.sourceUrl);
+  }
+  const details = [...sample].map(([id, e]) => {
+    const published = e.published.sort()[0] ?? null;
+    const release = e.releases.sort()[0] ?? null;
+    const open = e.open.sort().at(-1) ?? null;
+    const conflict = !!(open && release && open >= release);
+    const verifiedOpen = !!(!release && open && now - Date.parse(open) <= 30 * DAY);
+    return {
+      id,
+      published,
+      release,
+      open,
+      kev: e.kev,
+      sources: unique(e.sources),
+      verifiedOpen,
+      lag: published && release && !conflict ? days(published, release) : null,
+    };
+  });
+  const lags = details.flatMap((d) => (d.lag === null ? [] : [d.lag])).sort((a, b) => a - b);
+  const openCount = details.filter((d) => d.verifiedOpen).length;
+  const unknown = details.length - openCount - lags.length;
+  const p50 = median(lags);
+  const p90 = lags[Math.ceil(lags.length * 0.9) - 1] ?? null;
+  const share = openCount / (openCount + lags.length || 1);
+  const score =
+    lags.length >= 3 && p50 !== null
+      ? Math.round(100 * share + (1 - share) * fixSpeedPenalty(p50))
+      : null;
+  return {
+    score,
+    sample: details.length,
+    dated: lags.length,
+    open: openCount,
+    unknown,
+    unknownPct: details.length ? Math.round((100 * unknown) / details.length) : null,
+    p50,
+    p90,
+    kevReview: details.filter((d) => d.kev && d.lag === null).length,
+    details,
+  };
+}
+export function incidentHistory(events: Episode[], now: number) {
+  const confirmed = events.filter(
+    (e) =>
+      directlyConfirmed(e, now) && e.occurredOn && now - Date.parse(e.occurredOn) <= 1825 * DAY,
+  );
+  const items = confirmed.flatMap((e) => {
+    if (!e.impact || !e.occurredOn) return [];
+    const age = Math.floor((now - Date.parse(e.occurredOn)) / DAY);
+    return [{ id: e.id, age, impact: e.impact, points: points[e.impact] * 2 ** (-age / 365) }];
+  });
+  return {
+    items,
+    confirmed: confirmed.length,
+    points: Math.min(
+      65,
+      items.reduce((sum, e) => sum + e.points, 0),
+    ),
+  };
+}
+
+function responseStats(episodes: Episode[], now: number) {
+  const reviewed = episodes.filter(
+    (e) =>
+      directlyConfirmed(e, now) &&
+      e.basis === "review" &&
+      now - Date.parse(e.occurredOn!) <= 1825 * DAY,
+  );
+  const disclosure = median(reviewed.map((e) => days(e.occurredOn!, e.publishedOn)));
+  const containment = median(
+    reviewed.flatMap((e) => (e.containedOn ? [days(e.occurredOn!, e.containedOn)] : [])),
+  );
+  const recovery = median(
+    reviewed.flatMap((e) => (e.recoveredOn ? [days(e.occurredOn!, e.recoveredOn)] : [])),
+  );
+  const lag = median(
+    reviewed.flatMap((e) =>
+      e.containedOn && e.recoveredOn
+        ? [
+            Math.max(
+              days(e.occurredOn!, e.publishedOn),
+              days(e.occurredOn!, e.containedOn),
+              days(e.occurredOn!, e.recoveredOn),
+            ),
+          ]
+        : [],
+    ),
+  );
+  return {
+    disclosure,
+    containment,
+    recovery,
+    score: lag === null ? null : Math.round((100 * fixSpeedPenalty(lag)) / 60),
+  };
+}
+
+export function compareMethods(
+  current: BoomerResult,
+  r: Research,
+  official: OfficialRecords,
+  episodes: Episode[],
+  now: number,
+) {
+  const history = incidentHistory(episodes, now);
+  const response = responseStats(episodes, now);
+  const fixes = remediationStats(r, official, now);
+  const controls = scoreSecurity(
+    { security_program: r.security_program },
+    [],
+    now,
+    [],
+    "",
+    official.security ?? null,
+  );
+  // Keep v9 unknown-control treatment only when there is independent security evidence.
+  const security =
+    controls.score === null && history.items.length === 0
+      ? null
+      : Math.round(Math.min(100, (controls.score ?? 35) + history.points));
+  const unfloored = current.metrics.map((m) => ({
+    ...m,
+    breachFloor: false,
+    score: m.rawScore ?? m.score,
+  }));
+  const withoutFloor = combine(unfloored).score;
+  const candidate = unfloored.map((m) => {
+    const score =
+      m.key === "security" ? security : m.key === "vulnerabilities" ? fixes.score : m.score;
+    return { ...m, score, noData: score === null };
+  });
+  const overall = combine(candidate);
+  const watch = watchFor(episodes, now);
+  // Independent security-only trial. Unknown dimensions never silently become 0.
+  const hygiene = official.hygiene
+    ? scoreHygiene({ ...official.hygiene, webPerformance: null }, current.company.domain).score
+    : null;
+  const controlScores = [
+    controls.score === null ? null : (100 * controls.score) / 35,
+    hygiene,
+  ].filter((v): v is number => v !== null);
+  const supplier = episodes.filter(
+    (e) =>
+      e.role === "supplier" &&
+      e.finding === "confirmed" &&
+      e.impact &&
+      validDay(e.occurredOn, now) &&
+      now - Date.parse(e.occurredOn) <= 1825 * DAY,
+  );
+  const components = {
+    history: history.items.length ? Math.round((100 * history.points) / 65) : null,
+    remediation: fixes.score,
+    supplyChain: supplier.length
+      ? Math.min(
+          100,
+          Math.round(
+            supplier.reduce(
+              (sum, e) =>
+                sum +
+                ((100 * points[e.impact!]) / 55) *
+                  2 ** (-(now - Date.parse(e.occurredOn!)) / (365 * DAY)),
+              0,
+            ),
+          ),
+        )
+      : null,
+    controls: controlScores.length
+      ? Math.round(controlScores.reduce((a, b) => a + b, 0) / controlScores.length)
+      : null,
+    response: response.score,
+    resilience: current.metrics.find((m) => m.key === "reliability")?.score ?? null,
+  };
+  let coverage = 0,
+    total = 0;
+  for (const key of Object.keys(RISK_WEIGHTS) as (keyof typeof RISK_WEIGHTS)[]) {
+    const value = components[key];
+    if (value === null) continue;
+    coverage += RISK_WEIGHTS[key];
+    total += value * RISK_WEIGHTS[key];
+  }
+  const risk = coverage >= 60 && components.controls !== null ? Math.round(total / coverage) : null;
+  const oldBlock =
+    current.incomplete ||
+    current.score === null ||
+    current.score > 60 ||
+    !!current.autoCookedReason;
+  const newBlock =
+    overall.incomplete || overall.score === null || overall.score > 60 || watch.level === "urgent";
+  return {
+    methodVersion: SHADOW_METHOD_VERSION,
+    domain: current.company.domain,
+    industry: current.industry,
+    at: current.researchedAt,
+    baseline: current.score,
+    baselineMethod: current.methodVersion ?? null,
+    withoutFloor,
+    score: overall.score,
+    oldBlock,
+    newBlock,
+    changed: oldBlock !== newBlock,
+    alert: watch.level,
+    confirmed: history.confirmed,
+    controlPoints: controls.score,
+    history,
+    fixes,
+    response,
+    components,
+    risk,
+    coverage,
+    metrics: candidate.map((m) => ({ key: m.key, score: m.score, weight: m.usedWeight })),
+    missing: overall.missingMetrics,
+  };
+}

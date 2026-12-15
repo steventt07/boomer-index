@@ -14,6 +14,8 @@ export type EvidenceAssessment = {
   signalCount: number;
   officialSignalCount: number;
   officialSharePct: number;
+  // Coverage describes the score inputs. It cannot confirm an incident.
+  incidentEvidence?: { reviewedDirect: number; catalogDirect: number; unconfirmed: number };
   independentSourceCount: number;
   officialSources: string[];
 };
@@ -68,6 +70,21 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
     officialSignalCount,
     officialSharePct,
     independentSourceCount,
+    ...(r.incidentWatch
+      ? {
+          incidentEvidence: {
+            reviewedDirect: r.incidentWatch.incidents.filter(
+              (e) => e.basis === "review" && e.role === "direct" && e.finding === "confirmed",
+            ).length,
+            catalogDirect: r.incidentWatch.incidents.filter(
+              (e) => e.basis === "catalog" && e.role === "direct" && e.finding === "confirmed",
+            ).length,
+            unconfirmed: r.incidentWatch.incidents.filter(
+              (e) => e.finding === "reported" || e.finding === "disputed",
+            ).length,
+          },
+        }
+      : {}),
     officialSources: base.officialSources,
   };
 }

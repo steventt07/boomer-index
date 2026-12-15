@@ -1705,8 +1705,8 @@ function HowWeScore() {
             27001, −8 FedRAMP Authorized, max 14 pts credit), trust transparency (0–8 pts: 0 with a
             public trust/security center), and sub-processor hack contagion (0–25 pts: Critical +14,
             High +9, Moderate +5, Low +2 within 12m, decaying over 5 years; missing or clean lists
-            stay neutral at +0). Any confirmed first-party security breach/hack or SEC 8-K Item 1.05
-            cybersecurity incident in the last 5 years triggers an automatic{" "}
+            stay neutral at +0). In v9, a qualifying news report, a recorded breach or an SEC Item
+            1.05 filing within five years can trigger an automatic{" "}
             <b className="text-foreground">🔥 Fully cooked (81–100)</b> floor on both Security and
             the overall score, preserving relative ordering within 81–100 based on severity,
             security controls, and other metrics (availability-only outages remain in Reliability).
@@ -1823,8 +1823,9 @@ function HowWeScore() {
           </div>
         </div>
         <p>
-          Results are cached for 7 days unless a newer confirmed hack invalidates the cache. Scores
-          saved before a rule change keep the old rules until they're re-researched.
+          Research is cached for up to seven days. Incident reports can appear before a rescore.
+          Reports may be disputed or involve a supplier. Scores saved before a rule change keep the
+          old rules until they're re-researched.
         </p>
       </div>
     </details>

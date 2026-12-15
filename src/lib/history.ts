@@ -2,6 +2,16 @@ import type { BoomerResult, MetricKey } from "./scoring";
 
 export const CURRENT_METHOD_VERSION = "v9-ecosystem-signals";
 
+// Private experiment only. Do not relabel existing v9 history or invalidate its paid cache.
+export const SHADOW_METHOD_VERSION = "v10-incident-response";
+export const SHADOW_METHOD_ANNOTATION: Annotation = {
+  key: SHADOW_METHOD_VERSION,
+  effectiveAt: "2026-12-15T00:00:00Z",
+  title: "Incident evidence and recovery (private trial)",
+  description:
+    "Direct, dated events decay with a one-year half-life. Critical active incidents have a separate hold. Fix speed uses dated releases. KEV deadlines carry no points.",
+  impacts: [],
+};
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
   effectiveAt: "2026-12-10T16:30:00Z",

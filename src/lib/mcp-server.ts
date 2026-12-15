@@ -63,7 +63,12 @@ export const MCP_TOOLS = [
         },
         blockBreached: {
           type: "boolean",
-          description: "Fail domains with confirmed 5-year breaches (default true).",
+          description: "Fail domains with a v9 five-year incident flag (default true).",
+        },
+        blockActiveCritical: {
+          type: "boolean",
+          description:
+            "Hold for a reviewed, active critical direct incident regardless of score (default false).",
         },
         blockCriticalSubprocessor: {
           type: "boolean",
@@ -133,7 +138,12 @@ export const MCP_TOOLS = [
         },
         blockBreached: {
           type: "boolean",
-          description: "Fail vendors with confirmed 5-year breaches (default true).",
+          description: "Fail vendors with a v9 five-year incident flag (default true).",
+        },
+        blockActiveCritical: {
+          type: "boolean",
+          description:
+            "Hold for a reviewed, active critical direct incident regardless of score (default false).",
         },
         blockCriticalSubprocessor: {
           type: "boolean",
@@ -314,6 +324,7 @@ export async function handleMcpJsonRpc(
         maxScore: typeof args["maxScore"] === "number" ? args["maxScore"] : undefined,
         blockBreached:
           typeof args["blockBreached"] === "boolean" ? args["blockBreached"] : undefined,
+        blockActiveCritical: args["blockActiveCritical"] === true,
         blockCriticalSubprocessor:
           typeof args["blockCriticalSubprocessor"] === "boolean"
             ? args["blockCriticalSubprocessor"]
@@ -391,6 +402,7 @@ export async function handleMcpJsonRpc(
           maxScore: typeof args["maxScore"] === "number" ? args["maxScore"] : undefined,
           blockBreached:
             typeof args["blockBreached"] === "boolean" ? args["blockBreached"] : undefined,
+          blockActiveCritical: args["blockActiveCritical"] === true,
           blockCriticalSubprocessor:
             typeof args["blockCriticalSubprocessor"] === "boolean"
               ? args["blockCriticalSubprocessor"]

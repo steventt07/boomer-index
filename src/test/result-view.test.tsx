@@ -191,6 +191,39 @@ describe("ResultView", () => {
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
 
+  it("keeps a critical incident visible above a low score and exposes its evidence", () => {
+    const incidentWatch: NonNullable<BoomerResult["incidentWatch"]> = {
+      level: "urgent",
+      asOf: "2026-12-15",
+      stale: true,
+      incidents: [
+        {
+          id: "review-1",
+          domain: "acme.test",
+          service: "Acme Cloud",
+          sources: ["https://acme.test/notice"],
+          occurredOn: "2026-12-03",
+          publishedOn: "2026-12-05",
+          reviewedOn: "2026-12-05",
+          firstSeen: "2026-12-05",
+          basis: "review",
+          role: "direct",
+          finding: "confirmed",
+          status: "active",
+          impact: "critical",
+        },
+      ],
+    };
+    render(<ResultView r={{ ...baseResult, incidentWatch }} onSelect={vi.fn()} loading={false} />);
+    expect(screen.getByText("Active critical incident")).toBeInTheDocument();
+    expect(screen.getByText("Evidence needs an update")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("View 1 record and sources"));
+    expect(screen.getByRole("link", { name: "Source 1" })).toHaveAttribute(
+      "href",
+      "https://acme.test/notice",
+    );
+  });
+
   it("renders pendingBreachAlert banner with source link and Rescore now button", () => {
     const onRescore = vi.fn();
     const withAlert: BoomerResult = {
@@ -211,7 +244,7 @@ describe("ResultView", () => {
         onRefreshStale={onRescore}
       />,
     );
-    expect(screen.getByText(/New hack detected/i)).toBeInTheDocument();
+    expect(screen.getByText(/New incident report/i)).toBeInTheDocument();
     expect(screen.getByText(/HIBP Verified/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Source/i })).toHaveAttribute(
       "href",

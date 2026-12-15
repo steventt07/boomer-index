@@ -6,11 +6,15 @@
 
 > Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.
 
+## Incident scoring trial
+
+The [private v10 comparison](SCORING-TRIAL.md) runs on fresh research alongside the public v9 score. Incident status updates are independent of the numeric threshold. The optional GitHub Action input `block-active-critical` requires the corresponding server policy.
+
 ## What it does
 
 - **Company lookup.** Enter a name or domain (e.g. `okta.com` or `Okta`) to get a score, a "cooked level", and one card per metric that shows its score, the weight it actually used, and the sourced signals behind it. A signal without a source link is dropped.
 - **Leaderboard.** Saved scores, with industry filters and averages, cohort views (Fortune 500, AI Labs, YC companies), score histograms, and a CSV export.
-- **Daily Hacks Radar.** A feed of recently breached companies, built from Have I Been Pwned, SEC Form 8-K Item 1.05 filings, and attributed security-press RSS.
+- **Daily Hacks Radar.** A feed of recently reported incidents, built from Have I Been Pwned, SEC Form 8-K Item 1.05 filings, and attributed security-press RSS.
 - **Score history.** A daily chart for each company with 1D/1W/1M/All changes, plus an index-wide composite line, 7-day movers, and a changelog of methodology versions so you can tell a method change from a real move.
 - **Sub-processors & N-Hop Blast Radius.** Where a company publishes a sub-processor list, breaches on those vendors add a graduated severity- and recency-weighted Security posture penalty (`0–25` pts). Clean or missing lists stay neutral (`+0` pts). The interactive Supply-Chain Shockwave Map traces direct (Hop 1) and cascading transitive (Hop 2+) vendor blast radii across indexed cohorts.
 - **Open APIs, Live README Badges & MCP Server.** Zero-auth, cached-DB-only endpoints for live README badges (`/api/public/badge`), JSON scorecards (`/api/public/v1/score`), CI/procurement trust verification (`/api/public/v1/verify`), N-hop blast radius queries (`/api/public/v1/blast-radius`), OpenAPI 3.1 (`/openapi.json`), `llms.txt`, and a Stateless Streamable HTTP MCP server (`/api/public/mcp`).

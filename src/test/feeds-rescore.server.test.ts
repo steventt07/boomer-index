@@ -265,6 +265,35 @@ describe("event-driven feed re-scoring", () => {
     expect(state.queueUpserts[0]).toMatchObject({ domain: "cisco.com", status: "queued" });
   });
 
+  it("does not enqueue an unchanged same-day report, even when the score is low", async () => {
+    const story = {
+      companyName: "Adobe",
+      domain: "adobe.com",
+      headline: "Adobe investigates reported incident",
+      publishedOn: "2026-12-08",
+      sourceUrl: "https://news.test/a",
+      origin: "rss:krebs" as const,
+    };
+    state.dailyHackItems = [story];
+    state.lookups = [
+      {
+        domain: story.domain,
+        score: 23,
+        incomplete: false,
+        created_at: "2026-12-08T01:00:00Z",
+        scored_at: "2026-12-08T01:00:00Z",
+        report_revisions: [
+          JSON.stringify([story.sourceUrl, story.publishedOn, story.origin, story.headline]),
+        ],
+      },
+    ];
+    await ingestPublicFeeds();
+    expect(state.queueUpserts).toHaveLength(0);
+    state.dailyHackItems = [{ ...story, headline: "Updated report" }];
+    await ingestPublicFeeds();
+    expect(state.queueUpserts).toHaveLength(1);
+  });
+
   it("skips cache shortcut and runs runLookup when score_queue.updated_at is newer than lookups.created_at", async () => {
     state.scoreQueue = [
       {
@@ -373,7 +402,7 @@ describe("event-driven feed re-scoring", () => {
     ];
 
     state.lookups = [
-      // Same-day lookup with low score (<81) must re-queue for breach floor!
+      // Unseen same-day report needs a refresh.
       {
         domain: "adobe.com",
         name: "Adobe",
@@ -382,7 +411,7 @@ describe("event-driven feed re-scoring", () => {
         scored_at: "2026-12-08T01:00:00.000Z",
         created_at: "2026-12-08T01:00:00.000Z",
       },
-      // Same-day lookup already >= 81 is already floored and skipped.
+      // A high score cannot prove that the same-day report was seen.
       {
         domain: "cisco.com",
         name: "Cisco",
@@ -406,9 +435,9 @@ describe("event-driven feed re-scoring", () => {
 
     const queuedDomains = state.queueUpserts.map((row) => row["domain"]);
     expect(queuedDomains).toContain("adobe.com");
-    expect(queuedDomains).not.toContain("cisco.com");
-    // 1 directory domain (adobe.com) + 25 capped external HIBP domains = 26
-    expect(state.queueUpserts).toHaveLength(26);
+    expect(queuedDomains).toContain("cisco.com");
+    // Two directory domains plus the 25 capped external HIBP domains.
+    expect(state.queueUpserts).toHaveLength(27);
     expect(state.queueUpserts[0]?.["priority"]).toBe(0);
     expect(state.queueUpserts[0]?.["created_at"]).toBeUndefined();
     expect(state.queueUpserts[0]?.["attempts"]).toBe(0);
@@ -485,6 +514,7 @@ describe("event-driven feed re-scoring", () => {
     expect(dependentRow?.["status"]).toBe("queued");
     // Cascade re-queue must not jump ahead of urgent direct breaches (priority=0)
     expect(dependentRow?.["priority"]).toBe(100);
+    expect(state.queueUpserts.every((row) => row["attempts"] === 0)).toBe(true);
   });
 
   it("ingests Zero Wire and cve.now CVEs under source='cisa' with real cve_id and deduplicates against CISA KEV", async () => {

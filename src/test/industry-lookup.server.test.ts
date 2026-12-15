@@ -9,7 +9,14 @@ const { upsert, maybeSingle, from } = vi.hoisted(() => {
     select: vi.fn(() => chain), eq: vi.fn(() => chain), gte: vi.fn(() => chain),
     ilike: vi.fn(() => chain), limit: vi.fn(() => chain), maybeSingle, upsert,
   };
-  return { upsert, maybeSingle, from: vi.fn(() => chain) };
+  return { upsert, maybeSingle, from: vi.fn((table: string) => {
+    if (table !== "feed_state") return chain;
+    const clock = {
+      select: () => clock, eq: () => clock,
+      maybeSingle: async () => ({ data: { last_ingest_at: new Date(Date.now() - 60000).toISOString() }, error: null }),
+    };
+    return clock;
+  }) };
 });
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from } }));
 vi.mock("@/lib/history.server", () => ({ recordScoreHistoryInBackground: vi.fn() }));
@@ -47,6 +54,11 @@ describe("industry lookup persistence", () => {
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
     expect(response.result.score).toBe(27);
+    expect(response.result).not.toHaveProperty("_trial");
+    expect(response.result).not.toHaveProperty("reportRevisions");
+    expect(response.result).toHaveProperty("incidentWatch");
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 27);
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 27);
     expect(upsert).toHaveBeenLastCalledWith(expect.objectContaining({
       industry: expected,
       industry_raw: raw,
