@@ -158,6 +158,25 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
     );
     expect(config.domains).toEqual(["stripe.com", "okta.com"]);
     expect(config.maxScore).toBe(55);
+    expect(config.blockBreached).toBe(true);
+    const defaults = parseGateConfig({ INPUT_DOMAINS: "test.example" }, []);
+    expect(defaults).toMatchObject({
+      blockBreached: false,
+      blockActiveCritical: true,
+      maxScore: 60,
+    });
+    expect(parseStackAuditPolicy({})).toMatchObject({
+      blockBreached: false,
+      blockActiveCritical: true,
+      maxScore: 60,
+      allowIncomplete: false,
+    });
+    const unacknowledged = await runBoomerGate({
+      config: defaults,
+      fetchImpl: async () => Response.json({ ok: true, overallPass: true }),
+      errorLog: () => undefined,
+    });
+    expect(unacknowledged.exitCode).toBe(1);
 
     const writtenSummaries: string[] = [];
     const writtenOutputs: string[] = [];
@@ -168,6 +187,7 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
       fetchImpl: async () =>
         Response.json({
           ok: true,
+          policy: { blockActiveCritical: true },
           overallPass: true,
           requestedCount: 2,
           passCount: 2,
@@ -198,6 +218,7 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
       fetchImpl: async () =>
         Response.json({
           ok: true,
+          policy: { blockActiveCritical: true },
           overallPass: false,
           requestedCount: 2,
           passCount: 1,
@@ -245,6 +266,7 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
         sentBodies.push(String(init?.body ?? ""));
         return Response.json({
           ok: true,
+          policy: { blockActiveCritical: true },
           overallPass: true,
           requestedCount: 3,
           passCount: 3,

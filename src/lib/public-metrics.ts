@@ -415,6 +415,6 @@ export const PUBLIC_METRICS_GUARANTEES = [
     id: "deterministic-open",
     title: "Deterministic & open-source",
     detail:
-      "Fixed v9-ecosystem-signals math in public scoring.ts so teams can audit every weight, curve, and CI gate deterministically.",
+      "Fixed v10-incident-response math in public scoring-v10.ts and scoring.ts so teams can audit every weight, curve, and CI gate deterministically.",
   },
 ] as const;

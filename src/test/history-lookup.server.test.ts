@@ -78,11 +78,11 @@ describe("fresh lookup history integration", () => {
     const response = await runLookup("a.test", "test", { forceFresh: true, queueJob: true });
     await Promise.all(mock.tasks);
     expect(response.ok && response.result.score).toBe(27);
-    expect(response.ok && response.result.methodVersion).toBe("v9-ecosystem-signals");
+    expect(response.ok && response.result.methodVersion).toBe("v10-incident-response");
     expect(mock.lookupWrite).toHaveBeenCalledWith(
       expect.objectContaining({
         domain: "a.test",
-        result: expect.objectContaining({ methodVersion: "v9-ecosystem-signals" }),
+        result: expect.objectContaining({ methodVersion: "v10-incident-response" }),
       }),
     );
     expect(mock.historyWrite).toHaveBeenCalledWith(
@@ -90,7 +90,7 @@ describe("fresh lookup history integration", () => {
         domain: "a.test",
         score: 27,
         source: "scored",
-        method_version: "v9-ecosystem-signals",
+        method_version: "v10-incident-response",
         restated: false,
       }),
       { onConflict: "domain,snapshot_date" },

@@ -47,8 +47,9 @@ export type BoomerResult = {
   researchedAt: string;
   cached: boolean;
   methodVersion?: string;
-  /** Optional same-evidence comparison. Rankings and policies continue to use score. */
-  scorePreview?: { methodVersion: string; score: number | null };
+  /** Kept only for callers that explicitly request the legacy five-year policy. */
+  legacyIncidentFlag?: boolean;
+  confirmedIncident?: boolean;
   autoCookedReason?: string;
   pendingBreachAlert?: PendingBreachAlert;
   /** Content revisions are persisted for queue decisions and stripped on public reads. */

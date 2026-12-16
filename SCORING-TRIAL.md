@@ -1,16 +1,18 @@
 # Boomer Index scoring trial
 
-The main score, rankings, history, badges and default GitHub Action keep v9. During the 30-day window, each successful fresh lookup computes a v10 preview using the same evidence and clock. Reading an older score does not invent a v10 history. There is no automatic promotion after 30 days.
+The December 16 release promotes **v10-incident-response** to company scores, rankings, badges, new history snapshots and CI. The existing 30-day comparison retains v9 as its private baseline. Where both methods have data, the public number is the same v10 result evaluated by the trial. Prior history retains its original method.
 
-## What users see
+## Default policy and migration
 
-Company reports show the v10 preview beside v9. The score API exposes only the method identifier and score under `result.scorePreview` when the domain, timestamp, baseline method and baseline score match. A null score means there is insufficient evidence. A missing preview means no matching observation is available. The preview cannot change the default decision. A refresh after the trial window removes an outdated preview while retaining private observations for evaluation.
+The default maximum remains 60. Incomplete scores and confirmed active critical direct incidents trigger a hold. An unresolved report alone cannot confirm direct impact. A critical incident can remain urgent after it ages out of the numeric score. Public reads show the incident watch independently of the number.
 
-The company report and score API include an incident watch above the index. The watch can say urgent, review, none or unknown. An unverified story, denial, SEC filing of unclear scope or supplier incident alone cannot establish direct impact. Confirmed active critical incidents remain urgent until a reviewed update changes the finding. Data more than seven days old gets a reminder to verify the status. No open alert means no open alert in the checked records.
+The score API returns v10 in `result.score` and `result.methodVersion`. The temporary `scorePreview` field is retired. A null score means there was insufficient evidence. A legacy score that lacks matching research stays unscored until a successful refresh. An incomplete refresh preserves an existing complete record.
 
-New stories and changes to a source's title, publication date or origin can trigger a refresh even on the same day. A repeated story doesn't requeue merely because the last score was below 81. Cached reads combine feed evidence with the stored review. On-visit free feed maintenance becomes eligible after an hour. Actual refresh time depends on traffic and the configured server jobs. Existing paid caps remain in force.
+For verification, stack audits and MCP, use `blockBreached=true` to opt into the five-year incident rule, including v9 flags. Use `blockActiveCritical=false` to opt out of the separate urgent hold. The GitHub Action equivalents are `block-breached` and `block-active-critical`. Explicit settings override the new defaults. Actions pinned to older commits retain the defaults in those commits. The independent subprocessor and uncached-domain options are unchanged. Use `fail-on-unscored: "true"` to block missing domains as well.
 
-The optional `blockActiveCritical=true` flag works with verify, stack audit and MCP. The GitHub Action accepts `block-active-critical: "true"` and checks that the API acknowledged the policy. Deploy the API first. A confirmed direct incident marked active and critical fails that check even at a score of zero. The existing five-year `blockBreached`, numeric maximum, subprocessor and incomplete-data controls stay independent. The active rule alone does not block unknown coverage. Set the existing incomplete and unscored policies according to the required level of coverage.
+## Evidence updates
+
+A new report or a change to its headline, date or source can trigger a refresh. A repeated story alone does not. Only successful fresh lookups append private observations during the original trial window. V10 scoring continues after that window closes.
 
 ## How an incident gets reviewed
 
@@ -43,7 +45,7 @@ Example only, using a fictional vendor.
 ## What the trial measures
 
 1. **Baseline** retains v9, including its automatic floor and historical decision rules. **Without floor** uses its raw security score and otherwise keeps v9 unchanged.
-2. **Candidate** keeps weights 40/15/15/10/10/10. Confirmed limited, serious and critical events contribute 10, 30 and 55 Security points respectively. Each halves every 365 days from occurrence, within 1,825 days, capped at 65 total. A supplier-only event contributes no direct history. The alert is independent of that window. The trial compares the existing default gate with a proposed threshold of 60 plus an urgent hold and an incomplete-score hold.
+2. **Candidate** keeps weights 40/15/15/10/10/10. Confirmed limited, serious and critical events contribute 10, 30 and 55 Security points respectively. Each halves every 365 days from occurrence, within 1,825 days, capped at 65 total. A supplier-only event contributes no direct history. The alert is independent of that window. The trial compares the existing default gate with the v10 threshold of 60 plus an urgent hold and an incomplete-score hold.
 3. **Fix evidence** requires three unique dated fixes. Explicit vendor timeline releases, published GitHub releases and dated CSAF fixes qualify. Publication dates alone, negative statements, proposed fixes, commits, pull requests and undated web claims do not establish a shipped release. A recent explicit open statement is counted for 30 days. Conflicts are unknown. The score combines verified open share and the existing median lag penalty. The trial also reports p90, sample size, unknown share and KEVs needing review. Product exploitation and federal deadlines contribute no penalty. A released fix does not establish customer deployment.
 4. **Security only** tests history 30%, remediation 25%, reviewed supplier impact 15%, controls 15%, response 10% and resilience 5%. Missing components are excluded. At least 60% weighted coverage and controls are needed to display a number. This diagnostic excludes release cadence, APIs, MCP and mobile speed. A response sample needs dated containment and recovery. The response penalty uses the existing speed buckets on the median time to complete disclosure, containment and recovery. Reliability uses the current outage and status-page proxy. This diagnostic never gates users.
 
@@ -77,4 +79,4 @@ The optional labels file is an independently reviewed JSON array. Match the exac
 
 Review all changed holds plus a random sample of unchanged decisions. Use a separate, representative sample for rate estimates. Check the number of labeled decisions alongside every proportion. Missing labels produce null rates. The report includes 95% Wilson intervals, which assume independent samples. Repeated observations for the same event are correlated. Keep one evaluation per independent case for inference and hold out the later period. The weekly top 20 uses each domain's latest score in that UTC week.
 
-After at least 30 days, compare false blocks, critical misses, time to alert and recovery, and industry and coverage differences. Extend the evaluation if incident counts are small. Keep v9 until the reviewed holdout supports the change. A public switch requires a separate release with an explicit methodology version, public annotation, restatement handling and a migration for existing CI policies. No changes to Lovable-managed database files are needed for this private trial.
+After at least 30 days, compare false blocks, critical misses, time to alert and recovery, and industry and coverage differences. Extend the evaluation if incident counts are small. The release decision does not establish improved accuracy. Review the changed holds and the missing-evidence rate before drawing conclusions.

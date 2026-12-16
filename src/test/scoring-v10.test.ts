@@ -9,7 +9,12 @@ import {
 import { compareMethods, remediationStats } from "@/lib/scoring-v10";
 import { reconcileIncidents, watchFor, DAY, type IncidentReview } from "@/lib/incident-watch";
 import { attachTrial, presentLookup, trialIsActive } from "@/lib/scoring-trial.server";
-import { CURRENT_METHOD_VERSION, SHADOW_METHOD_VERSION } from "@/lib/history";
+import {
+  BASELINE_METHOD_VERSION,
+  CURRENT_METHOD_VERSION,
+  SHADOW_METHOD_VERSION,
+  snapshotMethod,
+} from "@/lib/history";
 import { parseCveOrg, makeCveOfficialRecord } from "@/lib/official-records";
 import { evaluateTrustPolicy, parseTrustPolicyParams } from "@/lib/trust-policy";
 import { evaluateStackAudit, parseStackAuditPolicy } from "@/lib/stack-audit";
@@ -81,7 +86,7 @@ function fixture(title?: string) {
     cached: false,
     industry: null,
     researchedAt: new Date(now).toISOString(),
-    methodVersion: CURRENT_METHOD_VERSION,
+    methodVersion: BASELINE_METHOD_VERSION,
   };
   return { current, news };
 }
@@ -108,36 +113,54 @@ describe("paired scoring", () => {
     expect(current).toEqual(before);
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
-    expect(out.score).toBe(86);
-    expect(out.scorePreview).toEqual({ methodVersion: SHADOW_METHOD_VERSION, score: 19 });
-    expect(evaluateTrustPolicy(out, null, parseTrustPolicyParams({})).pass).toBe(false);
-    expect(out.autoCookedReason).not.toContain("Confirmed");
+    expect(out.score).toBe(19);
+    expect(out.methodVersion).toBe(CURRENT_METHOD_VERSION);
+    expect(out.legacyIncidentFlag).toBe(true);
+    expect(out.autoCookedReason).toBeUndefined();
+    expect(out.metrics.some((m) => m.breachFloor || m.rawScore !== undefined)).toBe(false);
+    expect(out.metrics.map((m) => ({ key: m.key, score: m.score, weight: m.usedWeight }))).toEqual(
+      stored._trial?.latest.metrics,
+    );
+    expect(evaluateTrustPolicy(out, null, parseTrustPolicyParams({})).pass).toBe(true);
+    expect(
+      evaluateTrustPolicy(out, null, parseTrustPolicyParams({ blockBreached: true })).pass,
+    ).toBe(false);
     expect(JSON.stringify(out)).not.toMatch(
       /_trial|_incidentLedger|reportRevisions|withoutFloor|newBlock|oldBlock|observations|baselineMethod/,
     );
   });
-  it("only exposes a valid score paired to this exact result, including zero and null", () => {
+  it("restates only a matching v9 pair and refuses to substitute a stale observation", () => {
     const { current } = fixture();
     const saved = attachTrial(current, { domain, now, research: r, official }, null);
     const trial = saved._trial!;
-    const preview = (patch: Partial<typeof trial.latest>) =>
+    const read = (patch: Partial<typeof trial.latest>) =>
       presentLookup(
-        {
-          ...saved,
-          scorePreview: { methodVersion: "untrusted", score: 21 },
-          _trial: { ...trial, latest: { ...trial.latest, ...patch } },
-        },
+        { ...current, _trial: { ...trial, latest: { ...trial.latest, ...patch } } },
         [],
         now,
-      ).scorePreview;
-    expect(preview({ score: 0 })).toEqual({ methodVersion: SHADOW_METHOD_VERSION, score: 0 });
-    expect(preview({ score: null })).toEqual({ methodVersion: SHADOW_METHOD_VERSION, score: null });
-    expect(preview({ domain: "other.example" })).toBeUndefined();
-    expect(preview({ at: new Date(now - DAY).toISOString() })).toBeUndefined();
-    expect(preview({ baselineMethod: "prior" })).toBeUndefined();
-    expect(preview({ baseline: 101 })).toBeUndefined();
-    for (const score of [-1, 1.5, 101, NaN]) expect(preview({ score })).toBeUndefined();
-    expect(presentLookup(current, [], now)).not.toHaveProperty("scorePreview");
+      );
+    expect(read({})).toEqual(presentLookup(saved, [], now));
+    expect(read({ score: 0 }).score).toBe(0);
+    expect(read({ score: null })).toMatchObject({ score: null, incomplete: true });
+    for (const patch of [
+      { domain: "other.example" },
+      { at: new Date(now - DAY).toISOString() },
+      { baselineMethod: "old" },
+      { baseline: 101 },
+      { score: 101 },
+    ]) {
+      expect(read(patch)).toMatchObject({ score: null, incomplete: true });
+    }
+    const unknown = presentLookup(current, [], now);
+    expect(unknown.score).toBeNull();
+    expect(evaluateTrustPolicy(unknown, null, parseTrustPolicyParams({})).pass).toBe(false);
+    expect(
+      snapshotMethod(
+        { score: 19, methodVersion: BASELINE_METHOD_VERSION },
+        19,
+        CURRENT_METHOD_VERSION,
+      ),
+    ).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
     expect(compare([notice])).toMatchObject({ score: 41, alert: "urgent", newBlock: true });
@@ -235,12 +258,16 @@ describe("paired scoring", () => {
     expect(e[0]).toMatchObject({ finding: "confirmed", status: "unknown", occurredOn: date(30) });
     expect(watchFor(e, now).level).toBe("review");
   });
-  it("separates the active hold from the default policy, including stack checks", () => {
+  it("holds active critical incidents by default unless explicitly disabled", () => {
     const result = {
       ...fixture().current,
       incidentWatch: watchFor(reconcileIncidents({ domain, now, reviews: [notice] }), now),
     };
-    expect(evaluateTrustPolicy(result, null, parseTrustPolicyParams({})).pass).toBe(true);
+    expect(evaluateTrustPolicy(result, null, parseTrustPolicyParams({})).pass).toBe(false);
+    expect(
+      evaluateTrustPolicy(result, null, parseTrustPolicyParams({ blockActiveCritical: false }))
+        .pass,
+    ).toBe(true);
     const settings = { maxScore: 100, blockBreached: false, blockActiveCritical: "true" };
     expect(evaluateTrustPolicy(result, null, parseTrustPolicyParams(settings)).pass).toBe(false);
     expect(
@@ -361,7 +388,9 @@ it("stops recording after 30 days, keeps the final comparison, and continues pub
   expect(final._trial).toEqual(initial._trial);
   expect(final._trial?.observations).toHaveLength(1);
   const projected = presentLookup(final, [], later);
-  expect(projected).not.toHaveProperty("scorePreview");
+  expect(projected.methodVersion).toBe(CURRENT_METHOD_VERSION);
+  expect(projected.score).toBe(final.score);
+  expect(projected.score).not.toBe(initial._trial?.latest.score);
   expect(projected.incidentWatch?.level).toBe("urgent");
   expect(projected).not.toHaveProperty("_incidentLedger");
   expect(projected).not.toHaveProperty("_trial");

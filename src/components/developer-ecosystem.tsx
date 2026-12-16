@@ -107,6 +107,7 @@ function buildDeveloperSnippets(params: {
     ${manifestLine}domains: "${sanitizedDomains}"
     max-score: "${maxScore}"
     block-breached: "${String(blockBreached)}"
+    block-active-critical: "true"
     block-critical-subprocessor: "${String(blockCriticalSubprocessor)}"`;
   const curlGateCmd = `curl -fsS "${origin}/api/public/v1/verify?domain=${encodeURIComponent(cleanBadgeDomain)}&maxScore=${maxScore}&blockBreached=${String(blockBreached)}&strictStatus=true"`;
   const mcpConfigJson = JSON.stringify(
@@ -460,7 +461,7 @@ function StackAuditorTab({
                 onChange={(e) => onBlockBreachedChange(e.target.checked)}
                 className="size-3.5 accent-ember"
               />
-              Block recent breach
+              Also block five-year incident flags
             </label>
             <label className="inline-flex items-center gap-1.5 text-muted-foreground">
               <input
@@ -1015,7 +1016,7 @@ export function DeveloperEcosystemSection({
   const [isDragging, setIsDragging] = useState(false);
   const [includeManifestAction, setIncludeManifestAction] = useState(true);
   const [maxScore, setMaxScore] = useState(60);
-  const [blockBreached, setBlockBreached] = useState(true);
+  const [blockBreached, setBlockBreached] = useState(false);
   const [blockCriticalSubprocessor, setBlockCriticalSubprocessor] = useState(false);
   const [failOnUnscored, setFailOnUnscored] = useState(false);
   const initialAutoAuditedRef = useRef<string | null>(null);

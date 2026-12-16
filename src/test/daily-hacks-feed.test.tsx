@@ -80,7 +80,7 @@ describe("DailyHacksFeed", () => {
     expect(screen.getByText("HIBP Verified")).toBeInTheDocument();
     expect(screen.getByText("SEC 8-K")).toBeInTheDocument();
     expect(screen.getByText("CISA KEV")).toBeInTheDocument();
-    expect(screen.getByText("Queued → 🔥 Fully cooked")).toBeInTheDocument();
+    expect(screen.getByText("Refresh queued")).toBeInTheDocument();
     expect(screen.getAllByText("NEW")).toHaveLength(2);
 
     // Filter to Incident reports tab

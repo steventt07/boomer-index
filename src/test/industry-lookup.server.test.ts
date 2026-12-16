@@ -54,7 +54,7 @@ describe("industry lookup persistence", () => {
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
     expect(response.result.score).toBe(27);
-    expect(response.result.scorePreview).toEqual({ methodVersion: "v10-incident-response", score: 27 });
+    expect(response.result.methodVersion).toBe("v10-incident-response");
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
     expect(response.result).toHaveProperty("incidentWatch");

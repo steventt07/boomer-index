@@ -131,7 +131,7 @@ export function resolveVendorToDomain(
 export function isResultBreached(result: BoomerResult | null, hasRecentFeedHack = false): boolean {
   if (hasRecentFeedHack) return true;
   if (!result) return false;
-  if (result.autoCookedReason) return true;
+  if (result.confirmedIncident || result.autoCookedReason) return true;
   const sec = result.metrics.find((m) => m.key === "security");
   return Boolean(sec?.breachFloor);
 }

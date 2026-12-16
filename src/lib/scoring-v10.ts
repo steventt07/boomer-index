@@ -296,3 +296,58 @@ export function compareMethods(
     missing: overall.missingMetrics,
   };
 }
+
+// Reuse the exact weights and scores that the paired comparison evaluated.
+// Old breakdowns include the retired incident floor and KEV penalties.
+export function publicV10(
+  baseline: BoomerResult,
+  pair?: ReturnType<typeof compareMethods>,
+): BoomerResult {
+  const { autoCookedReason, ...rest } = baseline;
+  const metrics = baseline.metrics.map((m) => {
+    const item = pair?.metrics.find((v) => v.key === m.key);
+    const { rawScore, breachFloor, breakdown, ...base } = m;
+    const value = item?.score ?? null;
+    const updated = {
+      ...base,
+      score: value,
+      usedWeight: item?.weight ?? 0,
+      noData: value === null,
+    };
+    if (!item) return { ...updated, explanation: "No matching v10 evidence is available." };
+    if (m.key === "security") {
+      return {
+        ...updated,
+        signals: m.signals.map((signal) =>
+          signal.text.startsWith("Sub-processor hack (")
+            ? { ...signal, text: signal.text.replace(/, \+\d+ pts\)/, ")") }
+            : signal,
+        ),
+        explanation:
+          value === null
+            ? "Insufficient evidence of security controls or confirmed direct impact."
+            : "Security controls and confirmed direct incidents determine this score. Incident points halve each year.",
+      };
+    }
+    if (m.key === "vulnerabilities") {
+      return {
+        ...updated,
+        explanation:
+          value === null
+            ? "At least three dated fixes are required to measure remediation."
+            : "Verified open issues and median time to a dated fix determine this score.",
+      };
+    }
+    return breakdown ? { ...updated, breakdown } : updated;
+  });
+  return {
+    ...rest,
+    metrics,
+    methodVersion: SHADOW_METHOD_VERSION,
+    score: pair?.score ?? null,
+    incomplete: pair?.score == null,
+    missingMetrics: pair?.missing ?? metrics.map((m) => m.name),
+    legacyIncidentFlag: Boolean(autoCookedReason || baseline.metrics.some((m) => m.breachFloor)),
+    confirmedIncident: (pair?.confirmed ?? 0) > 0,
+  };
+}

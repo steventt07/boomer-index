@@ -78,7 +78,7 @@ describe("SubprocessorsCard", () => {
 
     renderCard("client.example", onSelect);
 
-    expect(await screen.findByText("+14 Security pts")).toBeInTheDocument();
+    expect(await screen.findByText("14 supplier risk pts")).toBeInTheDocument();
     expect(screen.getByText("Critical hack · +14 pts")).toBeInTheDocument();
     expect(
       screen.getByText("Listed as a sub-processor by 4 companies scored here."),

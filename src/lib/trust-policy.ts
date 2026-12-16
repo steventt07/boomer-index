@@ -95,7 +95,7 @@ export function parseTrustPolicyParams(params: {
   const blockBreached =
     typeof params.blockBreached === "boolean"
       ? params.blockBreached
-      : parseBoolParam(params.blockBreached, true);
+      : parseBoolParam(params.blockBreached, false);
 
   const blockCriticalSubprocessor =
     typeof params.blockCriticalSubprocessor === "boolean"
@@ -113,7 +113,7 @@ export function parseTrustPolicyParams(params: {
     blockActiveCritical:
       typeof params.blockActiveCritical === "boolean"
         ? params.blockActiveCritical
-        : parseBoolParam(params.blockActiveCritical, false),
+        : parseBoolParam(params.blockActiveCritical, true),
     blockCriticalSubprocessor,
     allowIncomplete,
   };
@@ -126,7 +126,9 @@ export function evaluateTrustPolicy(
   origin = "https://boomerindex.com",
 ): TrustPolicyEvaluation {
   const secMetric = result.metrics.find((m) => m.key === "security");
-  const breached = Boolean(result.autoCookedReason || secMetric?.breachFloor);
+  const breached = Boolean(
+    result.confirmedIncident || result.autoCookedReason || secMetric?.breachFloor,
+  );
   const scored =
     !result.incomplete && typeof result.score === "number" && Number.isFinite(result.score);
   const verdict = scored ? cookedLevel(result.score!).name : null;
@@ -144,10 +146,12 @@ export function evaluateTrustPolicy(
     reasons.push("Score is incomplete or unavailable under verified public signals.");
   }
 
-  if (policy.blockBreached && breached) {
+  if (policy.blockBreached && (breached || result.legacyIncidentFlag)) {
     reasons.push(
       result.autoCookedReason ??
-        "Confirmed security breach/hack in the last 5 years (Fully cooked floor active).",
+        (result.legacyIncidentFlag
+          ? "The opt-in five-year incident rule flagged this company."
+          : "Confirmed direct incident within the last five years."),
     );
   }
 
@@ -155,7 +159,7 @@ export function evaluateTrustPolicy(
     reasons.push(`Score ${result.score}/100 exceeds policy threshold maxScore=${policy.maxScore}.`);
   }
 
-  if (policy.blockActiveCritical && result.incidentWatch?.level === "urgent") {
+  if (policy.blockActiveCritical !== false && result.incidentWatch?.level === "urgent") {
     reasons.push("Confirmed active critical incident affecting the vendor directly.");
   }
 

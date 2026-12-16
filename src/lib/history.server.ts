@@ -238,6 +238,7 @@ export async function runDailyHistorySnapshot(
         const method = snapshotMethod(
           prev ? { score: prev.score, methodVersion: prev.method_version } : null,
           result.incomplete ? null : result.score,
+          result.methodVersion,
         );
         const row = historyRowFromResult(result, "snapshot", dateIso, method);
         // The stored lookup key, not a brand alias, is the history company ID.

@@ -34,7 +34,7 @@ export const MCP_TOOLS = [
   {
     name: "lookup_company_score",
     description:
-      "Read cached v9-ecosystem-signals Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, deterministic evidence confidence & official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
+      "Read cached v10-incident-response Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, deterministic evidence confidence & official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -63,12 +63,12 @@ export const MCP_TOOLS = [
         },
         blockBreached: {
           type: "boolean",
-          description: "Fail domains with a v9 five-year incident flag (default true).",
+          description: "Fail domains with a five-year incident flag (default false).",
         },
         blockActiveCritical: {
           type: "boolean",
           description:
-            "Hold for a reviewed, active critical direct incident regardless of score (default false).",
+            "Hold for a reviewed, active critical direct incident regardless of score (default true).",
         },
         blockCriticalSubprocessor: {
           type: "boolean",
@@ -138,12 +138,12 @@ export const MCP_TOOLS = [
         },
         blockBreached: {
           type: "boolean",
-          description: "Fail vendors with a v9 five-year incident flag (default true).",
+          description: "Fail vendors with a five-year incident flag (default false).",
         },
         blockActiveCritical: {
           type: "boolean",
           description:
-            "Hold for a reviewed, active critical direct incident regardless of score (default false).",
+            "Hold for a reviewed, active critical direct incident regardless of score (default true).",
         },
         blockCriticalSubprocessor: {
           type: "boolean",
@@ -324,7 +324,7 @@ export async function handleMcpJsonRpc(
         maxScore: typeof args["maxScore"] === "number" ? args["maxScore"] : undefined,
         blockBreached:
           typeof args["blockBreached"] === "boolean" ? args["blockBreached"] : undefined,
-        blockActiveCritical: args["blockActiveCritical"] === true,
+        blockActiveCritical: args["blockActiveCritical"] !== false,
         blockCriticalSubprocessor:
           typeof args["blockCriticalSubprocessor"] === "boolean"
             ? args["blockCriticalSubprocessor"]
@@ -402,7 +402,7 @@ export async function handleMcpJsonRpc(
           maxScore: typeof args["maxScore"] === "number" ? args["maxScore"] : undefined,
           blockBreached:
             typeof args["blockBreached"] === "boolean" ? args["blockBreached"] : undefined,
-          blockActiveCritical: args["blockActiveCritical"] === true,
+          blockActiveCritical: args["blockActiveCritical"] !== false,
           blockCriticalSubprocessor:
             typeof args["blockCriticalSubprocessor"] === "boolean"
               ? args["blockCriticalSubprocessor"]

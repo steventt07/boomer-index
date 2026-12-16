@@ -317,49 +317,6 @@ function ResultHeroScore({
   );
 }
 
-function ScorePreview({ r }: { r: BoomerResult }) {
-  if (!r.scorePreview) return null;
-  const score = r.scorePreview.score;
-  const delta = r.score === null || score === null ? null : score - r.score;
-  return (
-    <section
-      aria-label="Scoring method comparison"
-      className="paper-clipping mx-auto mt-5 max-w-xl rounded-xl px-4 py-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-          <div className="flex items-baseline gap-2">
-            <dt className="text-muted-foreground">v9 current</dt>
-            <dd className="font-mono font-semibold tabular-nums">{r.score ?? "No data"}</dd>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <dt className="font-medium">v10 preview</dt>
-            <dd className="font-mono text-lg font-bold tabular-nums">{score ?? "No data"}</dd>
-          </div>
-        </dl>
-        <a
-          href="/docs#v10-preview"
-          className="inline-flex items-center gap-1 text-xs font-medium underline underline-offset-4 hover:text-ember"
-        >
-          How v10 works <ExternalLink className="size-3" aria-hidden="true" />
-        </a>
-      </div>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-        {delta === null
-          ? "There’s too little evidence to compare both scores."
-          : delta === 0
-            ? "Both methods give the same score."
-            : `On the same evidence, v10 scores ${Math.abs(delta)} ${Math.abs(delta) === 1 ? "point" : "points"} ${delta < 0 ? "lower" : "higher"}.`}{" "}
-        {r.incidentWatch?.level === "urgent"
-          ? "The urgent incident alert still applies."
-          : r.incidentWatch?.level === "review"
-            ? "The incident reports still need review."
-            : "Rankings and automated checks use v9."}
-      </p>
-    </section>
-  );
-}
-
 function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
   return (
     <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -738,7 +695,18 @@ export function ResultView({
 
         {r.incidentWatch && <IncidentWatch watch={r.incidentWatch} />}
         <ResultHeroScore r={r} level={level} loading={loading} onRefreshStale={onRefreshStale} />
-        <ScorePreview r={r} />
+        {isCurrentMethod && (
+          <p className="mx-auto mt-4 max-w-lg text-center text-xs leading-relaxed text-muted-foreground">
+            <a
+              href="/docs#v10"
+              className="font-semibold text-foreground underline underline-offset-4"
+            >
+              v10 incident response
+            </a>{" "}
+            · Confirmed incidents carry less weight over time. Active critical alerts apply at any
+            score.
+          </p>
+        )}
         <ResultOverviewPillars metrics={r.metrics} />
         <ResultEvidenceMeta
           r={r}

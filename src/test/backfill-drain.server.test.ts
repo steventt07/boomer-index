@@ -470,7 +470,10 @@ describe("priority backfill drain, rescore safety, and cron jobs", () => {
     // Visitor viewing stale page makes 0 context.dev calls.
     const cachedView = await readCachedLookup("stale.test");
     expect(cachedView.ok).toBe(true);
-    if (cachedView.ok) expect(cachedView.result.methodVersion).toBe("v4-signals");
+    if (cachedView.ok) {
+      expect(cachedView.result).toMatchObject({ methodVersion: CURRENT_METHOD_VERSION, score: null, incomplete: true });
+      expect(state.lookups[0]?.["score"]).toBe(35);
+    }
     expect(fetchMock).not.toHaveBeenCalled();
 
     // Queue drain hitting 429 stops for the day.

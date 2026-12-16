@@ -73,7 +73,7 @@ describe("runLookup with refreshStale", () => {
   it("keeps cached result without spending credits or quota when methodVersion is already v7-subprocessor-hacks", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(() => {
-      throw new Error("Should not fetch for current v9-ecosystem-signals cache");
+      throw new Error("Should not fetch for current v10-incident-response cache");
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -82,7 +82,7 @@ describe("runLookup with refreshStale", () => {
       industry: "Tech/Cloud",
       score: 22,
       incomplete: false,
-      methodVersion: "v9-ecosystem-signals",
+      methodVersion: "v10-incident-response",
       researchedAt: "2026-12-08T00:00:00Z",
       metrics: [],
       missingMetrics: [],
@@ -98,7 +98,7 @@ describe("runLookup with refreshStale", () => {
     expect(state.logInsertCount).toBe(0);
   });
 
-  it("bypasses stale cache, enforces lookup_log rate limits, and saves v9-ecosystem-signals when cached method is older", async () => {
+  it("bypasses stale cache, enforces lookup_log rate limits, and saves v10-incident-response when cached method is older", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(
       async (url: string | URL | Request) =>
@@ -135,13 +135,13 @@ describe("runLookup with refreshStale", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("Expected fresh lookup");
     expect(res.result.cached).toBe(false);
-    expect(res.result.methodVersion).toBe("v9-ecosystem-signals");
+    expect(res.result.methodVersion).toBe("v10-incident-response");
     expect(state.logInsertCount).toBe(1);
     expect(fetchMock).toHaveBeenCalled();
     expect(state.lookupUpserts).toHaveLength(1);
   });
 
-  it("merges verified HIBP breaches into fresh research and automatically triggers Fully cooked (81–100)", async () => {
+  it("scores a verified high impact incident with controls and retires the old floor", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     vi.mocked(findHibpBreachesForDomain).mockResolvedValueOnce([
       {
@@ -179,8 +179,10 @@ describe("runLookup with refreshStale", () => {
     const res = await runLookup("acme.test", "1.2.3.4", { forceFresh: true, queueJob: true });
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("Expected lookup result");
-    expect(res.result.score).toBeGreaterThanOrEqual(81);
-    expect(res.result.autoCookedReason).toMatch(/Confirmed security breach/i);
+    expect(res.result.score).toBeGreaterThanOrEqual(54);
+    expect(res.result.confirmedIncident).toBe(true);
+    expect(res.result.autoCookedReason).toBeUndefined();
+    expect(res.result.metrics.find((m) => m.key === "security")?.breachFloor).toBeUndefined();
     expect(
       res.result.metrics
         .find((m) => m.key === "security")

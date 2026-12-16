@@ -331,8 +331,8 @@ export function DailyHacksFeed({
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Continuously updated from SEC Form 8-K Item 1.05 filings, Have I Been Pwned verified
-            breaches, security press RSS, breaking news, and CISA KEV. Newly hacked companies
-            automatically re-queue for scoring into 🔥 Fully cooked.
+            breaches, security press RSS, breaking news, and CISA KEV. New reports can trigger a priority
+            refresh. Review the sources to check whether a company was directly affected.
           </p>
         </div>
         <IndustryFilterControl
@@ -433,14 +433,14 @@ function RadarCardScoreStatus({ item, canLookup }: { item: PublicFeedRow; canLoo
       <span className="shrink-0 text-right">
         {item.score !== null && (
           <span
-            className="block font-mono text-base font-semibold tabular-nums line-through opacity-60"
+            className="block font-mono text-base font-semibold tabular-nums opacity-60"
             style={{ color: heat(item.score) }}
           >
             {item.score}
           </span>
         )}
         <Badge variant="destructive-outline" size="xs" radius="full" className="mt-0.5">
-          Queued → 🔥 Fully cooked
+          Refresh queued
         </Badge>
       </span>
     );

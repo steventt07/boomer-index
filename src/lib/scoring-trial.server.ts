@@ -1,8 +1,7 @@
 import type { BoomerResult } from "./scoring";
-import { compareMethods } from "./scoring-v10";
+import { compareMethods, publicV10 } from "./scoring-v10";
 import {
   DAY,
-  directlyConfirmed,
   reconcileIncidents,
   watchFor,
   safePublicUrl,
@@ -12,7 +11,12 @@ import {
 } from "./incident-watch";
 import { INCIDENT_REVIEWS } from "./incident-reviews.server";
 import { feedOriginLabel, isHackNewerThanLookup, reportRevision } from "./daily-hacks";
-import { CURRENT_METHOD_VERSION, SHADOW_METHOD_ANNOTATION, SHADOW_METHOD_VERSION } from "./history";
+import {
+  BASELINE_METHOD_VERSION,
+  CURRENT_METHOD_VERSION,
+  SHADOW_METHOD_ANNOTATION,
+  SHADOW_METHOD_VERSION,
+} from "./history";
 
 type Comparison = ReturnType<typeof compareMethods>;
 type Observation = Omit<Comparison, "fixes" | "history"> & {
@@ -36,26 +40,22 @@ export function trialIsActive(start: string | null | undefined, now: number) {
   return elapsed >= 0 && elapsed < 30 * DAY;
 }
 
-// Only publish a score for the exact public lookup it was calculated with. A new
-// lookup after the trial can retain a private comparison from an earlier day.
-function publicPreview(result: BoomerResult, latest?: Comparison): BoomerResult["scorePreview"] {
-  if (
-    !latest ||
-    latest.methodVersion !== SHADOW_METHOD_VERSION ||
-    result.methodVersion !== CURRENT_METHOD_VERSION ||
-    latest.baselineMethod !== result.methodVersion ||
-    latest.domain !== result.company.domain ||
-    latest.at !== result.researchedAt ||
-    !Number.isFinite(Date.parse(latest.at)) ||
-    latest.baseline !== result.score ||
-    (latest.score !== null &&
-      (!Number.isInteger(latest.score) || latest.score < 0 || latest.score > 100))
-  )
-    return undefined;
-  return { methodVersion: SHADOW_METHOD_VERSION, score: latest.score };
+// A deployment may encounter old rows while the catalog is being restated.
+// Use only an exact pair, never an old number relabeled as a v10 observation.
+function fromBaseline(result: BoomerResult, latest?: Comparison) {
+  const matches =
+    latest?.methodVersion === SHADOW_METHOD_VERSION &&
+    result.methodVersion === BASELINE_METHOD_VERSION &&
+    latest.baselineMethod === result.methodVersion &&
+    latest.domain === result.company.domain &&
+    latest.at === result.researchedAt &&
+    latest.baseline === result.score &&
+    Number.isFinite(Date.parse(latest.at)) &&
+    (latest.score === null ||
+      (Number.isInteger(latest.score) && latest.score >= 0 && latest.score <= 100));
+  return publicV10(result, matches ? latest : undefined);
 }
 
-// Always reconstruct the preview here. Never serialize the stored comparison or decisions.
 export function presentLookup(
   stored: Stored,
   reports: Report[],
@@ -65,7 +65,6 @@ export function presentLookup(
   const {
     _trial,
     _incidentLedger,
-    scorePreview: savedPreview,
     reportRevisions,
     pendingBreachAlert: oldAlert,
     ...result
@@ -76,7 +75,10 @@ export function presentLookup(
   );
   const domain = result.company?.domain;
   if (!domain) return result;
-  const preview = publicPreview(result, _trial?.latest);
+  const published =
+    result.methodVersion !== CURRENT_METHOD_VERSION && Array.isArray(result.metrics)
+      ? fromBaseline(result, _trial?.latest)
+      : result;
   const events = reconcileIncidents({
     domain,
     now,
@@ -90,28 +92,8 @@ export function presentLookup(
     available && (!!_incidentLedger || _trial?.latest.at === result.researchedAt),
   );
   if (!available) watch.stale = true;
-  // The legacy number is preserved during the experiment. Don't present the v9
-  // keyword rule as independent confirmation of a disputed or unreviewed event.
-  if (
-    result.autoCookedReason &&
-    !events.some((e) => directlyConfirmed(e, now) && now - Date.parse(e.occurredOn!) <= 1825 * DAY)
-  ) {
-    result.autoCookedReason =
-      "The v9 five-year incident rule raised this score. Direct impact has not been verified in the incident review.";
-    result.metrics = result.metrics.map((m) =>
-      m.key === "security"
-        ? {
-            ...m,
-            explanation: m.explanation
-              .replace("disclosed incident", "reported incident")
-              .replace("Confirmed breach/hack triggers", "The v9 incident rule triggers"),
-          }
-        : m,
-    );
-  }
   return {
-    ...result,
-    ...(preview ? { scorePreview: preview } : {}),
+    ...published,
     incidentWatch: watch,
     ...(pending
       ? {
@@ -139,14 +121,6 @@ export function attachTrial(
       previous: previous?._incidentLedger ?? prior?.events ?? [],
       reviews: input.reviews ?? INCIDENT_REVIEWS,
     });
-    if (!recording) {
-      return {
-        ...current,
-        reportRevisions,
-        _incidentLedger: events,
-        ...(prior ? { _trial: prior } : {}),
-      };
-    }
     const latest = compareMethods(
       current,
       input.research ?? {},
@@ -154,6 +128,15 @@ export function attachTrial(
       events,
       input.now,
     );
+    const published = publicV10(current, latest);
+    if (!recording) {
+      return {
+        ...published,
+        reportRevisions,
+        _incidentLedger: events,
+        ...(prior ? { _trial: prior } : {}),
+      };
+    }
     const { history, fixes, ...summary } = latest;
     const { details, ...fixStats } = fixes;
     const row: Observation = {
@@ -170,7 +153,7 @@ export function attachTrial(
     );
     observations.push(row);
     return {
-      ...current,
+      ...published,
       reportRevisions,
       _trial: {
         annotation: SHADOW_METHOD_ANNOTATION,
@@ -180,7 +163,6 @@ export function attachTrial(
       },
     };
   } catch {
-    console.warn("Scoring trial skipped. Public scoring unaffected.");
-    return { ...current, reportRevisions, ...(prior ? { _trial: prior } : {}) };
+    throw new Error("Unable to calculate v10 from this evidence.");
   }
 }

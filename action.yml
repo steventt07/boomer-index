@@ -18,13 +18,13 @@ inputs:
     required: false
     default: "60"
   block-breached:
-    description: "Fail when a vendor has a v9 five-year incident flag."
+    description: "Also fail on a five-year incident flag, including legacy v9 flags."
     required: false
-    default: "true"
+    default: "false"
   block-active-critical:
     description: "Fail for a confirmed active critical incident, independent of the score."
     required: false
-    default: "false"
+    default: "true"
   block-critical-subprocessor:
     description: "Fail when a vendor depends on a critically breached sub-processor."
     required: false
@@ -48,7 +48,7 @@ outputs:
     description: "Highest (most cooked) score among audited vendors."
     value: ${{ steps.gate.outputs.worst-score }}
   breached-count:
-    description: "Count of audited vendors with active first-party breaches."
+    description: "Count of audited vendors with confirmed direct incident history."
     value: ${{ steps.gate.outputs.breached-count }}
   failed-domains:
     description: "Comma-separated list of domains that failed the policy gate."

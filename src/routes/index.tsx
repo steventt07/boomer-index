@@ -355,10 +355,10 @@ function HomeFrontpageHeader({
             {PUBLIC_SOURCE_COUNT} verified public sources · 0 questionnaires
           </a>
           <a
-            href="/docs#v10-preview"
+            href="/docs#v10"
             className="font-semibold text-foreground underline decoration-ember underline-offset-4 hover:text-ember"
           >
-            v10 preview
+            v10 scoring
           </a>
         </div>
       </header>
@@ -1680,11 +1680,11 @@ function HowWeScore() {
 
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
         <p>
-          Rankings and automated checks use v9. Company reports also show a{" "}
-          <a href="/docs#v10-preview" className="font-medium text-foreground underline">
-            v10 preview
-          </a>{" "}
-          when both methods evaluated the same evidence. Differences reflect the scoring rules.
+          Reports, rankings and default automated checks use{" "}
+          <a href="/docs#v10" className="font-medium text-foreground underline">
+            v10 incident response
+          </a>
+          . A method change can move a score even when the company’s practices stay the same.
         </p>
         <p>
           The scale:{" "}
@@ -1710,19 +1710,12 @@ function HowWeScore() {
         </div>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <b className="text-foreground">Security posture — 40%.</b> Broken into additive
-            sub-pillars capped at 100: incident history (0–65 pts: +22 within 12m, +15 for 12–36m,
-            +8 for 36–60m, max across web/news/SEC, plus +5 for SEC 8-K Item 1.05), disclosure &amp;
-            bounty (0–13 pts: 0 verified paid bounty/full safe harbor on Disclose.io, 4 basic
-            VDP/bounty, 13 otherwise), certifications &amp; audits (0–14 pts: −5 SOC 2, −4 ISO
-            27001, −8 FedRAMP Authorized, max 14 pts credit), trust transparency (0–8 pts: 0 with a
-            public trust/security center), and sub-processor hack contagion (0–25 pts: Critical +14,
-            High +9, Moderate +5, Low +2 within 12m, decaying over 5 years; missing or clean lists
-            stay neutral at +0). In v9, a qualifying news report, a recorded breach or an SEC Item
-            1.05 filing within five years can trigger an automatic{" "}
-            <b className="text-foreground">🔥 Fully cooked (81–100)</b> floor on both Security and
-            the overall score, preserving relative ordering within 81–100 based on severity,
-            security controls, and other metrics (availability-only outages remain in Reliability).
+            <b className="text-foreground">Security posture — 40%.</b> Public disclosure programs,
+            certifications and trust transparency contribute up to 35 points. Confirmed direct
+            incidents contribute 10, 30 or 55 points by impact, halving each year and expiring after
+            1,825 days. Incident points are capped at 65. Unverified reports stay visible for
+            review. A confirmed active critical incident blocks default automated checks regardless
+            of score.
           </li>
           <li>
             <b className="text-foreground">Email &amp; web hygiene — 15%.</b> Passive public DNS
@@ -1737,15 +1730,9 @@ function HowWeScore() {
             Google PageSpeed mobile performance (10 pts; strictly neutral when unavailable).
           </li>
           <li>
-            <b className="text-foreground">Vulnerabilities fixed — 15%.</b> Combines the unpatched
-            CVE share from the last 3 years with a graduated median fix-speed curve (up to 7 days 0,
-            30 days 10, 60 days 25, 90 days 40, longer 60), plus up to +35 penalty pts for active
-            recent or overdue CISA KEV entries (and scores KEV-affected vendors even with fewer than
-            3 dated fixes). Candidates are prioritized via CISA KEV, Cloudflare Radar Zero Wire,{" "}
-            <code className="font-mono text-xs">cve.now</code>, and FIRST EPSS exploitation
-            probability, with dated fix evidence from CVE.org timelines, GitHub
-            commits/PRs/releases, OSV.dev fix links, GitHub Security Advisories, vendor CSAF feeds,
-            or MITRE CNA-verified NVD records (at least 3 official dated fixes needed otherwise).
+            <b className="text-foreground">Vulnerabilities fixed — 15%.</b> The score combines the
+            verified open share with median time to fix. We require at least three distinct dated
+            fixes. Exploitation reports inform review and add no automatic penalty.
           </li>
           <li>
             <b className="text-foreground">Time to deployment — 10%.</b> Release cadence: daily 10,
@@ -1768,11 +1755,6 @@ function HowWeScore() {
           </li>
         </ul>
         <p>
-          For Vulnerabilities fixed, “No data” means no dated fix record or active CISA KEV exposure
-          was found in the sources checked; official-only scoring without KEV needs at least 3 dated
-          fixes.
-        </p>
-        <p>
           Weights are fixed (40% / 15% / 15% / 10% / 10% / 10%). If any non-security metric has no
           public data, remaining available weights scale up proportionally — capped at 2× any
           non-security metric&apos;s base weight, with any overflow routed to Security posture. No
@@ -1783,9 +1765,9 @@ function HowWeScore() {
           run monitors verified Have I Been Pwned (HIBP) breaches, daily SEC Form 8-K Item 1.05
           filings, curated security press RSS feeds, Cloudflare Radar Zero Wire,{" "}
           <code className="font-mono text-xs">cve.now</code>, breaking breach news, and CISA KEV
-          across Fortune 500, AI labs, YC companies, and previously looked-up domains. Newly hacked
-          companies jump to the front of the rescore queue and automatically refresh cached lookups
-          into 🔥 Fully cooked.
+          across Fortune 500, AI labs, YC companies, and previously looked-up domains. New reports
+          can trigger a priority refresh. The incident watch distinguishes unresolved reports from
+          confirmed impact.
         </p>
         <div className="space-y-2 border-t border-border/70 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

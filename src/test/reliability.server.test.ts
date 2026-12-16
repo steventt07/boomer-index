@@ -16,7 +16,7 @@ function sampleBoomerResult(domain: string, name: string, score: number): Boomer
     industry: "Tech/Cloud",
     score,
     incomplete: false,
-    methodVersion: "v8-hygiene-kev",
+    methodVersion: "v10-incident-response",
     researchedAt: "2026-12-09T12:00:00Z",
     cached: false,
     missingMetrics: [],

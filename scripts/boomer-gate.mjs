@@ -239,10 +239,10 @@ export function parseGateConfig(env = process.env, argv = process.argv.slice(2))
     domains,
     manifestFiles,
     maxScore,
-    blockBreached: parseBool(env.INPUT_BLOCK_BREACHED ?? env.BOOMER_BLOCK_BREACHED, true),
+    blockBreached: parseBool(env.INPUT_BLOCK_BREACHED ?? env.BOOMER_BLOCK_BREACHED, false),
     blockActiveCritical: parseBool(
       env.INPUT_BLOCK_ACTIVE_CRITICAL ?? env.BOOMER_BLOCK_ACTIVE_CRITICAL,
-      false,
+      true,
     ),
     blockCriticalSubprocessor: parseBool(
       env.INPUT_BLOCK_CRITICAL_SUBPROCESSOR ?? env.BOOMER_BLOCK_CRITICAL_SUBPROCESSOR,
@@ -299,7 +299,7 @@ export async function runBoomerGate({
         domains,
         maxScore: config.maxScore,
         blockBreached: config.blockBreached,
-        blockActiveCritical: config.blockActiveCritical ?? false,
+        blockActiveCritical: config.blockActiveCritical ?? true,
         blockCriticalSubprocessor: config.blockCriticalSubprocessor,
         failOnUnscored: config.failOnUnscored,
       }),
@@ -322,7 +322,7 @@ export async function runBoomerGate({
     return { exitCode: 1, audit: null };
   }
 
-  if (config.blockActiveCritical && payload.policy?.blockActiveCritical !== true) {
+  if (config.blockActiveCritical !== false && payload.policy?.blockActiveCritical !== true) {
     errorLog("boomer-gate: API did not acknowledge the requested active-critical policy.");
     return { exitCode: 1, audit: null };
   }

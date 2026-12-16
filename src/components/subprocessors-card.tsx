@@ -90,7 +90,7 @@ function SubprocessorStatusPill({ data }: { data: PublicSubprocessors | undefine
   if (penalty > 0) {
     return (
       <span className="rounded-full border border-cooked/35 bg-cooked/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-cooked">
-        +{penalty} Security pts
+        {penalty} supplier risk pts
       </span>
     );
   }
@@ -265,8 +265,8 @@ export function SubprocessorsCard({
         <SubprocessorStatusPill data={data} />
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        Hacks on listed sub-processors add a severity-weighted penalty (up to +25 pts) to Security
-        posture. Clean or missing lists never penalize.
+        Supplier risk points are shown separately. A supplier incident alone adds no direct
+        incident points to the v10 score.
       </p>
 
       {isError || !data ? (

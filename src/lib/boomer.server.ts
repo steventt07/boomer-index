@@ -13,7 +13,7 @@ import {
   rankBrandLogos,
   type BrandLogoCandidate,
 } from "./logos";
-import { CURRENT_METHOD_VERSION } from "./history";
+import { CURRENT_METHOD_VERSION, BASELINE_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
 import { invalidateServerCaches } from "./server-cache";
 import { extractHibpBreachDate, formatHibpHeadline } from "./daily-hacks";
@@ -613,13 +613,13 @@ export async function runLookup(
     }
 
     const scored = buildScore(mergedResearch, mergedArticles, now, official, title, domain);
-    const result: BoomerResult = {
+    const baseline: BoomerResult = {
       company: { name: title, domain, logo },
       industry,
       ...scored,
       researchedAt: new Date(now).toISOString(),
       cached: false,
-      methodVersion: CURRENT_METHOD_VERSION,
+      methodVersion: BASELINE_METHOD_VERSION,
     };
 
     const { data: existingLookup } = await supabaseAdmin
@@ -647,17 +647,6 @@ export async function runLookup(
     const prevMethodVersion =
       typeof prevResult?.methodVersion === "string" ? prevResult.methodVersion : null;
 
-    if (prevHasRealScore && (result.incomplete || result.score === null)) {
-      console.warn(
-        `[rescore] preserved existing score for domain=${domain} (new lookup was incomplete: security data missing)`,
-      );
-      return {
-        ok: false,
-        code: "incomplete_rescore",
-        message: "Security signals were unavailable during rescore; kept existing score.",
-      };
-    }
-
     // Only fresh lookups record a pair. A missing trial clock never blocks public scoring.
     let recording = false;
     try {
@@ -671,7 +660,7 @@ export async function runLookup(
       console.warn("Scoring trial clock unavailable. Public scoring unaffected.");
     }
     const stored = attachTrial(
-      result,
+      baseline,
       {
         domain,
         now,
@@ -684,20 +673,31 @@ export async function runLookup(
       prevResult,
       recording,
     );
+    if (prevHasRealScore && (stored.incomplete || stored.score === null)) {
+      console.warn(
+        `[rescore] preserved existing score for domain=${domain} (new lookup was incomplete: security data missing)`,
+      );
+      return {
+        ok: false,
+        code: "incomplete_rescore",
+        message: "Security signals were unavailable during rescore; kept existing score.",
+      };
+    }
+
     const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,
       result: stored as never,
-      created_at: result.researchedAt,
+      created_at: stored.researchedAt,
       name: title,
       logo,
-      score: result.score,
-      incomplete: result.incomplete,
-      scored_at: result.researchedAt,
+      score: stored.score,
+      incomplete: stored.incomplete,
+      scored_at: stored.researchedAt,
       ...industryFields,
     });
     if (!savedLookup.error) {
       const restated = Boolean(existingRow && prevMethodVersion !== CURRENT_METHOD_VERSION);
-      recordScoreHistoryInBackground(result, { restated });
+      recordScoreHistoryInBackground(stored, { restated });
       invalidateServerCaches({
         scopes: ["leaderboard", "feed", "fortune500", "cohorts", "supply-chain"],
       });

@@ -1,29 +1,32 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
-export const CURRENT_METHOD_VERSION = "v9-ecosystem-signals";
-
-// Private experiment only. Do not relabel existing v9 history or invalidate its paid cache.
+export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
+export const CURRENT_METHOD_VERSION = "v10-incident-response";
+// Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
   key: SHADOW_METHOD_VERSION,
   effectiveAt: "2026-12-15T00:00:00Z",
   title: "Incident evidence and recovery (private trial)",
-  description:
-    "Direct, dated events decay with a one-year half-life. Critical active incidents have a separate hold. Fix speed uses dated releases. KEV deadlines carry no points.",
+  description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-10T16:30:00Z",
-  title: "v9 ecosystem signals",
+  effectiveAt: "2026-12-16T16:30:00Z",
+  title: "v10 incident response",
   description:
-    "Adds Is Agentic (Vercel/Ora) readiness scoring and Manufact MCP catalog scoring to Agentic readiness, Cloudflare Radar Zero Wire and cve.now threat feeds to Daily Hacks, optional Cloudflare Radar post-quantum TLS and mobile PageSpeed signals to Email & web hygiene, and external cross-check links.",
+    "Confirmed direct incidents are weighted by impact and halve each year. The automatic score floor is retired. Fix speed requires three dated releases. Active critical incidents trigger an independent default hold. Changes at this boundary reflect a new method.",
   impacts: [],
 };
 export function snapshotMethod(
   prev: { score: number | null; methodVersion: string } | null,
   currentScore: number | null,
+  recordedMethod?: string,
 ): { methodVersion: string; restated: boolean } {
+  if (recordedMethod && prev && recordedMethod !== prev.methodVersion) {
+    return { methodVersion: recordedMethod, restated: true };
+  }
   return prev && prev.score === currentScore
     ? { methodVersion: prev.methodVersion, restated: false }
     : { methodVersion: CURRENT_METHOD_VERSION, restated: prev !== null };

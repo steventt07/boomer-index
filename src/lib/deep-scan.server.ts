@@ -1,7 +1,8 @@
 import { streamResponse } from "@lovable.dev/ai-gateway";
 import { findHibpBreachesForDomain } from "./daily-hacks.server";
 import { readDomainFeedHacks } from "./feeds.server";
-import { CURRENT_METHOD_VERSION } from "./history";
+import { attachTrial } from "./scoring-trial.server";
+import { CURRENT_METHOD_VERSION, BASELINE_METHOD_VERSION } from "./history";
 import { industryStorage } from "./industry";
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { extractStockTicker } from "./official-records";
@@ -294,14 +295,28 @@ export async function executeDeepResearchScan(
     domain,
   );
   const nowIso = new Date(now).toISOString();
-  const result: BoomerResult = {
+  const baseline: BoomerResult = {
     company: { name: title, domain, logo },
     industry: industryFields.industry,
     ...scored,
     researchedAt: nowIso,
     cached: false,
-    methodVersion: CURRENT_METHOD_VERSION,
+    methodVersion: BASELINE_METHOD_VERSION,
   };
+  const result = attachTrial(
+    baseline,
+    {
+      domain,
+      now,
+      research: { ...ultraData, breaches: existingBreaches },
+      news: mergedArticles,
+      verified: hibpBreaches,
+      reports: feedHacks,
+      official,
+    },
+    null,
+    false,
+  );
 
   const peerScores = ((peerRes.data ?? []) as Array<{ score: number | null }>)
     .map((r) => r.score)
