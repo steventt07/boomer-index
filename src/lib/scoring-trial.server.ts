@@ -12,7 +12,7 @@ import {
 } from "./incident-watch";
 import { INCIDENT_REVIEWS } from "./incident-reviews.server";
 import { feedOriginLabel, isHackNewerThanLookup, reportRevision } from "./daily-hacks";
-import { SHADOW_METHOD_ANNOTATION } from "./history";
+import { CURRENT_METHOD_VERSION, SHADOW_METHOD_ANNOTATION, SHADOW_METHOD_VERSION } from "./history";
 
 type Comparison = ReturnType<typeof compareMethods>;
 type Observation = Omit<Comparison, "fixes" | "history"> & {
@@ -36,8 +36,26 @@ export function trialIsActive(start: string | null | undefined, now: number) {
   return elapsed >= 0 && elapsed < 30 * DAY;
 }
 
-// This is the only adapter for serialized public lookups. Private comparison data
-// stays in the service-role JSON column. Never include it in the public response.
+// Only publish a score for the exact public lookup it was calculated with. A new
+// lookup after the trial can retain a private comparison from an earlier day.
+function publicPreview(result: BoomerResult, latest?: Comparison): BoomerResult["scorePreview"] {
+  if (
+    !latest ||
+    latest.methodVersion !== SHADOW_METHOD_VERSION ||
+    result.methodVersion !== CURRENT_METHOD_VERSION ||
+    latest.baselineMethod !== result.methodVersion ||
+    latest.domain !== result.company.domain ||
+    latest.at !== result.researchedAt ||
+    !Number.isFinite(Date.parse(latest.at)) ||
+    latest.baseline !== result.score ||
+    (latest.score !== null &&
+      (!Number.isInteger(latest.score) || latest.score < 0 || latest.score > 100))
+  )
+    return undefined;
+  return { methodVersion: SHADOW_METHOD_VERSION, score: latest.score };
+}
+
+// Always reconstruct the preview here. Never serialize the stored comparison or decisions.
 export function presentLookup(
   stored: Stored,
   reports: Report[],
@@ -47,6 +65,7 @@ export function presentLookup(
   const {
     _trial,
     _incidentLedger,
+    scorePreview: savedPreview,
     reportRevisions,
     pendingBreachAlert: oldAlert,
     ...result
@@ -57,6 +76,7 @@ export function presentLookup(
   );
   const domain = result.company?.domain;
   if (!domain) return result;
+  const preview = publicPreview(result, _trial?.latest);
   const events = reconcileIncidents({
     domain,
     now,
@@ -91,6 +111,7 @@ export function presentLookup(
   }
   return {
     ...result,
+    ...(preview ? { scorePreview: preview } : {}),
     incidentWatch: watch,
     ...(pending
       ? {

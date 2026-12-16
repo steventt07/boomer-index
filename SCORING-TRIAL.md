@@ -1,8 +1,10 @@
 # Boomer Index scoring trial
 
-Public scores and the default GitHub Action keep v9. During the 30-day window, each successful fresh lookup computes the private v10 comparison using the same evidence and clock. Reading an older score does not invent a v10 history. There is no automatic promotion after 30 days.
+The main score, rankings, history, badges and default GitHub Action keep v9. During the 30-day window, each successful fresh lookup computes a v10 preview using the same evidence and clock. Reading an older score does not invent a v10 history. There is no automatic promotion after 30 days.
 
 ## What users see
+
+Company reports show the v10 preview beside v9. The score API exposes only the method identifier and score under `result.scorePreview` when the domain, timestamp, baseline method and baseline score match. A null score means there is insufficient evidence. A missing preview means no matching observation is available. The preview cannot change the default decision. A refresh after the trial window removes an outdated preview while retaining private observations for evaluation.
 
 The company report and score API include an incident watch above the index. The watch can say urgent, review, none or unknown. An unverified story, denial, SEC filing of unclear scope or supplier incident alone cannot establish direct impact. Confirmed active critical incidents remain urgent until a reviewed update changes the finding. Data more than seven days old gets a reminder to verify the status. No open alert means no open alert in the checked records.
 
@@ -49,7 +51,7 @@ Example only, using a fictional vendor.
 
 The UTC start time is the existing service-only `feed_state.last_ingest_at` value for `boomer_v10_trial`. Capture runs from that instant up to, but excluding, 30 days later. A missing clock disables capture. The final snapshot remains available after the window closes. Incident updates continue independently.
 
-The service-only lookup JSON contains `_trial.latest`, the reviewed event ledger, the methodology annotation and up to 96 compact observations from the last 31 days per domain. Retention is applied on fresh writes. This is a rolling evaluation, not an immutable audit log. Capture a private export before data ages out. Public result adapters omit the comparison and raw revision keys. Do not serve these exports from the public directory.
+The service-only lookup JSON contains `_trial.latest`, the reviewed event ledger, the methodology annotation and up to 96 compact observations from the last 31 days per domain. Retention is applied on fresh writes. Capture a private export before data ages out. Public result adapters omit the stored comparison, trial decisions and raw revision keys. Do not serve these exports from the public directory.
 
 Run the following read-only query in the existing private database console and export its rows as a JSON array.
 

@@ -55,8 +55,7 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     path: "/api/public/v1/score",
     tag: "DB-only",
     format: "json",
-    summary:
-      "Read cached 0–100 scorecard, 6-pillar metrics, evidence confidence & primary-source citations.",
+    summary: "Read the cached v9 score, optional v10 preview, six metrics and cited evidence.",
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
   },
   {
@@ -223,7 +222,7 @@ const METHODOLOGY_ROWS = [
 export const Route = createFileRoute("/docs")({
   staticData: { sitemap: true },
   head: () => {
-    const title = "Public API, MCP Server & v9 Methodology Docs — Boomer Index";
+    const title = "Public API, v9 scoring and v10 preview — Boomer Index";
     const description =
       "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v9-ecosystem-signals scoring specification.";
     const canonical = "https://boomerindex.com/docs";
@@ -276,7 +275,7 @@ function buildDocsSnippets(
 ): Record<SnippetLang, string> {
   return {
     curl: `# 1. Cached company scorecard + evidence confidence (DB-only, zero auth)
-curl -fsS "${origin}/api/public/v1/score?domain=${domain}" | jq '{score: .result.score, evidence}'
+curl -fsS "${origin}/api/public/v1/score?domain=${domain}" | jq '{score: .result.score, preview: .result.scorePreview, evidence}'
 
 # 2. Free live multi-registry public signals check (DoH DNS + security.txt + Is Agentic + MCP + OpenAPI)
 curl -fsS "${origin}/api/public/v1/signals?domain=${domain}" | jq '{paidCreditsUsed, liveSourcesChecked, agentic: .agentic.metric.score}'
@@ -800,6 +799,34 @@ function MethodologySpecSection() {
               </a>
             </div>
           </div>
+
+          <section
+            id="v10-preview"
+            aria-labelledby="preview-heading"
+            className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
+          >
+            <h3 id="preview-heading" className="font-display text-lg font-bold text-foreground">
+              v10 preview
+            </h3>
+            <p>
+              Open a company report to compare two scores from the same research. Both use a 0–100
+              scale and the same six base weights. Rankings, badges, history and automated checks
+              still use v9.
+            </p>
+            <p>
+              V9 can raise a score to at least 81 after a reported incident. V10 removes that
+              minimum. Confirmed direct incidents add 10, 30 or 55 security points depending on
+              impact. The contribution halves every year and expires after 1,825 days. V10 also
+              requires three dated fixes to score remediation. Unresolved reports stay visible for
+              review, and an urgent alert applies at any score.
+            </p>
+            <p>
+              The score API keeps <code>result.score</code> on v9. The optional{" "}
+              <code>result.scorePreview</code> contains <code>methodVersion</code> and{" "}
+              <code>score</code>. A null score means there was too little evidence. The field is
+              absent when no comparison matches the current research.
+            </p>
+          </section>
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">

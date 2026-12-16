@@ -354,6 +354,12 @@ function HomeFrontpageHeader({
           <a href="#methodology" className="text-foreground transition hover:text-ember">
             {PUBLIC_SOURCE_COUNT} verified public sources · 0 questionnaires
           </a>
+          <a
+            href="/docs#v10-preview"
+            className="font-semibold text-foreground underline decoration-ember underline-offset-4 hover:text-ember"
+          >
+            v10 preview
+          </a>
         </div>
       </header>
 
@@ -1673,6 +1679,13 @@ function HowWeScore() {
         </div>
 
         <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
+        <p>
+          Rankings and automated checks use v9. Company reports also show a{" "}
+          <a href="/docs#v10-preview" className="font-medium text-foreground underline">
+            v10 preview
+          </a>{" "}
+          when both methods evaluated the same evidence. Differences reflect the scoring rules.
+        </p>
         <p>
           The scale:{" "}
           {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.

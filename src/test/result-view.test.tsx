@@ -102,6 +102,31 @@ const baseResult: BoomerResult = {
 };
 
 describe("ResultView", () => {
+  it("shows same-evidence differences without implying a change over time", () => {
+    const show = (score: number | null) => (
+      <ResultView
+        r={{ ...baseResult, scorePreview: { methodVersion: "v10-incident-response", score } }}
+        onSelect={vi.fn()}
+        loading={false}
+      />
+    );
+    const { rerender } = render(show(0));
+    const comparison = screen.getByRole("region", { name: "Scoring method comparison" });
+    expect(comparison.textContent).toContain("26 points lower");
+    expect(screen.getByRole("link", { name: "How v10 works" }).getAttribute("href")).toBe(
+      "/docs#v10-preview",
+    );
+    rerender(show(27));
+    expect(comparison.textContent).toContain("1 point higher");
+    rerender(show(26));
+    expect(comparison.textContent).toContain("same score");
+    rerender(show(null));
+    expect(comparison.textContent).toContain("No data");
+    expect(comparison.textContent).toContain("too little evidence");
+    rerender(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
+    expect(screen.queryByText("v10 preview")).toBeNull();
+  });
+
   it("renders 5-metric overview links, v4 badge, signal tags, collapsible signal lists, and toolbar callbacks", () => {
     const onSelect = vi.fn();
     const onClear = vi.fn();

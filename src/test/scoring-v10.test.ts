@@ -109,8 +109,35 @@ describe("paired scoring", () => {
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
     expect(out.score).toBe(86);
+    expect(out.scorePreview).toEqual({ methodVersion: SHADOW_METHOD_VERSION, score: 19 });
+    expect(evaluateTrustPolicy(out, null, parseTrustPolicyParams({})).pass).toBe(false);
     expect(out.autoCookedReason).not.toContain("Confirmed");
-    expect(JSON.stringify(out)).not.toMatch(/_trial|reportRevisions|withoutFloor|newBlock/);
+    expect(JSON.stringify(out)).not.toMatch(
+      /_trial|_incidentLedger|reportRevisions|withoutFloor|newBlock|oldBlock|observations|baselineMethod/,
+    );
+  });
+  it("only exposes a valid score paired to this exact result, including zero and null", () => {
+    const { current } = fixture();
+    const saved = attachTrial(current, { domain, now, research: r, official }, null);
+    const trial = saved._trial!;
+    const preview = (patch: Partial<typeof trial.latest>) =>
+      presentLookup(
+        {
+          ...saved,
+          scorePreview: { methodVersion: "untrusted", score: 21 },
+          _trial: { ...trial, latest: { ...trial.latest, ...patch } },
+        },
+        [],
+        now,
+      ).scorePreview;
+    expect(preview({ score: 0 })).toEqual({ methodVersion: SHADOW_METHOD_VERSION, score: 0 });
+    expect(preview({ score: null })).toEqual({ methodVersion: SHADOW_METHOD_VERSION, score: null });
+    expect(preview({ domain: "other.example" })).toBeUndefined();
+    expect(preview({ at: new Date(now - DAY).toISOString() })).toBeUndefined();
+    expect(preview({ baselineMethod: "prior" })).toBeUndefined();
+    expect(preview({ baseline: 101 })).toBeUndefined();
+    for (const score of [-1, 1.5, 101, NaN]) expect(preview({ score })).toBeUndefined();
+    expect(presentLookup(current, [], now)).not.toHaveProperty("scorePreview");
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
     expect(compare([notice])).toMatchObject({ score: 41, alert: "urgent", newBlock: true });
@@ -334,6 +361,7 @@ it("stops recording after 30 days, keeps the final comparison, and continues pub
   expect(final._trial).toEqual(initial._trial);
   expect(final._trial?.observations).toHaveLength(1);
   const projected = presentLookup(final, [], later);
+  expect(projected).not.toHaveProperty("scorePreview");
   expect(projected.incidentWatch?.level).toBe("urgent");
   expect(projected).not.toHaveProperty("_incidentLedger");
   expect(projected).not.toHaveProperty("_trial");
