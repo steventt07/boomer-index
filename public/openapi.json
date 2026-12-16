@@ -3,7 +3,7 @@
   "info": {
     "title": "Boomer Index Public Read API",
     "version": "1.0.0",
-    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v10.1-documented-controls scorecards, deterministic evidence confidence & primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research."
+    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v10.1-review-pending scorecards, deterministic evidence confidence, reviewPending/reviewPendingReasons & thinEvidence flags, primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research."
   },
   "servers": [{ "url": "https://boomerindex.com", "description": "Production" }],
   "paths": {
@@ -92,12 +92,14 @@
     },
     "/api/public/v1/score": {
       "get": {
-        "summary": "Read cached company scorecard, 6-pillar evidence citations, and confidence provenance",
+        "summary": "Read cached company scorecard, 6-pillar evidence citations, reviewPending/thinEvidence flags, and confidence provenance",
         "parameters": [
           { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
         ],
         "responses": {
-          "200": { "description": "Cached scorecard JSON" },
+          "200": {
+            "description": "Cached scorecard JSON with reviewPending, reviewPendingReasons, and thinEvidence"
+          },
           "400": { "description": "Invalid domain" },
           "404": { "description": "Domain not scored yet" }
         }

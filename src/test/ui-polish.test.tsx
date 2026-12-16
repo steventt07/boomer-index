@@ -233,6 +233,23 @@ describe("mobile ergonomics", () => {
     expect(screen.getByText(/Dec 8, 2026 · 25/)).toBeInTheDocument();
   });
 
+  it("renders separate line segments and Method changed markers for restated points", () => {
+    const chart = historyChart(
+      [
+        { date: "2026-12-13", score: 82, methodVersion: "v9-ecosystem-signals", restated: false },
+        { date: "2026-12-14", score: 80, methodVersion: "v9-ecosystem-signals", restated: false },
+        { date: "2026-12-15", score: 22, methodVersion: "v10-incident-response", restated: false },
+        { date: "2026-12-16", score: 20, methodVersion: "v10-incident-response", restated: false },
+      ],
+      [],
+    )!;
+    const { container } = render(
+      <HistoryLineChart chart={chart} ariaLabel="Restated score history chart" />,
+    );
+    expect(screen.getByText("Method changed")).toBeInTheDocument();
+    expect(container.querySelectorAll('path[fill="none"]')).toHaveLength(2);
+  });
+
   it("shows native Share via device action in ShareModal only when navigator.share is available", async () => {
     const sampleResult: BoomerResult = {
       company: { name: "Acme Cloud", domain: "acme.test", logo: null },
@@ -243,7 +260,38 @@ describe("mobile ergonomics", () => {
       researchedAt: "2026-12-08T12:00:00Z",
       cached: true,
       missingMetrics: [],
-      metrics: [],
+      metrics: [
+        {
+          key: "security",
+          name: "Security posture",
+          baseWeight: 40,
+          usedWeight: 40,
+          score: 18,
+          noData: false,
+          explanation: "Clean.",
+          signals: [],
+        },
+        {
+          key: "hygiene",
+          name: "Email & web hygiene",
+          baseWeight: 15,
+          usedWeight: 15,
+          score: 10,
+          noData: false,
+          explanation: "Clean.",
+          signals: [],
+        },
+        {
+          key: "agentic",
+          name: "Agentic readiness",
+          baseWeight: 10,
+          usedWeight: 10,
+          score: 30,
+          noData: false,
+          explanation: "OpenAPI.",
+          signals: [],
+        },
+      ],
     };
     const originalShare = navigator.share;
 

@@ -76,13 +76,18 @@ export function presentLookup(
   );
   const domain = result.company?.domain;
   if (!domain) return result;
+  const isStoredV10 =
+    result.methodVersion === CURRENT_METHOD_VERSION ||
+    result.methodVersion === SHADOW_METHOD_VERSION ||
+    result.methodVersion === "v10.1-documented-controls";
   const migrated =
-    result.methodVersion !== CURRENT_METHOD_VERSION &&
-    result.methodVersion !== SHADOW_METHOD_VERSION &&
-    Array.isArray(result.metrics)
-      ? fromBaseline(result, _trial?.latest)
-      : result;
-  const published = withReviewedControls(migrated, now);
+    !isStoredV10 && Array.isArray(result.metrics) ? fromBaseline(result, _trial?.latest) : result;
+  const published = withReviewedControls(
+    migrated,
+    now,
+    false,
+    result.methodVersion !== SHADOW_METHOD_VERSION,
+  );
   const events = reconcileIncidents({
     domain,
     now,

@@ -1,5 +1,6 @@
 // Pure public-metrics provenance, confidence assessment, and canonical source catalog.
 // Browser-safe: no network, no filesystem, no server secrets.
+import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
 import { signalSourceTag } from "./signal-tags";
 
@@ -18,10 +19,15 @@ export type EvidenceAssessment = {
   incidentEvidence?: { reviewedDirect: number; catalogDirect: number; unconfirmed: number };
   independentSourceCount: number;
   officialSources: string[];
+  reviewPending: boolean;
+  reviewPendingReasons: string[];
+  thinEvidence: boolean;
 };
 
 export function assessEvidence(r: BoomerResult): EvidenceAssessment {
   const base = evidenceSummary(r);
+  const reviewPending = assessReviewPending(r);
+  const thinEvidence = assessThinEvidence(r);
   let officialSignalCount = 0;
 
   for (const m of r.metrics) {
@@ -91,6 +97,9 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
         }
       : {}),
     officialSources: base.officialSources,
+    reviewPending: reviewPending.pending,
+    reviewPendingReasons: reviewPending.reasons,
+    thinEvidence: thinEvidence.thin,
   };
 }
 

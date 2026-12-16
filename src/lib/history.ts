@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.1-documented-controls";
+export const CURRENT_METHOD_VERSION = "v10.1-review-pending";
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
@@ -11,17 +11,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// This release can evaluate cached v10 metrics without another paid lookup.
+// Scoring formulas changed in v10.1-review-pending; earlier v10 lookups must rescore.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
-  return saved === target || (target === CURRENT_METHOD_VERSION && saved === SHADOW_METHOD_VERSION);
+  return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-16T17:00:00Z",
-  title: "v10.1 documented controls",
+  effectiveAt: "2026-12-16T17:15:00Z",
+  title: "v10.1 review pending",
   description:
-    "A matched Form 10-K describing implemented controls can support a limited-evidence score. The filing earns no disclosure, certification or trust-center credit. Unrelated citations have been excluded. The original paired trial remains unchanged.",
+    "Adds reviewed incidents, counts overdue/undated CISA KEVs inside Vulnerabilities fixed, flags incident review pending and thin evidence. Weights unchanged.",
   impacts: [],
 };
 export function snapshotMethod(
@@ -110,6 +110,43 @@ export function historyRowFromResult(
   };
 }
 
+export function deriveRestatedPoints(points: readonly HistoryPoint[]): HistoryPoint[] {
+  const sorted = [...points]
+    .map((point) => ({ ...point }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  let prevMethod: string | null = null;
+  return sorted.map((point) => {
+    const version = point.methodVersion ?? "";
+    const shifted = prevMethod !== null && Boolean(version) && version !== prevMethod;
+    if (version) prevMethod = version;
+    return shifted && !point.restated ? { ...point, restated: true } : point;
+  });
+}
+
+export function deriveRestatedRows<
+  T extends { domain: string; snapshot_date: string; method_version: string; restated: boolean },
+>(rows: readonly T[]): T[] {
+  const indexed = rows.map((row, index) => ({ row, index }));
+  indexed.sort(
+    (a, b) =>
+      a.row.domain.localeCompare(b.row.domain) ||
+      a.row.snapshot_date.localeCompare(b.row.snapshot_date) ||
+      a.index - b.index,
+  );
+  const prevMethodByDomain = new Map<string, string>();
+  const out = [...rows];
+  for (const { row, index } of indexed) {
+    const prevMethod = prevMethodByDomain.get(row.domain);
+    const version = row.method_version ?? "";
+    const shifted = prevMethod !== undefined && Boolean(version) && version !== prevMethod;
+    if (version) prevMethodByDomain.set(row.domain, version);
+    if (shifted && !row.restated) {
+      out[index] = { ...row, restated: true };
+    }
+  }
+  return out;
+}
+
 function scoredPoints(points: HistoryPoint[]): ScoredPoint[] {
   return points
     .filter((point): point is ScoredPoint => point.score !== null)
@@ -164,19 +201,25 @@ export function methodShift(
 }
 
 export function compositeSeries(
-  rows: Array<{ date: string; score: number | null }>,
-): Array<{ date: string; average: number; n: number }> {
-  const totals = new Map<string, { sum: number; n: number }>();
+  rows: Array<{ date: string; score: number | null; restated?: boolean }>,
+): Array<{ date: string; average: number; n: number; restated?: boolean }> {
+  const totals = new Map<string, { sum: number; n: number; restated: boolean }>();
   for (const row of rows) {
     if (row.score === null) continue;
-    const total = totals.get(row.date) ?? { sum: 0, n: 0 };
+    const total = totals.get(row.date) ?? { sum: 0, n: 0, restated: false };
     total.sum += row.score;
     total.n += 1;
+    total.restated ||= Boolean(row.restated);
     totals.set(row.date, total);
   }
   return [...totals]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, { sum, n }]) => ({ date, average: Math.round((sum / n) * 10) / 10, n }));
+    .map(([date, { sum, n, restated }]) => ({
+      date,
+      average: Math.round((sum / n) * 10) / 10,
+      n,
+      ...(restated ? { restated: true } : {}),
+    }));
 }
 
 export function biggestMovers(

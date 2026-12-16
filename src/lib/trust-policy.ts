@@ -1,5 +1,6 @@
 import { cookedLevel } from "./levels";
 import { assessEvidence, type EvidenceAssessment } from "./public-metrics";
+import { assessReviewPending, assessThinEvidence, REVIEW_PENDING_BADGE } from "./review-pending";
 import type { BoomerResult } from "./scoring";
 import type { PublicSubprocessors } from "./subprocessors.server";
 
@@ -54,6 +55,9 @@ export type TrustPolicyEvaluation = {
   verdict: string | null;
   breached: boolean;
   incidentLevel?: "urgent" | "review" | "none" | "unknown";
+  reviewPending?: boolean;
+  reviewPendingReasons?: string[];
+  thinEvidence?: boolean;
   methodVersion: string | null;
   researchedAt: string;
   policy: TrustPolicyOptions;
@@ -131,7 +135,13 @@ export function evaluateTrustPolicy(
   );
   const scored =
     !result.incomplete && typeof result.score === "number" && Number.isFinite(result.score);
-  const verdict = scored ? cookedLevel(result.score!).name : null;
+  const reviewPending = scored ? assessReviewPending(result) : { pending: false, reasons: [] };
+  const thinEvidence = assessThinEvidence(result);
+  const verdict = scored
+    ? reviewPending.pending
+      ? REVIEW_PENDING_BADGE
+      : cookedLevel(result.score!).name
+    : null;
   const breachedSubprocessors = (subprocessors?.vendors ?? [])
     .filter((v) => (v.hackPoints ?? 0) > 0 || v.recentBreach)
     .map((v) => ({
@@ -182,6 +192,9 @@ export function evaluateTrustPolicy(
     verdict,
     breached,
     incidentLevel: result.incidentWatch?.level ?? "unknown",
+    reviewPending: reviewPending.pending,
+    reviewPendingReasons: reviewPending.reasons,
+    thinEvidence: thinEvidence.thin,
     methodVersion: result.methodVersion ?? null,
     researchedAt: result.researchedAt,
     policy,

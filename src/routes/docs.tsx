@@ -193,7 +193,7 @@ const METHODOLOGY_ROWS = [
     sources:
       "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
     rules:
-      "At least three distinct dated releases are required. Verified open share and median fix delay determine the score. Exploitation reports are review signals only.",
+      "Uses verified open share and median fix lag once 3+ dated releases exist (blending with 25 + kevPenalty when >50% unknown). Overdue or undated KEVs with <3 dated fixes score clamp(25 + kevPenalty).",
   },
   {
     pillar: "Time to deployment",
@@ -224,7 +224,7 @@ export const Route = createFileRoute("/docs")({
   head: () => {
     const title = "Public API, MCP Server and v10.1 scoring — Boomer Index";
     const description =
-      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v10.1-documented-controls scoring specification.";
+      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v10.1-review-pending scoring specification.";
     const canonical = "https://boomerindex.com/docs";
     const imageUrl = "https://boomerindex.com/og-broadsheet.png";
     const imageAlt = "Boomer Index — Public API & Scoring Methodology";
@@ -806,13 +806,20 @@ function MethodologySpecSection() {
             className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
           >
             <h3 id="v10-heading" className="font-display text-lg font-bold text-foreground">
-              v10.1 documented controls
+              v10.1 review pending
             </h3>
             <p>
               Company reports, rankings and default automated checks use v10.1. The v9 automatic
               incident minimum has been retired. Confirmed direct incidents add 10, 30 or 55
               security points depending on impact. Each contribution halves every 365 days and
               expires after 1,825 days. A report under review remains visible in the incident watch.
+            </p>
+            <p>
+              <strong>Review pending &amp; thin evidence.</strong> Scorecards with unreviewed recent
+              SEC 8-K Item 1.05 filings (5y), direct breach reports (3y), or 3+ overdue/undated CISA
+              KEVs replace the cooked verdict with <code>Incident review pending</code> (
+              <code>reviewPending</code>, <code>reviewPendingReasons</code>). Scorecards with fewer
+              than 3 scored pillars carry <code>thinEvidence: true</code>.
             </p>
             <p>
               <strong>Limited evidence.</strong> A reviewed Form 10-K can establish eligibility when

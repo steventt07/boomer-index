@@ -2,14 +2,17 @@
 import {
   combine,
   fixSpeedPenalty,
+  kevVulnerabilityPenalty,
   scoreHygiene,
   scoreSecurity,
   type BoomerResult,
   type OfficialRecords,
   type Research,
+  type Signal,
 } from "./scoring";
 import {
   DAY,
+  dayOf,
   directlyConfirmed,
   validDay,
   safePublicUrl,
@@ -44,20 +47,39 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
     releases: string[];
     open: string[];
     kev: boolean;
+    kevOverdue: boolean;
     sources: string[];
   };
+  const today = dayOf(now);
   const sample = new Map<string, Evidence>();
   function item(id: string | undefined | null) {
     if (!id || !/^CVE-\d{4}-\d+$/i.test(id)) return;
     const key = id.toUpperCase();
     if (!sample.has(key))
-      sample.set(key, { published: [], releases: [], open: [], kev: false, sources: [] });
+      sample.set(key, {
+        published: [],
+        releases: [],
+        open: [],
+        kev: false,
+        kevOverdue: false,
+        sources: [],
+      });
     return sample.get(key)!;
   }
   for (const c of official.kev?.cves ?? []) {
     if (!validDay(c.dateAdded, now)) continue;
     const row = item(c.id);
-    if (row) row.kev = true;
+    if (row) {
+      row.kev = true;
+      if (
+        typeof c.dueDate === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(c.dueDate) &&
+        Number.isFinite(Date.parse(c.dueDate)) &&
+        c.dueDate < today
+      ) {
+        row.kevOverdue = true;
+      }
+    }
   }
   for (const v of r.vulnerabilities ?? []) {
     if (!v?.source || !safePublicUrl(v.source)) continue;
@@ -98,6 +120,7 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
       release,
       open,
       kev: e.kev,
+      kevOverdue: e.kevOverdue,
       sources: unique(e.sources),
       verifiedOpen,
       lag: published && release && !conflict ? days(published, release) : null,
@@ -106,23 +129,66 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
   const lags = details.flatMap((d) => (d.lag === null ? [] : [d.lag])).sort((a, b) => a - b);
   const openCount = details.filter((d) => d.verifiedOpen).length;
   const unknown = details.length - openCount - lags.length;
+  const unknownPct = details.length ? Math.round((100 * unknown) / details.length) : null;
   const p50 = median(lags);
   const p90 = lags[Math.ceil(lags.length * 0.9) - 1] ?? null;
   const share = openCount / (openCount + lags.length || 1);
-  const score =
-    lags.length >= 3 && p50 !== null
-      ? Math.round(100 * share + (1 - share) * fixSpeedPenalty(p50))
-      : null;
+
+  const kevDated = details.filter((d) => d.kev && d.lag !== null).length;
+  const kevUndatedRows = details.filter((d) => d.kev && d.lag === null).length;
+  const kevTotal = Math.max(details.filter((d) => d.kev).length, official.kev?.total ?? 0);
+  const kevReview = Math.max(kevUndatedRows, Math.max(0, (official.kev?.total ?? 0) - kevDated));
+  const rowOverdueTotal = details.filter((d) => d.kev && d.kevOverdue).length;
+  const kevOverdue = Math.max(rowOverdueTotal, official.kev?.overdue ?? 0);
+  const rowOverdueUndated = details.filter((d) => d.kev && d.kevOverdue && d.lag === null).length;
+  const kevOverdueUndated =
+    rowOverdueTotal >= (official.kev?.overdue ?? 0)
+      ? rowOverdueUndated
+      : Math.min(kevReview, Math.max(0, (official.kev?.overdue ?? 0) - kevDated));
+
+  const effectiveKev = official.kev
+    ? {
+        ...official.kev,
+        overdue: Math.max(official.kev.overdue ?? 0, rowOverdueTotal),
+      }
+    : null;
+  const kevPenalty = kevVulnerabilityPenalty(effectiveKev);
+  const clampScore = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
+  const kevScore = clampScore(25 + kevPenalty);
+
+  let score: number | null = null;
+  let mode: "lag" | "blended" | "kev-only" | "no-data" = "no-data";
+  if (lags.length >= 3 && p50 !== null) {
+    const lagScore = Math.round(100 * share + (1 - share) * fixSpeedPenalty(p50));
+    if (unknownPct !== null && unknownPct > 50) {
+      const known = lags.length / details.length;
+      score = clampScore(known * lagScore + (1 - known) * kevScore);
+      mode = "blended";
+    } else {
+      score = lagScore;
+      mode = "lag";
+    }
+  } else if (kevOverdue > 0 || kevReview > 0) {
+    score = kevScore;
+    mode = "kev-only";
+  }
+
   return {
     score,
+    mode,
     sample: details.length,
     dated: lags.length,
     open: openCount,
     unknown,
-    unknownPct: details.length ? Math.round((100 * unknown) / details.length) : null,
+    unknownPct,
     p50,
     p90,
-    kevReview: details.filter((d) => d.kev && d.lag === null).length,
+    kevTotal,
+    kevDated,
+    kevOverdue,
+    kevOverdueUndated,
+    kevReview,
+    kevPenalty,
     details,
   };
 }
@@ -331,12 +397,49 @@ export function publicV10(
       };
     }
     if (m.key === "vulnerabilities") {
+      const KEV_CATALOG_URL = "https://www.cisa.gov/known-exploited-vulnerabilities-catalog";
+      const fixes = pair?.fixes;
+      const existingSignals = m.signals ?? [];
+      const existingTexts = new Set(existingSignals.map((s) => s.text));
+      const extraSignals: Signal[] = [];
+      if (fixes?.mode === "blended") {
+        const text = `Only ${fixes.dated} of ${fixes.sample} recent CVEs have a dated fix; the rest are scored from KEV exposure`;
+        if (!existingTexts.has(text)) {
+          extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
+        }
+      }
+      const overdueUndated = fixes?.kevOverdueUndated ?? 0;
+      const overdueTotal = fixes?.kevOverdue ?? 0;
+      const undatedTotal = fixes?.kevReview ?? 0;
+      const datedKev = fixes?.kevDated ?? 0;
+      if (overdueUndated > 0) {
+        const text = `CISA KEV: ${overdueUndated} ${overdueUndated === 1 ? "CVE" : "CVEs"} past due date, ${datedKev} with a dated fix`;
+        if (!existingTexts.has(text)) {
+          extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
+        }
+      } else if (overdueTotal > 0) {
+        const text = `CISA KEV: ${overdueTotal} ${overdueTotal === 1 ? "CVE" : "CVEs"} past due date, ${datedKev} with a dated fix`;
+        if (!existingTexts.has(text)) {
+          extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
+        }
+      } else if (undatedTotal > 0) {
+        const text = `CISA KEV: ${undatedTotal} ${undatedTotal === 1 ? "CVE" : "CVEs"} with no dated fix, ${datedKev} with a dated fix`;
+        if (!existingTexts.has(text)) {
+          extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
+        }
+      }
+      const explanation =
+        value === null
+          ? "At least three dated fixes are required to measure remediation."
+          : fixes?.mode === "kev-only"
+            ? "Fewer than 3 dated fixes; scored from CISA KEV exposure"
+            : fixes?.mode === "blended"
+              ? "Verified open issues, dated fix lag, and CISA KEV exposure determine this score."
+              : "Verified open issues and median time to a dated fix determine this score.";
       return {
         ...updated,
-        explanation:
-          value === null
-            ? "At least three dated fixes are required to measure remediation."
-            : "Verified open issues and median time to a dated fix determine this score.",
+        signals: [...extraSignals, ...existingSignals],
+        explanation,
       };
     }
     return breakdown ? { ...updated, breakdown } : updated;

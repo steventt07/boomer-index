@@ -1,8 +1,13 @@
 import { GitCompareArrows, Share2, X } from "lucide-react";
 import { LevelArtwork } from "@/components/level-artwork";
-import { cookedLevel } from "@/lib/levels";
 import { CompanyLogo } from "@/components/company-logo";
-import { heat } from "@/lib/levels";
+import { cookedLevel, heat } from "@/lib/levels";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  REVIEW_PENDING_BADGE,
+  THIN_EVIDENCE_TAG,
+} from "@/lib/review-pending";
 import type { BoomerResult, MetricKey } from "@/lib/scoring";
 
 const MINI_LABELS: Record<MetricKey, string> = {
@@ -29,6 +34,8 @@ export function StickyReportBar({
 }) {
   if (!visible) return null;
   const scored = !result.incomplete && result.score !== null;
+  const reviewPending = assessReviewPending(result);
+  const thinEvidence = assessThinEvidence(result);
 
   return (
     <div
@@ -44,17 +51,29 @@ export function StickyReportBar({
           </span>
           {scored ? (
             <>
-              <LevelArtwork
-                level={cookedLevel(result.score!)}
-                size="xs"
-                className="[&_img]:size-6"
-              />
+              {!reviewPending.pending && (
+                <LevelArtwork
+                  level={cookedLevel(result.score!)}
+                  size="xs"
+                  className="[&_img]:size-6"
+                />
+              )}
               <span
                 className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
                 style={{ color: heat(result.score!) }}
               >
                 {result.score}
               </span>
+              {reviewPending.pending && (
+                <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-warning-foreground">
+                  {REVIEW_PENDING_BADGE}
+                </span>
+              )}
+              {thinEvidence.thin && (
+                <span className="hidden shrink-0 rounded-full border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-flex">
+                  {THIN_EVIDENCE_TAG}
+                </span>
+              )}
               {(result.autoCookedReason ||
                 result.pendingBreachAlert ||
                 result.incidentWatch?.level === "urgent") && (

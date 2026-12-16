@@ -39,6 +39,15 @@ import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { cookedLevel, heat, type CookedLevel } from "@/lib/levels";
 import { assessEvidence } from "@/lib/public-metrics";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  REVIEW_PENDING_BADGE,
+  REVIEW_PENDING_LINE,
+  THIN_EVIDENCE_TAG,
+  type ReviewPendingAssessment,
+  type ThinEvidenceAssessment,
+} from "@/lib/review-pending";
 import { type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
 import { signalSourceTag } from "@/lib/signal-tags";
 import { hostLabel } from "@/lib/url-host";
@@ -197,43 +206,119 @@ function ResultHeaderActions({
 function ResultHeroScore({
   r,
   level,
+  reviewPending,
+  thinEvidence,
   loading,
   onRefreshStale,
 }: {
   r: BoomerResult;
   level: CookedLevel | null;
+  reviewPending: ReviewPendingAssessment;
+  thinEvidence: ThinEvidenceAssessment;
   loading: boolean;
   onRefreshStale?: ((domain: string) => void) | undefined;
 }) {
   return (
     <div className="mt-5 text-center sm:mt-8">
       {!level || r.score === null ? (
-        <p className="mx-auto max-w-md font-display text-2xl font-bold tracking-[-0.015em]">
-          Incomplete — not enough public security data to score
-        </p>
+        <>
+          <p className="mx-auto max-w-md font-display text-2xl font-bold tracking-[-0.015em]">
+            Incomplete — not enough public security data to score
+          </p>
+          {thinEvidence.thin && thinEvidence.message && (
+            <aside
+              aria-label="Thin evidence"
+              className="mx-auto mt-3 max-w-xl rounded-xl border border-warning/35 bg-warning/8 px-4 py-3 text-left text-xs text-foreground"
+            >
+              <strong className="font-semibold">{THIN_EVIDENCE_TAG}:</strong> {thinEvidence.message}
+            </aside>
+          )}
+        </>
       ) : (
         <>
           <div className="mx-auto inline-flex flex-col items-center gap-2 sm:flex-row sm:items-center sm:gap-6">
-            <LevelArtwork level={level} size="lg" eager />
-            <div className="text-center sm:text-left">
+            {!reviewPending.pending && <LevelArtwork level={level} size="lg" eager />}
+            <div className={reviewPending.pending ? "text-center" : "text-center sm:text-left"}>
               <div
                 className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums sm:text-[7.5rem]"
                 style={{ color: heat(r.score) }}
               >
                 {r.score}
               </div>
-              <div
-                className="paper-stamp mt-2.5 inline-block rounded-full px-4 py-1.5 font-mono text-sm font-bold"
-                style={{
-                  color: heat(r.score),
-                  backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
-                }}
-              >
-                <LevelLabel level={level} />
-              </div>
+              {reviewPending.pending ? (
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                  <Badge
+                    variant="warning-light"
+                    size="sm"
+                    radius="full"
+                    className="paper-stamp gap-1.5 px-3.5 py-1 font-mono text-sm font-bold"
+                  >
+                    <ShieldAlert className="size-3.5" aria-hidden="true" />
+                    {REVIEW_PENDING_BADGE}
+                  </Badge>
+                </div>
+              ) : (
+                <div
+                  className="paper-stamp mt-2.5 inline-block rounded-full px-4 py-1.5 font-mono text-sm font-bold"
+                  style={{
+                    color: heat(r.score),
+                    backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
+                  }}
+                >
+                  <LevelLabel level={level} />
+                </div>
+              )}
             </div>
           </div>
-          <p className="mt-2.5 font-sans text-sm text-muted-foreground">{level.blurb}</p>
+          <p className="mt-2.5 font-sans text-sm text-muted-foreground">
+            {reviewPending.pending ? REVIEW_PENDING_LINE : level.blurb}
+          </p>
+          {thinEvidence.thin && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <Badge variant="warning-outline" size="xs" radius="full" className="font-mono">
+                {THIN_EVIDENCE_TAG}
+              </Badge>
+            </div>
+          )}
+          {reviewPending.pending && reviewPending.details.length > 0 && (
+            <aside
+              aria-label={REVIEW_PENDING_BADGE}
+              className="paper-clipping mx-auto mt-3 max-w-xl rounded-xl p-4 text-left text-xs"
+            >
+              <strong className="font-semibold text-foreground">{REVIEW_PENDING_BADGE}</strong>
+              <ul className="mt-1.5 space-y-1.5 text-muted-foreground">
+                {reviewPending.details.map((detail) => (
+                  <li key={`${detail.kind}:${detail.text}`} className="space-y-0.5">
+                    <span className="font-medium text-foreground">{detail.text}</span>
+                    {detail.sources.length > 0 && (
+                      <span className="ml-2 inline-flex flex-wrap gap-x-2">
+                        {detail.sources.map((url, idx) => (
+                          <a
+                            key={url}
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-0.5 font-mono text-[11px] underline underline-offset-2 hover:text-foreground"
+                          >
+                            {detail.sources.length === 1 ? "Source" : `Source ${idx + 1}`}
+                            <ExternalLink className="size-2.5" aria-hidden="true" />
+                          </a>
+                        ))}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
+          {thinEvidence.thin && thinEvidence.message && (
+            <aside
+              aria-label={THIN_EVIDENCE_TAG}
+              className="mx-auto mt-3 max-w-xl rounded-xl border border-warning/35 bg-warning/8 px-4 py-3 text-left text-xs text-foreground"
+            >
+              {thinEvidence.message}
+            </aside>
+          )}
           {r.autoCookedReason && (
             <Alert
               variant="destructive"
@@ -613,6 +698,8 @@ export function ResultView({
   const missingOthers = r.metrics.filter((m) => m.key !== "security" && m.noData);
   const allOthersMissing = missingOthers.length === 4;
   const evidence = assessEvidence(r);
+  const reviewPending = assessReviewPending(r);
+  const thinEvidence = assessThinEvidence(r);
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
   const methodShort = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
@@ -715,14 +802,21 @@ export function ResultView({
             </p>
           </aside>
         )}
-        <ResultHeroScore r={r} level={level} loading={loading} onRefreshStale={onRefreshStale} />
+        <ResultHeroScore
+          r={r}
+          level={level}
+          reviewPending={reviewPending}
+          thinEvidence={thinEvidence}
+          loading={loading}
+          onRefreshStale={onRefreshStale}
+        />
         {isCurrentMethod && (
           <p className="mx-auto mt-4 max-w-lg text-center text-xs leading-relaxed text-muted-foreground">
             <a
               href="/docs#v10"
               className="font-semibold text-foreground underline underline-offset-4"
             >
-              v10.1 documented controls
+              v10.1 review pending
             </a>{" "}
             · Confirmed incidents carry less weight over time. Active critical alerts apply at any
             score.

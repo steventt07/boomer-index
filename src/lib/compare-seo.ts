@@ -1,4 +1,5 @@
 import { cookedLevel } from "./levels";
+import { assessReviewPending, REVIEW_PENDING_BADGE } from "./review-pending";
 import type { BoomerResult } from "./scoring";
 import { normalizePublicDomain } from "./trust-policy";
 
@@ -81,8 +82,18 @@ export function buildComparePageHead(
   if (hasPair && primary && secondary && scoredA && scoredB) {
     const levelA = cookedLevel(primary.score!);
     const levelB = cookedLevel(secondary.score!);
-    title = `${nameA} (${primary.score}/100) vs ${nameB} (${secondary.score}/100) — Boomer Index`;
-    description = `${compareDeltaHeadline(primary, secondary)} ${nameA}: ${primary.score}/100 (${levelA.name}) vs ${nameB}: ${secondary.score}/100 (${levelB.name}) from verified public signals.`;
+    const reviewA = assessReviewPending(primary);
+    const reviewB = assessReviewPending(secondary);
+    const labelA = reviewA.pending ? REVIEW_PENDING_BADGE : levelA.name;
+    const labelB = reviewB.pending ? REVIEW_PENDING_BADGE : levelB.name;
+    const scoreTagA = reviewA.pending
+      ? `${primary.score}/100 · ${REVIEW_PENDING_BADGE}`
+      : `${primary.score}/100`;
+    const scoreTagB = reviewB.pending
+      ? `${secondary.score}/100 · ${REVIEW_PENDING_BADGE}`
+      : `${secondary.score}/100`;
+    title = `${nameA} (${scoreTagA}) vs ${nameB} (${scoreTagB}) — Boomer Index`;
+    description = `${compareDeltaHeadline(primary, secondary)} ${nameA}: ${primary.score}/100 (${labelA}) vs ${nameB}: ${secondary.score}/100 (${labelB}) from verified public signals.`;
   } else if (hasPair) {
     title = `${nameA} vs ${nameB} — Security & Risk Comparison — Boomer Index`;
     description = `Side-by-side public-signal risk comparison between ${cleanA} and ${cleanB} on Boomer Index.`;

@@ -78,6 +78,16 @@ function makeResult(overrides: Partial<BoomerResult> = {}): BoomerResult {
         explanation: "DMARC reject enforced.",
         signals: [],
       },
+      {
+        key: "agentic",
+        name: "Agentic readiness",
+        baseWeight: 10,
+        usedWeight: 10,
+        score: 20,
+        noData: false,
+        explanation: "Public API documented.",
+        signals: [],
+      },
     ],
     ...overrides,
   };
@@ -242,5 +252,8 @@ describe("OG PNG score card endpoint and share copy", () => {
     );
 
     expect(combined).not.toMatch(/\b(trash|worst|exposed|shame)\b/i);
+
+    const thinPost = buildSharePostText(makeResult({ metrics: makeResult().metrics.slice(0, 2) }));
+    expect(thinPost).toContain("Thin evidence: 2/6 metrics");
   });
 });

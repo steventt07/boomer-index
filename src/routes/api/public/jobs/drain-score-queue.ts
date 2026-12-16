@@ -4,7 +4,7 @@ import { ensureBackfillRequeueOnce } from "@/lib/backfill.server";
 import { drainScoreQueue } from "@/lib/feeds.server";
 import { fillMissingLogos } from "@/lib/logos.server";
 import { backfillIndustries, emptyIndustryCounts } from "@/lib/industry-backfill.server";
-import { runDailyHistorySnapshot } from "@/lib/history.server";
+import { repairHistoryRestatementsOnce, runDailyHistorySnapshot } from "@/lib/history.server";
 import { drainSubprocessors, queueMajorVendors } from "@/lib/subprocessors.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -59,6 +59,15 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
                   await runDailyHistorySnapshot();
                 } catch {
                   console.error("Daily score history snapshot failed; auto-scoring is unaffected.");
+                }
+              }
+              if (hasMaintenanceTime(5_000)) {
+                try {
+                  await repairHistoryRestatementsOnce();
+                } catch {
+                  console.error(
+                    "Score history restatement repair failed; auto-scoring is unaffected.",
+                  );
                 }
               }
             },

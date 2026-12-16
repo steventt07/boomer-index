@@ -8,9 +8,9 @@
 
 ## Incident scoring and default checks
 
-The public score and default CI policy use **v10.1-documented-controls**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+The public score and default CI policy use **v10.1-review-pending**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
 
-V10.1 accepts [reviewed annual disclosures](src/lib/annual-controls.server.ts) for companies missing other qualifying evidence. A Form 10-K must match the issuer and describe a control in use. These scores are labeled **Limited evidence**. Filing alone gives no discount for a security certification, trust center or disclosure program. Existing CI thresholds apply.
+V10.1 adds reviewed incidents, counts overdue/undated CISA KEVs inside Vulnerabilities fixed, and flags **Incident review pending** and **Thin evidence** (<3 scored metrics) alongside [reviewed annual disclosures](src/lib/annual-controls.server.ts) (**Limited evidence**). Existing CI thresholds apply.
 
 ## What it does
 
@@ -27,16 +27,16 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The current method is `v10.1-documented-controls`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
+The current method is `v10.1-review-pending`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
-| Metric | Base weight | What it looks at |
-| --- | --- | --- |
-| Security posture | 40% | Disclosure programs, certifications and trust transparency contribute up to 35 points. Confirmed direct incidents add 10, 30 or 55 points depending on impact. The contribution halves every 365 days, expires after 1,825 days and is capped at 65 across incidents. |
-| Email & web hygiene | 15% | Passive public DNS-over-HTTPS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt` checks. Lower penalties reflect strict anti-spoofing and active disclosure files. |
-| Vulnerabilities fixed | 15% | Verified open share and median fix delay, requiring three distinct dated fixes. CISA KEV reports inform review without adding a score penalty. |
-| Time to deployment | 10% | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher. |
-| Reliability | 10% | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit. |
-| Agentic readiness | 10% | Whether there is a sourced public API, OpenAPI docs and an MCP server, checked against APIs.guru and the MCP Registry. |
+| Metric                | Base weight | What it looks at                                                                                                                                                                                                                                                      |
+| --------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Security posture      | 40%         | Disclosure programs, certifications and trust transparency contribute up to 35 points. Confirmed direct incidents add 10, 30 or 55 points depending on impact. The contribution halves every 365 days, expires after 1,825 days and is capped at 65 across incidents. |
+| Email & web hygiene   | 15%         | Passive public DNS-over-HTTPS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt` checks. Lower penalties reflect strict anti-spoofing and active disclosure files.                                                                     |
+| Vulnerabilities fixed | 15%         | Verified open share and median fix delay across dated releases (`>=3` dated fixes, blended with `25 + kevPenalty` when >50% unknown). Overdue or undated CISA KEVs with `<3` dated fixes score `clamp(25 + kevPenalty)` without silent reweighting.                   |
+| Time to deployment    | 10%         | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher.                                                                                                                                            |
+| Reliability           | 10%         | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit.                                                                                                         |
+| Agentic readiness     | 10%         | Whether there is a sourced public API, OpenAPI docs and an MCP server, checked against APIs.guru and the MCP Registry.                                                                                                                                                |
 
 **Missing data & 2× cap.** A metric with no sourced evidence shows **"No data"** and is dropped. Remaining metrics scale up proportionally to sum to 100%, capped at **2×** each non-security metric's base weight (overflow flows back to Security posture). Every card shows the weight it actually used.
 
@@ -124,18 +124,18 @@ The app needs a Supabase project with the migrations in `drizzle/migrations/` ap
 
 Environment variable **names** (see [`.env.example`](.env.example)):
 
-| Name | Where | Required |
-| --- | --- | --- |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID` | browser + server | yes |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID` | server | yes |
-| `SUPABASE_SERVICE_ROLE_KEY` | server only | yes |
-| `CONTEXT_DEV_API_KEY` | server only | for lookups |
-| `LOVABLE_CRON_SECRET` (+ optional `LOVABLE_CRON_SECRET_PREVIOUS`) | server only | for scheduled jobs |
-| `FEEDBACK_BOT_TOKEN` | server only | for the feedback API |
-| `LOVABLE_API_KEY` | server only | for AI summaries |
-| `GITHUB_TOKEN`, `NVD_API_KEY` | server only | optional (higher rate limits) |
-| `AUTO_SCORE_DAILY_CAP`, `FORTUNE_500_MAX_RANK` | server only | optional tuning |
-| `LOVABLE_DB_MIGRATION_URL` | drizzle-kit only | for migrations |
+| Name                                                                             | Where            | Required                      |
+| -------------------------------------------------------------------------------- | ---------------- | ----------------------------- |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID` | browser + server | yes                           |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID`                | server           | yes                           |
+| `SUPABASE_SERVICE_ROLE_KEY`                                                      | server only      | yes                           |
+| `CONTEXT_DEV_API_KEY`                                                            | server only      | for lookups                   |
+| `LOVABLE_CRON_SECRET` (+ optional `LOVABLE_CRON_SECRET_PREVIOUS`)                | server only      | for scheduled jobs            |
+| `FEEDBACK_BOT_TOKEN`                                                             | server only      | for the feedback API          |
+| `LOVABLE_API_KEY`                                                                | server only      | for AI summaries              |
+| `GITHUB_TOKEN`, `NVD_API_KEY`                                                    | server only      | optional (higher rate limits) |
+| `AUTO_SCORE_DAILY_CAP`, `FORTUNE_500_MAX_RANK`                                   | server only      | optional tuning               |
+| `LOVABLE_DB_MIGRATION_URL`                                                       | drizzle-kit only | for migrations                |
 
 The committed `.env` contains only Lovable Cloud's publishable Supabase values, which ship in the browser bundle anyway. Put real secrets in `.env.local` (git-ignored) or your host's secret store.
 

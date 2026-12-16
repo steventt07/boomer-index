@@ -9,6 +9,7 @@ import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import type { IndustryFilter } from "@/lib/industry-stats";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import { cookedLevel, heat } from "@/lib/levels";
+import { REVIEW_PENDING_BADGE, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 
 type BoardView = "freshest" | "cooked" | "recent" | "industry";
 
@@ -29,8 +30,12 @@ function selectBoardRows(board: LeaderboardData, tab: BoardView): LeaderboardRow
 function rowAriaLabel(row: LeaderboardRow, idx: number, tab: BoardView): string {
   const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
   const prefix = tab === "recent" ? "" : `Number ${idx + 1}: `;
-  const status = level ? `score ${row.score}, ${level.name}` : "Incomplete";
-  return `${prefix}${row.name}, ${status}${row.limitedEvidence ? ", limited evidence" : ""}. Open saved breakdown.`;
+  const status = level
+    ? row.reviewPending
+      ? `score ${row.score}, ${REVIEW_PENDING_BADGE}`
+      : `score ${row.score}, ${level.name}`
+    : "Incomplete";
+  return `${prefix}${row.name}, ${status}${row.thinEvidence ? `, ${THIN_EVIDENCE_TAG}` : ""}${row.limitedEvidence ? ", limited evidence" : ""}. Open saved breakdown.`;
 }
 
 function LeaderboardControlsBar({
@@ -177,6 +182,11 @@ function LeaderboardListRow({
           {row.limitedEvidence && (
             <span className="block text-xs font-medium">Limited evidence</span>
           )}
+          {row.thinEvidence && (
+            <span className="block text-xs font-medium text-muted-foreground">
+              {THIN_EVIDENCE_TAG}
+            </span>
+          )}
           <time
             dateTime={row.scoredAt}
             className="block font-mono text-[10px] text-muted-foreground"
@@ -192,12 +202,18 @@ function LeaderboardListRow({
             >
               {row.score}
             </span>
-            <span className="block text-xs text-muted-foreground">
-              <span aria-hidden="true" className="mr-1">
-                {level.emoji}
+            {row.reviewPending ? (
+              <span className="block text-xs font-medium text-warning-foreground">
+                {REVIEW_PENDING_BADGE}
               </span>
-              {level.name}
-            </span>
+            ) : (
+              <span className="block text-xs text-muted-foreground">
+                <span aria-hidden="true" className="mr-1">
+                  {level.emoji}
+                </span>
+                {level.name}
+              </span>
+            )}
           </span>
         ) : (
           <Badge variant="secondary" size="sm" radius="full" className="text-muted-foreground">
@@ -247,7 +263,8 @@ function LeaderboardGridCard({
           <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
             <span className={rankBadgeClass}>#{idx + 1}</span>
             <span>· {date}</span>
-            {row.limitedEvidence && <span>Limited evidence</span>}
+            {row.limitedEvidence && <span>· Limited evidence</span>}
+            {row.thinEvidence && <span>· {THIN_EVIDENCE_TAG}</span>}
           </span>
         </span>
         {level && row.score !== null ? (
@@ -258,12 +275,18 @@ function LeaderboardGridCard({
             >
               {row.score}
             </span>
-            <span className="mt-1 block text-xs text-muted-foreground">
-              <span aria-hidden="true" className="mr-0.5">
-                {level.emoji}
+            {row.reviewPending ? (
+              <span className="mt-1 block max-w-[9.5rem] text-xs font-medium leading-tight text-warning-foreground">
+                {REVIEW_PENDING_BADGE}
               </span>
-              {level.short}
-            </span>
+            ) : (
+              <span className="mt-1 block text-xs text-muted-foreground">
+                <span aria-hidden="true" className="mr-0.5">
+                  {level.emoji}
+                </span>
+                {level.short}
+              </span>
+            )}
           </span>
         ) : (
           <Badge variant="secondary" size="sm" radius="full" className="text-muted-foreground">

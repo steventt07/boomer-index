@@ -6,6 +6,7 @@ import { getCachedCompanyLookup } from "./cached-reads.server";
 import { runLiveHygieneAudit, type LiveHygieneAudit } from "./hygiene.server";
 import { cookedLevel } from "./levels";
 import { assessEvidence, type EvidenceAssessment } from "./public-metrics";
+import { assessReviewPending, assessThinEvidence, REVIEW_PENDING_BADGE } from "./review-pending";
 import { scoreAgentic, type AgenticOfficialRecords, type Metric } from "./scoring";
 import { normalizePublicDomain } from "./trust-policy";
 
@@ -17,6 +18,9 @@ export type CachedScorecardSnapshot = {
   score: number | null;
   incomplete: boolean;
   verdict: string | null;
+  reviewPending?: boolean;
+  reviewPendingReasons?: string[];
+  thinEvidence?: boolean;
   methodVersion: string | null;
   researchedAt: string | null;
   evidence: EvidenceAssessment | null;
@@ -122,18 +126,29 @@ export async function runLivePublicSignalsCheck(
 
     const cachedSnapshot: CachedScorecardSnapshot =
       lookup && lookup.ok
-        ? {
-            indexed: true,
-            score: lookup.result.incomplete ? null : lookup.result.score,
-            incomplete: lookup.result.incomplete,
-            verdict:
-              !lookup.result.incomplete && lookup.result.score !== null
-                ? cookedLevel(lookup.result.score).name
+        ? (() => {
+            const scored = !lookup.result.incomplete && lookup.result.score !== null;
+            const review = scored
+              ? assessReviewPending(lookup.result, nowMs)
+              : { pending: false, reasons: [] };
+            const thin = assessThinEvidence(lookup.result);
+            return {
+              indexed: true,
+              score: scored ? lookup.result.score : null,
+              incomplete: lookup.result.incomplete,
+              verdict: scored
+                ? review.pending
+                  ? REVIEW_PENDING_BADGE
+                  : cookedLevel(lookup.result.score!).name
                 : null,
-            methodVersion: lookup.result.methodVersion ?? null,
-            researchedAt: lookup.result.researchedAt,
-            evidence: assessEvidence(lookup.result),
-          }
+              reviewPending: review.pending,
+              reviewPendingReasons: review.reasons,
+              thinEvidence: thin.thin,
+              methodVersion: lookup.result.methodVersion ?? null,
+              researchedAt: lookup.result.researchedAt,
+              evidence: assessEvidence(lookup.result),
+            };
+          })()
         : {
             indexed: false,
             score: null,

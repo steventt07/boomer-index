@@ -14,6 +14,12 @@ import { CompareMetricsGrid, CompareSubpillarsGrid } from "@/components/compare-
 import { LevelArtwork } from "@/components/level-artwork";
 import { comparePagePath } from "@/lib/compare-seo";
 import { cookedLevel, heat } from "@/lib/levels";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  REVIEW_PENDING_BADGE,
+  THIN_EVIDENCE_TAG,
+} from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
 import {
   filterSearchSuggestions,
@@ -191,6 +197,8 @@ function CompareTargetPicker({
 
 function CompareCompanyCard({ company }: { company: BoomerResult }) {
   const level = !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
+  const reviewPending = assessReviewPending(company);
+  const thinEvidence = assessThinEvidence(company);
   return (
     <div className="paper-clipping flex flex-col justify-between gap-2.5 rounded-sm p-3 sm:flex-row sm:items-center sm:p-4">
       <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
@@ -206,7 +214,9 @@ function CompareCompanyCard({ company }: { company: BoomerResult }) {
       </div>
       {level && company.score !== null ? (
         <div className="flex items-center justify-between gap-2.5 sm:shrink-0">
-          <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
+          {!reviewPending.pending && (
+            <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
+          )}
           <div className="flex w-full items-baseline justify-between gap-2 sm:block sm:w-auto sm:text-right">
             <span
               className="block font-mono text-2xl font-bold tabular-nums leading-none sm:text-3xl"
@@ -215,10 +225,21 @@ function CompareCompanyCard({ company }: { company: BoomerResult }) {
               {company.score}
             </span>
             <span className="block truncate text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
-              <span aria-hidden="true">{level.emoji} </span>
-              <span className="sm:hidden">{level.short}</span>
-              <span className="hidden sm:inline">{level.name}</span>
+              {reviewPending.pending ? (
+                <span className="font-medium text-warning-foreground">{REVIEW_PENDING_BADGE}</span>
+              ) : (
+                <>
+                  <span aria-hidden="true">{level.emoji} </span>
+                  <span className="sm:hidden">{level.short}</span>
+                  <span className="hidden sm:inline">{level.name}</span>
+                </>
+              )}
             </span>
+            {thinEvidence.thin && (
+              <span className="block font-mono text-[10px] text-muted-foreground">
+                {THIN_EVIDENCE_TAG}
+              </span>
+            )}
           </div>
         </div>
       ) : (

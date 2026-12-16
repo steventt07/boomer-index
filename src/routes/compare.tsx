@@ -24,6 +24,12 @@ import {
 } from "@/lib/compare-seo";
 import { companyPagePath } from "@/lib/company-seo";
 import { cookedLevel, heat } from "@/lib/levels";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  REVIEW_PENDING_BADGE,
+  THIN_EVIDENCE_TAG,
+} from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
 import { buildCompareCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain } from "@/lib/trust-policy";
@@ -225,6 +231,8 @@ function ComparePickerHero({
 
 function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
   const level = !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
+  const reviewPending = assessReviewPending(company);
+  const thinEvidence = assessThinEvidence(company);
   return (
     <Link
       to={companyPagePath(company.company.domain)}
@@ -244,7 +252,9 @@ function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
       </div>
       {level && company.score !== null ? (
         <div className="flex shrink-0 items-center gap-2.5">
-          <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
+          {!reviewPending.pending && (
+            <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
+          )}
           <div className="text-right">
             <span
               className="block font-mono text-3xl font-bold leading-none tabular-nums"
@@ -253,8 +263,17 @@ function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
               {company.score}
             </span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              {level.emoji} {level.name}
+              {reviewPending.pending ? (
+                <span className="font-medium text-warning-foreground">{REVIEW_PENDING_BADGE}</span>
+              ) : (
+                `${level.emoji} ${level.name}`
+              )}
             </span>
+            {thinEvidence.thin && (
+              <span className="block font-mono text-[10px] text-muted-foreground">
+                {THIN_EVIDENCE_TAG}
+              </span>
+            )}
           </div>
         </div>
       ) : (

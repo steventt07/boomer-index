@@ -1,4 +1,6 @@
 import type { IndustryAverage } from "./industry-stats";
+import { assessReviewPending, assessThinEvidence } from "./review-pending";
+import type { BoomerResult } from "./scoring";
 
 export type LeaderboardRow = {
   name: string;
@@ -8,6 +10,10 @@ export type LeaderboardRow = {
   incomplete: boolean;
   scoredAt: string;
   limitedEvidence?: boolean;
+  reviewPending?: boolean;
+  reviewPendingReasons?: string[];
+  thinEvidence?: boolean;
+  scoredMetrics?: number;
   industry?: string | null;
 };
 
@@ -27,11 +33,28 @@ export type StoredLeaderboardRow = {
   incomplete: boolean | null;
   scored_at: string | null;
   control_filing?: unknown;
+  result?: unknown;
   industry?: string | null;
 };
 
-export function toLeaderboardRow(row: StoredLeaderboardRow): LeaderboardRow {
-  const complete = row.incomplete === false && typeof row.score === "number" && Number.isFinite(row.score);
+function isResultLike(value: unknown): value is BoomerResult {
+  return Boolean(
+    value && typeof value === "object" && Array.isArray((value as Partial<BoomerResult>).metrics),
+  );
+}
+
+export function toLeaderboardRow(
+  row: StoredLeaderboardRow,
+  presentedResult?: BoomerResult,
+  nowMs?: number,
+): LeaderboardRow {
+  const complete =
+    row.incomplete === false && typeof row.score === "number" && Number.isFinite(row.score);
+  const res = presentedResult ?? (isResultLike(row.result) ? row.result : undefined);
+  const thinSource =
+    res && res.incomplete && complete && isResultLike(row.result) ? row.result : res;
+  const review = res && complete ? assessReviewPending(res, nowMs) : null;
+  const thin = thinSource ? assessThinEvidence(thinSource) : null;
   return {
     name: row.name || row.domain,
     domain: row.domain,
@@ -39,7 +62,9 @@ export function toLeaderboardRow(row: StoredLeaderboardRow): LeaderboardRow {
     score: complete ? row.score : null,
     incomplete: !complete,
     scoredAt: row.scored_at ?? "",
-    ...(row.control_filing ? {limitedEvidence: true} : {}),
+    ...(row.control_filing || res?.annualControl ? { limitedEvidence: true } : {}),
+    ...(review?.pending ? { reviewPending: true, reviewPendingReasons: review.reasons } : {}),
+    ...(thin?.thin ? { thinEvidence: true, scoredMetrics: thin.scoredMetrics } : {}),
     industry: row.industry ?? null,
   };
 }

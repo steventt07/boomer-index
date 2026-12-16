@@ -57,12 +57,33 @@ export function HistoryLineChart({
     }
     return best;
   };
-  const numbered = chart.markers.length > 3;
+  const markerDates = new Set(chart.markers.map((marker) => marker.date));
+  const extraBreaks = chart.restatedBreaks.filter((brk) => !markerDates.has(brk.date));
+  const allMarkers = [
+    ...chart.markers.map((marker, idx) => ({
+      id: marker.annotation.key,
+      date: marker.date,
+      x: marker.x,
+      label: marker.annotation.title,
+      title: `${marker.annotation.title} · ${displayDate(marker.date)}`,
+      number: idx + 1,
+    })),
+    ...extraBreaks.map((brk, idx) => ({
+      id: `restated-${brk.date}`,
+      date: brk.date,
+      x: brk.x,
+      label: brk.label,
+      title: `${brk.label} · ${displayDate(brk.date)}`,
+      number: chart.markers.length + idx + 1,
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const numbered = allMarkers.length > 3;
   const markerHeight = numbered
-    ? chart.markers.length * 18
-    : chart.markers.length
-      ? chart.markers.length * 14 + 4
+    ? allMarkers.length * 18
+    : allMarkers.length
+      ? allMarkers.length * 14 + 4
       : 0;
+  const hasLineSegments = chart.segments.some((segment) => segment.path !== null);
   return (
     <>
       <div className="mt-4 flex gap-2">
@@ -76,23 +97,23 @@ export function HistoryLineChart({
           <span>0</span>
         </div>
         <div className="min-w-0 flex-1">
-          {chart.markers.length > 0 && (
+          {allMarkers.length > 0 && (
             <div
               aria-hidden="true"
               className="relative text-[10px] leading-3 text-muted-foreground"
               style={{ height: markerHeight }}
             >
-              {chart.markers.map((marker, index) => (
+              {allMarkers.map((marker, index) => (
                 <span
-                  key={marker.annotation.key}
-                  title={`${marker.annotation.title} · ${displayDate(marker.date)}`}
-                  className={`absolute max-w-24 truncate ${marker.x < CHART_WIDTH * 0.15 ? "" : marker.x > CHART_WIDTH * 0.85 ? "-translate-x-full" : "-translate-x-1/2"} ${numbered ? "flex size-4 items-center justify-center rounded-full border border-border bg-muted font-mono" : ""}`}
+                  key={marker.id}
+                  title={marker.title}
+                  className={`absolute max-w-28 truncate ${marker.x < CHART_WIDTH * 0.15 ? "" : marker.x > CHART_WIDTH * 0.85 ? "-translate-x-full" : "-translate-x-1/2"} ${numbered ? "flex size-4 items-center justify-center rounded-full border border-border bg-muted font-mono" : ""}`}
                   style={{
                     left: `${(marker.x / CHART_WIDTH) * 100}%`,
                     top: `${numbered ? index * 18 : index * 14}px`,
                   }}
                 >
-                  {numbered ? marker.number : marker.annotation.title}
+                  {numbered ? index + 1 : marker.label}
                 </span>
               ))}
             </div>
@@ -124,9 +145,9 @@ export function HistoryLineChart({
                 strokeWidth={1}
               />
             ))}
-            {chart.markers.map((marker) => (
+            {allMarkers.map((marker) => (
               <line
-                key={marker.annotation.key}
+                key={marker.id}
                 x1={`${(marker.x / CHART_WIDTH) * 100}%`}
                 x2={`${(marker.x / CHART_WIDTH) * 100}%`}
                 y1={0}
@@ -135,12 +156,10 @@ export function HistoryLineChart({
                 strokeWidth={1}
                 strokeDasharray="3 4"
               >
-                <title>
-                  {marker.annotation.title} · {displayDate(marker.date)}
-                </title>
+                <title>{marker.title}</title>
               </line>
             ))}
-            {chart.path && (
+            {hasLineSegments && (
               <svg
                 aria-hidden="true"
                 width="100%"
@@ -154,22 +173,29 @@ export function HistoryLineChart({
                     <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                {chart.dots.length > 1 && (
-                  <path
-                    d={`${chart.path} L${chart.dots[chart.dots.length - 1]!.x},${CHART_HEIGHT} L${chart.dots[0]!.x},${CHART_HEIGHT} Z`}
-                    fill={`url(#${gradientId})`}
-                    className={chart.colorClass}
-                  />
-                )}
-                <path
-                  d={chart.path}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                  className={chart.colorClass}
-                />
+                {chart.segments.map((segment, segIdx) => {
+                  if (!segment.path || segment.dots.length < 2) return null;
+                  const firstDot = segment.dots[0]!;
+                  const lastDot = segment.dots[segment.dots.length - 1]!;
+                  return (
+                    <g key={firstDot.date || segIdx}>
+                      <path
+                        d={`${segment.path} L${lastDot.x},${CHART_HEIGHT} L${firstDot.x},${CHART_HEIGHT} Z`}
+                        fill={`url(#${gradientId})`}
+                        className={chart.colorClass}
+                      />
+                      <path
+                        d={segment.path}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                        className={chart.colorClass}
+                      />
+                    </g>
+                  );
+                })}
               </svg>
             )}
             {activeDot && (
@@ -210,6 +236,7 @@ export function HistoryLineChart({
                   >
                     <title>
                       {displayDate(dot.date)}: {dot.score}
+                      {dot.restated ? " · Method changed" : ""}
                     </title>
                   </circle>
                 </g>
@@ -242,6 +269,7 @@ export function HistoryLineChart({
             {activeDot && (
               <span className="font-semibold text-foreground tabular-nums">
                 {displayDate(activeDot.date)} · {activeDot.score}
+                {activeDot.restated ? " · Method changed" : ""}
               </span>
             )}
             {chart.latest.date !== chart.first.date && (
@@ -255,9 +283,9 @@ export function HistoryLineChart({
           aria-label="Methodology updates in this chart"
           className="mt-3 space-y-1 text-xs text-muted-foreground"
         >
-          {chart.markers.map((marker) => (
-            <li key={marker.annotation.key}>
-              {marker.number}. {marker.annotation.title} · {displayDate(marker.date)}
+          {allMarkers.map((marker, idx) => (
+            <li key={marker.id}>
+              {idx + 1}. {marker.label} · {displayDate(marker.date)}
             </li>
           ))}
         </ol>

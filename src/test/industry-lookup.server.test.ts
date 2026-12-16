@@ -4,19 +4,35 @@ import { readCachedLookup } from "@/lib/leaderboard.server";
 
 const { upsert, maybeSingle, from } = vi.hoisted(() => {
   const upsert = vi.fn(async (_row: unknown) => ({ error: null }));
-  const maybeSingle = vi.fn(async (): Promise<{ data: unknown; error: null }> => ({ data: null, error: null }));
+  const maybeSingle = vi.fn(async (): Promise<{ data: unknown; error: null }> => ({
+    data: null,
+    error: null,
+  }));
   const chain = {
-    select: vi.fn(() => chain), eq: vi.fn(() => chain), gte: vi.fn(() => chain),
-    ilike: vi.fn(() => chain), limit: vi.fn(() => chain), maybeSingle, upsert,
+    select: vi.fn(() => chain),
+    eq: vi.fn(() => chain),
+    gte: vi.fn(() => chain),
+    ilike: vi.fn(() => chain),
+    limit: vi.fn(() => chain),
+    maybeSingle,
+    upsert,
   };
-  return { upsert, maybeSingle, from: vi.fn((table: string) => {
-    if (table !== "feed_state") return chain;
-    const clock = {
-      select: () => clock, eq: () => clock,
-      maybeSingle: async () => ({ data: { last_ingest_at: new Date(Date.now() - 60000).toISOString() }, error: null }),
-    };
-    return clock;
-  }) };
+  return {
+    upsert,
+    maybeSingle,
+    from: vi.fn((table: string) => {
+      if (table !== "feed_state") return chain;
+      const clock = {
+        select: () => clock,
+        eq: () => clock,
+        maybeSingle: async () => ({
+          data: { last_ingest_at: new Date(Date.now() - 60000).toISOString() },
+          error: null,
+        }),
+      };
+      return clock;
+    }),
+  };
 });
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from } }));
 vi.mock("@/lib/history.server", () => ({ recordScoreHistoryInBackground: vi.fn() }));
@@ -33,7 +49,13 @@ afterEach(() => {
 
 describe("industry lookup persistence", () => {
   it.each([
-    { industries: { eic: [{ industry: "Technology", subindustry: "Software (B2B)" }, { industry: "Finance" }] }, expected: "Tech/Software", raw: '[{"industry":"Technology","subindustry":"Software (B2B)"},{"industry":"Finance"}]' },
+    {
+      industries: {
+        eic: [{ industry: "Technology", subindustry: "Software (B2B)" }, { industry: "Finance" }],
+      },
+      expected: "Tech/Software",
+      raw: '[{"industry":"Technology","subindustry":"Software (B2B)"},{"industry":"Finance"}]',
+    },
     { industries: { eic: [] }, expected: null, raw: "[]" },
     { industries: null, expected: null, raw: null },
     { industries: undefined, expected: null, raw: null },
@@ -44,7 +66,9 @@ describe("industry lookup persistence", () => {
       const body = path.endsWith("/brand/retrieve")
         ? { brand: { domain: "linear.app", title: "Linear", industries } }
         : path.endsWith("/web/answers")
-          ? { json_content: { security_program: { trust_page_url: "https://linear.app/security" } } }
+          ? {
+              json_content: { security_program: { trust_page_url: "https://linear.app/security" } },
+            }
           : { data: [] };
       return new Response(JSON.stringify(body), { status: 200 });
     });
@@ -54,22 +78,27 @@ describe("industry lookup persistence", () => {
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
     expect(response.result.score).toBe(27);
-    expect(response.result.methodVersion).toBe("v10.1-documented-controls");
+    expect(response.result.methodVersion).toBe("v10.1-review-pending");
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
     expect(response.result).toHaveProperty("incidentWatch");
     expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 27);
     expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 27);
-    expect(upsert).toHaveBeenLastCalledWith(expect.objectContaining({
-      industry: expected,
-      industry_raw: raw,
-      industry_checked_at: expect.any(String),
-      result: expect.objectContaining({ industry: expected, score: 27 }),
-    }));
+    expect(upsert).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        industry: expected,
+        industry_raw: raw,
+        industry_checked_at: expect.any(String),
+        result: expect.objectContaining({ industry: expected, score: 27 }),
+      }),
+    );
     const row: unknown = upsert.mock.calls.at(-1)?.[0];
-    if (!row || typeof row !== "object" || !("industry_checked_at" in row)) throw new Error("Missing check date");
+    if (!row || typeof row !== "object" || !("industry_checked_at" in row))
+      throw new Error("Missing check date");
     expect(Number.isFinite(Date.parse(String(row.industry_checked_at)))).toBe(true);
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/brand/retrieve"))).toHaveLength(1);
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/brand/retrieve")),
+    ).toHaveLength(1);
   });
 
   it("returns saved industry and defaults legacy cached results to null without fetching", async () => {
@@ -79,10 +108,14 @@ describe("industry lookup persistence", () => {
     for (const result of [{ score: 42, industry: "Finance" }, { score: 42 }]) {
       maybeSingle.mockResolvedValueOnce({ data: { result }, error: null });
       const lookup = await runLookup("linear.app", "test");
-      expect(lookup.ok && lookup.result.industry).toBe("industry" in result ? result.industry : null);
+      expect(lookup.ok && lookup.result.industry).toBe(
+        "industry" in result ? result.industry : null,
+      );
       maybeSingle.mockResolvedValueOnce({ data: { result }, error: null });
       const cached = await readCachedLookup("linear.app");
-      expect(cached.ok && cached.result.industry).toBe("industry" in result ? result.industry : null);
+      expect(cached.ok && cached.result.industry).toBe(
+        "industry" in result ? result.industry : null,
+      );
     }
     expect(fetchMock).not.toHaveBeenCalled();
     expect(upsert).not.toHaveBeenCalled();

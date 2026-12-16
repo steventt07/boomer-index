@@ -5,6 +5,13 @@ import { displayDate } from "./display-date";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { cookedLevel } from "./levels";
 import { assessEvidence } from "./public-metrics";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  REVIEW_PENDING_BADGE,
+  REVIEW_PENDING_LINE,
+  THIN_EVIDENCE_TAG,
+} from "./review-pending";
 import type { BoomerResult, MetricKey } from "./scoring";
 import type { StackAuditResult } from "./stack-audit";
 
@@ -71,7 +78,11 @@ export function buildScoreCardSvg(
       };
 
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
+  const review = level ? assessReviewPending(r) : { pending: false, reasons: [], details: [] };
+  const thin = assessThinEvidence(r);
   const accent = level && r.score !== null ? heatHex(r.score) : palette.muted;
+  const pillColor = review.pending ? "#b45309" : accent;
+  const pillWidth = review.pending ? 284 : 246;
   const evidence = assessEvidence(r);
   const researchedDate = displayDate(r.researchedAt);
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
@@ -87,26 +98,33 @@ export function buildScoreCardSvg(
   const initial = escapeXml(r.company.name.trim().slice(0, 1).toUpperCase() || "?");
   const blurb = escapeXml(
     truncateText(
-      level ? level.blurb : "Public security data unavailable for an overall score.",
-      54,
+      review.pending
+        ? REVIEW_PENDING_LINE
+        : level
+          ? level.blurb
+          : "Public security data unavailable for an overall score.",
+      56,
     ),
   );
   const verdict = escapeXml(
     level
-      ? opts.omitEmoji
-        ? level.name
-        : `${level.emoji} ${level.name}`
+      ? review.pending
+        ? REVIEW_PENDING_BADGE
+        : opts.omitEmoji
+          ? level.name
+          : `${level.emoji} ${level.name}`
       : "Incomplete: security data missing",
   );
-  const evidenceRaw = `${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}`;
+  const evidencePrefix = thin.thin ? `${THIN_EVIDENCE_TAG} · ` : "";
+  const evidenceRaw = `${evidencePrefix}${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}`;
   const evidenceLine = escapeXml(truncateText(evidenceRaw, 52));
 
   const leftPanelSvg =
     level && r.score !== null
       ? `
     <text x="0" y="112" font-family="Inter,system-ui,sans-serif" font-size="136" font-weight="700" fill="${accent}">${String(r.score)}</text>
-    <rect x="0" y="138" width="246" height="40" rx="20" fill="${accent}" />
-    <text x="123" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="#ffffff">${verdict}</text>
+    <rect x="0" y="138" width="${pillWidth}" height="40" rx="20" fill="${pillColor}" />
+    <text x="${pillWidth / 2}" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="#ffffff">${verdict}</text>
     <text x="0" y="214" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
     ${
       isCurrentMethod
@@ -177,8 +195,17 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
   const leftText = "Boomer Index";
   const scored = !r.incomplete && r.score !== null;
   const level = scored ? cookedLevel(r.score!) : null;
-  const rightText = scored && level ? `${r.score}/100 · ${level.name}` : "Incomplete";
-  const rightColor = scored ? heatHex(r.score!) : "#6e6156";
+  const review = scored ? assessReviewPending(r) : { pending: false, reasons: [], details: [] };
+  const thin = assessThinEvidence(r);
+  const rightText =
+    scored && level
+      ? review.pending
+        ? `${r.score}/100 · ${REVIEW_PENDING_BADGE}`
+        : thin.thin
+          ? `${r.score}/100 · ${level.name} · ${THIN_EVIDENCE_TAG}`
+          : `${r.score}/100 · ${level.name}`
+      : "Incomplete";
+  const rightColor = scored ? (review.pending ? "#b45309" : heatHex(r.score!)) : "#6e6156";
   const leftWidth = 104;
   const rightWidth = Math.max(96, rightText.length * 7.2 + 20);
   const totalWidth = Math.round(leftWidth + rightWidth);
@@ -265,7 +292,14 @@ export function buildUnscoredCardSvg(
 export function buildSharePostText(r: BoomerResult): string {
   const path = companyPagePath(r.company.domain);
   if (!r.incomplete && r.score !== null) {
-    return `${r.company.name} scores ${r.score}/100 on the Boomer Index, from public signals with sources. Score yours: boomerindex.com${path}`;
+    const review = assessReviewPending(r);
+    const thin = assessThinEvidence(r);
+    const tags = [
+      review.pending ? REVIEW_PENDING_BADGE : null,
+      thin.thin ? `${THIN_EVIDENCE_TAG}: ${thin.scoredMetrics}/${thin.totalMetrics} metrics` : null,
+    ].filter((tag): tag is string => tag !== null);
+    const note = tags.length ? ` (${tags.join(" · ")})` : "";
+    return `${r.company.name} scores ${r.score}/100${note} on the Boomer Index, from public signals with sources. Score yours: boomerindex.com${path}`;
   }
   return `${r.company.name} on the Boomer Index: incomplete (security data missing). Public signals with sources: boomerindex.com${path}`;
 }
@@ -277,9 +311,17 @@ export function buildXShareIntentUrl(r: BoomerResult): string {
 export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerindex.com"): string {
   const scored = !r.incomplete && r.score !== null;
   const level = scored ? cookedLevel(r.score!) : null;
-  const headline =
+  const review = scored ? assessReviewPending(r) : { pending: false, reasons: [], details: [] };
+  const thin = assessThinEvidence(r);
+  const verdict =
     scored && level
-      ? `**${r.company.name}** (\`${r.company.domain}\`): **${r.score}/100** (${level.emoji} ${level.name})`
+      ? review.pending
+        ? REVIEW_PENDING_BADGE
+        : `${level.emoji} ${level.name}`
+      : null;
+  const headline =
+    scored && verdict
+      ? `**${r.company.name}** (\`${r.company.domain}\`): **${r.score}/100** (${verdict})`
       : `**${r.company.name}** (\`${r.company.domain}\`): Incomplete`;
 
   const lines = r.metrics.map((m) => {
@@ -289,12 +331,23 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
     return `- ${label} (${weight}): ${score}`;
   });
 
+  const notices: string[] = [];
+  if (review.pending) {
+    notices.push(
+      `> **${REVIEW_PENDING_BADGE}:** ${REVIEW_PENDING_LINE}${review.reasons.length ? ` (${review.reasons.join("; ")})` : ""}`,
+    );
+  }
+  if (thin.thin && thin.message) {
+    notices.push(`> **${THIN_EVIDENCE_TAG}:** ${thin.message}`);
+  }
+
   const evidence = assessEvidence(r);
   const evidenceRow = `Evidence: **${evidence.label}** (${evidence.scoredMetrics}/${evidence.totalMetrics} pillars, ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}${evidence.officialSources.length ? ` via ${evidence.officialSources.join(", ")}` : ""})`;
   const cleanOrigin = origin.replace(/\/+$/, "");
   const link = `${cleanOrigin}${companyPagePath(r.company.domain)}`;
   return [
     headline,
+    ...notices,
     ...lines,
     evidenceRow,
     `Source report (public signals only, researched ${displayDate(r.researchedAt)}): ${link}`,
@@ -428,6 +481,12 @@ export function buildCompareCardSvg(
   const levelA = !primary.incomplete && primary.score !== null ? cookedLevel(primary.score) : null;
   const levelB =
     !secondary.incomplete && secondary.score !== null ? cookedLevel(secondary.score) : null;
+  const reviewA = levelA
+    ? assessReviewPending(primary)
+    : { pending: false, reasons: [], details: [] };
+  const reviewB = levelB
+    ? assessReviewPending(secondary)
+    : { pending: false, reasons: [], details: [] };
   const accentA =
     !primary.incomplete && primary.score !== null ? heatHex(primary.score) : palette.muted;
   const accentB =
@@ -439,8 +498,22 @@ export function buildCompareCardSvg(
   const domainB = escapeXml(truncateText(secondary.company.domain, 28));
   const scoreA = levelA && primary.score !== null ? String(primary.score) : "—";
   const scoreB = levelB && secondary.score !== null ? String(secondary.score) : "—";
-  const verdictA = escapeXml(levelA ? `${levelA.emoji} ${levelA.name}` : "Incomplete");
-  const verdictB = escapeXml(levelB ? `${levelB.emoji} ${levelB.name}` : "Incomplete");
+  const verdictA = escapeXml(
+    levelA
+      ? reviewA.pending
+        ? REVIEW_PENDING_BADGE
+        : `${levelA.emoji} ${levelA.name}`
+      : "Incomplete",
+  );
+  const verdictB = escapeXml(
+    levelB
+      ? reviewB.pending
+        ? REVIEW_PENDING_BADGE
+        : `${levelB.emoji} ${levelB.name}`
+      : "Incomplete",
+  );
+  const verdictColorA = reviewA.pending ? "#b45309" : accentA;
+  const verdictColorB = reviewB.pending ? "#b45309" : accentB;
   const deltaText = escapeXml(truncateText(compareDeltaHeadline(primary, secondary), 78));
   const methodLabel = truncateText(
     primary.methodVersion ?? secondary.methodVersion ?? CURRENT_METHOD_VERSION,
@@ -485,7 +558,7 @@ export function buildCompareCardSvg(
     <text x="0" y="36" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${nameA}</text>
     <text x="0" y="64" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" fill="${palette.muted}">${domainA}</text>
     <text x="430" y="54" text-anchor="end" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="64" font-weight="700" fill="${accentA}">${scoreA}</text>
-    <text x="0" y="92" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${accentA}">${verdictA}</text>
+    <text x="0" y="92" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${verdictColorA}">${verdictA}</text>
   </g>
 
   <g transform="translate(566, 94)">
@@ -497,7 +570,7 @@ export function buildCompareCardSvg(
     <text x="0" y="54" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="64" font-weight="700" fill="${accentB}">${scoreB}</text>
     <text x="430" y="36" text-anchor="end" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${nameB}</text>
     <text x="430" y="64" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" fill="${palette.muted}">${domainB}</text>
-    <text x="430" y="92" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${accentB}">${verdictB}</text>
+    <text x="430" y="92" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${verdictColorB}">${verdictB}</text>
   </g>
 
   <rect x="88" y="182" width="1024" height="36" rx="10" fill="${palette.panel}" />

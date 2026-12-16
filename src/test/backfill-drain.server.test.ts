@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BACKFILL_RESET_STATE_ID } from "@/lib/backfill";
 import {
   ensureBackfillRequeueOnce,
   readBackfillStatus,
@@ -471,7 +472,11 @@ describe("priority backfill drain, rescore safety, and cron jobs", () => {
     const cachedView = await readCachedLookup("stale.test");
     expect(cachedView.ok).toBe(true);
     if (cachedView.ok) {
-      expect(cachedView.result).toMatchObject({ methodVersion: CURRENT_METHOD_VERSION, score: null, incomplete: true });
+      expect(cachedView.result).toMatchObject({
+        methodVersion: CURRENT_METHOD_VERSION,
+        score: null,
+        incomplete: true,
+      });
       expect(state.lookups[0]?.["score"]).toBe(35);
     }
     expect(fetchMock).not.toHaveBeenCalled();
@@ -614,7 +619,44 @@ describe("priority backfill drain, rescore safety, and cron jobs", () => {
         expect.stringContaining(`[backfill] requeue applied total=${first.result.total}`),
       );
     }
-    expect(state.feedState.some((r) => r["id"] === "backfill_reset_max_attempts_v9")).toBe(true);
+    expect(state.feedState.some((r) => r["id"] === BACKFILL_RESET_STATE_ID)).toBe(true);
+
+    // Earlier v10 method lookups are treated as stale and queued for rescoring under v10.1-review-pending.
+    state.lookups.push(
+      {
+        domain: "oldv10.example",
+        name: "Old V10",
+        score: 25,
+        incomplete: false,
+        scored_at: "2026-12-15T00:00:00Z",
+        created_at: "2026-12-15T00:00:00Z",
+        result: {
+          methodVersion: "v10-incident-response",
+          score: 25,
+          incomplete: false,
+          metrics: [],
+        },
+      },
+      {
+        domain: "olddoc.example",
+        name: "Old Doc Controls",
+        score: 35,
+        incomplete: false,
+        scored_at: "2026-12-16T00:00:00Z",
+        created_at: "2026-12-16T00:00:00Z",
+        result: {
+          methodVersion: "v10.1-documented-controls",
+          score: 35,
+          incomplete: false,
+          metrics: [],
+        },
+      },
+    );
+    const staleCheck = await runBackfillRequeue({ dryRun: true });
+    expect(staleCheck.ok).toBe(true);
+    if (staleCheck.ok) {
+      expect(staleCheck.total).toBeGreaterThanOrEqual(2);
+    }
 
     // Subsequent drain ticks skip immediately as already_completed.
     const countBeforeSecond = state.scoreQueue.length;

@@ -4,6 +4,7 @@ import type { LiveHygieneAuditResponse } from "./hygiene.server";
 import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
 import type { LookupResponse } from "./boomer.server";
 import { assessEvidence } from "./public-metrics";
+import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import type { PublicSubprocessors } from "./subprocessors.server";
 import type { StackAuditPolicyInput } from "./stack-audit.server";
 import type { StackAuditResult } from "./stack-audit";
@@ -34,7 +35,7 @@ export const MCP_TOOLS = [
   {
     name: "lookup_company_score",
     description:
-      "Read cached v10.1-documented-controls Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, deterministic evidence confidence & official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
+      "Read cached v10.1-review-pending Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, deterministic evidence confidence, review-pending & thin-evidence flags, primary-source provenance, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -287,12 +288,17 @@ export async function handleMcpJsonRpc(
         };
       }
       const subprocessors = await deps.readSubprocessors(domain).catch(() => null);
+      const review = assessReviewPending(lookup.result);
+      const thin = assessThinEvidence(lookup.result);
       return {
         jsonrpc: "2.0",
         id,
         result: toolText({
           domain,
           result: lookup.result,
+          reviewPending: review.pending,
+          reviewPendingReasons: review.reasons,
+          thinEvidence: thin.thin,
           evidence: assessEvidence(lookup.result),
           cohorts: companyCohortBadges(domain),
           subprocessors,

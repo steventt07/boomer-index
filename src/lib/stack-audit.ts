@@ -81,6 +81,9 @@ export type StackAuditScoredVendor = {
   verdict: string | null;
   breached: boolean;
   limitedEvidence?: boolean;
+  reviewPending?: boolean;
+  reviewPendingReasons?: string[];
+  thinEvidence?: boolean;
   incidentLevel?: "urgent" | "review" | "none" | "unknown";
   methodVersion: string | null;
   researchedAt: string;
@@ -198,10 +201,13 @@ function formatMarkdownReport(audit: Omit<StackAuditResult, "markdownReport">): 
   ];
 
   for (const v of audit.vendors) {
+    const scoreTags = v.scored
+      ? [v.limitedEvidence ? "limited evidence" : null, v.thinEvidence ? "thin evidence" : null]
+          .filter(Boolean)
+          .join(", ")
+      : "";
     const scoreCell =
-      v.score !== null
-        ? `${v.score}/100${v.scored && v.limitedEvidence ? " (limited evidence)" : ""}`
-        : "Unscored";
+      v.score !== null ? `${v.score}/100${scoreTags ? ` (${scoreTags})` : ""}` : "Unscored";
     const verdictCell = v.verdict ?? (v.scored ? "Incomplete" : "Not cached");
     const statusCell = v.pass ? "PASS" : "FAIL";
     const notesCell = v.reasons.length
@@ -319,6 +325,13 @@ export function evaluateStackAudit(
       incidentLevel: evaluation.incidentLevel ?? "unknown",
       methodVersion: evaluation.methodVersion,
       ...(entry.result.annualControl ? { limitedEvidence: true } : {}),
+      ...(evaluation.reviewPending
+        ? {
+            reviewPending: true,
+            reviewPendingReasons: evaluation.reviewPendingReasons ?? [],
+          }
+        : {}),
+      ...(evaluation.thinEvidence ? { thinEvidence: true } : {}),
       researchedAt: evaluation.researchedAt,
       reasons: evaluation.reasons,
       subprocessorCount: vendorList.length,

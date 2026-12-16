@@ -60,10 +60,26 @@ vi.mock("@/integrations/supabase/client.server", () => {
       mock.writes.push({ table: this.table, rows: this.pending, options });
       return this;
     }
+    update(patch: Row) {
+      this.pendingUpdate = patch;
+      return this;
+    }
+    pendingUpdate: Row | undefined;
     async execute() {
       if (mock.failure === this.table) return { data: null, error: { message: "private detail" } };
       const table = (mock.tables[this.table] ??= []);
       let rows = table;
+      if (this.pendingUpdate) {
+        rows = [];
+        for (let i = 0; i < table.length; i += 1) {
+          const existing = table[i]!;
+          if (this.filters.every((filter) => filter(existing))) {
+            table[i] = { ...existing, ...this.pendingUpdate };
+            rows.push(table[i]!);
+          }
+        }
+        return { data: rows, error: null };
+      }
       if (this.pending) {
         rows = [];
         for (const row of this.pending) {
@@ -201,7 +217,7 @@ describe("recordScoreHistory", () => {
         score: 50,
         snapshot_date: "2026-12-06",
         source: "scored",
-        method_version: "v10.1-documented-controls",
+        method_version: "v10.1-review-pending",
         restated: false,
         weights: { security: 100 },
       });
@@ -256,12 +272,12 @@ describe("daily history snapshot", () => {
           domain: "c.test",
           score: 40,
           source: "snapshot",
-          method_version: "v10.1-documented-controls",
+          method_version: "v10.1-review-pending",
           restated: true,
         }),
         expect.objectContaining({
           domain: "d.test",
-          method_version: "v10.1-documented-controls",
+          method_version: "v10.1-review-pending",
           restated: false,
         }),
       ]),
@@ -270,7 +286,7 @@ describe("daily history snapshot", () => {
       options: { onConflict: "key", ignoreDuplicates: true },
     });
     expect(
-      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.1-documented-controls"),
+      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.1-review-pending"),
     ).toBe(true);
     expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({
       onConflict: "domain,snapshot_date",
@@ -350,7 +366,7 @@ describe("daily history snapshot", () => {
   });
   it("persists the current methodology annotation idempotently without overwriting existing rows", async () => {
     const customExisting = {
-      key: "v10.1-documented-controls",
+      key: "v10.1-review-pending",
       effective_at: "2026-12-07T00:00:00Z",
       title: "Custom persisted title",
       description: "Keep me",
@@ -366,7 +382,7 @@ describe("daily history snapshot", () => {
 });
 
 describe("history reads", () => {
-  it("scopes company points, sorts dates, and returns projected annotations only", async () => {
+  it("scopes company points, sorts dates, derives restatements on method shift, and returns projected annotations only", async () => {
     mock.tables["score_history"] = [
       history("a.test", "2026-12-05", 40, "v3-csaf", "scored"),
       history("b.test", "2026-11-28", 90),
@@ -376,7 +392,7 @@ describe("history reads", () => {
     expect(await readCompanyHistory("a.test")).toEqual({
       points: [
         { date: "2026-11-28", score: null, methodVersion: "v2-dedupe", restated: false },
-        { date: "2026-12-05", score: 40, methodVersion: "v3-csaf", restated: false },
+        { date: "2026-12-05", score: 40, methodVersion: "v3-csaf", restated: true },
       ],
       annotations: [
         {
@@ -407,7 +423,7 @@ describe("history reads", () => {
     const { readCompositeHistory, readBiggestMovers } = await import("@/lib/history.server");
     expect((await readCompositeHistory()).series).toEqual([
       { date: "2026-11-28", average: 30, n: 2 },
-      { date: "2026-12-05", average: 40, n: 2 },
+      { date: "2026-12-05", average: 40, n: 2, restated: true },
     ]);
     const pageCount = mock.pages.length;
     expect((await readBiggestMovers()).movers).toEqual([
@@ -463,5 +479,24 @@ describe("history reads", () => {
       average: 80,
       n: 1,
     });
+  });
+
+  it("repairs unflagged method transitions in score_history once via feed_state", async () => {
+    mock.tables["score_history"] = [
+      history("a.test", "2026-12-14", 82, "v9-ecosystem-signals", "snapshot", false),
+      history("a.test", "2026-12-15", 19, "v10-incident-response", "snapshot", false),
+      history("a.test", "2026-12-16", 19, "v10-incident-response", "snapshot", false),
+    ];
+    const { HISTORY_RESTATED_REPAIR_STATE_ID, repairHistoryRestatementsOnce } =
+      await import("@/lib/history.server");
+    const first = await repairHistoryRestatementsOnce(new Date("2026-12-16T18:00:00Z"));
+    expect(first).toEqual({ updated: 1, ran: true });
+    expect(mock.tables["score_history"]?.[1]?.["restated"]).toBe(true);
+    expect(mock.tables["score_history"]?.[2]?.["restated"]).toBe(false);
+    expect(
+      mock.tables["feed_state"]?.some((row) => row["id"] === HISTORY_RESTATED_REPAIR_STATE_ID),
+    ).toBe(true);
+    const second = await repairHistoryRestatementsOnce(new Date("2026-12-16T19:00:00Z"));
+    expect(second).toEqual({ updated: 0, ran: false });
   });
 });

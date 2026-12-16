@@ -1,6 +1,6 @@
 # Boomer Index scoring trial
 
-Public scores, rankings, badges and default CI checks use **v10.1-documented-controls**. The original v9 versus v10 comparison continues privately on its original dates. Trial observations keep their original method and inputs. Evaluate the v10.1 evidence expansion separately.
+Public scores, rankings, badges and default CI checks use **v10.1-review-pending**. The original v9 versus v10 comparison continues privately on its original dates. Trial observations keep their original method and inputs. Evaluate the v10.1 evidence expansion and KEV/review-pending fixes separately.
 
 ## How the annual evidence is reviewed
 
@@ -82,7 +82,15 @@ bun scripts/scoring-trial.ts observations.json labels.json > review.json
 The optional labels file is an independently reviewed JSON array. Match the exact observation timestamp and domain. Include confirmed critical incidents the feed missed, with their intended observation time. Unmatched critical labels count as misses. Inspect unmatched labels for timestamp mistakes. The fields `size`, `publicAt`, `alertAt`, `recoveredAt` and `clearedAt` are optional. For example, a rejected claim could be labeled as follows.
 
 ```json
-[{"domain":"cedar.example","at":"2026-12-15T10:00:00Z","shouldBlock":false,"critical":false,"direct":false}]
+[
+  {
+    "domain": "cedar.example",
+    "at": "2026-12-15T10:00:00Z",
+    "shouldBlock": false,
+    "critical": false,
+    "direct": false
+  }
+]
 ```
 
 Review all changed holds plus a random sample of unchanged decisions. Use a separate, representative sample for rate estimates. Check the number of labeled decisions alongside every proportion. Missing labels produce null rates. The report includes 95% Wilson intervals, which assume independent samples. Repeated observations for the same event are correlated. Keep one evaluation per independent case for inference and hold out the later period. The weekly top 20 uses each domain's latest score in that UTC week.

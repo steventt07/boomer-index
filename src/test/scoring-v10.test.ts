@@ -6,8 +6,15 @@ import {
   type OfficialRecords,
   type Research,
 } from "@/lib/scoring";
-import { compareMethods, remediationStats } from "@/lib/scoring-v10";
-import { reconcileIncidents, watchFor, DAY, type IncidentReview } from "@/lib/incident-watch";
+import { INCIDENT_REVIEWS } from "@/lib/incident-reviews.server";
+import { compareMethods, incidentHistory, publicV10, remediationStats } from "@/lib/scoring-v10";
+import {
+  reconcileIncidents,
+  directlyConfirmed,
+  watchFor,
+  DAY,
+  type IncidentReview,
+} from "@/lib/incident-watch";
 import { attachTrial, presentLookup, trialIsActive } from "@/lib/scoring-trial.server";
 import {
   BASELINE_METHOD_VERSION,
@@ -317,7 +324,7 @@ describe("release evidence", () => {
       },
       id,
     )!;
-    return makeCveOfficialRecord(parsed, parsed.timelineFix, true);
+    return makeCveOfficialRecord(parsed, parsed.timelineFix, false);
   }
   it.each([
     "No fix available yet",
@@ -349,24 +356,194 @@ describe("release evidence", () => {
     });
     expect(remediationStats({}, { cves: [fixes[0]!, fixes[0]!, fixes[1]!] }, now).score).toBeNull();
   });
-  it("a passed agency deadline cannot create a vendor penalty", () => {
-    const kev = {
-      vendor: "Cedar",
-      total: 1,
-      recent: 1,
-      overdue: 1,
-      cves: [{ id: fixes[0]!.id, dateAdded: date(15), dueDate: date(2) }],
-      windowDays: 1095,
+  it("scores Ivanti-like overdue/undated KEVs without silent reweighting, blends Microsoft-like mostly-unknown lags, keeps no-KEV <3 dated as noData, and preserves 2x cap weights", () => {
+    const ivantiKevs = Array.from({ length: 26 }, (_, i) => ({
+      id: `CVE-2024-${1000 + i}`,
+      dateAdded: date(120 + i),
+      dueDate: date(30 + i),
+    }));
+    const ivantiOfficial: OfficialRecords = {
+      kev: {
+        vendor: "Ivanti",
+        total: 26,
+        recent: 10,
+        overdue: 26,
+        cves: ivantiKevs,
+        windowDays: 1095,
+      },
+      cves: ivantiKevs.slice(0, 2).map((c) => ({
+        id: c.id,
+        published: c.dateAdded,
+        sourceUrl: `https://nvd.nist.gov/vuln/detail/${c.id}`,
+        fixDate: null,
+        daysToFix: null,
+        fixSource: null,
+        fixSourceUrl: null,
+        kev: true,
+      })),
     };
-    expect(remediationStats({}, { ...official, kev }, now)).toMatchObject({
-      score: 0,
-      kevReview: 0,
+    const ivantiBaseline: BoomerResult = {
+      ...buildScore(r, [], now, ivantiOfficial, "Ivanti", "ivanti.com"),
+      company: { name: "Ivanti", domain: "ivanti.com", logo: null },
+      cached: false,
+      industry: null,
+      researchedAt: new Date(now).toISOString(),
+      methodVersion: BASELINE_METHOD_VERSION,
+    };
+    const ivantiPair = compareMethods(ivantiBaseline, r, ivantiOfficial, [], now);
+    expect(ivantiPair.fixes).toMatchObject({
+      mode: "kev-only",
+      dated: 0,
+      kevOverdue: 26,
+      kevOverdueUndated: 26,
+      score: 60,
     });
-    expect(remediationStats({}, { kev }, now)).toMatchObject({
-      score: null,
-      kevReview: 1,
-      open: 0,
+    const ivantiPublic = publicV10(ivantiBaseline, ivantiPair);
+    const ivantiVuln = ivantiPublic.metrics.find((m) => m.key === "vulnerabilities")!;
+    expect(ivantiVuln.noData).toBe(false);
+    expect(ivantiVuln.score).toBe(60);
+    expect(ivantiVuln.explanation).toBe("Fewer than 3 dated fixes; scored from CISA KEV exposure");
+    expect(ivantiVuln.signals).toEqual(
+      expect.arrayContaining([
+        {
+          text: "CISA KEV: 26 CVEs past due date, 0 with a dated fix",
+          sourceUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+        },
+        expect.objectContaining({
+          text: `${ivantiKevs[0]!.id}: no dated fix record found`,
+        }),
+      ]),
+    );
+    expect(ivantiVuln.usedWeight).toBeLessThanOrEqual(ivantiVuln.baseWeight * 2);
+    expect(Math.round(ivantiPublic.metrics.reduce((sum, m) => sum + m.usedWeight, 0))).toBe(100);
+
+    // Microsoft-like: 25 dated (p50 = 0), 146 total sample (121 unknown > 50%), 120 KEVs
+    const msftDated = Array.from({ length: 25 }, (_, i) => ({
+      id: `CVE-2025-${2000 + i}`,
+      published: date(60),
+      fixDate: date(60),
+      fixSource: "csaf-advisory" as const,
+      fixSourceUrl: `https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-${2000 + i}`,
+      sourceUrl: `https://nvd.nist.gov/vuln/detail/CVE-2025-${2000 + i}`,
+      daysToFix: 0,
+      kev: false,
+    }));
+    const msftKevs = Array.from({ length: 120 }, (_, i) => ({
+      id: `CVE-2025-${3000 + i}`,
+      dateAdded: date(90),
+      dueDate: date(10),
+    }));
+    const msftUnknownCves = [
+      ...msftKevs.map((k) => ({
+        id: k.id,
+        published: k.dateAdded,
+        sourceUrl: `https://nvd.nist.gov/vuln/detail/${k.id}`,
+        fixDate: null,
+        daysToFix: null,
+        fixSource: null,
+        fixSourceUrl: null,
+        kev: true,
+      })),
+      {
+        id: "CVE-2025-9999",
+        published: date(40),
+        sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2025-9999",
+        fixDate: null,
+        daysToFix: null,
+        fixSource: null,
+        fixSourceUrl: null,
+        kev: false,
+      },
+    ];
+    const msftOfficial: OfficialRecords = {
+      kev: {
+        vendor: "Microsoft",
+        total: 120,
+        recent: 12,
+        overdue: 120,
+        cves: msftKevs,
+        windowDays: 1095,
+      },
+      cves: [...msftDated, ...msftUnknownCves],
+    };
+    const msftBaseline: BoomerResult = {
+      ...buildScore(r, [], now, msftOfficial, "Microsoft", "microsoft.com"),
+      company: { name: "Microsoft", domain: "microsoft.com", logo: null },
+      cached: false,
+      industry: null,
+      researchedAt: new Date(now).toISOString(),
+      methodVersion: BASELINE_METHOD_VERSION,
+    };
+    const msftPair = compareMethods(msftBaseline, r, msftOfficial, [], now);
+    expect(msftPair.fixes).toMatchObject({
+      mode: "blended",
+      dated: 25,
+      sample: 146,
+      p50: 0,
+      unknown: 121,
+      unknownPct: 83,
+      score: 50,
     });
+    const msftPublic = publicV10(msftBaseline, msftPair);
+    const msftVuln = msftPublic.metrics.find((m) => m.key === "vulnerabilities")!;
+    expect(msftVuln.score).toBe(50);
+    expect(
+      msftVuln.signals.some(
+        (s) =>
+          s.text ===
+          "Only 25 of 146 recent CVEs have a dated fix; the rest are scored from KEV exposure",
+      ),
+    ).toBe(true);
+
+    // No-KEV company with 0, 1, or 2 dated fixes stays noData and respects 2x reweight cap
+    expect(remediationStats({}, { cves: [] }, now).score).toBeNull();
+    expect(remediationStats({}, { cves: fixes.slice(0, 2) }, now).score).toBeNull();
+    const noKevPair = compareMethods(
+      { ...fixture().current, ...buildScore({ security_program: r.security_program }, [], now) },
+      { security_program: r.security_program },
+      {},
+      [],
+      now,
+    );
+    expect(noKevPair.metrics.find((m) => m.key === "vulnerabilities")?.score).toBeNull();
+    for (const m of noKevPair.metrics) {
+      const base =
+        m.key === "security" ? 40 : m.key === "hygiene" || m.key === "vulnerabilities" ? 15 : 10;
+      if (m.key !== "security") expect(m.weight).toBeLessThanOrEqual(base * 2);
+    }
+    expect(Math.round(noKevPair.metrics.reduce((s, m) => s + m.weight, 0))).toBe(100);
+  });
+});
+
+describe("seeded incident reviews register", () => {
+  it("validates Okta, BeyondTrust, and UnitedHealth as direct confirmed incidents adding points, gives Snowflake 0 points, and omits Ivanti", () => {
+    const checkNow = Date.parse("2026-12-16T18:00:00Z");
+    expect(INCIDENT_REVIEWS.some((entry) => entry.domain === "ivanti.com")).toBe(false);
+
+    for (const domainName of ["okta.com", "beyondtrust.com", "unitedhealthgroup.com"]) {
+      const events = reconcileIncidents({
+        domain: domainName,
+        now: checkNow,
+        reviews: INCIDENT_REVIEWS,
+      });
+      expect(events).toHaveLength(1);
+      expect(events[0]?.basis).toBe("review");
+      expect(directlyConfirmed(events[0]!, checkNow)).toBe(true);
+      const hist = incidentHistory(events, checkNow);
+      expect(hist.confirmed).toBe(1);
+      expect(hist.points).toBeGreaterThan(0);
+    }
+
+    const snowflakeEvents = reconcileIncidents({
+      domain: "snowflake.com",
+      now: checkNow,
+      reviews: INCIDENT_REVIEWS,
+    });
+    expect(snowflakeEvents).toHaveLength(1);
+    expect(snowflakeEvents[0]?.finding).toBe("disputed");
+    const snowflakeHist = incidentHistory(snowflakeEvents, checkNow);
+    expect(snowflakeHist.confirmed).toBe(0);
+    expect(snowflakeHist.points).toBe(0);
   });
 });
 

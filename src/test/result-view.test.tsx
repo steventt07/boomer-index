@@ -24,7 +24,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v10.1-documented-controls",
+  methodVersion: "v10.1-review-pending",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -122,10 +122,73 @@ describe("ResultView", () => {
   });
   it("labels the live v10 method without a preview", () => {
     render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
-    expect(
-      screen.getByRole("link", { name: "v10.1 documented controls" }).getAttribute("href"),
-    ).toBe("/docs#v10");
+    expect(screen.getByRole("link", { name: "v10.1 review pending" }).getAttribute("href")).toBe(
+      "/docs#v10",
+    );
     expect(screen.queryByText("v10 preview")).toBeNull();
+  });
+
+  it("replaces Fresh level with Incident review pending badge and reasons when unreviewed receipts exist", () => {
+    const pendingFresh: BoomerResult = {
+      ...baseResult,
+      score: 12,
+      incidentWatch: {
+        level: "review",
+        asOf: "2026-12-16",
+        stale: false,
+        incidents: [
+          {
+            id: "https://www.sec.gov/Archives/edgar/data/1/1-8k.htm",
+            domain: "acme.test",
+            service: "acme.test",
+            sources: ["https://www.sec.gov/Archives/edgar/data/1/1-8k.htm"],
+            occurredOn: null,
+            publishedOn: "2026-11-10",
+            reviewedOn: "2026-12-16",
+            firstSeen: "2026-11-10",
+            basis: "filing",
+            role: "unclear",
+            finding: "reported",
+            status: "unknown",
+            impact: null,
+            headline: "Material incident",
+          },
+        ],
+      },
+    };
+    render(<ResultView r={pendingFresh} onSelect={vi.fn()} loading={false} />);
+    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(screen.queryByText(/^Fresh$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/🥬/)).not.toBeInTheDocument();
+    expect(document.querySelector('[data-level-artwork="fresh"]')).toBeNull();
+    expect(screen.getAllByText("Incident review pending").length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText(
+        "We've got receipts we haven't finished reading. Score may move once these are reviewed.",
+      ),
+    ).toBeInTheDocument();
+    const pendingAside = screen.getByRole("complementary", { name: "Incident review pending" });
+    expect(pendingAside).toHaveTextContent("1 SEC 8-K Item 1.05 filing, not reviewed yet");
+    expect(within(pendingAside).getByRole("link", { name: /Source/i })).toHaveAttribute(
+      "href",
+      "https://www.sec.gov/Archives/edgar/data/1/1-8k.htm",
+    );
+  });
+
+  it("shows Thin evidence badge and exact notice when fewer than 3 metrics have data", () => {
+    const thinResult: BoomerResult = {
+      ...baseResult,
+      metrics: baseResult.metrics.map((m, idx) =>
+        idx < 2 ? m : { ...m, score: null, noData: true, usedWeight: 0 },
+      ),
+    };
+    render(<ResultView r={thinResult} onSelect={vi.fn()} loading={false} />);
+    expect(screen.getByText("Thin evidence")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Thin evidence: only 2 of 6 metrics had public data. Take this one with a grain of salt.",
+      ),
+    ).toBeInTheDocument();
   });
   it("renders 5-metric overview links, v4 badge, signal tags, collapsible signal lists, and toolbar callbacks", () => {
     const onSelect = vi.fn();
@@ -271,7 +334,8 @@ describe("ResultView", () => {
     );
     expect(screen.getByText(/New incident report/i)).toBeInTheDocument();
     expect(screen.getByText(/HIBP Verified/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Source/i })).toHaveAttribute(
+    const pendingAlert = screen.getByRole("status");
+    expect(within(pendingAlert).getByRole("link", { name: /Source/i })).toHaveAttribute(
       "href",
       "https://haveibeenpwned.com/PwnedWebsites#Acme2026",
     );

@@ -25,6 +25,12 @@ import {
 } from "@/lib/deep-scan";
 import { sendFeedback } from "@/lib/feedback.functions";
 import { cookedLevel, heat } from "@/lib/levels";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  REVIEW_PENDING_BADGE,
+  THIN_EVIDENCE_TAG,
+} from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
 import { hostLabel } from "@/lib/url-host";
@@ -61,6 +67,8 @@ function DossierScoreHeader({
   markdownContent: string;
 }) {
   const hasScore = result.score !== null && !result.incomplete;
+  const reviewPending = assessReviewPending(result);
+  const thinEvidence = assessThinEvidence(result);
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/70 p-3.5 sm:grid-cols-3">
       <div>
@@ -68,15 +76,22 @@ function DossierScoreHeader({
           Current Score
         </p>
         {hasScore && result.score !== null ? (
-          <p
-            className="mt-0.5 font-display text-3xl font-bold tabular-nums"
-            style={{ color: heat(result.score) }}
-          >
-            {result.score}
-            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-              {cookedLevel(result.score).short}
-            </span>
-          </p>
+          <>
+            <p
+              className="mt-0.5 font-display text-3xl font-bold tabular-nums"
+              style={{ color: heat(result.score) }}
+            >
+              {result.score}
+              <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                {reviewPending.pending ? REVIEW_PENDING_BADGE : cookedLevel(result.score).short}
+              </span>
+            </p>
+            {thinEvidence.thin && (
+              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                {THIN_EVIDENCE_TAG}
+              </p>
+            )}
+          </>
         ) : (
           <p className="mt-1 text-sm font-medium text-muted-foreground">Incomplete</p>
         )}

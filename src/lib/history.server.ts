@@ -6,12 +6,16 @@ import {
   CURRENT_METHOD_ANNOTATION,
   biggestMovers,
   compositeSeries,
+  deriveRestatedPoints,
+  deriveRestatedRows,
   historyRowFromResult,
   snapshotMethod,
   type Annotation,
   type HistoryPoint,
   type HistoryRow,
 } from "./history";
+
+export const HISTORY_RESTATED_REPAIR_STATE_ID = "history_restated_repair_v10_1";
 
 const PAGE_SIZE = 1000;
 type StoredPoint = Pick<
@@ -276,25 +280,79 @@ export async function runDailyHistorySnapshot(
   }
 }
 
+export async function repairHistoryRestatementsOnce(
+  now = new Date(),
+): Promise<{ updated: number; ran: boolean }> {
+  const db = await admin();
+  const state = await db
+    .from("feed_state")
+    .select("last_success_at")
+    .eq("id", HISTORY_RESTATED_REPAIR_STATE_ID)
+    .maybeSingle();
+  if (state.error) throw new Error("History restatement state unavailable.");
+  if (state.data?.last_success_at) return { updated: 0, ran: false };
+
+  const rows = await readPoints();
+  const derived = deriveRestatedRows(rows);
+  const toUpdate = rows.filter((row, index) => derived[index]?.restated && !row.restated);
+
+  for (let i = 0; i < toUpdate.length; i += 25) {
+    const wave = toUpdate.slice(i, i + 25);
+    const results = await Promise.all(
+      wave.map((row) =>
+        db
+          .from("score_history")
+          .update({ restated: true })
+          .eq("domain", row.domain)
+          .eq("snapshot_date", row.snapshot_date),
+      ),
+    );
+    const failed = results.find((res) => res.error);
+    if (failed?.error) throw new Error("Score history restatement repair failed.");
+  }
+
+  if (toUpdate.length > 0) invalidateReadCache();
+  const nowIso = now.toISOString();
+  const stateWrite = await db.from("feed_state").upsert(
+    {
+      id: HISTORY_RESTATED_REPAIR_STATE_ID,
+      last_success_at: nowIso,
+      last_item_count: toUpdate.length,
+      updated_at: nowIso,
+    },
+    { onConflict: "id" },
+  );
+  if (stateWrite.error) throw new Error("History restatement completion could not be saved.");
+  return { updated: toUpdate.length, ran: true };
+}
+
 export async function readCompanyHistory(
   domain: string,
 ): Promise<{ points: HistoryPoint[]; annotations: Annotation[] }> {
   const [rows, annotations] = await Promise.all([readPoints(domain), readAnnotations()]);
-  return { points: rows.map(toPoint), annotations };
+  return { points: deriveRestatedPoints(rows.map(toPoint)), annotations };
 }
 
 export async function readCompositeHistory() {
   const { rows, annotations } = await readAllHistory();
+  const derivedRows = deriveRestatedRows(rows);
   return {
-    series: compositeSeries(rows.map((row) => ({ date: row.snapshot_date, score: row.score }))),
+    series: compositeSeries(
+      derivedRows.map((row) => ({
+        date: row.snapshot_date,
+        score: row.score,
+        restated: row.restated,
+      })),
+    ),
     annotations,
   };
 }
 
 export async function readBiggestMovers() {
   const { rows, annotations } = await readAllHistory();
+  const derivedRows = deriveRestatedRows(rows);
   const byDomain: Record<string, HistoryPoint[]> = Object.create(null);
-  for (const row of rows) (byDomain[row.domain] ??= []).push(toPoint(row));
+  for (const row of derivedRows) (byDomain[row.domain] ??= []).push(toPoint(row));
   const movers = biggestMovers(byDomain, 7, 5);
   if (!movers.length) return { movers: [], annotations };
   const db = await admin();

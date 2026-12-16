@@ -1,4 +1,10 @@
 import { cookedLevel } from "./levels";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  REVIEW_PENDING_BADGE,
+  THIN_EVIDENCE_TAG,
+} from "./review-pending";
 import type { BoomerResult } from "./scoring";
 import { canonicalCompanyPath, normalizePublicDomain } from "./trust-policy";
 
@@ -15,9 +21,16 @@ function cleanCompanyDomain(rawDomain: string): string {
 export const companyPagePath = canonicalCompanyPath;
 
 export function ogImageCacheKey(
-  result: Pick<BoomerResult, "methodVersion" | "researchedAt">,
+  result: Pick<BoomerResult, "methodVersion" | "researchedAt"> &
+    Partial<Pick<BoomerResult, "metrics" | "incidentWatch" | "pendingBreachAlert" | "company">>,
 ): string {
-  return `${result.methodVersion ?? "legacy"}_${result.researchedAt}`;
+  const base = `${result.methodVersion ?? "legacy"}_${result.researchedAt}`;
+  if (!Array.isArray(result.metrics)) return base;
+  const fullResult = result as BoomerResult;
+  const review = assessReviewPending(fullResult);
+  const thin = assessThinEvidence(fullResult);
+  if (!review.pending && !thin.thin) return base;
+  return `${base}${review.pending ? "_rp1" : ""}${thin.thin ? "_te1" : ""}`;
 }
 
 export function companyOgImagePath(
@@ -50,11 +63,18 @@ export function buildCompanyPageHead(
   const companyName = result?.company.name?.trim() || cleanDomain;
   const level =
     result && !result.incomplete && result.score !== null ? cookedLevel(result.score) : null;
+  const review =
+    result && level ? assessReviewPending(result) : { pending: false, reasons: [], details: [] };
+  const thin = result
+    ? assessThinEvidence(result)
+    : { thin: false, scoredMetrics: 0, totalMetrics: 6, message: null };
   const methodLabel = result?.methodVersion ?? "legacy";
+  const verdictLabel = level ? (review.pending ? REVIEW_PENDING_BADGE : level.name) : null;
+  const tagSuffix = thin.thin ? ` · ${THIN_EVIDENCE_TAG}` : "";
 
   const title =
-    level && result
-      ? `${companyName} on the Boomer Index: ${result.score}/100 (${level.name})`
+    level && result && verdictLabel
+      ? `${companyName} on the Boomer Index: ${result.score}/100 (${verdictLabel}${tagSuffix})`
       : result
         ? `${companyName} on the Boomer Index: Incomplete`
         : `${cleanDomain} on the Boomer Index`;
@@ -63,8 +83,8 @@ export function buildCompanyPageHead(
   const description = `What public signals show about ${subject}'s security, hygiene, patching, shipping, reliability and API readiness. Sources linked.`;
 
   const imageAlt =
-    level && result
-      ? `${companyName}: Boomer Index ${result.score}/100, ${level.name}. Public-signal score, method ${methodLabel}`
+    level && result && verdictLabel
+      ? `${companyName}: Boomer Index ${result.score}/100, ${verdictLabel}${tagSuffix}. Public-signal score, method ${methodLabel}`
       : result
         ? `${companyName}: Boomer Index incomplete (security data missing). Public-signal score, method ${methodLabel}`
         : `${cleanDomain} on the Boomer Index. Score any company at boomerindex.com`;

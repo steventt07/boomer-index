@@ -141,9 +141,10 @@ export function withReviewedControls(
   base: BoomerResult,
   now: number,
   recovering = false,
+  upgradeVersion = true,
 ): BoomerResult {
   if (base.methodVersion !== SHADOW_METHOD_VERSION) return base;
-  const current = { ...base, methodVersion: CURRENT_METHOD_VERSION };
+  const current = upgradeVersion ? { ...base, methodVersion: CURRENT_METHOD_VERSION } : { ...base };
   const domain = base.company.domain;
   const sec = base.metrics.find((m) => m.key === "security");
   if (!sec || base.confirmedIncident || now < Date.parse(REVIEW_DAY)) return current;

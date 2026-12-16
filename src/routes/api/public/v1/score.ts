@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup, getCachedSubprocessors } from "@/lib/cached-reads.server";
 import { companyCohortBadges } from "@/lib/company-badges";
 import { assessEvidence } from "@/lib/public-metrics";
+import { assessReviewPending, assessThinEvidence } from "@/lib/review-pending";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
 export const Route = createFileRoute("/api/public/v1/score")({
@@ -37,12 +38,17 @@ export const Route = createFileRoute("/api/public/v1/score")({
             );
           }
 
+          const review = assessReviewPending(lookup.result);
+          const thin = assessThinEvidence(lookup.result);
           return Response.json(
             {
               ok: true,
               cached: true,
               domain,
               result: lookup.result,
+              reviewPending: review.pending,
+              reviewPendingReasons: review.reasons,
+              thinEvidence: thin.thin,
               evidence: assessEvidence(lookup.result),
               cohorts: companyCohortBadges(domain),
               subprocessors,

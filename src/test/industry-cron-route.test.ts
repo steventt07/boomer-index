@@ -19,13 +19,17 @@ const jobs = vi.hoisted(() => ({
   })),
   logos: vi.fn(async (_limit: number) => 0),
   snapshot: vi.fn(async () => ({ inserted: 0, skipped: 0, ran: false })),
+  repairRestated: vi.fn(async () => ({ updated: 0, ran: false })),
 }));
 vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (config: unknown) => config }));
 vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: jobs.auth }));
 vi.mock("@/lib/backfill.server", () => ({ ensureBackfillRequeueOnce: jobs.ensureBackfill }));
 vi.mock("@/lib/feeds.server", () => ({ drainScoreQueue: jobs.drain }));
 vi.mock("@/lib/logos.server", () => ({ fillMissingLogos: jobs.logos }));
-vi.mock("@/lib/history.server", () => ({ runDailyHistorySnapshot: jobs.snapshot }));
+vi.mock("@/lib/history.server", () => ({
+  runDailyHistorySnapshot: jobs.snapshot,
+  repairHistoryRestatementsOnce: jobs.repairRestated,
+}));
 vi.mock("@/lib/industry-backfill.server", () => ({
   backfillIndustries: jobs.backfill,
   emptyIndustryCounts: () => ({ checked: 0, categorized: 0, uncategorized: 0, failed: 0 }),
