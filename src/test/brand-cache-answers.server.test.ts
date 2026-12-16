@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  AUTHORITATIVE_ANSWER_SOURCES,
   BRAND_CACHE_MS,
-  MAX_ANSWER_SOURCES,
-  answersBody,
-  buildAnswersSources,
   extractBrandSnapshotEic,
-  postAnswers,
+  answersBody,
   readFreshBrandSnapshot,
   researchTask,
   runLookup,
@@ -541,39 +537,25 @@ describe("Change 3: 30-day brand/retrieve cache", () => {
   });
 });
 
-describe("Change 4: authoritative /web/answers sources & 400 fallback", () => {
-  it("builds deduplicated sources <= 20 entries and includes off-domain status host only when off-domain", () => {
-    const basic = buildAnswersSources("acme.com");
-    expect(basic[0]).toBe("acme.com");
-    for (const official of AUTHORITATIVE_ANSWER_SOURCES) {
-      expect(basic).toContain(official);
-    }
-    expect(basic.length).toBeLessThanOrEqual(MAX_ANSWER_SOURCES);
-
-    const withOffDomain = buildAnswersSources("www.acme.com", "https://acme.statuspage.io/history");
-    expect(withOffDomain).toContain("acme.com");
-    expect(withOffDomain).toContain("acme.statuspage.io");
-    expect(withOffDomain.length).toBeLessThanOrEqual(MAX_ANSWER_SOURCES);
-
-    const withOnDomain = buildAnswersSources("acme.com", "https://status.acme.com/");
-    expect(withOnDomain).not.toContain("status.acme.com");
-
-    const withInvalidStatus = buildAnswersSources("acme.com", "http://127.0.0.1/status");
-    expect(withInvalidStatus).not.toContain("127.0.0.1");
-
-    const task = researchTask("Acme", "acme.com", withOffDomain);
+describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => {
+  it("restores the v10.2 researchTask prompt and answersBody without controls.sources", () => {
+    const task = researchTask("Acme", "acme.com");
     expect(task).toContain("Using only public sources about the company Acme (acme.com)");
-    expect(task).toContain("Use only the listed authoritative sources");
-    expect(task).toContain("acme.statuspage.io");
+    expect(task).toContain("Every signal must cite a source URL.");
+    expect(task).not.toContain("Use only the listed authoritative sources");
+    expect(task).not.toContain("Use only the company's own site");
 
-    const capped = answersBody(
+    const body = answersBody(task);
+    expect(body).toEqual({
+      mode: "fast",
+      timeoutOpts: { milliseconds: 60000, behavior: "return-partial" },
       task,
-      Array.from({ length: 25 }, (_, i) => `host-${i}.example`),
-    );
-    expect(capped.controls?.sources).toHaveLength(MAX_ANSWER_SOURCES);
+      json_format: expect.any(Object),
+    });
+    expect(body).not.toHaveProperty("controls");
   });
 
-  it("sends controls.sources on fast /web/answers (including prior/discovered off-domain status host) and keeps /news/search unrestricted", async () => {
+  it("sends fast /web/answers and /news/search without controls.sources on runLookup", async () => {
     vi.useFakeTimers();
     const now = Date.parse("2026-12-16T12:00:00Z");
     vi.setSystemTime(now);
@@ -620,17 +602,12 @@ describe("Change 4: authoritative /web/answers sources & 400 fallback", () => {
     const res = await runLookup("acme.test", "1.2.3.4", { forceFresh: true, queueJob: true });
     expect(res.ok).toBe(true);
 
-    const answersCall = calls.find((c) => c.url.endsWith("/web/answers"));
+    const answersCalls = calls.filter((c) => c.url.endsWith("/web/answers"));
     const newsCall = calls.find((c) => c.url.endsWith("/news/search"));
-    expect(answersCall?.body).toBeTruthy();
-    const controls = answersCall?.body?.["controls"] as { sources?: string[] } | undefined;
-    expect(controls?.sources).toContain("acme.test");
-    expect(controls?.sources).toContain("acme.statuspage.io");
-    for (const official of AUTHORITATIVE_ANSWER_SOURCES) {
-      expect(controls?.sources).toContain(official);
-    }
-    expect((controls?.sources ?? []).length).toBeLessThanOrEqual(MAX_ANSWER_SOURCES);
-    expect(String(answersCall?.body?.["task"] ?? "")).toContain(
+    expect(answersCalls).toHaveLength(1);
+    expect(answersCalls[0]?.body?.["mode"]).toBe("fast");
+    expect(answersCalls[0]?.body).not.toHaveProperty("controls");
+    expect(String(answersCalls[0]?.body?.["task"] ?? "")).not.toContain(
       "Use only the listed authoritative sources",
     );
 
@@ -638,91 +615,26 @@ describe("Change 4: authoritative /web/answers sources & 400 fallback", () => {
     expect(newsCall?.body).not.toHaveProperty("controls");
   });
 
-  it("sends controls.sources on ultra /web/answers calls, stays <= 20 entries, and retries once on 400", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  it("sends ultra /web/answers without controls.sources and does not retry on HTTP 400", async () => {
     const { calls } = installFetchStub();
-    const res = await runUltraResearch("Acme Cloud", "acme.test", SECRET_KEY, {
-      statusPageUrl: "https://acme.statuspage.io",
-    });
+    const res = await runUltraResearch("Acme Cloud", "acme.test", SECRET_KEY);
     expect(res.ok).toBe(true);
     const ultraCall = calls.find((c) => c.url.endsWith("/web/answers"));
     expect(ultraCall?.body?.["mode"]).toBe("ultra");
-    const controls = ultraCall?.body?.["controls"] as { sources?: string[] } | undefined;
-    expect(controls?.sources).toContain("acme.test");
-    expect(controls?.sources).toContain("acme.statuspage.io");
-    expect((controls?.sources ?? []).length).toBeLessThanOrEqual(MAX_ANSWER_SOURCES);
+    expect(ultraCall?.body).not.toHaveProperty("controls");
 
-    const retryCalls = installFetchStub({
-      answersHandler: (_body, idx) =>
-        idx === 1
-          ? new Response("bad controls", { status: 400 })
-          : new Response(JSON.stringify({ json_content: {} }), { status: 200 }),
+    const failCalls = installFetchStub({
+      answersHandler: () => new Response("bad request", { status: 400 }),
     });
-    const retryRes = await runUltraResearch("Acme Cloud", "acme.test", SECRET_KEY);
-    expect(retryRes.ok).toBe(true);
-    const ultraRetryAnswers = retryCalls.calls.filter((c) => c.url.endsWith("/web/answers"));
-    expect(ultraRetryAnswers).toHaveLength(2);
-    expect(ultraRetryAnswers[0]?.body).toHaveProperty("controls.sources");
-    expect(ultraRetryAnswers[1]?.body).not.toHaveProperty("controls");
-    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const failRes = await runUltraResearch("Acme Cloud", "acme.test", SECRET_KEY);
+    expect(failRes.ok).toBe(false);
+    expect(failRes.status).toBe(400);
+    expect(failCalls.calls.filter((c) => c.url.endsWith("/web/answers"))).toHaveLength(1);
   });
 
-  it("retries once without controls on HTTP 400 without logging secrets or response bodies", async () => {
-    vi.stubEnv("CONTEXT_DEV_API_KEY", SECRET_KEY);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-
-    const { calls } = installFetchStub({
-      answersHandler: (_body, idx) =>
-        idx === 1
-          ? new Response(JSON.stringify({ error: "SENSITIVE_UPSTREAM_BODY_DETAIL" }), {
-              status: 400,
-            })
-          : new Response(
-              JSON.stringify({
-                json_content: {
-                  security_program: { trust_page_url: "https://acme.test/security" },
-                },
-              }),
-              { status: 200 },
-            ),
-    });
-
-    const res = await runLookup("acme.test", "1.2.3.4", { forceFresh: true, queueJob: true });
-    expect(res.ok).toBe(true);
-
-    const answersCalls = calls.filter((c) => c.url.endsWith("/web/answers"));
-    expect(answersCalls).toHaveLength(2);
-    expect(answersCalls[0]?.body).toHaveProperty("controls.sources");
-    expect(answersCalls[1]?.body).not.toHaveProperty("controls");
-
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    const warnMsg = String(warnSpy.mock.calls[0]?.[0] ?? "");
-    expect(warnMsg).toContain("HTTP 400");
-    expect(warnMsg).not.toContain(SECRET_KEY);
-    expect(warnMsg).not.toContain("SENSITIVE_UPSTREAM_BODY_DETAIL");
-
-    // Verify postAnswers stops after one fallback retry if the second call also returns 400.
-    const doubleFailCalls: Array<Record<string, unknown>> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url, init) => {
-        doubleFailCalls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return new Response("bad request", { status: 400 });
-      }),
-    );
-    const doubleFail = await postAnswers(
-      SECRET_KEY,
-      answersBody(researchTask("Acme", "acme.test"), buildAnswersSources("acme.test")),
-      5_000,
-    );
-    expect(doubleFail.status).toBe(400);
-    expect(doubleFailCalls).toHaveLength(2);
-  });
-
-  it.each([402, 429, 500])("does NOT retry without controls on HTTP %s", async (statusCode) => {
+  it.each([400, 402, 429, 500])("does NOT retry /web/answers on HTTP %s", async (statusCode) => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", SECRET_KEY);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const { calls } = installFetchStub({
       answersHandler: () =>
@@ -740,12 +652,16 @@ describe("Change 4: authoritative /web/answers sources & 400 fallback", () => {
   });
 });
 
-describe("v10.3 methodology annotation", () => {
-  it("keeps CURRENT_METHOD_VERSION at v10.3-vendor-advisories and documents authoritative research sources", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.3-vendor-advisories");
-    expect(CURRENT_METHOD_ANNOTATION.key).toBe("v10.3-vendor-advisories");
-    expect(CURRENT_METHOD_ANNOTATION.description).toContain(
-      "Research now cites only the company's own site and official registries (NVD, GitHub advisories, SEC, CISA, status pages).",
+describe("v10.4 methodology annotation", () => {
+  it("keeps CURRENT_METHOD_VERSION at v10.4-discovery-floor and documents restored full-web research", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.4-discovery-floor");
+    expect(CURRENT_METHOD_ANNOTATION.key).toBe("v10.4-discovery-floor");
+    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.4 discovery floor");
+    expect(CURRENT_METHOD_ANNOTATION.description).toBe(
+      "Restores full-web research, site map only adds pages, vendor-advisory fixes need a vendor-stated date, undated advisory-date fixes no longer count. Weights unchanged.",
+    );
+    expect(CURRENT_METHOD_ANNOTATION.description).not.toContain(
+      "Research now cites only the company's own site",
     );
   });
 });

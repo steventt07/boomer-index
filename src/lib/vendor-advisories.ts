@@ -1,5 +1,5 @@
 // Pure vendor security-advisory schema, parser, date matcher, and merge helpers. Browser-safe, no I/O.
-import type { CveOfficialRecord } from "./scoring";
+import { isDatedFixRecord, type CveOfficialRecord } from "./scoring";
 import { isSameSiteHttpsUrl, looksLikeAdvisoryPageUrl } from "./site-discovery";
 
 export const VENDOR_ADVISORY_MAX_ENTRIES = 25;
@@ -158,24 +158,135 @@ export function parseAdvisoryDate(raw: unknown): string | null {
 }
 
 /**
+ * Derives candidate vendor advisory index pages from real same-site vulnerability source URLs
+ * (e.g. common parent path `/security-advisories/`). Never invents or guesses unlinked paths.
+ */
+export function deriveAdvisoryParentsFromSources(
+  sourceUrls: readonly (string | null | undefined)[] | null | undefined,
+  companyDomain: string,
+): string[] {
+  if (!sourceUrls?.length) return [];
+
+  const byOrigin = new Map<string, Map<string, { cleanUrl: string; segments: string[] }>>();
+  for (const raw of sourceUrls) {
+    const clean = isSameSiteHttpsUrl(raw, companyDomain);
+    if (!clean || !looksLikeAdvisoryPageUrl(clean, companyDomain)) continue;
+    let parsed: URL;
+    try {
+      parsed = new URL(clean);
+    } catch {
+      continue;
+    }
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const key = segments.join("/").toLowerCase();
+    let originGroup = byOrigin.get(parsed.origin);
+    if (!originGroup) {
+      originGroup = new Map();
+      byOrigin.set(parsed.origin, originGroup);
+    }
+    if (!originGroup.has(key)) {
+      originGroup.set(key, { cleanUrl: clean, segments });
+    }
+  }
+
+  const candidates: Array<{ url: string; segments: number }> = [];
+  const seen = new Set<string>();
+  const addCandidate = (rawUrl: string) => {
+    const clean = isSameSiteHttpsUrl(rawUrl, companyDomain);
+    if (!clean || !looksLikeAdvisoryPageUrl(clean, companyDomain)) return;
+    const dedupeKey = clean.replace(/\/$/, "");
+    if (seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
+    let segCount = 0;
+    try {
+      segCount = new URL(clean).pathname.split("/").filter(Boolean).length;
+    } catch {
+      segCount = 0;
+    }
+    candidates.push({ url: clean, segments: segCount });
+  };
+
+  for (const [origin, entriesMap] of byOrigin) {
+    const entries = [...entriesMap.values()];
+    if (entries.length >= 2) {
+      const first = entries[0]!.segments;
+      let commonLen = first.length;
+      for (const entry of entries.slice(1)) {
+        commonLen = Math.min(commonLen, entry.segments.length);
+        let idx = 0;
+        while (
+          idx < commonLen &&
+          first[idx]!.toLowerCase() === entry.segments[idx]!.toLowerCase()
+        ) {
+          idx += 1;
+        }
+        commonLen = idx;
+      }
+      const prefix = first.slice(0, commonLen);
+      const commonUrl = prefix.length ? `${origin}/${prefix.join("/")}/` : `${origin}/`;
+      if (looksLikeAdvisoryPageUrl(commonUrl, companyDomain)) {
+        addCandidate(commonUrl);
+        continue;
+      }
+      for (const entry of entries) {
+        if (entry.segments.length >= 2) {
+          const parentUrl = `${origin}/${entry.segments.slice(0, -1).join("/")}/`;
+          if (looksLikeAdvisoryPageUrl(parentUrl, companyDomain)) {
+            addCandidate(parentUrl);
+            continue;
+          }
+        }
+        addCandidate(entry.cleanUrl);
+      }
+      continue;
+    }
+
+    const single = entries[0];
+    if (!single) continue;
+    if (single.segments.length >= 2) {
+      const parentUrl = `${origin}/${single.segments.slice(0, -1).join("/")}/`;
+      if (looksLikeAdvisoryPageUrl(parentUrl, companyDomain)) {
+        addCandidate(parentUrl);
+        continue;
+      }
+    }
+    addCandidate(single.cleanUrl);
+  }
+
+  return candidates
+    .sort(
+      (a, b) =>
+        a.segments - b.segments || a.url.length - b.url.length || a.url.localeCompare(b.url),
+    )
+    .map((item) => item.url);
+}
+
+/**
  * Chooses candidate vendor advisory pages in order:
  * 1) site-map discovered advisoryPageUrls
- * 2) research.security_program.trust_page_url only when its path looks like advisories/bulletins.
+ * 2) common parent paths derived from real research.vulnerabilities[].source URLs
+ * 3) research.security_program.trust_page_url only when its path looks like advisories/bulletins.
  */
 export function selectAdvisoryCandidates(
   discoveryUrls: readonly string[] | null | undefined,
   trustPageUrl: string | null | undefined,
   companyDomain: string,
+  vulnerabilitySourceUrls?: readonly (string | null | undefined)[] | null,
 ): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   const addIfCandidate = (rawUrl: unknown) => {
     const clean = isSameSiteHttpsUrl(rawUrl, companyDomain);
-    if (!clean || !looksLikeAdvisoryPageUrl(clean, companyDomain) || seen.has(clean)) return;
-    seen.add(clean);
+    if (!clean || !looksLikeAdvisoryPageUrl(clean, companyDomain)) return;
+    const dedupeKey = clean.replace(/\/$/, "");
+    if (seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
     out.push(clean);
   };
   for (const url of discoveryUrls ?? []) addIfCandidate(url);
+  for (const url of deriveAdvisoryParentsFromSources(vulnerabilitySourceUrls, companyDomain)) {
+    addIfCandidate(url);
+  }
   if (trustPageUrl) addIfCandidate(trustPageUrl);
   return out;
 }
@@ -338,7 +449,7 @@ export function mergeVendorAdvisoryFixes(
 
   for (const record of existing) {
     const replacement = fixById.get(record.id);
-    const hasDatedFix = record.fixDate !== null && typeof record.daysToFix === "number";
+    const hasDatedFix = isDatedFixRecord(record);
     if (!hasDatedFix && replacement) {
       const epss = record.epss ?? replacement.epss;
       merged.push({

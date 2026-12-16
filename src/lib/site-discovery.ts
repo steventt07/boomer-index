@@ -68,7 +68,10 @@ const EDITORIAL_SEGMENT_RE =
   /^(?:blog|news|press|careers|jobs|legal|privacy|terms|pricing|events|webinars|podcast|community|forum|cookies?)$/i;
 const ADVISORY_SEGMENT_RE =
   /^(?:security-advisor(?:y|ies)|advisories|security-bulletins?|bulletins|psirt|product-security-advisories|security-updates|cve-advisories)$/i;
-const CHANGELOG_SEGMENT_RE = /^(?:changelog|release-notes|releases|whats-new)$/i;
+const PRIMARY_CHANGELOG_SEGMENT_RE = /^(?:changelogs?|release[-_]?notes?)$/i;
+const SECONDARY_CHANGELOG_SEGMENT_RE = /^(?:releases|whats-new)$/i;
+const CHANGELOG_SEGMENT_RE = /^(?:changelogs?|release[-_]?notes?|releases|whats-new)$/i;
+const DOCS_OR_DEV_HOST_RE = /^(?:docs|developers?)(?:\.|$)/;
 const MCP_SEGMENT_RE = /^(?:mcp|mcp-server|model-context-protocol|modelcontextprotocol)$/i;
 
 type RankedCandidate = {
@@ -208,27 +211,58 @@ function statusTier(parsed: URL, rootDomain: string): number | null {
   return null;
 }
 
+function normalizeChangelogSegments(segments: readonly string[]): string[] {
+  const stripped = segments.map((segment) => segment.replace(/\.html?$/i, ""));
+  return stripped.length > 1 && stripped[stripped.length - 1] === "index"
+    ? stripped.slice(0, -1)
+    : stripped;
+}
+
 function changelogTier(parsed: URL, rootDomain: string): number | null {
   if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
     return null;
   }
   if (/\/20\d{2}\/\d{2}\//.test(parsed.pathname)) return null;
-  const segments = pathSegments(parsed);
-  if (segments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
+  const rawSegments = pathSegments(parsed);
+  if (rawSegments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
+  const norm = normalizeChangelogSegments(rawSegments);
   const prefix = hostPrefixFor(parsed, rootDomain);
-  if ((prefix === "changelog" || prefix === "releases") && segments.length === 0) {
+  const isDocsOrDevHost = DOCS_OR_DEV_HOST_RE.test(prefix);
+  if ((prefix === "changelog" || prefix === "releases") && norm.length === 0) {
     return 0;
   }
-  const last = segments.at(-1) ?? "";
-  if (segments.length >= 1 && segments.length <= 2 && CHANGELOG_SEGMENT_RE.test(last)) {
+  const last = norm.at(-1) ?? "";
+  if (
+    isDocsOrDevHost &&
+    norm.length >= 1 &&
+    norm.length <= 3 &&
+    PRIMARY_CHANGELOG_SEGMENT_RE.test(last)
+  ) {
     return 0;
+  }
+  if (norm.length >= 1 && norm.length <= 2 && PRIMARY_CHANGELOG_SEGMENT_RE.test(last)) {
+    return 1;
   }
   if (
-    segments.length >= 1 &&
-    segments.length <= 3 &&
-    segments.some((segment) => CHANGELOG_SEGMENT_RE.test(segment))
+    isDocsOrDevHost &&
+    norm.length >= 1 &&
+    norm.length <= 3 &&
+    SECONDARY_CHANGELOG_SEGMENT_RE.test(last)
   ) {
     return 1;
+  }
+  if (isDocsOrDevHost && norm.length === 4 && PRIMARY_CHANGELOG_SEGMENT_RE.test(last)) {
+    return 1;
+  }
+  if (norm.length >= 1 && norm.length <= 2 && SECONDARY_CHANGELOG_SEGMENT_RE.test(last)) {
+    return 2;
+  }
+  if (
+    norm.length >= 1 &&
+    norm.length <= 3 &&
+    norm.some((segment) => CHANGELOG_SEGMENT_RE.test(segment))
+  ) {
+    return 3;
   }
   return null;
 }

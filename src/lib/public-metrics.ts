@@ -429,6 +429,6 @@ export const PUBLIC_METRICS_GUARANTEES = [
     id: "deterministic-open",
     title: "Deterministic & open-source",
     detail:
-      "Versioned v10.3 scoring and issuer evidence reviews are open source so teams can audit every weight, curve, and CI gate deterministically.",
+      "Versioned v10.4 scoring and issuer evidence reviews are open source so teams can audit every weight, curve, and CI gate deterministically.",
   },
 ] as const;

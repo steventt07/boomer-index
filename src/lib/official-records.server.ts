@@ -24,7 +24,7 @@ import {
   type OfficialCveCandidate,
   type GithubRepoJson,
 } from "./official-records";
-import type { CveOfficialRecord, GithubReleaseRecords, OfficialRecords } from "./scoring";
+import { isDatedFixRecord, type CveOfficialRecord, type GithubReleaseRecords, type OfficialRecords } from "./scoring";
 import { loadCisaCatalog } from "./cisa.server";
 import { fetchCsaf } from "./csaf.server";
 import { fetchEpssScores, fetchOsvFixReferences } from "./vuln-enrichment.server";
@@ -227,7 +227,7 @@ export async function fetchOfficialRecords(
   }
   const csaf = await csafPromise;
   if (csaf) {
-    const datedIds = new Set(cves.filter((record) => record.fixDate !== null).map((record) => record.id));
+    const datedIds = new Set(cves.filter(isDatedFixRecord).map((record) => record.id));
     for (const fix of csaf.fixes) {
       if (!datedIds.has(fix.id)) cves.push(fix);
     }

@@ -159,24 +159,9 @@ export async function executeDeepResearchScan(
   const ticker = extractStockTicker(brand.stock);
   const now = Date.now();
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  let priorStatusPageUrl: string | null = null;
-  try {
-    const { data } = await supabaseAdmin
-      .from("lookups")
-      .select("result")
-      .eq("domain", domain)
-      .maybeSingle();
-    const saved = data?.result as unknown as Partial<BoomerResult> | null | undefined;
-    if (typeof saved?.discovery?.statusPageUrl === "string") {
-      priorStatusPageUrl = saved.discovery.statusPageUrl;
-    }
-  } catch {
-    priorStatusPageUrl = null;
-  }
-
   const [
     logo,
+    { supabaseAdmin },
     [
       ultraRes,
       newsRes,
@@ -190,8 +175,9 @@ export async function executeDeepResearchScan(
     ],
   ] = await Promise.all([
     pickBrandLogo(brand.logos),
+    import("@/integrations/supabase/client.server"),
     Promise.allSettled([
-      runUltraResearch(title, domain, key, { statusPageUrl: priorStatusPageUrl }),
+      runUltraResearch(title, domain, key),
       runDeepNewsSearch(title, now, key),
       fetchOfficialRecords(domain, now, { ticker }),
       fetchGithubReleases(domain, title, now),

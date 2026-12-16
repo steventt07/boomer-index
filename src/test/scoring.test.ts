@@ -461,6 +461,130 @@ describe("Boomer Index scoring", () => {
     expect(m.signals.some((s) => s.text === "CVE-2026-1: no dated fix record found")).toBe(true);
   });
 
+  it("excludes advisory-date (Okta CVE-2026-135413) from dated fixes, KEV remediation, and median, and renders fix date not published", () => {
+    const advisoryDateCves: CveOfficialRecord[] = [
+      {
+        id: "CVE-2026-135413",
+        published: "2026-06-01T00:00:00.000Z",
+        sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2026-135413",
+        kev: true,
+        fixDate: "2026-06-01T00:00:00.000Z",
+        daysToFix: 0,
+        fixSource: "advisory-date",
+        fixSourceUrl: "https://cveawg.mitre.org/api/cve/CVE-2026-135413",
+      },
+      {
+        id: "CVE-2026-135414",
+        published: "2026-06-02T00:00:00.000Z",
+        sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2026-135414",
+        kev: false,
+        fixDate: "2026-06-02T00:00:00.000Z",
+        daysToFix: 0,
+        fixSource: "advisory-date",
+        fixSourceUrl: "https://cveawg.mitre.org/api/cve/CVE-2026-135414",
+      },
+      {
+        id: "CVE-2026-135415",
+        published: "2026-06-03T00:00:00.000Z",
+        sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2026-135415",
+        kev: false,
+        fixDate: "2026-06-03T00:00:00.000Z",
+        daysToFix: 0,
+        fixSource: "advisory-date",
+        fixSourceUrl: "https://cveawg.mitre.org/api/cve/CVE-2026-135415",
+      },
+    ];
+
+    const noKev = scoreVulnerabilities({}, NOW, null, advisoryDateCves);
+    expect(noKev.noData).toBe(true);
+    expect(noKev.score).toBeNull();
+    expect(noKev.explanation).toContain("found 0");
+    expect(noKev.signals.some((s) => s.text.includes("fix date from advisory date"))).toBe(false);
+    expect(noKev.signals.some((s) => s.text.includes("fixed in 0 days"))).toBe(false);
+    const oktaSignal = noKev.signals.find((s) => s.text.startsWith("CVE-2026-135413:"));
+    expect(oktaSignal).toEqual({
+      text: "CVE-2026-135413: fix date not published",
+      sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2026-135413",
+      moreSources: ["https://cveawg.mitre.org/api/cve/CVE-2026-135413"],
+    });
+
+    const withKev = scoreVulnerabilities({}, NOW, null, advisoryDateCves, {
+      vendor: "Okta",
+      total: 1,
+      recent: 1,
+      overdue: 1,
+      cves: [{ id: "CVE-2026-135413", dateAdded: "2026-06-02", dueDate: "2026-06-23" }],
+      windowDays: 1095,
+    });
+    expect(withKev.noData).toBe(false);
+    expect(withKev.score).toBe(47); // 25 baseline + 22 KEV penalty (not counted as dated fixes)
+    expect(withKev.explanation).toContain("without 3 dated fixes");
+    expect(withKev.explanation).toContain("fixed within 30 days: 0 of 0");
+    expect(withKev.signals.some((s) => s.text.includes("advisory date"))).toBe(false);
+  });
+
+  it("merges research patched claims with official rows into one line per CVE (GitLab CVE-2023-7028 fixture)", () => {
+    const research = {
+      vulnerabilities: [
+        {
+          id: "CVE-2023-7028",
+          patched: true,
+          source: "https://docs.gitlab.com/ee/security/CVE-2023-7028.html",
+        },
+      ],
+    };
+    const officialUndated: CveOfficialRecord[] = [
+      {
+        id: "CVE-2023-7028",
+        published: "2024-01-11T00:00:00.000Z",
+        sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2023-7028",
+        kev: true,
+        fixDate: null,
+        daysToFix: null,
+        fixSource: null,
+        fixSourceUrl: null,
+      },
+    ];
+
+    const mergedUndated = scoreVulnerabilities(research, NOW, null, officialUndated);
+    const cveLines = mergedUndated.signals.filter((s) => s.text.startsWith("CVE-2023-7028"));
+    expect(cveLines).toHaveLength(1);
+    expect(cveLines[0]).toEqual({
+      text: "CVE-2023-7028: reported patched, no dated fix",
+      sourceUrl: "https://docs.gitlab.com/ee/security/CVE-2023-7028.html",
+      moreSources: [
+        "https://cveawg.mitre.org/api/cve/CVE-2023-7028",
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-7028",
+      ],
+    });
+    expect(mergedUndated.signals.some((s) => s.text.includes("no dated fix record found"))).toBe(
+      false,
+    );
+
+    const officialDated: CveOfficialRecord[] = [
+      {
+        id: "CVE-2023-7028",
+        published: "2024-01-11T00:00:00.000Z",
+        sourceUrl: "https://www.cve.org/CVERecord?id=CVE-2023-7028",
+        kev: true,
+        fixDate: "2024-01-11T00:00:00.000Z",
+        daysToFix: 0,
+        fixSource: "vendor-advisory",
+        fixSourceUrl: "https://about.gitlab.com/releases/2024/01/11/critical-security-release/",
+      },
+    ];
+    const mergedDated = scoreVulnerabilities(research, NOW, null, officialDated);
+    const datedLines = mergedDated.signals.filter((s) => s.text.startsWith("CVE-2023-7028"));
+    expect(datedLines).toHaveLength(1);
+    expect(datedLines[0]).toEqual({
+      text: "CVE-2023-7028 fixed 2024-01-11 (vendor advisory)",
+      sourceUrl: "https://about.gitlab.com/releases/2024/01/11/critical-security-release/",
+      evidenceUrl: "https://www.cve.org/CVERecord?id=CVE-2023-7028",
+      evidenceLabel: "Vendor advisory",
+      moreSources: ["https://docs.gitlab.com/ee/security/CVE-2023-7028.html"],
+    });
+  });
+
   it("agentic formula counts only true claims with a matching source or explicit URL", () => {
     const m = scoreAgentic({
       agentic: {

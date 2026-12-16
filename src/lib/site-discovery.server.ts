@@ -10,7 +10,7 @@ import {
 } from "./site-discovery";
 
 const API = "https://api.context.dev/v1";
-const MAP_TIMEOUT_MS = 15_000;
+export const MAP_TIMEOUT_MS = 25_000;
 
 export type SiteDiscoveryFetchResult = {
   ok: boolean;

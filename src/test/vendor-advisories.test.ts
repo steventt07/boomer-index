@@ -5,6 +5,7 @@ import { compareMethods, remediationStats } from "@/lib/scoring-v10";
 import { signalSourceTag } from "@/lib/signal-tags";
 import {
   buildVendorAdvisoryFixes,
+  deriveAdvisoryParentsFromSources,
   mergeVendorAdvisoryFixes,
   parseAdvisoryDate,
   parseVendorAdvisories,
@@ -215,6 +216,73 @@ describe("selectAdvisoryCandidates, buildVendorAdvisoryFixes & mergeVendorAdviso
     ).toEqual(["https://security.vendor.com/security-bulletins"]);
 
     expect(selectAdvisoryCandidates([], "https://trust.hubspot.com/", "hubspot.com")).toEqual([]);
+  });
+
+  it("derives advisory index parent paths from real research vulnerability URLs without guessing", () => {
+    expect(
+      deriveAdvisoryParentsFromSources(
+        [
+          "https://nvd.nist.gov/vuln/detail/CVE-2026-135413",
+          "https://trust.okta.com/security-advisories/okta-ad-agent-vuln/",
+          "https://trust.okta.com/security-advisories/okta-verify-macos/",
+          "https://www.okta.com/blog/security-post/",
+        ],
+        "okta.com",
+      ),
+    ).toEqual(["https://trust.okta.com/security-advisories/"]);
+
+    expect(
+      selectAdvisoryCandidates(null, "https://trust.okta.com/", "okta.com", [
+        "https://trust.okta.com/security-advisories/okta-ad-agent-vuln/",
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-135413",
+      ]),
+    ).toEqual(["https://trust.okta.com/security-advisories/"]);
+
+    // Never guesses URLs when only off-domain or non-advisory sources exist
+    expect(
+      selectAdvisoryCandidates(null, "https://trust.okta.com/", "okta.com", [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-135413",
+        "https://www.okta.com/blog/security-update",
+      ]),
+    ).toEqual([]);
+  });
+
+  it("upgrades existing advisory-date records in-place when vendor-advisory has a vendor-stated date", () => {
+    const existingAdvisoryDate: CveOfficialRecord[] = [
+      {
+        id: "CVE-2026-135413",
+        published: "2026-06-01T00:00:00.000Z",
+        sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2026-135413",
+        kev: true,
+        fixDate: "2026-06-01T00:00:00.000Z",
+        daysToFix: 0,
+        fixSource: "advisory-date",
+        fixSourceUrl: "https://cveawg.mitre.org/api/cve/CVE-2026-135413",
+        epss: 0.35,
+      },
+    ];
+    const vendorFixes: CveOfficialRecord[] = [
+      {
+        id: "CVE-2026-135413",
+        published: "2026-06-01T00:00:00.000Z",
+        sourceUrl: "https://www.cve.org/CVERecord?id=CVE-2026-135413",
+        kev: false,
+        fixDate: "2026-06-11T00:00:00.000Z",
+        daysToFix: 10,
+        fixSource: "vendor-advisory",
+        fixSourceUrl: "https://trust.okta.com/security-advisories/okta-ad-agent",
+      },
+    ];
+    const upgraded = mergeVendorAdvisoryFixes(existingAdvisoryDate, vendorFixes);
+    expect(upgraded).toHaveLength(1);
+    expect(upgraded[0]).toMatchObject({
+      id: "CVE-2026-135413",
+      kev: true,
+      epss: 0.35,
+      daysToFix: 10,
+      fixSource: "vendor-advisory",
+      fixSourceUrl: "https://trust.okta.com/security-advisories/okta-ad-agent",
+    });
   });
 
   it("drops CVEs without CVE.org publish dates and never overrides existing dated fixes", () => {
@@ -636,6 +704,95 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
     const out = await runLookup("acme.test", "127.0.0.1", { forceFresh: true, queueJob: true });
     expect(out.ok).toBe(true);
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/web/scrape"))).toBe(false);
+  });
+
+  it("still runs one vendor-advisory scrape when existing CVEs only have advisory-date fixes and discovery is null", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    mock.officialRecords = {
+      nvd: null,
+      sec: null,
+      kev: null,
+      cves: [1, 2, 3].map((i) => ({
+        id: `CVE-2026-600${i}`,
+        published: "2026-05-01T00:00:00.000Z",
+        sourceUrl: `https://nvd.nist.gov/vuln/detail/CVE-2026-600${i}`,
+        kev: false,
+        fixDate: "2026-05-01T00:00:00.000Z",
+        daysToFix: 0,
+        fixSource: "advisory-date" as const,
+        fixSourceUrl: `https://cveawg.mitre.org/api/cve/CVE-2026-600${i}`,
+      })),
+    };
+
+    const scrapeBodies: Array<Record<string, unknown>> = [];
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith("/brand/retrieve")) {
+        return new Response(JSON.stringify({ brand: { domain: "okta.com", title: "Okta" } }), {
+          status: 200,
+        });
+      }
+      if (target.includes("/v1/web/urls")) {
+        return new Response("timeout", { status: 504 });
+      }
+      if (target.endsWith("/web/answers")) {
+        return new Response(
+          JSON.stringify({
+            json_content: {
+              security_program: { trust_page_url: "https://trust.okta.com/" },
+              vulnerabilities: [
+                {
+                  id: "CVE-2026-6001",
+                  patched: true,
+                  source: "https://trust.okta.com/security-advisories/cve-2026-6001/",
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (target.endsWith("/news/search")) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (target.endsWith("/web/scrape")) {
+        scrapeBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(
+          JSON.stringify({
+            json: {
+              requested: true,
+              success: true,
+              data: {
+                advisories: [
+                  {
+                    cve_ids: ["CVE-2026-6001", "CVE-2026-6002", "CVE-2026-6003"],
+                    title: "Okta advisories",
+                    published_date: "2026-05-11",
+                    fixed_date: null,
+                    fixed_version: null,
+                    url: "https://trust.okta.com/security-advisories/cve-2026-6001/",
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const out = await runLookup("okta.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(out.ok).toBe(true);
+    if (!out.ok) throw new Error("Expected ok result");
+    expect(scrapeBodies).toHaveLength(1);
+    expect(scrapeBodies[0]?.["url"]).toBe("https://trust.okta.com/security-advisories/");
+    expect(out.result.vendorAdvisories).toEqual({
+      pageUrl: "https://trust.okta.com/security-advisories/",
+      advisoriesRead: 1,
+      datedFixes: 3,
+    });
   });
 
   it("propagates provider_quota on 402/429 from /web/urls or vendor-advisory /web/scrape", async () => {

@@ -573,7 +573,7 @@ it("stops recording after 30 days, keeps the final comparison, and continues pub
   expect(projected).not.toHaveProperty("_trial");
 });
 
-it("preserves already-saved v10.2-review-pending scorecards when presenting cached results", () => {
+it("preserves already-saved v10.2-review-pending and v10.3-vendor-advisories scorecards when presenting cached results", () => {
   const { current } = fixture();
   const savedV102 = {
     ...current,
@@ -585,4 +585,37 @@ it("preserves already-saved v10.2-review-pending scorecards when presenting cach
   expect(presented.score).toBe(26);
   expect(presented.incomplete).toBe(false);
   expect(presented.methodVersion).toBe("v10.2-review-pending");
+
+  const savedV103 = {
+    ...current,
+    score: 24,
+    incomplete: false,
+    methodVersion: "v10.3-vendor-advisories",
+  };
+  const presented103 = presentLookup(savedV103, [], now);
+  expect(presented103.score).toBe(24);
+  expect(presented103.incomplete).toBe(false);
+  expect(presented103.methodVersion).toBe("v10.3-vendor-advisories");
+});
+
+it("ignores advisory-date records in v10 remediationStats", () => {
+  const stats = remediationStats(
+    {},
+    {
+      cves: [1, 2, 3].map((i) => ({
+        id: `CVE-2026-13541${i}`,
+        published: date(15),
+        sourceUrl: `https://nvd.nist.gov/vuln/detail/CVE-2026-13541${i}`,
+        kev: false,
+        fixDate: date(15),
+        daysToFix: 0,
+        fixSource: "advisory-date" as const,
+        fixSourceUrl: `https://cveawg.mitre.org/api/cve/CVE-2026-13541${i}`,
+      })),
+    },
+    now,
+  );
+  expect(stats.dated).toBe(0);
+  expect(stats.p50).toBeNull();
+  expect(stats.score).toBeNull();
 });

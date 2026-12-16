@@ -4,7 +4,6 @@ import { extractStockTicker } from "./official-records";
 import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
 import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
-import { isSafePublicHttpsUrl } from "./status-page";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchSiteDiscovery } from "./site-discovery.server";
 import { mergeVendorAdvisoryFixes, selectAdvisoryCandidates } from "./vendor-advisories";
@@ -28,6 +27,7 @@ import {
   CHANGELOG_MIN_DATES,
   buildScore,
   filterNews,
+  isDatedFixRecord,
   isUrl,
   type AgenticOfficialRecords,
   type BoomerResult,
@@ -42,17 +42,6 @@ const CACHE_MS = 7 * 86_400_000;
 export const BRAND_CACHE_MS = 30 * 86_400_000;
 const PER_IP_HOUR = 5;
 const GLOBAL_DAY = 200;
-export const MAX_ANSWER_SOURCES = 20;
-export const AUTHORITATIVE_ANSWER_SOURCES = [
-  "nvd.nist.gov",
-  "github.com/advisories",
-  "sec.gov",
-  "cisa.gov",
-  "status.io",
-  "statuspage.io",
-  "cve.org",
-  "cveawg.mitre.org",
-] as const;
 
 export type LookupResponse =
   { ok: true; result: BoomerResult } | { ok: false; code: string; message: string };
@@ -198,87 +187,15 @@ export function readFreshBrandSnapshot(
   };
 }
 
-function extractOffDomainStatusHost(
-  statusPageUrl: string | null | undefined,
-  companyDomain: string,
-): string | null {
-  if (typeof statusPageUrl !== "string" || !isSafePublicHttpsUrl(statusPageUrl)) return null;
-  try {
-    const parsed = new URL(statusPageUrl.trim());
-    const host = normalizeDomainHost(parsed.hostname);
-    if (!host || !DOMAIN_INPUT.test(host)) return null;
-    const cleanDomain = normalizeDomainHost(companyDomain);
-    if (cleanDomain && (host === cleanDomain || host.endsWith(`.${cleanDomain}`))) return null;
-    return host;
-  } catch {
-    return null;
-  }
-}
+export const researchTask = (title: string, domain: string) =>
+  `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server, with specific URLs (public_api_url, openapi_url, mcp_server_url) when found. Use null when unknown. Every signal must cite a source URL.`;
 
-/** Builds deduplicated authoritative URL prefixes (`<= 20`) for `/web/answers` `controls.sources`. */
-export function buildAnswersSources(
-  companyDomain: string,
-  statusPageUrl?: string | null,
-): string[] {
-  const sources: string[] = [];
-  const seen = new Set<string>();
-  const addSource = (value: string | null | undefined) => {
-    if (!value) return;
-    const normalized = normalizeDomainHost(value);
-    if (!normalized || seen.has(normalized) || sources.length >= MAX_ANSWER_SOURCES) return;
-    seen.add(normalized);
-    sources.push(normalized);
-  };
-
-  const cleanDomain = normalizeDomainHost(companyDomain);
-  if (cleanDomain && DOMAIN_INPUT.test(cleanDomain)) {
-    addSource(cleanDomain);
-  }
-  addSource(extractOffDomainStatusHost(statusPageUrl, cleanDomain));
-  for (const officialSource of AUTHORITATIVE_ANSWER_SOURCES) {
-    addSource(officialSource);
-  }
-  return sources.slice(0, MAX_ANSWER_SOURCES);
-}
-
-export const researchTask = (title: string, domain: string, sources?: readonly string[]) => {
-  const base = `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server, with specific URLs (public_api_url, openapi_url, mcp_server_url) when found. Use null when unknown. Every signal must cite a source URL.`;
-  if (sources?.length) {
-    return `${base} Use only the listed authoritative sources (${sources.join(", ")}).`;
-  }
-  return `${base} Use only the company's own site, its status page, and official registries (NVD, GitHub advisories, SEC, CISA, CVE, status pages).`;
-};
-
-export function answersBody(task: string, sources?: readonly string[]) {
-  const capped = sources ? [...sources].slice(0, MAX_ANSWER_SOURCES) : [];
-  return {
-    mode: "fast",
-    timeoutOpts: { milliseconds: 60000, behavior: "return-partial" },
-    task,
-    json_format: JSON_FORMAT,
-    ...(capped.length ? { controls: { sources: capped } } : {}),
-  };
-}
-
-type AnswersBody = Record<string, unknown> & {
-  controls?: {
-    sources?: string[];
-  };
-};
-
-/** Posts to `/web/answers` and retries once without `controls` only on HTTP 400. */
-export async function postAnswers(key: string, body: AnswersBody, timeoutMs: number) {
-  const first = await post("/web/answers", key, body, timeoutMs);
-  if (first.ok || first.status !== 400 || !body.controls) {
-    return first;
-  }
-  const count = Array.isArray(body.controls.sources) ? body.controls.sources.length : 0;
-  console.warn(
-    `[web/answers] HTTP 400 with controls.sources (${count} entries); retrying once without controls`,
-  );
-  const { controls: _omitted, ...fallbackBody } = body;
-  return post("/web/answers", key, fallbackBody, timeoutMs);
-}
+export const answersBody = (task: string) => ({
+  mode: "fast",
+  timeoutOpts: { milliseconds: 60000, behavior: "return-partial" },
+  task,
+  json_format: JSON_FORMAT,
+});
 
 const DEEP_JSON_FORMAT = {
   ...JSON_FORMAT,
@@ -299,22 +216,16 @@ export type UltraResearchData = Research & {
   } | null;
 };
 
-export async function runUltraResearch(
-  title: string,
-  domain: string,
-  key: string,
-  options: { statusPageUrl?: string | null } = {},
-) {
-  const sources = buildAnswersSources(domain, options.statusPageUrl);
-  const task = `${researchTask(title, domain, sources)} Additionally, verify scope of compliance certifications, locate any official sub-processor list URL, and cite primary engineering/trust sources for deep due diligence.`;
-  return postAnswers(
+export async function runUltraResearch(title: string, domain: string, key: string) {
+  const task = `${researchTask(title, domain)} Additionally, verify scope of compliance certifications, locate any official sub-processor list URL, and cite primary engineering/trust sources for deep due diligence.`;
+  return post(
+    "/web/answers",
     key,
     {
       mode: "ultra",
       timeoutOpts: { milliseconds: 180_000, behavior: "return-partial" },
       task,
       json_format: DEEP_JSON_FORMAT,
-      ...(sources.length ? { controls: { sources } } : {}),
     },
     195_000,
   );
@@ -657,28 +568,9 @@ export async function runLookup(
     const hygienePromise = fetchHygieneRecords(domain, new Date(now), {
       includeExternalAudits: true,
     }).catch(() => null);
-    const discoveryRes = await fetchSiteDiscovery(domain, key, now).catch(() => null);
-    if (discoveryRes?.quota) {
-      return {
-        ok: false,
-        code: "provider_quota",
-        message: "Our research provider is at its limit. Please try again tomorrow.",
-      };
-    }
-    const discovery = discoveryRes?.discovery ?? null;
-    const priorDiscoveryStatusPageUrl =
-      typeof priorLookupResult?.discovery?.statusPageUrl === "string"
-        ? priorLookupResult.discovery.statusPageUrl
-        : null;
-    const discoveredStatusPageUrl = discovery?.statusPageUrl ?? priorDiscoveryStatusPageUrl;
-    const answersSources = buildAnswersSources(domain, discoveredStatusPageUrl);
 
-    const [answers, news] = await Promise.allSettled([
-      postAnswers(
-        key,
-        answersBody(researchTask(title, domain, answersSources), answersSources),
-        85_000,
-      ),
+    const [answers, news, siteDiscovery] = await Promise.allSettled([
+      post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post(
         "/news/search",
         key,
@@ -689,12 +581,16 @@ export async function runLookup(
         },
         40_000,
       ),
+      fetchSiteDiscovery(domain, key, now),
     ]);
-    const providerQuota = [answers, news].some(
-      (response) =>
-        response.status === "fulfilled" &&
-        (response.value.status === 402 || response.value.status === 429),
-    );
+    const discoveryRes = siteDiscovery.status === "fulfilled" ? siteDiscovery.value : null;
+    const discovery = discoveryRes?.discovery ?? null;
+    const providerQuota =
+      [answers, news].some(
+        (response) =>
+          response.status === "fulfilled" &&
+          (response.value.status === 402 || response.value.status === 429),
+      ) || Boolean(discoveryRes?.quota);
     if (providerQuota)
       return {
         ok: false,
@@ -725,7 +621,7 @@ export async function runLookup(
     // Read the changelog page (declared RSS/Atom feed first, falling back to 1 credit scrape) and status feed in parallel.
     const researchChangelogUrl =
       typeof research.deployment?.changelog_url === "string" &&
-      /^https?:\/\//i.test(research.deployment.changelog_url)
+      isUrl(research.deployment.changelog_url)
         ? research.deployment.changelog_url
         : null;
     const changelogUrl = researchChangelogUrl ?? discovery?.changelogUrl ?? null;
@@ -762,9 +658,7 @@ export async function runLookup(
     ]);
 
     const feedHacks = feedRead ?? [];
-    const existingDated = (official.cves ?? []).filter(
-      (cve) => cve.fixDate && typeof cve.daysToFix === "number",
-    ).length;
+    const existingDated = (official.cves ?? []).filter(isDatedFixRecord).length;
     const ghAdvisories =
       github?.org && existingDated < 3
         ? await fetchGithubRepoAdvisories(
@@ -774,21 +668,19 @@ export async function runLookup(
           ).catch(() => [])
         : [];
     if (ghAdvisories.length) {
-      const knownCves = new Set((official.cves ?? []).map((cve) => cve.id));
-      official.cves = [
-        ...(official.cves ?? []),
-        ...ghAdvisories.filter((adv) => !knownCves.has(adv.id)),
-      ];
+      official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], ghAdvisories);
     }
 
-    const datedAfterGh = (official.cves ?? []).filter(
-      (cve) => cve.fixDate && typeof cve.daysToFix === "number",
-    ).length;
+    const datedAfterGh = (official.cves ?? []).filter(isDatedFixRecord).length;
+    const vulnSourceUrls = (research.vulnerabilities ?? [])
+      .map((v) => v?.source)
+      .filter((u): u is string => typeof u === "string");
     const advisoryCandidate =
       selectAdvisoryCandidates(
         discovery?.advisoryPageUrls,
         research.security_program?.trust_page_url,
         domain,
+        vulnSourceUrls,
       )[0] ?? null;
     const vendorAdv =
       datedAfterGh < 3 && advisoryCandidate

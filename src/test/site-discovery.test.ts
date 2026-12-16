@@ -8,7 +8,7 @@ import {
   looksLikeAdvisoryPageUrl,
   registrableDomain,
 } from "@/lib/site-discovery";
-import { fetchSiteDiscovery } from "@/lib/site-discovery.server";
+import { MAP_TIMEOUT_MS, fetchSiteDiscovery } from "@/lib/site-discovery.server";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -133,9 +133,52 @@ describe("classifySiteUrls", () => {
       "https://acme.example/blog/security-advisories-recap",
     );
   });
+
+  it("prioritizes HubSpot /changelog and Okta /docs/release-notes on developer/docs hosts ahead of generic releases/whats-new", () => {
+    const hubspot = classifySiteUrls(
+      [
+        "https://www.hubspot.com/whats-new",
+        "https://www.hubspot.com/releases",
+        "https://developers.hubspot.com/changelog/2026-api-update",
+        "https://developers.hubspot.com/changelog",
+        "https://developers.hubspot.com/changelog?page=2",
+        "https://status.hubspot.com",
+      ],
+      "hubspot.com",
+    );
+    expect(hubspot.changelogUrl).toBe("https://developers.hubspot.com/changelog");
+    expect(hubspot.statusPageUrl).toBe("https://status.hubspot.com/");
+
+    const okta = classifySiteUrls(
+      [
+        "https://www.okta.com/releases",
+        "https://developer.okta.com/docs/release-notes/2026/",
+        "https://developer.okta.com/docs/release-notes/",
+        "https://status.okta.com/",
+      ],
+      "okta.com",
+    );
+    expect(okta.changelogUrl).toBe("https://developer.okta.com/docs/release-notes/");
+    expect(okta.statusPageUrl).toBe("https://status.okta.com/");
+
+    const docsVariant = classifySiteUrls(
+      ["https://example.com/whats-new", "https://docs.example.com/release-notes/index.html"],
+      "example.com",
+    );
+    expect(docsVariant.changelogUrl).toBe("https://docs.example.com/release-notes/index.html");
+
+    const docsChangelog = classifySiteUrls(
+      ["https://example.com/releases", "https://docs.example.com/changelog"],
+      "example.com",
+    );
+    expect(docsChangelog.changelogUrl).toBe("https://docs.example.com/changelog");
+  });
 });
 
 describe("fetchSiteDiscovery", () => {
+  it("uses a 25s timeout budget for /web/urls", () => {
+    expect(MAP_TIMEOUT_MS).toBe(25_000);
+  });
   it("calls GET /web/urls with expected params and returns classified summary", async () => {
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const target = new URL(String(url));

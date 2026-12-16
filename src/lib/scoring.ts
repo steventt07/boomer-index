@@ -660,6 +660,17 @@ export function kevVulnerabilityPenalty(kev: KevRecords | null): number {
   return Math.min(35, overdue * 15 + recent * 7);
 }
 
+export function isDatedFixRecord(cve: CveOfficialRecord): boolean {
+  return Boolean(
+    cve.fixDate &&
+    cve.fixSource &&
+    cve.fixSource !== "advisory-date" &&
+    cve.fixSourceUrl &&
+    typeof cve.daysToFix === "number" &&
+    Number.isFinite(cve.daysToFix),
+  );
+}
+
 export function scoreVulnerabilities(
   r: Research,
   now: number,
@@ -669,18 +680,131 @@ export function scoreVulnerabilities(
   csaf: CsafSummary | null = null,
 ): Metric {
   const minYear = new Date(now).getUTCFullYear() - 3;
-  const vulns = (r.vulnerabilities ?? []).filter((v) => {
+  const rawVulns = (r.vulnerabilities ?? []).filter((v) => {
     if (!v || !isUrl(v.source)) return false;
     const m = /CVE-(\d{4})-/i.exec(v.id ?? "");
     const y = m ? Number(m[1]) : null;
     return y !== null && y >= minYear;
   });
+
+  type DedupedVuln = {
+    id: string;
+    patched: boolean | null | undefined;
+    days_to_fix: number | null | undefined;
+    source: string;
+    extraSources: string[];
+  };
+  const vulnsById = new Map<string, DedupedVuln>();
+  for (const v of rawVulns) {
+    const id = (v.id ?? "").trim().toUpperCase();
+    const source = v.source!.trim();
+    const existing = vulnsById.get(id);
+    if (!existing) {
+      vulnsById.set(id, {
+        id,
+        patched: v.patched,
+        days_to_fix: v.days_to_fix,
+        source,
+        extraSources: [],
+      });
+      continue;
+    }
+    if (typeof existing.patched !== "boolean" && typeof v.patched === "boolean") {
+      const prevSource = existing.source;
+      existing.patched = v.patched;
+      existing.days_to_fix = v.days_to_fix;
+      existing.source = source;
+      if (prevSource !== source && !existing.extraSources.includes(prevSource)) {
+        existing.extraSources.push(prevSource);
+      }
+    } else {
+      if (typeof existing.days_to_fix !== "number" && typeof v.days_to_fix === "number") {
+        existing.days_to_fix = v.days_to_fix;
+      }
+      if (source !== existing.source && !existing.extraSources.includes(source)) {
+        existing.extraSources.push(source);
+      }
+    }
+  }
+  const vulns = [...vulnsById.values()];
+
   type Known = { patched: boolean; days_to_fix?: number | null | undefined };
   const known: Known[] = vulns.filter((v) => typeof v.patched === "boolean") as Known[];
-  const signals: Signal[] = vulns.map((v) => ({
-    text: `${v.id}: ${v.patched === true ? "patched" : v.patched === false ? "not patched" : "patch status unknown"}${typeof v.days_to_fix === "number" ? ` · ${v.days_to_fix} days to fix` : ""}`,
-    sourceUrl: v.source!,
-  }));
+  const webIds = new Set(vulns.filter((v) => typeof v.patched === "boolean").map((v) => v.id));
+
+  const datedById = new Map<string, CveOfficialRecord>();
+  for (const cve of officialCves) {
+    if (!isDatedFixRecord(cve)) continue;
+    const id = cve.id.trim().toUpperCase();
+    if (!datedById.has(id)) datedById.set(id, cve);
+  }
+  const dated = [...datedById.values()];
+
+  const officialUndatedById = new Map<string, CveOfficialRecord>();
+  for (const record of officialCves) {
+    const id = record.id.trim().toUpperCase();
+    if (datedById.has(id)) continue;
+    const prev = officialUndatedById.get(id);
+    if (!prev || (prev.fixSource !== "advisory-date" && record.fixSource === "advisory-date")) {
+      officialUndatedById.set(id, record);
+    }
+  }
+
+  const signals: Signal[] = [];
+  const researchSourcesForDated = new Map<string, string[]>();
+  const mergedOfficialIds = new Set<string>();
+
+  for (const v of vulns) {
+    if (datedById.has(v.id)) {
+      const prev = researchSourcesForDated.get(v.id) ?? [];
+      for (const u of [v.source, ...v.extraSources]) {
+        if (isUrl(u) && !prev.includes(u)) prev.push(u);
+      }
+      researchSourcesForDated.set(v.id, prev);
+      continue;
+    }
+
+    const official = officialUndatedById.get(v.id);
+    if (official) {
+      mergedOfficialIds.add(v.id);
+      const officialUrls =
+        official.fixSource === "advisory-date"
+          ? [official.sourceUrl, official.fixSourceUrl]
+          : [`https://cveawg.mitre.org/api/cve/${official.id}`, official.sourceUrl];
+      const moreSources = [...new Set([...v.extraSources, ...officialUrls])].filter(
+        (u): u is string => isUrl(u) && u !== v.source,
+      );
+      if (v.patched === true) {
+        signals.push({
+          text: `${v.id}: reported patched, no dated fix`,
+          sourceUrl: v.source,
+          ...(moreSources.length ? { moreSources } : {}),
+        });
+      } else if (v.patched === false) {
+        signals.push({
+          text: `${v.id}: not patched${typeof v.days_to_fix === "number" ? ` · ${v.days_to_fix} days to fix` : ""}`,
+          sourceUrl: v.source,
+          ...(moreSources.length ? { moreSources } : {}),
+        });
+      } else {
+        signals.push({
+          text:
+            official.fixSource === "advisory-date"
+              ? `${v.id}: fix date not published`
+              : `${v.id}: no dated fix record found`,
+          sourceUrl: v.source,
+          ...(moreSources.length ? { moreSources } : {}),
+        });
+      }
+      continue;
+    }
+
+    signals.push({
+      text: `${v.id}: ${v.patched === true ? "patched" : v.patched === false ? "not patched" : "patch status unknown"}${typeof v.days_to_fix === "number" ? ` · ${v.days_to_fix} days to fix` : ""}`,
+      sourceUrl: v.source,
+      ...(v.extraSources.length ? { moreSources: v.extraSources } : {}),
+    });
+  }
 
   if (kev) {
     const overdueNote = kev.overdue && kev.overdue > 0 ? `; ${kev.overdue} past CISA due date` : "";
@@ -695,7 +819,7 @@ export function scoreVulnerabilities(
       sourceUrl: "https://nvd.nist.gov/vuln/search",
     });
   }
-  if (csaf && officialCves.some((cve) => cve.fixSource === "csaf-advisory")) {
+  if (csaf && dated.some((cve) => cve.fixSource === "csaf-advisory")) {
     signals.push({
       text: csafSummaryText(csaf, officialCves),
       sourceUrl: csaf.providerUrl,
@@ -703,15 +827,8 @@ export function scoreVulnerabilities(
     });
   }
 
-  const webIds = new Set(
-    vulns.filter((v) => typeof v.patched === "boolean").map((v) => (v.id ?? "").toUpperCase()),
-  );
-  const dated = officialCves.filter(
-    (cve) => cve.fixDate && cve.fixSource && cve.fixSourceUrl && typeof cve.daysToFix === "number",
-  );
-  const datedIds = new Set(dated.map((cve) => cve.id));
-  const officialForScore = dated.filter((cve) => !webIds.has(cve.id));
-  // Official-only scoring needs three dated fixes; a Patch tag without a date never counts.
+  const officialForScore = dated.filter((cve) => !webIds.has(cve.id.trim().toUpperCase()));
+  // Official-only scoring needs three dated fixes; a Patch tag or advisory-date without a vendor fix date never counts.
   if (officialForScore.length >= 3) {
     for (const cve of officialForScore) known.push({ patched: true, days_to_fix: cve.daysToFix });
   }
@@ -727,35 +844,61 @@ export function scoreVulnerabilities(
     "osv-fix": "OSV / GitHub fix",
     "ghsa-advisory": "GitHub security advisory",
   };
-  for (const cve of dated.slice(0, 5)) {
+  const datedToDisplay = [
+    ...dated.slice(0, 5),
+    ...dated.slice(5).filter((cve) => researchSourcesForDated.has(cve.id.trim().toUpperCase())),
+  ];
+  for (const cve of datedToDisplay) {
+    const id = cve.id.trim().toUpperCase();
     const label = sourceLabels[cve.fixSource!];
     const epssNote =
       typeof cve.epss === "number" && cve.epss >= 0.1
         ? ` · EPSS ${Math.round(cve.epss * 100)}%`
         : "";
+    const extraResearch = researchSourcesForDated.get(id) ?? [];
     if (cve.fixSource === "vendor-advisory") {
+      const moreSources = extraResearch.filter(
+        (u) => u !== cve.fixSourceUrl && u !== cve.sourceUrl,
+      );
       signals.push({
         text: `${cve.id} fixed ${cve.fixDate!.slice(0, 10)} (vendor advisory)${epssNote}`,
         sourceUrl: cve.fixSourceUrl!,
         evidenceUrl: cve.sourceUrl,
         evidenceLabel: label,
+        ...(moreSources.length ? { moreSources } : {}),
       });
     } else {
+      const moreSources = extraResearch.filter(
+        (u) => u !== cve.sourceUrl && u !== cve.fixSourceUrl,
+      );
       signals.push({
         text: `${cve.id}: fixed in ${cve.daysToFix} days (fix date from ${label})${epssNote}`,
         sourceUrl: cve.sourceUrl,
         evidenceUrl: cve.fixSourceUrl!,
         evidenceLabel: label,
+        ...(moreSources.length ? { moreSources } : {}),
       });
     }
   }
-  for (const cve of officialCves
-    .filter((record) => !record.fixDate && !datedIds.has(record.id))
+  for (const cve of [...officialUndatedById.values()]
+    .filter((record) => !mergedOfficialIds.has(record.id.trim().toUpperCase()))
     .slice(0, 12)) {
-    signals.push({
-      text: `${cve.id}: no dated fix record found`,
-      sourceUrl: `https://cveawg.mitre.org/api/cve/${cve.id}`,
-    });
+    if (cve.fixSource === "advisory-date") {
+      const moreSources =
+        cve.fixSourceUrl && isUrl(cve.fixSourceUrl) && cve.fixSourceUrl !== cve.sourceUrl
+          ? [cve.fixSourceUrl]
+          : [];
+      signals.push({
+        text: `${cve.id}: fix date not published`,
+        sourceUrl: cve.sourceUrl,
+        ...(moreSources.length ? { moreSources } : {}),
+      });
+    } else {
+      signals.push({
+        text: `${cve.id}: no dated fix record found`,
+        sourceUrl: `https://cveawg.mitre.org/api/cve/${cve.id}`,
+      });
+    }
   }
 
   const officialDays = officialForScore.map((cve) => cve.daysToFix!).sort((a, b) => a - b);
