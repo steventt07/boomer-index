@@ -24,7 +24,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v10.1-review-pending",
+  methodVersion: "v10.2-review-pending",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -122,7 +122,7 @@ describe("ResultView", () => {
   });
   it("labels the live v10 method without a preview", () => {
     render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
-    expect(screen.getByRole("link", { name: "v10.1 review pending" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "v10.2 review pending" }).getAttribute("href")).toBe(
       "/docs#v10",
     );
     expect(screen.queryByText("v10 preview")).toBeNull();
@@ -206,7 +206,7 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v10.1")).toBeInTheDocument();
+    expect(screen.getByText("v10.2")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
     expect(screen.getByText("Moderate confidence")).toBeInTheDocument();
     expect(screen.getByText(/Verified via SEC · Disclose\.io/i)).toBeInTheDocument();
@@ -246,7 +246,7 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v10.1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh to v10.2" })).not.toBeInTheDocument();
 
     // Share button opens scorecard modal with PNG/SVG/Markdown/README export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
@@ -262,7 +262,7 @@ describe("ResultView", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v10.1 queued badge and Refresh to v10.1 trigger when methodVersion is older or absent", () => {
+  it("shows pre-v10.2 queued badge and Refresh to v10.2 trigger when methodVersion is older or absent", () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -274,8 +274,8 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v10.1 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.1" }));
+    expect(screen.getByText("pre-v10.2 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.2" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
 

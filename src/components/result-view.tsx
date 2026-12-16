@@ -816,7 +816,7 @@ export function ResultView({
               href="/docs#v10"
               className="font-semibold text-foreground underline underline-offset-4"
             >
-              v10.1 review pending
+              v10.2 review pending
             </a>{" "}
             · Confirmed incidents carry less weight over time. Active critical alerts apply at any
             score.

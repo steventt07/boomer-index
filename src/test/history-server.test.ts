@@ -217,7 +217,7 @@ describe("recordScoreHistory", () => {
         score: 50,
         snapshot_date: "2026-12-06",
         source: "scored",
-        method_version: "v10.1-review-pending",
+        method_version: "v10.2-review-pending",
         restated: false,
         weights: { security: 100 },
       });
@@ -272,12 +272,12 @@ describe("daily history snapshot", () => {
           domain: "c.test",
           score: 40,
           source: "snapshot",
-          method_version: "v10.1-review-pending",
+          method_version: "v10.2-review-pending",
           restated: true,
         }),
         expect.objectContaining({
           domain: "d.test",
-          method_version: "v10.1-review-pending",
+          method_version: "v10.2-review-pending",
           restated: false,
         }),
       ]),
@@ -286,7 +286,7 @@ describe("daily history snapshot", () => {
       options: { onConflict: "key", ignoreDuplicates: true },
     });
     expect(
-      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.1-review-pending"),
+      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.2-review-pending"),
     ).toBe(true);
     expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({
       onConflict: "domain,snapshot_date",
@@ -366,7 +366,7 @@ describe("daily history snapshot", () => {
   });
   it("persists the current methodology annotation idempotently without overwriting existing rows", async () => {
     const customExisting = {
-      key: "v10.1-review-pending",
+      key: "v10.2-review-pending",
       effective_at: "2026-12-07T00:00:00Z",
       title: "Custom persisted title",
       description: "Keep me",

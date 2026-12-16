@@ -621,7 +621,7 @@ describe("priority backfill drain, rescore safety, and cron jobs", () => {
     }
     expect(state.feedState.some((r) => r["id"] === BACKFILL_RESET_STATE_ID)).toBe(true);
 
-    // Earlier v10 method lookups are treated as stale and queued for rescoring under v10.1-review-pending.
+    // Earlier v10 method lookups are treated as stale and queued for rescoring under v10.2-review-pending.
     state.lookups.push(
       {
         domain: "oldv10.example",

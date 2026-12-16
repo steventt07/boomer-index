@@ -15,7 +15,7 @@ import {
   type HistoryRow,
 } from "./history";
 
-export const HISTORY_RESTATED_REPAIR_STATE_ID = "history_restated_repair_v10_1";
+export const HISTORY_RESTATED_REPAIR_STATE_ID = "history_restated_repair_v10_2";
 
 const PAGE_SIZE = 1000;
 type StoredPoint = Pick<

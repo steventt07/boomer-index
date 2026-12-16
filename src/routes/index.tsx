@@ -358,7 +358,7 @@ function HomeFrontpageHeader({
             href="/docs#v10"
             className="font-semibold text-foreground underline decoration-ember underline-offset-4 hover:text-ember"
           >
-            v10.1 scoring
+            v10.2 scoring
           </a>
         </div>
       </header>
@@ -1682,7 +1682,7 @@ function HowWeScore() {
         <p>
           Reports, rankings and default automated checks use{" "}
           <a href="/docs#v10" className="font-medium text-foreground underline">
-            v10.1 documented controls
+            v10.2 review pending
           </a>
           . A limited-evidence label identifies scores supported by an issuer’s documented controls.
         </p>

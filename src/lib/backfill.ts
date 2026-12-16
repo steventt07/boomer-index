@@ -7,7 +7,7 @@ export const CREDITS_PER_LOOKUP = 22;
 export const USD_PER_LOOKUP_LOW = 0.013;
 export const USD_PER_LOOKUP_HIGH = 0.033;
 export const TIMEOUT_FIX_DEPLOYED_AT = "2026-12-10T21:00:00.000Z";
-export const BACKFILL_RESET_STATE_ID = "backfill_requeue_v10_1";
+export const BACKFILL_RESET_STATE_ID = "backfill_requeue_v10_2";
 export const BACKFILL_TIERS = ["T0", "T1", "T2", "T3", "T4", "T5"] as const;
 export const PRIORITY_MIGRATION_SQL = [
   "ALTER TABLE public.score_queue ADD COLUMN IF NOT EXISTS priority smallint NOT NULL DEFAULT 100;",

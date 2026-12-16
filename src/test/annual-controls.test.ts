@@ -165,9 +165,10 @@ describe("documented security controls", () => {
       expect(out.score).toBe(valid ? 21 : null);
     }
   });
-  it("treats earlier v10 inputs as stale so the queue rescores them under v10.1-review-pending", () => {
+  it("treats earlier v10 inputs as stale so the queue rescores them under v10.2-review-pending", () => {
     expect(canReuseMethod(SHADOW_METHOD_VERSION, CURRENT_METHOD_VERSION)).toBe(false);
     expect(canReuseMethod("v10.1-documented-controls", CURRENT_METHOD_VERSION)).toBe(false);
+    expect(canReuseMethod("v10.1-review-pending", CURRENT_METHOD_VERSION)).toBe(false);
     expect(canReuseMethod(BASELINE_METHOD_VERSION, CURRENT_METHOD_VERSION)).toBe(false);
     expect(canReuseMethod(CURRENT_METHOD_VERSION, CURRENT_METHOD_VERSION)).toBe(true);
     expect(

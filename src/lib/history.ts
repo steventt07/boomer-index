@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.1-review-pending";
+export const CURRENT_METHOD_VERSION = "v10.2-review-pending";
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
@@ -11,7 +11,7 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Scoring formulas changed in v10.1-review-pending; earlier v10 lookups must rescore.
+// Scoring formulas changed in v10.2-review-pending; earlier v10 lookups must rescore.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
@@ -19,7 +19,7 @@ export function canReuseMethod(saved: string | null | undefined, target: string)
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
   effectiveAt: "2026-12-16T17:15:00Z",
-  title: "v10.1 review pending",
+  title: "v10.2 review pending",
   description:
     "Adds reviewed incidents, counts overdue/undated CISA KEVs inside Vulnerabilities fixed, flags incident review pending and thin evidence. Weights unchanged.",
   impacts: [],

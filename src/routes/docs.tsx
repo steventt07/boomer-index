@@ -55,7 +55,7 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     path: "/api/public/v1/score",
     tag: "DB-only",
     format: "json",
-    summary: "Read the cached v10.1 score, incident watch, six metrics and cited evidence.",
+    summary: "Read the cached v10.2 score, incident watch, six metrics and cited evidence.",
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
   },
   {
@@ -222,9 +222,9 @@ const METHODOLOGY_ROWS = [
 export const Route = createFileRoute("/docs")({
   staticData: { sitemap: true },
   head: () => {
-    const title = "Public API, MCP Server and v10.1 scoring — Boomer Index";
+    const title = "Public API, MCP Server and v10.2 scoring — Boomer Index";
     const description =
-      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v10.1-review-pending scoring specification.";
+      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v10.2-review-pending scoring specification.";
     const canonical = "https://boomerindex.com/docs";
     const imageUrl = "https://boomerindex.com/og-broadsheet.png";
     const imageAlt = "Boomer Index — Public API & Scoring Methodology";
@@ -806,10 +806,10 @@ function MethodologySpecSection() {
             className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
           >
             <h3 id="v10-heading" className="font-display text-lg font-bold text-foreground">
-              v10.1 review pending
+              v10.2 review pending
             </h3>
             <p>
-              Company reports, rankings and default automated checks use v10.1. The v9 automatic
+              Company reports, rankings and default automated checks use v10.2. The v9 automatic
               incident minimum has been retired. Confirmed direct incidents add 10, 30 or 55
               security points depending on impact. Each contribution halves every 365 days and
               expires after 1,825 days. A report under review remains visible in the incident watch.
