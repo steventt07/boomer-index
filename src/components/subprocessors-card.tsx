@@ -7,6 +7,7 @@ import { cookedLevel, heat } from "@/lib/levels";
 import { HACK_SEVERITY_LABELS } from "@/lib/subprocessors";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
 import type { PublicSubprocessors } from "@/lib/subprocessors.server";
+import { sanitizeOptionalText, sanitizeText } from "@/lib/safe-text";
 import { hostLabel } from "@/lib/url-host";
 
 const INITIAL_VISIBLE = 12;
@@ -25,7 +26,7 @@ function VendorRiskBadges({ vendor }: { vendor: SubprocessorVendorItem }) {
   return (
     <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[11px] font-medium">
       {hasScoredHack && vendor.hackSeverity && (
-        <span className={severityTone} title={vendor.hackSeverityReason}>
+        <span className={severityTone} title={sanitizeOptionalText(vendor.hackSeverityReason, 200)}>
           {HACK_SEVERITY_LABELS[vendor.hackSeverity]} · +{vendor.hackPoints} pts
         </span>
       )}
@@ -66,12 +67,18 @@ function VendorScoreStatus({ vendor }: { vendor: SubprocessorVendorItem }) {
 }
 
 function VendorContent({ vendor }: { vendor: SubprocessorVendorItem }) {
-  const meta = [vendor.purpose, vendor.location].filter(Boolean).join(" · ");
+  const safeName = sanitizeText(vendor.name, 120);
+  const meta = [
+    sanitizeOptionalText(vendor.purpose, 200),
+    sanitizeOptionalText(vendor.location, 120),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
       <span className="min-w-0 flex-1">
         <span className="block break-words text-sm font-medium leading-tight text-foreground">
-          {vendor.name}
+          {safeName}
         </span>
         {meta && (
           <span className="mt-0.5 block break-words text-xs text-muted-foreground">{meta}</span>
@@ -134,7 +141,9 @@ function SubprocessorsFoundBody({
 
   return (
     <>
-      {data.summary && <p className="mt-3 text-sm text-foreground">{data.summary}</p>}
+      {data.summary && (
+        <p className="mt-3 text-sm text-foreground">{sanitizeText(data.summary, 400)}</p>
+      )}
       {(data.sourceUrl || data.fetchedAt) && (
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {data.sourceUrl && (
@@ -185,12 +194,13 @@ function SubprocessorsFoundBody({
 
       {visible.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          No sub-processors match &ldquo;{filter.trim()}&rdquo;.
+          No sub-processors match &ldquo;{sanitizeText(filter, 100)}&rdquo;.
         </p>
       ) : (
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">
           {visible.map((vendor) => {
             const linked = vendor.linked;
+            const safeVendorName = sanitizeText(vendor.name, 120);
             if (!linked) {
               return (
                 <li key={vendor.name}>
@@ -210,7 +220,7 @@ function SubprocessorsFoundBody({
                   type="button"
                   disabled={loading}
                   onClick={() => onSelect(linked.domain)}
-                  aria-label={`${vendor.name}, ${scoreLabel}. Open saved breakdown.`}
+                  aria-label={`${safeVendorName}, ${scoreLabel}. Open saved breakdown.`}
                   className="flex h-full min-h-11 w-full items-start justify-between gap-3 rounded-lg border border-border bg-background p-3 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <VendorContent vendor={vendor} />
@@ -265,8 +275,8 @@ export function SubprocessorsCard({
         <SubprocessorStatusPill data={data} />
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        Supplier risk points are shown separately. A supplier incident alone adds no direct
-        incident points to the v10 score.
+        Supplier risk points are shown separately. A supplier incident alone adds no direct incident
+        points to the v10 score.
       </p>
 
       {isError || !data ? (

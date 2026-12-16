@@ -1,4 +1,5 @@
 import { cookedLevel, heat } from "@/lib/levels";
+import { sanitizeText } from "@/lib/safe-text";
 import type { BoomerResult, MetricBreakdownItem, MetricKey } from "@/lib/scoring";
 
 const METRIC_ORDER: readonly MetricKey[] = [
@@ -11,10 +12,12 @@ const METRIC_ORDER: readonly MetricKey[] = [
 ];
 
 function formatDeltaText(delta: number, leftName: string, rightName: string): string {
+  const safeLeft = sanitizeText(leftName, 120);
+  const safeRight = sanitizeText(rightName, 120);
   if (delta === 0) return "Tied";
   return delta < 0
-    ? `${leftName} ${Math.abs(delta)} pts fresher`
-    : `${rightName} ${delta} pts fresher`;
+    ? `${safeLeft} ${Math.abs(delta)} pts fresher`
+    : `${safeRight} ${delta} pts fresher`;
 }
 
 function CompareMetricScoreColumn({
@@ -27,7 +30,7 @@ function CompareMetricScoreColumn({
   return (
     <div className="space-y-1">
       <div className="flex items-baseline justify-between text-xs">
-        <span className="truncate text-muted-foreground">{companyName}</span>
+        <span className="truncate text-muted-foreground">{sanitizeText(companyName, 120)}</span>
         <span
           className="font-mono font-semibold tabular-nums"
           style={score !== null ? { color: heat(score) } : undefined}
@@ -70,7 +73,7 @@ export function CompareMetricsGrid({
         return (
           <div key={key} className="rounded-xl border border-border bg-background/50 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-foreground">{label}</span>
+              <span className="font-semibold text-foreground">{sanitizeText(label, 120)}</span>
               {delta !== null && (
                 <span className="font-mono text-muted-foreground">
                   {formatDeltaText(delta, primary.company.name, secondary.company.name)}
@@ -110,18 +113,22 @@ export function CompareSubpillarsGrid({
             className="rounded-xl border border-border bg-background/50 p-3 text-xs"
           >
             <p className="font-semibold text-foreground">
-              {item.label}{" "}
+              {sanitizeText(item.label, 120)}{" "}
               <span className="font-mono text-muted-foreground">(max {item.maxPoints})</span>
             </p>
             <div className="mt-2 space-y-1">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-muted-foreground">{primaryName}</span>
+                <span className="truncate text-muted-foreground">
+                  {sanitizeText(primaryName, 120)}
+                </span>
                 <span className="font-mono font-semibold tabular-nums">
                   {item.points}/{item.maxPoints}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-muted-foreground">{secondaryName}</span>
+                <span className="truncate text-muted-foreground">
+                  {sanitizeText(secondaryName, 120)}
+                </span>
                 <span className="font-mono font-semibold tabular-nums">
                   {other.points}/{other.maxPoints}
                 </span>

@@ -24,6 +24,7 @@ import {
   type Fortune500Sort,
 } from "@/lib/fortune500";
 import { cookedLevel, heat, type CookedLevel } from "@/lib/levels";
+import { sanitizeText } from "@/lib/safe-text";
 
 type TabId = "ai-labs" | "yc" | "fortune500";
 type StatusFilter = "scored" | "unscored" | "all";
@@ -288,31 +289,35 @@ function CohortRowItem({
   const date = row.scoredAt ? displayDate(row.scoredAt) : null;
   const hasSaved = row.status === "scored" || row.status === "incomplete";
   const label = rowStatusLabel(row.status, row.score);
+  const safeCompany = sanitizeText(row.company, 120);
+  const safeName = sanitizeText(row.name, 120);
+  const safeMeta = sanitizeText(row.meta, 80);
+  const safeDomain = sanitizeText(row.domain, 253);
   return (
     <li>
       <button
         type="button"
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${row.company} (${row.meta}), #${displayPos}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        aria-label={`${safeCompany} (${safeMeta}), #${displayPos}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
         className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
             #{displayPos}
           </span>
-          <CompanyLogo src={row.logo} name={row.name} size="md" />
+          <CompanyLogo src={row.logo} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="break-words font-semibold leading-tight sm:truncate">
-                {row.name}
+                {safeName}
               </span>
               <Badge variant="secondary" size="xs" className="font-mono text-muted-foreground">
-                {row.meta}
+                {safeMeta}
               </Badge>
             </span>
             <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
-              {row.domain}
+              {safeDomain}
             </span>
           </span>
           <RowScorePill status={row.status} score={row.score} />
@@ -342,26 +347,29 @@ function Fortune500RowItem({
   const date = row.scoredAt ? displayDate(row.scoredAt) : null;
   const hasSaved = row.status === "scored" || row.status === "incomplete";
   const label = rowStatusLabel(row.status, row.score);
+  const safeCompany = sanitizeText(row.company, 120);
+  const safeName = sanitizeText(row.name, 120);
+  const safeDomain = sanitizeText(row.domain, 253);
   return (
     <li>
       <button
         type="button"
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        aria-label={`${safeCompany}, Fortune 500 rank ${row.rank}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
         className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
             #{row.rank}
           </span>
-          <CompanyLogo src={row.logo} name={row.name} size="md" />
+          <CompanyLogo src={row.logo} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="block break-words font-semibold leading-tight sm:truncate">
-              {row.name}
+              {safeName}
             </span>
             <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
-              {row.domain}
+              {safeDomain}
             </span>
           </span>
           <RowScorePill status={row.status} score={row.score} />
@@ -569,9 +577,9 @@ function CohortPanel({
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <CompanyLogo src={row.logo} name={row.name} size="sm" />
-                  <span>{row.company}</span>
+                  <span>{sanitizeText(row.company, 120)}</span>
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                    {row.meta}
+                    {sanitizeText(row.meta, 80)}
                   </span>
                   <Search className="size-3 text-muted-foreground" aria-hidden="true" />
                 </button>
@@ -805,7 +813,7 @@ function Fortune500Panel({
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <span>#{row.rank}</span>
-                  <span>{row.company}</span>
+                  <span>{sanitizeText(row.company, 120)}</span>
                   <Search className="size-3 text-muted-foreground" aria-hidden="true" />
                 </button>
               </li>

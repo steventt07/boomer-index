@@ -1,6 +1,7 @@
 import { ShieldAlert, ExternalLink } from "lucide-react";
 import { displayDate } from "@/lib/display-date";
 import type { Watch } from "@/lib/incident-watch";
+import { sanitizeText } from "@/lib/safe-text";
 
 const labels = {
   urgent: "Active critical incident",
@@ -39,7 +40,8 @@ export function IncidentWatch({ watch }: { watch: Watch }) {
       </div>
       {urgent && (
         <p className="mt-1 break-words text-sm">
-          Direct impact on {first.service} was confirmed. Check the latest notice before proceeding.
+          Direct impact on {sanitizeText(first.service, 160)} was confirmed. Check the latest notice
+          before proceeding.
         </p>
       )}
       <details className="mt-2 text-xs">
@@ -51,16 +53,19 @@ export function IncidentWatch({ watch }: { watch: Watch }) {
           {watch.incidents.map((e) => (
             <li className="space-y-1 py-3" key={e.id}>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <strong className="break-all">{e.service}</strong>
+                <strong className="break-all">{sanitizeText(e.service, 160)}</strong>
                 <span className="capitalize">
-                  {e.finding} · {e.role === "unclear" ? "scope unclear" : e.role} ·{" "}
-                  {e.impact ?? "impact unknown"}
+                  {sanitizeText(e.finding, 80)} ·{" "}
+                  {e.role === "unclear" ? "scope unclear" : sanitizeText(e.role, 80)} ·{" "}
+                  {e.impact ? sanitizeText(e.impact, 80) : "impact unknown"}
                 </span>
               </div>
-              {e.headline && <p className="break-words">{e.headline}</p>}
+              {e.headline && <p className="break-words">{sanitizeText(e.headline, 400)}</p>}
               <div className="text-muted-foreground">
-                {e.status === "unknown" ? "Recovery status unknown" : "Status " + e.status} ·{" "}
-                {e.occurredOn ? "Occurred " + displayDate(e.occurredOn) : "Event date unknown"} ·
+                {e.status === "unknown"
+                  ? "Recovery status unknown"
+                  : `Status ${sanitizeText(e.status, 80)}`}{" "}
+                · {e.occurredOn ? "Occurred " + displayDate(e.occurredOn) : "Event date unknown"} ·
                 Updated {displayDate(e.reviewedOn)}
               </div>
               <div className="flex flex-wrap gap-x-3">

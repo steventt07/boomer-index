@@ -21,6 +21,7 @@ import {
   THIN_EVIDENCE_TAG,
 } from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
+import { sanitizeText } from "@/lib/safe-text";
 import {
   filterSearchSuggestions,
   pickQuickTryCompanies,
@@ -28,14 +29,16 @@ import {
 } from "@/lib/search-suggestions";
 
 function deltaCopy(a: BoomerResult, b: BoomerResult): string {
+  const nameA = sanitizeText(a.company.name, 120);
+  const nameB = sanitizeText(b.company.name, 120);
   if (a.incomplete || a.score === null || b.incomplete || b.score === null) {
     return "One or both companies lack enough public security data for a numeric delta.";
   }
   const diff = a.score - b.score;
-  if (diff === 0) return `${a.company.name} and ${b.company.name} are tied at ${a.score}.`;
+  if (diff === 0) return `${nameA} and ${nameB} are tied at ${a.score}.`;
   return diff < 0
-    ? `${a.company.name} is ${Math.abs(diff)} pts fresher than ${b.company.name}.`
-    : `${b.company.name} is ${diff} pts fresher than ${a.company.name}.`;
+    ? `${nameA} is ${Math.abs(diff)} pts fresher than ${nameB}.`
+    : `${nameB} is ${diff} pts fresher than ${nameA}.`;
 }
 
 function CompareSuggestionList({
@@ -59,10 +62,10 @@ function CompareSuggestionList({
               <CompanyLogo src={item.logo} name={item.name} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-foreground">
-                  {item.name}
+                  {sanitizeText(item.name, 120)}
                 </span>
                 <span className="block truncate font-mono text-xs text-muted-foreground">
-                  {item.domain} · {item.tag}
+                  {sanitizeText(item.domain, 253)} · {sanitizeText(item.tag, 80)}
                 </span>
               </span>
               {scored ? (
@@ -120,7 +123,7 @@ function CompareTargetPicker({
           <CompanyLogo src={primary.company.logo} name={primary.company.name} size="lg" />
           <div>
             <h2 className="font-display text-2xl font-bold tracking-[-0.015em]">
-              Compare {primary.company.name} against…
+              Compare {sanitizeText(primary.company.name, 120)} against…
             </h2>
             <p className="text-xs text-muted-foreground">
               Pick any scored company for an instant side-by-side breakdown, or run a live lookup.
@@ -185,7 +188,7 @@ function CompareTargetPicker({
       )}
       {errorSecondary && (
         <p role="alert" className="mt-4 text-sm text-cooked">
-          {errorSecondary}
+          {sanitizeText(errorSecondary, 300)}
         </p>
       )}
       {suggestions.length > 0 && !loadingSecondary && (
@@ -205,10 +208,10 @@ function CompareCompanyCard({ company }: { company: BoomerResult }) {
         <CompanyLogo src={company.company.logo} name={company.company.name} size="lg" />
         <div className="min-w-0">
           <h2 className="truncate font-display text-sm font-bold tracking-[-0.015em] sm:text-lg">
-            {company.company.name}
+            {sanitizeText(company.company.name, 120)}
           </h2>
           <p className="truncate font-mono text-[11px] text-muted-foreground sm:text-xs">
-            {company.company.domain}
+            {sanitizeText(company.company.domain, 253)}
           </p>
         </div>
       </div>

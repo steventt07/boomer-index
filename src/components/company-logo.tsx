@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { displayLogoUrl, isBrokenLogoUrl, isWordmarkAspect, needsDarkLogoTile } from "@/lib/logos";
+import { sanitizeText } from "@/lib/safe-text";
 
 const SIZE_CLASSES = {
   sm: "size-8",
@@ -56,7 +57,7 @@ export function CompanyLogo({
     );
   }
 
-  const initial = name.trim().slice(0, 1).toUpperCase();
+  const initial = sanitizeText(name, 80).slice(0, 1).toUpperCase();
   const fallbackShape =
     shape === "circle" ? "rounded-full" : size === "xl" ? "rounded-lg" : "rounded-md";
   return (

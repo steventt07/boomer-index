@@ -10,6 +10,7 @@ import type { IndustryFilter } from "@/lib/industry-stats";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import { cookedLevel, heat } from "@/lib/levels";
 import { REVIEW_PENDING_BADGE, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
+import { sanitizeText } from "@/lib/safe-text";
 
 type BoardView = "freshest" | "cooked" | "recent" | "industry";
 
@@ -35,7 +36,7 @@ function rowAriaLabel(row: LeaderboardRow, idx: number, tab: BoardView): string 
       ? `score ${row.score}, ${REVIEW_PENDING_BADGE}`
       : `score ${row.score}, ${level.name}`
     : "Incomplete";
-  return `${prefix}${row.name}, ${status}${row.thinEvidence ? `, ${THIN_EVIDENCE_TAG}` : ""}${row.limitedEvidence ? ", limited evidence" : ""}. Open saved breakdown.`;
+  return `${prefix}${sanitizeText(row.name, 120)}, ${status}${row.thinEvidence ? `, ${THIN_EVIDENCE_TAG}` : ""}${row.limitedEvidence ? ", limited evidence" : ""}. Open saved breakdown.`;
 }
 
 function LeaderboardControlsBar({
@@ -174,10 +175,11 @@ function LeaderboardListRow({
         <CompanyLogo src={row.logo} name={row.name} size="md" />
         <span className="min-w-0">
           <span className="block break-words font-semibold leading-tight sm:truncate">
-            {row.name}
+            {sanitizeText(row.name, 120)}
           </span>
           <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
-            {row.domain} · {row.industry ?? UNCATEGORIZED_LABEL}
+            {sanitizeText(row.domain, 253)} ·{" "}
+            {row.industry ? sanitizeText(row.industry, 100) : UNCATEGORIZED_LABEL}
           </span>
           {row.limitedEvidence && (
             <span className="block text-xs font-medium">Limited evidence</span>
@@ -256,9 +258,11 @@ function LeaderboardGridCard({
       >
         <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
         <span className="min-w-0">
-          <span className="block truncate font-semibold leading-tight">{row.name}</span>
+          <span className="block truncate font-semibold leading-tight">
+            {sanitizeText(row.name, 120)}
+          </span>
           <span className="block truncate text-xs text-muted-foreground">
-            {row.industry ?? UNCATEGORIZED_LABEL}
+            {row.industry ? sanitizeText(row.industry, 100) : UNCATEGORIZED_LABEL}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
             <span className={rankBadgeClass}>#{idx + 1}</span>

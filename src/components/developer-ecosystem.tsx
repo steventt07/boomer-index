@@ -29,6 +29,7 @@ import { heat } from "@/lib/levels";
 import { MCP_TOOLS } from "@/lib/mcp-server";
 import { buildStackScoreCardSvg } from "@/lib/share-card";
 import { parseStackDomains, STACK_PRESETS } from "@/lib/stack-audit";
+import { sanitizeMultilineText, sanitizeText } from "@/lib/safe-text";
 import { extractVendorsFromManifest, type VendorMatch } from "@/lib/stack-extractor";
 import { auditVendorStack } from "@/lib/stack-audit.functions";
 
@@ -64,7 +65,7 @@ function getMutationError(
   isError: boolean,
   fallback: string,
 ): string | null {
-  if (data && !data.ok) return data.message ?? fallback;
+  if (data && !data.ok) return sanitizeText(data.message ?? fallback, 300);
   if (isError) return fallback;
   return null;
 }
@@ -218,8 +219,12 @@ function StackAuditResultsPanel({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate font-semibold text-sm text-foreground">{v.companyName}</p>
-                <p className="truncate font-mono text-[11px] text-muted-foreground">{v.domain}</p>
+                <p className="truncate font-semibold text-sm text-foreground">
+                  {sanitizeText(v.companyName, 120)}
+                </p>
+                <p className="truncate font-mono text-[11px] text-muted-foreground">
+                  {sanitizeText(v.domain, 253)}
+                </p>
               </div>
               <span
                 className="shrink-0 font-mono text-lg font-bold tabular-nums"
@@ -237,11 +242,13 @@ function StackAuditResultsPanel({
                 {v.pass ? "PASS" : "FAIL"}
               </span>
               <span className="truncate text-muted-foreground">
-                {v.scored ? (v.verdict ?? "Incomplete") : "Click to research live"}
+                {v.scored ? sanitizeText(v.verdict ?? "Incomplete", 100) : "Click to research live"}
               </span>
             </div>
             {!v.pass && v.reasons.length > 0 && (
-              <p className="mt-1.5 line-clamp-2 text-[11px] text-cooked">{v.reasons[0]}</p>
+              <p className="mt-1.5 line-clamp-2 text-[11px] text-cooked">
+                {sanitizeText(v.reasons[0], 240)}
+              </p>
             )}
           </button>
         ))}
@@ -263,13 +270,13 @@ function StackAuditResultsPanel({
                     : "border-border bg-card text-foreground"
                 }`}
               >
-                <span className="font-semibold">{sp.name}</span>{" "}
+                <span className="font-semibold">{sanitizeText(sp.name, 120)}</span>{" "}
                 <span className="font-mono text-[11px] text-muted-foreground">
                   · {sp.count}/{auditData.requestedCount} ({sp.sharePct}%)
                 </span>
                 {sp.breached && (
                   <span className="ml-1.5 rounded bg-cooked/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cooked">
-                    {sp.hackSeverity ?? "breached"}
+                    {sanitizeText(sp.hackSeverity ?? "breached", 40)}
                   </span>
                 )}
               </div>
@@ -420,7 +427,9 @@ function StackAuditorTab({
 
         {scanLabel && (
           <div className="space-y-1.5 rounded-lg border border-border/80 bg-card px-3 py-2 text-xs">
-            <p className="font-mono text-[11px] font-semibold text-foreground">{scanLabel}</p>
+            <p className="font-mono text-[11px] font-semibold text-foreground">
+              {sanitizeText(scanLabel, 160)}
+            </p>
             {extractedMatches.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {extractedMatches.slice(0, 12).map((match) => (
@@ -430,8 +439,8 @@ function StackAuditorTab({
                     size="xs"
                     className="bg-background font-mono text-muted-foreground"
                   >
-                    <strong className="text-foreground">{match.domain}</strong> ←{" "}
-                    {match.matchedToken}
+                    <strong className="text-foreground">{sanitizeText(match.domain, 253)}</strong> ←{" "}
+                    {sanitizeText(match.matchedToken, 80)}
                   </Badge>
                 ))}
               </div>
@@ -619,9 +628,12 @@ function HygieneCheckTab({
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-background/70 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-mono text-xs text-muted-foreground">
-                {hygieneData.domain} · {hygieneData.cached ? "Cached (10m)" : "Live passive"} check
+                {sanitizeText(hygieneData.domain, 253)} ·{" "}
+                {hygieneData.cached ? "Cached (10m)" : "Live passive"} check
               </p>
-              <p className="mt-0.5 text-sm text-foreground">{hygieneData.metric.explanation}</p>
+              <p className="mt-0.5 text-sm text-foreground">
+                {sanitizeText(hygieneData.metric.explanation, 500)}
+              </p>
             </div>
             <div className="shrink-0 text-left sm:text-right">
               <span
@@ -648,16 +660,22 @@ function HygieneCheckTab({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-bold text-foreground">{item.check}</span>
+                      <span className="font-mono font-bold text-foreground">
+                        {sanitizeText(item.check, 80)}
+                      </span>
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${hygienePillClass(item.status)}`}
                       >
-                        {item.status}
+                        {sanitizeText(item.status, 40)}
                         {item.pointsLost > 0 ? ` · +${item.pointsLost} pts` : ""}
                       </span>
                     </div>
-                    <p className="mt-1.5 font-semibold text-foreground">{item.title}</p>
-                    <p className="mt-1 text-muted-foreground">{item.recommendation}</p>
+                    <p className="mt-1.5 font-semibold text-foreground">
+                      {sanitizeText(item.title, 160)}
+                    </p>
+                    <p className="mt-1 text-muted-foreground">
+                      {sanitizeText(item.recommendation, 400)}
+                    </p>
                   </div>
 
                   {item.snippet && (
@@ -680,7 +698,7 @@ function HygieneCheckTab({
                         </button>
                       </div>
                       <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-muted-foreground">
-                        {item.snippet}
+                        {sanitizeMultilineText(item.snippet, 1000)}
                       </pre>
                     </div>
                   )}

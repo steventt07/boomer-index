@@ -13,6 +13,7 @@ import { CompanyLogo } from "@/components/company-logo";
 import { LevelArtwork } from "@/components/level-artwork";
 import { cookedLevel, heat } from "@/lib/levels";
 import type { RecentSearch } from "@/lib/recent-searches";
+import { sanitizeText } from "@/lib/safe-text";
 import {
   filterSearchSuggestions,
   pickQuickTryCompanies,
@@ -86,14 +87,14 @@ function SearchSuggestionsDropdown({
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="truncate text-sm font-semibold text-foreground">
-                    {item.name}
+                    {sanitizeText(item.name, 120)}
                   </span>
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                    {item.tag}
+                    {sanitizeText(item.tag, 80)}
                   </span>
                 </span>
                 <span className="block truncate font-mono text-xs text-muted-foreground">
-                  {item.domain}
+                  {sanitizeText(item.domain, 253)}
                 </span>
               </span>
               <span className="shrink-0 text-right">
@@ -139,7 +140,7 @@ function QuickTryRow({
             onClick={() => onChoose(item)}
             className="paper-btn inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-medium text-foreground transition disabled:opacity-50"
           >
-            <span className="font-mono text-[11px]">{item.domain}</span>
+            <span className="font-mono text-[11px]">{sanitizeText(item.domain, 253)}</span>
             {scored && (
               <span
                 className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums"

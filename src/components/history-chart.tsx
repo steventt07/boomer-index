@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import { CHART_HEIGHT, CHART_WIDTH, changeBadge, historyChart } from "@/lib/history-chart";
 import type { computeChanges } from "@/lib/history";
 import { displayDate } from "@/lib/display-date";
+import { sanitizeText } from "@/lib/safe-text";
 
 export function HistoryChangeBadges({ changes }: { changes: ReturnType<typeof computeChanges> }) {
   const windows = [
@@ -64,16 +65,16 @@ export function HistoryLineChart({
       id: marker.annotation.key,
       date: marker.date,
       x: marker.x,
-      label: marker.annotation.title,
-      title: `${marker.annotation.title} · ${displayDate(marker.date)}`,
+      label: sanitizeText(marker.annotation.title, 120),
+      title: `${sanitizeText(marker.annotation.title, 120)} · ${displayDate(marker.date)}`,
       number: idx + 1,
     })),
     ...extraBreaks.map((brk, idx) => ({
       id: `restated-${brk.date}`,
       date: brk.date,
       x: brk.x,
-      label: brk.label,
-      title: `${brk.label} · ${displayDate(brk.date)}`,
+      label: sanitizeText(brk.label, 120),
+      title: `${sanitizeText(brk.label, 120)} · ${displayDate(brk.date)}`,
       number: chart.markers.length + idx + 1,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));

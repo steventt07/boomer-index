@@ -10,6 +10,7 @@ import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import type { IndustryFilter } from "@/lib/industry-stats";
 import { ALL_INDUSTRIES } from "@/lib/industry-stats";
 import { cookedLevel, heat } from "@/lib/levels";
+import { sanitizeText } from "@/lib/safe-text";
 import { hostLabel } from "@/lib/url-host";
 
 type RadarTab = "all" | "hack" | "cve";
@@ -331,8 +332,8 @@ export function DailyHacksFeed({
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Continuously updated from SEC Form 8-K Item 1.05 filings, Have I Been Pwned verified
-            breaches, security press RSS, breaking news, and CISA KEV. New reports can trigger a priority
-            refresh. Review the sources to check whether a company was directly affected.
+            breaches, security press RSS, breaking news, and CISA KEV. New reports can trigger a
+            priority refresh. Review the sources to check whether a company was directly affected.
           </p>
         </div>
         <IndustryFilterControl
@@ -485,16 +486,17 @@ function radarCardAction(
 ): { onClick: () => void; ariaLabel: string } | null {
   const domain = item.domain;
   if (!domain) return null;
+  const safeName = sanitizeText(item.companyName, 160);
   if (item.score !== null) {
     return {
       onClick: () => onSelect(domain),
-      ariaLabel: `${item.companyName}, score ${item.score}. Open saved breakdown.`,
+      ariaLabel: `${safeName}, score ${item.score}. Open saved breakdown.`,
     };
   }
   if (onLookup) {
     return {
       onClick: () => onLookup(domain),
-      ariaLabel: `${item.companyName} (${domain}). Score company now.`,
+      ariaLabel: `${safeName} (${sanitizeText(domain, 253)}). Score company now.`,
     };
   }
   return null;
@@ -514,19 +516,29 @@ function RadarCard({
   loading: boolean;
 }) {
   const kind = item.kind ?? (item.cveId ? "cve" : "hack");
-  const sourceLabel = item.sourceLabel ?? (kind === "cve" ? "CISA KEV" : "Public news");
+  const sourceLabel = sanitizeText(
+    item.sourceLabel ?? (kind === "cve" ? "CISA KEV" : "Public news"),
+    80,
+  );
+  const safeCompanyName = sanitizeText(item.companyName, 160);
+  const displayName = sanitizeText(displayCompanyName(safeCompanyName), 160);
+  const safeHeadline = sanitizeText(item.headline, 400);
+  const safeCveId = item.cveId ? sanitizeText(item.cveId, 60) : null;
+  const safeIndustry =
+    item.industry && item.industry !== UNCATEGORIZED_LABEL
+      ? sanitizeText(item.industry, 100)
+      : null;
   const isNew = isRecentDay(item.date, referenceDay);
   const date = displayDate(item.date);
-  const showIndustry = item.industry && item.industry !== UNCATEGORIZED_LABEL;
   const action = radarCardAction(item, onSelect, onLookup);
 
   const cardBody = (
     <>
       <span className="flex items-start gap-2.5 sm:items-center sm:gap-3">
-        <CompanyLogo src={item.logo} name={item.companyName} size="md" />
+        <CompanyLogo src={item.logo} name={safeCompanyName} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block break-words font-semibold leading-tight sm:truncate">
-            {displayCompanyName(item.companyName)}
+            {displayName}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
             <span
@@ -534,21 +546,21 @@ function RadarCard({
             >
               {sourceLabel}
             </span>
-            {item.cveId && <span>{item.cveId}</span>}
+            {safeCveId && <span>{safeCveId}</span>}
             {isNew && (
               <Badge variant="destructive-light" size="xs" radius="full" className="font-bold">
                 NEW
               </Badge>
             )}
           </span>
-          {showIndustry && (
-            <span className="mt-0.5 block text-xs text-muted-foreground">{item.industry}</span>
+          {safeIndustry && (
+            <span className="mt-0.5 block text-xs text-muted-foreground">{safeIndustry}</span>
           )}
         </span>
         <RadarCardScoreStatus item={item} canLookup={Boolean(item.domain && onLookup)} />
       </span>
       <span className="mt-3 block break-words text-sm font-medium leading-snug">
-        {item.headline}
+        {safeHeadline}
       </span>
     </>
   );

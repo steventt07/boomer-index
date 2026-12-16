@@ -9,6 +9,7 @@ import {
 } from "@/lib/leaderboard-history";
 import { changeBadge } from "@/lib/history-chart";
 import { displayDate } from "@/lib/display-date";
+import { sanitizeText } from "@/lib/safe-text";
 import { HistoryChangeBadges, HistoryLineChart } from "@/components/history-chart";
 import { CompanyLogo } from "@/components/company-logo";
 import { Badge } from "@/components/ui/badge";
@@ -119,6 +120,7 @@ export function BiggestMovers({
         <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((mover) => {
             const badge = changeBadge(mover.delta);
+            const safeMoverName = sanitizeText(mover.name, 120);
             return (
               <li key={mover.domain} className="min-w-0">
                 <Button
@@ -126,13 +128,13 @@ export function BiggestMovers({
                   variant="outline"
                   disabled={loading}
                   onClick={() => onSelect(mover.domain)}
-                  aria-label={`${mover.name}, ${badge.title}. Open saved breakdown.`}
+                  aria-label={`${safeMoverName}, ${badge.title}. Open saved breakdown.`}
                   className="paper-clipping grid h-full min-h-[116px] w-full grid-cols-1 justify-items-start gap-2 rounded-sm whitespace-normal px-3 py-3 text-left transition hover:border-foreground/45"
                 >
                   <span className="flex w-full min-w-0 items-center gap-2">
-                    <CompanyLogo src={mover.logo} name={mover.name} size="sm" />
+                    <CompanyLogo src={mover.logo} name={safeMoverName} size="sm" />
                     <span className="min-w-0 break-words font-semibold leading-tight">
-                      {mover.name}
+                      {safeMoverName}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-x-1 font-mono text-[10px] text-muted-foreground">
@@ -193,16 +195,16 @@ export function MethodologyChangelog() {
                   </time>
                 </TimelineDate>
                 <TimelineTitle className="mt-1 text-sm font-semibold">
-                  {annotation.title}
+                  {sanitizeText(annotation.title, 160)}
                 </TimelineTitle>
               </TimelineHeader>
               <TimelineContent>
                 <p className="mt-1 break-words text-sm leading-relaxed text-muted-foreground">
-                  {annotation.description}
+                  {sanitizeText(annotation.description, 400)}
                 </p>
                 {impacts && (
                   <p className="mt-2 break-words font-mono text-xs leading-relaxed text-muted-foreground">
-                    {impacts}
+                    {sanitizeText(impacts, 400)}
                   </p>
                 )}
               </TimelineContent>

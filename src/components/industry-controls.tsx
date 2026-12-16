@@ -1,5 +1,11 @@
 import { Loader2 } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   ALL_INDUSTRIES,
   industryFilterSchema,
@@ -7,6 +13,7 @@ import {
   type IndustryFilter,
 } from "@/lib/industry-stats";
 import { heat } from "@/lib/levels";
+import { sanitizeText } from "@/lib/safe-text";
 
 export function IndustryFilterControl({
   value,
@@ -30,7 +37,11 @@ export function IndustryFilterControl({
         if (parsed.success) onChange(parsed.data.industry);
       }}
     >
-      <SelectTrigger aria-label={label} aria-busy={pending} className="h-11 w-full gap-2 bg-card sm:w-72">
+      <SelectTrigger
+        aria-label={label}
+        aria-busy={pending}
+        className="h-11 w-full gap-2 bg-card sm:w-72"
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="shrink-0 text-muted-foreground">Industry:</span>
           <SelectValue className="truncate" />
@@ -48,7 +59,7 @@ export function IndustryFilterControl({
         </SelectItem>
         {options.map((industry) => (
           <SelectItem className="min-h-11" key={industry} value={industry}>
-            {industry}
+            {sanitizeText(industry, 100)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -105,7 +116,9 @@ export function IndustryAverages({
                 return (
                   <tr
                     key={group.industry}
-                    className={selected ? "bg-muted/70" : selectable ? "hover:bg-muted/40" : undefined}
+                    className={
+                      selected ? "bg-muted/70" : selectable ? "hover:bg-muted/40" : undefined
+                    }
                   >
                     <td className="px-3 py-2 sm:px-4">
                       {selectable && parsed.success ? (
@@ -114,10 +127,10 @@ export function IndustryAverages({
                           onClick={() => onSelectIndustry!(parsed.data.industry)}
                           className="inline-flex min-h-10 items-center py-1 text-left font-medium text-foreground underline-offset-2 hover:text-ember hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
                         >
-                          {group.industry}
+                          {sanitizeText(group.industry, 100)}
                         </button>
                       ) : (
-                        group.industry
+                        sanitizeText(group.industry, 100)
                       )}
                     </td>
                     <td className="px-2.5 py-2.5 text-right sm:px-3">

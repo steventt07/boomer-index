@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import type { PublicFeedRow } from "@/lib/feeds";
 import { displayCompanyName } from "@/lib/company-display";
 import { heat } from "@/lib/levels";
+import { sanitizeText } from "@/lib/safe-text";
 
 const SHORT_ORIGIN_LABELS: Record<string, string> = {
   "HIBP Verified": "HIBP",
@@ -61,14 +62,19 @@ export function DailyHacksBanner({
 
       <div className="no-scrollbar order-3 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 sm:order-2 sm:w-auto sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
         {recentChips.map((item) => {
-          const originShort = SHORT_ORIGIN_LABELS[item.sourceLabel ?? "Public news"] ?? "Hack";
+          const originShort = sanitizeText(
+            SHORT_ORIGIN_LABELS[item.sourceLabel ?? "Public news"] ?? "Hack",
+            40,
+          );
+          const safeCompany = sanitizeText(item.companyName, 160);
+          const displayLabel = sanitizeText(displayCompanyName(safeCompany), 160);
           const chipKey = `${item.domain ?? item.companyName}:${item.sourceUrl}`;
           if (!item.domain) {
             return (
               <a
                 key={chipKey}
                 href="#feed"
-                title={item.companyName}
+                title={safeCompany}
                 onClick={
                   onViewRadar
                     ? (event) => {
@@ -79,9 +85,7 @@ export function DailyHacksBanner({
                 }
                 className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
               >
-                <span className="max-w-[160px] truncate">
-                  {displayCompanyName(item.companyName)}
-                </span>
+                <span className="max-w-[160px] truncate">{displayLabel}</span>
                 <span className="font-mono text-[10px] text-cooked">{originShort}</span>
               </a>
             );
@@ -92,13 +96,13 @@ export function DailyHacksBanner({
               key={chipKey}
               type="button"
               disabled={loading}
-              title={item.companyName}
+              title={safeCompany}
               onClick={() =>
                 item.score !== null ? onSelect(item.domain!) : onLookup(item.domain!)
               }
               className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
             >
-              <span className="max-w-[160px] truncate">{displayCompanyName(item.companyName)}</span>
+              <span className="max-w-[160px] truncate">{displayLabel}</span>
               <span className="font-mono text-[10px] text-cooked">{originShort}</span>
               {item.score !== null && (
                 <span

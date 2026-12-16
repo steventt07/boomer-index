@@ -31,6 +31,7 @@ import {
   THIN_EVIDENCE_TAG,
 } from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
+import { sanitizeText } from "@/lib/safe-text";
 import { buildCompareCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain } from "@/lib/trust-policy";
 
@@ -242,11 +243,11 @@ function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
         <CompanyLogo src={company.company.logo} name={company.company.name} size="lg" />
         <div className="min-w-0">
           <h2 className="truncate font-display text-lg font-bold tracking-[-0.015em]">
-            {company.company.name}
+            {sanitizeText(company.company.name, 120)}
           </h2>
           <p className="truncate font-mono text-xs text-muted-foreground">
-            {company.company.domain}
-            {company.industry ? ` · ${company.industry}` : ""}
+            {sanitizeText(company.company.domain, 253)}
+            {company.industry ? ` · ${sanitizeText(company.industry, 100)}` : ""}
           </p>
         </div>
       </div>
@@ -341,7 +342,7 @@ function CompareVerifiedSection({
             Verified cached comparison
           </p>
           <p className="mt-0.5 text-base font-semibold text-foreground">
-            {compareDeltaHeadline(resultA, resultB)}
+            {sanitizeText(compareDeltaHeadline(resultA, resultB), 300)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -433,7 +434,7 @@ function CompareUnscoredFallback({
               {result ? (
                 <div className="mt-2 space-y-2">
                   <p className="font-display text-xl font-bold tracking-[-0.015em]">
-                    {result.company.name}:{" "}
+                    {sanitizeText(result.company.name, 120)}:{" "}
                     {result.score !== null && !result.incomplete
                       ? `${result.score}/100`
                       : "Incomplete"}

@@ -9,6 +9,7 @@ import {
   THIN_EVIDENCE_TAG,
 } from "@/lib/review-pending";
 import type { BoomerResult, MetricKey } from "@/lib/scoring";
+import { sanitizeText } from "@/lib/safe-text";
 
 const MINI_LABELS: Record<MetricKey, string> = {
   security: "Sec",
@@ -36,18 +37,20 @@ export function StickyReportBar({
   const scored = !result.incomplete && result.score !== null;
   const reviewPending = assessReviewPending(result);
   const thinEvidence = assessThinEvidence(result);
+  const safeName =
+    sanitizeText(result.company.name, 120) || sanitizeText(result.company.domain, 253);
 
   return (
     <div
       role="region"
-      aria-label={`${result.company.name} report bar`}
+      aria-label={`${safeName} report bar`}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_-8px_rgb(0_0_0/0.18)] backdrop-blur-xl animate-in fade-in-0 duration-150 motion-reduce:animate-none md:top-14 md:bottom-auto md:border-t-0 md:border-b md:pb-0 md:shadow-none"
     >
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
-          <CompanyLogo src={result.company.logo} name={result.company.name} size="sm" />
+          <CompanyLogo src={result.company.logo} name={safeName} size="sm" />
           <span className="truncate font-display text-sm font-bold text-foreground">
-            {result.company.name}
+            {safeName}
           </span>
           {scored ? (
             <>
@@ -116,7 +119,7 @@ export function StickyReportBar({
           <button
             type="button"
             onClick={onShare}
-            aria-label={`Share ${result.company.name} scorecard`}
+            aria-label={`Share ${safeName} scorecard`}
             className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted md:min-h-8 md:min-w-0"
           >
             <Share2 className="size-3.5 md:size-3" aria-hidden="true" />
@@ -126,7 +129,7 @@ export function StickyReportBar({
             <button
               type="button"
               onClick={onCompare}
-              aria-label={`Compare ${result.company.name}`}
+              aria-label={`Compare ${safeName}`}
               className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted md:min-h-8 md:min-w-0"
             >
               <GitCompareArrows className="size-3.5 md:size-3" aria-hidden="true" />

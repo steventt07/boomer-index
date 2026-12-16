@@ -70,6 +70,13 @@ import { CommandPalette } from "@/components/command-palette";
 import { BackToTop } from "@/components/back-to-top";
 import { buildSearchIndex } from "@/lib/search-suggestions";
 import { isMonetizationEnabled } from "@/lib/deep-scan";
+import { sanitizeText } from "@/lib/safe-text";
+import {
+  isStaleCachedReplacement,
+  normalizeLookupDomain,
+  useSequencedLookup,
+  type FreshLookupEntry,
+} from "@/components/report-lookup";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
@@ -221,24 +228,18 @@ const WORKSPACE_LABELS: Record<HomeWorkspace, string> = {
 
 function buildDrawerMeta({
   busy,
-  pendingLabel,
   lookupErrorMessage,
   resOk,
   compareOpen,
-  companyName,
-  companyDomain,
 }: {
   busy: boolean;
-  pendingLabel?: string | undefined;
   lookupErrorMessage: string | null;
   resOk: boolean;
   compareOpen: boolean;
-  companyName?: string | undefined;
-  companyDomain?: string | undefined;
 }) {
   if (busy) {
     return {
-      title: `Looking up ${pendingLabel ?? "company"}`,
+      title: "Looking up company",
       description: "Fetching public security signals and computing Boomer Index score.",
     };
   }
@@ -248,16 +249,16 @@ function buildDrawerMeta({
       description: "We could not load a security scorecard for that query.",
     };
   }
-  if (resOk && compareOpen && companyName) {
+  if (resOk && compareOpen) {
     return {
-      title: `Compare ${companyName}`,
-      description: `Side-by-side security scorecard comparison starting with ${companyName}.`,
+      title: "Compare companies",
+      description: "Side-by-side security scorecard comparison.",
     };
   }
-  if (resOk && companyName && companyDomain) {
+  if (resOk) {
     return {
-      title: `${companyName} report`,
-      description: `Boomer Index scorecard and sourced evidence for ${companyDomain}.`,
+      title: "Company report",
+      description: "Boomer Index scorecard and sourced evidence.",
     };
   }
   return {
@@ -558,7 +559,7 @@ function recordCompanyLookup(
   queryClient.setQueryData(["company-lookup", result.company.domain], result);
   recordRecentSearch({
     domain: result.company.domain,
-    name: result.company.name,
+    name: sanitizeText(result.company.name, 120) || result.company.domain,
     score: result.score,
     incomplete: result.incomplete,
   });
@@ -685,6 +686,7 @@ function HomeReportSheet({
   deepScanOpen,
   loadedCompareRef,
   loadedDomainRef,
+  sharedFreshRef,
   searchIndex,
   onClear,
   onSetCompareOpen,
@@ -707,6 +709,7 @@ function HomeReportSheet({
   deepScanOpen: boolean;
   loadedCompareRef: React.RefObject<string | null>;
   loadedDomainRef: React.RefObject<string | null>;
+  sharedFreshRef: React.RefObject<Record<string, FreshLookupEntry<BoomerResult>>>;
   searchIndex: SearchEntry[];
   onClear: () => void;
   onSetCompareOpen: (open: boolean) => void;
@@ -716,67 +719,54 @@ function HomeReportSheet({
   onAddToStack: (domain: string) => void;
   onRefreshStale: (domain: string) => void;
   onOpenDeepScan: (result: BoomerResult) => void;
-  onSwapPrimary: (domain: string, compareWith: string) => void;
+  onSwapPrimary: (secondResult: BoomerResult, firstDomain: string) => void;
 }) {
   const queryClient = useQueryClient();
   const lookup = useServerFn(boomerScore);
   const cachedLookup = useServerFn(getCachedLookup);
 
-  const onSecondarySuccess = (data: LookupResponse, refreshAfter: boolean) => {
-    if (!data.ok) return;
-    loadedCompareRef.current = data.result.company.domain;
-    queryClient.setQueryData(["company-lookup", data.result.company.domain], data.result);
-    if (refreshAfter) onRefreshBoard();
-    onSyncSearchParams(loadedDomainRef.current ?? searchCompany, data.result.company.domain);
-  };
-
-  const compareLive = useMutation({
-    mutationFn: (q: string) => lookup({ data: { query: q } }),
-    onSuccess: (data) => onSecondarySuccess(data, true),
+  const compare = useSequencedLookup<BoomerResult>({
+    runCached: (domain) => cachedLookup({ data: { domain } }),
+    runLive: (q) => lookup({ data: { query: q } }),
+    sharedFreshRef,
+    onCommit: (data, kind) => {
+      if (!data.ok) return;
+      loadedCompareRef.current = data.result.company.domain;
+      queryClient.setQueryData(["company-lookup", data.result.company.domain], data.result);
+      if (kind === "live") onRefreshBoard();
+      onSyncSearchParams(loadedDomainRef.current ?? searchCompany, data.result.company.domain);
+    },
   });
 
-  const compareCached = useMutation({
-    mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
-    onSuccess: (data) => onSecondarySuccess(data, false),
-  });
-
-  const triggerCompareCached = compareCached.mutate;
-  const resetCompareLive = compareLive.reset;
+  const triggerCompareCached = compare.startCached;
+  const hasCompareDomain = compare.hasDomainLoadedOrPending;
   useEffect(() => {
     if (!searchCompare || searchCompare === loadedCompareRef.current) return;
+    if (hasCompareDomain(searchCompare)) {
+      loadedCompareRef.current = searchCompare;
+      return;
+    }
     loadedCompareRef.current = searchCompare;
     onSetCompareOpen(true);
-    resetCompareLive();
     triggerCompareCached(searchCompare);
-  }, [searchCompare, loadedCompareRef, onSetCompareOpen, resetCompareLive, triggerCompareCached]);
+  }, [searchCompare, loadedCompareRef, onSetCompareOpen, hasCompareDomain, triggerCompareCached]);
 
   const primaryResult = getLookupResult(res);
-  const compareRes = compareCached.data ?? compareLive.data;
-  const secondaryResult = getLookupResult(compareRes) ?? null;
-  const compareBusy = compareCached.isPending || compareLive.isPending;
-  const compareError = getCompareErrorMessage(
-    compareLive.isError || compareCached.isError,
-    compareRes,
-  );
+  const compareRes = compare.response;
+  const secondaryResult = compare.result ?? null;
+  const compareBusy = compare.busy;
+  const compareError = getCompareErrorMessage(compare.isError, compareRes);
   const showingReport = Boolean(primaryResult && !busy && !(compareOpen && secondaryResult));
   const drawerOpen = Boolean((busy || lookupErrorMessage || primaryResult) && !deepScanOpen);
   const drawerMeta = buildDrawerMeta({
     busy,
-    pendingLabel,
     lookupErrorMessage,
     resOk: Boolean(primaryResult),
     compareOpen,
-    companyName: primaryResult?.company.name,
-    companyDomain: primaryResult?.company.domain,
   });
 
-  const resetCompare = () => {
-    compareLive.reset();
-    compareCached.reset();
-  };
-
   const handleClear = () => {
-    resetCompare();
+    compare.clear();
     onClear();
   };
 
@@ -785,7 +775,7 @@ function HomeReportSheet({
     onSetCompareOpen(next);
     if (!next) {
       loadedCompareRef.current = null;
-      resetCompare();
+      compare.clear();
       onSyncSearchParams(loadedDomainRef.current ?? searchCompany);
     }
   };
@@ -793,11 +783,9 @@ function HomeReportSheet({
   const handleSwap = () => {
     if (!primaryResult || !secondaryResult) return;
     const first = primaryResult.company.domain;
-    const second = secondaryResult.company.domain;
     loadedCompareRef.current = first;
-    compareLive.reset();
-    compareCached.mutate(first);
-    onSwapPrimary(second, first);
+    compare.applyLocal(primaryResult, { notifyCommit: false });
+    onSwapPrimary(secondaryResult, first);
   };
 
   return (
@@ -825,23 +813,21 @@ function HomeReportSheet({
         onToggleCompare={handleToggleCompare}
         onPickCandidate={({ domain, hasLookup }) => {
           loadedCompareRef.current = domain;
-          resetCompare();
-          if (hasLookup) compareCached.mutate(domain);
-          else compareLive.mutate(domain);
+          if (hasLookup) compare.startCached(domain);
+          else compare.startLive(domain);
         }}
         onSubmitQuery={(q) => {
-          compareCached.reset();
-          compareLive.mutate(q);
+          compare.startLive(q);
         }}
         onSwap={handleSwap}
         onClearSecondary={(primaryDomain) => {
           loadedCompareRef.current = null;
-          resetCompare();
+          compare.clear();
           onSyncSearchParams(primaryDomain);
         }}
         onSelect={onSelect}
         onAddToStack={(domain) => {
-          resetCompare();
+          compare.clear();
           onAddToStack(domain);
         }}
         onRefreshStale={onRefreshStale}
@@ -1106,7 +1092,6 @@ function Index() {
   const { company: searchCompany, compare: searchCompare, stack: searchStack } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [query, setQuery] = useState("");
-  const [pendingLabel, setPendingLabel] = useState<string | undefined>(undefined);
   const [compareOpen, setCompareOpen] = useState(Boolean(searchCompare));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [deepScanTarget, setDeepScanTarget] = useState<BoomerResult | null>(null);
@@ -1132,6 +1117,7 @@ function Index() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const loadedDomainRef = useRef<string | null>(null);
   const loadedCompareRef = useRef<string | null>(null);
+  const sharedFreshRef = useRef<Record<string, FreshLookupEntry<BoomerResult>>>({});
 
   const { data: board } = useSuspenseQuery(leaderboardQueryOptions(boardIndustry));
   const { data: feed } = useSuspenseQuery(vulnerabilityFeedQueryOptions(feedIndustry));
@@ -1179,17 +1165,20 @@ function Index() {
 
   const syncSearchParams = useCallback(
     (company?: string, compare?: string) => {
+      const nextCompany = company || undefined;
+      const nextCompare = compare && compare !== nextCompany ? compare : undefined;
+      if (nextCompany === searchCompany && nextCompare === searchCompare) return;
       void navigate({
         to: "/",
         search: {
-          ...(company ? { company } : {}),
-          ...(compare && compare !== company ? { compare } : {}),
+          ...(nextCompany ? { company: nextCompany } : {}),
+          ...(nextCompare ? { compare: nextCompare } : {}),
         },
         replace: true,
         resetScroll: false,
       });
     },
-    [navigate],
+    [navigate, searchCompany, searchCompare],
   );
 
   useEffect(() => {
@@ -1204,45 +1193,50 @@ function Index() {
     };
   }, [maintain, refreshBoard]);
 
-  const onPrimarySuccess = (data: LookupResponse, refreshAfter: boolean) => {
-    if (!data.ok) return;
-    loadedDomainRef.current = data.result.company.domain;
-    recordCompanyLookup(queryClient, data.result);
-    if (refreshAfter) refreshBoard();
-    const compareDomain = compareOpen ? (loadedCompareRef.current ?? undefined) : undefined;
-    syncSearchParams(data.result.company.domain, compareDomain);
-  };
-
-  const m = useMutation({
-    mutationFn: ({ q, refreshStale }: { q: string; refreshStale?: boolean }) =>
-      lookup({ data: { query: q, ...(refreshStale ? { refreshStale: true } : {}) } }),
-    onSuccess: (data) => onPrimarySuccess(data, true),
-  });
-
-  const cached = useMutation({
-    mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
-    onSuccess: (data) => onPrimarySuccess(data, false),
+  const primary = useSequencedLookup<BoomerResult>({
+    runCached: (domain) => cachedLookup({ data: { domain } }),
+    runLive: (q, opts) =>
+      lookup({ data: { query: q, ...(opts?.refreshStale ? { refreshStale: true } : {}) } }),
+    sharedFreshRef,
+    onCommit: (data, kind) => {
+      if (!data.ok) return;
+      loadedDomainRef.current = data.result.company.domain;
+      recordCompanyLookup(queryClient, data.result);
+      if (kind === "live") refreshBoard();
+      const compareDomain = compareOpen ? (loadedCompareRef.current ?? undefined) : undefined;
+      syncSearchParams(data.result.company.domain, compareDomain);
+    },
   });
 
   const deepScanPreview = useMutation({
     mutationFn: (domain: string) => cachedLookup({ data: { domain } }),
     onSuccess: (data) => {
       if (!data.ok) return;
-      queryClient.setQueryData(["company-lookup", data.result.company.domain], data.result);
-      setDeepScanTarget(data.result);
+      const norm = normalizeLookupDomain(data.result.company.domain);
+      const fresh = norm ? sharedFreshRef.current[norm]?.result : undefined;
+      const resolved =
+        fresh &&
+        isStaleCachedReplacement(data.result, fresh, "cached", fresh.cached ? "cached" : "live")
+          ? fresh
+          : data.result;
+      queryClient.setQueryData(["company-lookup", resolved.company.domain], resolved);
+      setDeepScanTarget(resolved);
     },
   });
 
-  const triggerCached = cached.mutate;
-  const resetLookup = m.reset;
+  const triggerCached = primary.startCached;
+  const hasPrimaryDomain = primary.hasDomainLoadedOrPending;
   useEffect(() => {
     if (!searchCompany || searchCompany === loadedDomainRef.current) return;
+    if (hasPrimaryDomain(searchCompany)) {
+      loadedDomainRef.current = searchCompany;
+      return;
+    }
     loadedDomainRef.current = searchCompany;
-    resetLookup();
     triggerCached(searchCompany);
-  }, [searchCompany, resetLookup, triggerCached]);
+  }, [searchCompany, hasPrimaryDomain, triggerCached]);
 
-  const busy = m.isPending || cached.isPending;
+  const busy = primary.busy;
 
   const focusSearch = useCallback(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1253,31 +1247,29 @@ function Index() {
   const openCached = (domain: string) => {
     if (busy) return;
     loadedDomainRef.current = domain;
-    m.reset();
-    cached.mutate(domain);
+    primary.startCached(domain);
   };
 
   const lookupCompany = (rawQuery: string, opts?: { refreshStale?: boolean }) => {
     const trimmed = rawQuery.trim();
     if (busy || trimmed.length < 2) return;
     setQuery(trimmed);
-    setPendingLabel(trimmed);
-    cached.reset();
-    m.mutate({ q: trimmed, ...(opts?.refreshStale ? { refreshStale: true } : {}) });
+    const domainHint = parseDomainParam(trimmed);
+    if (domainHint) loadedDomainRef.current = domainHint;
+    primary.startLive(trimmed, opts);
   };
 
   const clearResult = () => {
     loadedDomainRef.current = null;
     loadedCompareRef.current = null;
     setCompareOpen(false);
-    m.reset();
-    cached.reset();
+    primary.clear();
     syncSearchParams();
   };
 
-  const res = cached.data ?? m.data;
-  const activeResult = res?.ok ? res.result : undefined;
-  const lookupErrorMessage = getLookupErrorMessage(busy, m.isError || cached.isError, res);
+  const res = primary.response;
+  const activeResult = primary.result;
+  const lookupErrorMessage = getLookupErrorMessage(busy, primary.isError, res);
 
   return (
     <div id="top" className="min-h-screen flex flex-col">
@@ -1307,7 +1299,7 @@ function Index() {
         totalScoredCompanies={totalScoredCompanies}
         query={query}
         busy={busy}
-        pendingLive={m.isPending}
+        pendingLive={primary.pendingLive}
         searchIndex={searchIndex}
         recentSearches={recentSearches}
         searchInputRef={searchInputRef}
@@ -1344,8 +1336,8 @@ function Index() {
       <HomeReportSheet
         res={res}
         busy={busy}
-        pendingLive={m.isPending}
-        pendingLabel={pendingLabel}
+        pendingLive={primary.pendingLive}
+        pendingLabel={primary.pendingLabel}
         lookupErrorMessage={lookupErrorMessage}
         searchCompany={searchCompany}
         searchCompare={searchCompare}
@@ -1353,6 +1345,7 @@ function Index() {
         deepScanOpen={deepScanTarget !== null}
         loadedCompareRef={loadedCompareRef}
         loadedDomainRef={loadedDomainRef}
+        sharedFreshRef={sharedFreshRef}
         searchIndex={searchIndex}
         onClear={clearResult}
         onSetCompareOpen={setCompareOpen}
@@ -1367,11 +1360,10 @@ function Index() {
         }}
         onRefreshStale={(domain) => lookupCompany(domain, { refreshStale: true })}
         onOpenDeepScan={(result) => setDeepScanTarget(result)}
-        onSwapPrimary={(second, first) => {
-          loadedDomainRef.current = second;
-          m.reset();
-          cached.mutate(second);
-          syncSearchParams(second, first);
+        onSwapPrimary={(secondResult, firstDomain) => {
+          loadedDomainRef.current = secondResult.company.domain;
+          primary.applyLocal(secondResult, { notifyCommit: false });
+          syncSearchParams(secondResult.company.domain, firstDomain);
         }}
       />
 
@@ -1397,7 +1389,7 @@ function ErrorBox({ message }: { message: string }) {
       className="paper-sheet mx-auto max-w-xl grid-cols-1 justify-items-center border-2 border-cooked/60 p-5 text-center text-foreground"
     >
       <AlertDescription className="col-start-1 text-center text-foreground">
-        {message}
+        {sanitizeText(message, 400)}
       </AlertDescription>
     </Alert>
   );
@@ -1520,7 +1512,7 @@ function SecuritySummaryStatus({
         </p>
       )}
       {mutationData && !mutationData.ok && (
-        <p className="mt-4 text-sm text-destructive">{mutationData.message}</p>
+        <p className="mt-4 text-sm text-destructive">{sanitizeText(mutationData.message, 300)}</p>
       )}
       {mutationError && (
         <p className="mt-4 text-sm text-destructive">
@@ -1551,12 +1543,14 @@ function SecuritySummaryBody({
   const date = displayDate(summary.generatedAt);
   return (
     <div className="mt-4">
-      <p className="font-medium">{summary.headline}</p>
+      <p className="font-medium">{sanitizeText(summary.headline, 500)}</p>
       <ul className="mt-3 space-y-3">
         {summary.themes.map((theme) => (
           <li key={theme.title} className="paper-clipping rounded-xs p-3.5">
-            <p className="font-display font-bold text-foreground">{theme.title}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{theme.summary}</p>
+            <p className="font-display font-bold text-foreground">
+              {sanitizeText(theme.title, 160)}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{sanitizeText(theme.summary, 500)}</p>
             <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
               {theme.sources.map((url) => (
                 <li key={url}>

@@ -23,6 +23,7 @@ import type { CompanyPageData } from "@/lib/company-page.functions";
 import { buildCompanyPageHead, serializeJsonLd } from "@/lib/company-seo";
 import { heat } from "@/lib/levels";
 import { checkDomainPublicSignals } from "@/lib/public-signals.functions";
+import { sanitizeJsonValue, sanitizeMultilineText, sanitizeText } from "@/lib/safe-text";
 
 type CompanyBlastRadius = NonNullable<CompanyPageData["blastRadius"]>;
 type SignalsAudit = Extract<
@@ -111,7 +112,8 @@ function CompanyBlastRadiusSection({ blastRadius }: { blastRadius: CompanyBlastR
             id="hub-blast-radius-title"
             className="mt-1 font-display text-xl font-bold tracking-[-0.015em]"
           >
-            {blastRadius.totalAffected} downstream companies rely on {blastRadius.root.name}
+            {blastRadius.totalAffected} downstream companies rely on{" "}
+            {sanitizeText(blastRadius.root.name, 120)}
           </h2>
         </div>
         <span className="rounded-xs border border-border bg-background/70 px-2.5 py-1 font-mono text-xs text-muted-foreground">
@@ -133,9 +135,11 @@ function CompanyBlastRadiusSection({ blastRadius }: { blastRadius: CompanyBlastR
                 className="paper-clipping flex items-center justify-between gap-2 rounded-xs px-3 py-2 text-xs transition hover:border-ember"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-foreground">{dep.name}</p>
+                  <p className="truncate font-semibold text-foreground">
+                    {sanitizeText(dep.name, 120)}
+                  </p>
                   <p className="truncate font-mono text-[10px] text-muted-foreground">
-                    Hop {dep.hop} · {dep.domain}
+                    Hop {dep.hop} · {sanitizeText(dep.domain, 253)}
                   </p>
                 </div>
                 <span
@@ -172,7 +176,9 @@ function PassiveHygieneResultsCard({
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ember">
             Free Passive Hygiene Check (Zero Paid Credits)
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{hygieneAudit.metric.explanation}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {sanitizeText(hygieneAudit.metric.explanation, 500)}
+          </p>
         </div>
         <div className="shrink-0 font-mono text-2xl font-bold tabular-nums">
           <span style={{ color: score !== null ? heat(score) : undefined }}>{score ?? "—"}</span>
@@ -191,19 +197,25 @@ function PassiveHygieneResultsCard({
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-foreground">{item.check}</span>
+                  <span className="font-mono font-bold text-foreground">
+                    {sanitizeText(item.check, 80)}
+                  </span>
                   <Badge
                     variant={hygieneBadgeVariant(item.status)}
                     size="xs"
                     radius="full"
                     className="font-mono font-semibold uppercase"
                   >
-                    {item.status}
+                    {sanitizeText(item.status, 40)}
                     {item.pointsLost > 0 ? ` · +${item.pointsLost}` : ""}
                   </Badge>
                 </div>
-                <p className="mt-1 font-semibold text-foreground">{item.title}</p>
-                <p className="mt-0.5 text-muted-foreground">{item.recommendation}</p>
+                <p className="mt-1 font-semibold text-foreground">
+                  {sanitizeText(item.title, 160)}
+                </p>
+                <p className="mt-0.5 text-muted-foreground">
+                  {sanitizeText(item.recommendation, 400)}
+                </p>
               </div>
 
               {item.snippet && (
@@ -223,7 +235,7 @@ function PassiveHygieneResultsCard({
                     </button>
                   </div>
                   <pre className="overflow-x-auto rounded border border-border bg-card p-2 font-mono text-[10px] text-muted-foreground">
-                    {item.snippet}
+                    {sanitizeMultilineText(item.snippet, 1000)}
                   </pre>
                 </div>
               )}
@@ -250,7 +262,7 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {agenticScore !== null
-              ? signalsAudit.agentic.metric.explanation
+              ? sanitizeText(signalsAudit.agentic.metric.explanation, 500)
               : "No public registry entries found — Agentic readiness stays neutral (No data)."}
           </p>
         </div>
@@ -275,14 +287,14 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
               key={`${sig.text}-${sig.sourceUrl}`}
               className="paper-clipping flex flex-wrap items-center justify-between gap-2 rounded-xs px-3 py-2"
             >
-              <span className="text-foreground">{sig.text}</span>
+              <span className="text-foreground">{sanitizeText(sig.text, 500)}</span>
               <a
                 href={sig.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-ember hover:underline"
               >
-                {sig.evidenceLabel ?? "Verify"}{" "}
+                {sig.evidenceLabel ? sanitizeText(sig.evidenceLabel, 80) : "Verify"}{" "}
                 <ExternalLink className="size-3" aria-hidden="true" />
               </a>
             </li>
@@ -293,7 +305,7 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[11px] text-muted-foreground">
         <span>
           Checked {signalsAudit.liveSourcesChecked.length} live sources:{" "}
-          {signalsAudit.liveSourcesChecked.join(" · ")}
+          {signalsAudit.liveSourcesChecked.map((s) => sanitizeText(s, 100)).join(" · ")}
         </span>
         <span>{signalsAudit.liveSignalCount} live signals observed</span>
       </div>
@@ -327,10 +339,11 @@ function UnscoredDomainView({
           Unscored Domain
         </p>
         <h1 className="mt-2 font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
-          {domain}
+          {sanitizeText(domain, 253)}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {message} Visiting this report page never triggers paid research automatically.
+          {sanitizeText(message, 300)} Visiting this report page never triggers paid research
+          automatically.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <button
@@ -392,7 +405,7 @@ function getSignalsErrorMessage(
   data: Awaited<ReturnType<typeof checkDomainPublicSignals>> | undefined,
   isError: boolean,
 ): string | null {
-  if (data && !data.ok) return data.message;
+  if (data && !data.ok) return sanitizeText(data.message, 300);
   if (isError) return "Could not complete live public signals check right now.";
   return null;
 }
@@ -439,7 +452,7 @@ export function CompanyReportPage({ data }: { data: CompanyPageData }) {
     <div className="min-h-screen bg-background text-foreground">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(seo.jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(sanitizeJsonValue(seo.jsonLd)) }}
       />
 
       <CompanyTopHeader domain={data.domain} />

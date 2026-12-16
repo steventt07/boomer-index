@@ -49,6 +49,7 @@ import {
   type ThinEvidenceAssessment,
 } from "@/lib/review-pending";
 import { type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
+import { sanitizeText } from "@/lib/safe-text";
 import { signalSourceTag } from "@/lib/signal-tags";
 import { hostLabel } from "@/lib/url-host";
 
@@ -119,13 +120,14 @@ function ResultHeaderActions({
   onAddToStack?: ((domain: string) => void) | undefined;
   onClear?: (() => void) | undefined;
 }) {
+  const companyName = sanitizeText(r.company.name, 120) || sanitizeText(r.company.domain, 253);
   return (
     <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
       {onOpenDeepScan && (
         <button
           type="button"
           onClick={() => onOpenDeepScan(r)}
-          aria-label={`Open Deep Research dossier for ${r.company.name}`}
+          aria-label={`Open Deep Research dossier for ${companyName}`}
           className="paper-btn-ink inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
         >
           <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
@@ -135,7 +137,7 @@ function ResultHeaderActions({
       <button
         type="button"
         onClick={onOpenShare}
-        aria-label={`Share ${r.company.name} scorecard`}
+        aria-label={`Share ${companyName} scorecard`}
         className="paper-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
       >
         <Share2 className="size-3.5 shrink-0" aria-hidden="true" />
@@ -146,7 +148,7 @@ function ResultHeaderActions({
           type="button"
           onClick={onCompare}
           aria-pressed={comparing}
-          aria-label={`Compare ${r.company.name} with another company`}
+          aria-label={`Compare ${companyName} with another company`}
           className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
             comparing ? "paper-btn-ink font-semibold" : "paper-btn text-foreground"
           }`}
@@ -230,7 +232,8 @@ function ResultHeroScore({
               aria-label="Thin evidence"
               className="mx-auto mt-3 max-w-xl rounded-xl border border-warning/35 bg-warning/8 px-4 py-3 text-left text-xs text-foreground"
             >
-              <strong className="font-semibold">{THIN_EVIDENCE_TAG}:</strong> {thinEvidence.message}
+              <strong className="font-semibold">{THIN_EVIDENCE_TAG}:</strong>{" "}
+              {sanitizeText(thinEvidence.message, 400)}
             </aside>
           )}
         </>
@@ -289,7 +292,9 @@ function ResultHeroScore({
               <ul className="mt-1.5 space-y-1.5 text-muted-foreground">
                 {reviewPending.details.map((detail) => (
                   <li key={`${detail.kind}:${detail.text}`} className="space-y-0.5">
-                    <span className="font-medium text-foreground">{detail.text}</span>
+                    <span className="font-medium text-foreground">
+                      {sanitizeText(detail.text, 400)}
+                    </span>
                     {detail.sources.length > 0 && (
                       <span className="ml-2 inline-flex flex-wrap gap-x-2">
                         {detail.sources.map((url, idx) => (
@@ -316,7 +321,7 @@ function ResultHeroScore({
               aria-label={THIN_EVIDENCE_TAG}
               className="mx-auto mt-3 max-w-xl rounded-xl border border-warning/35 bg-warning/8 px-4 py-3 text-left text-xs text-foreground"
             >
-              {thinEvidence.message}
+              {sanitizeText(thinEvidence.message, 400)}
             </aside>
           )}
           {r.autoCookedReason && (
@@ -327,7 +332,7 @@ function ResultHeroScore({
             >
               <Flame className="size-4 text-cooked" aria-hidden="true" />
               <AlertDescription className="text-xs font-medium text-cooked">
-                🔥 {r.autoCookedReason}
+                🔥 {sanitizeText(r.autoCookedReason, 400)}
               </AlertDescription>
             </Alert>
           )}
@@ -346,7 +351,8 @@ function ResultHeroScore({
             <time dateTime={r.pendingBreachAlert.date}>
               {displayDate(r.pendingBreachAlert.date)}
             </time>{" "}
-            · {r.pendingBreachAlert.sourceLabel}): {r.pendingBreachAlert.headline}
+            · {sanitizeText(r.pendingBreachAlert.sourceLabel, 100)}):{" "}
+            {sanitizeText(r.pendingBreachAlert.headline, 400)}
           </AlertDescription>
           <AlertAction>
             <a
@@ -518,7 +524,7 @@ function ResultEvidenceMeta({
           <Badge
             variant={evidenceBadgeVariant(evidence.confidence)}
             size="xs"
-            title={evidence.reason}
+            title={sanitizeText(evidence.reason, 300)}
             className="font-mono"
           >
             {evidence.confidence === "limited" ? (
@@ -540,7 +546,7 @@ function ResultEvidenceMeta({
         </div>
         <p className="text-[11px] text-muted-foreground">
           {evidence.officialSources.length > 0
-            ? `Verified via ${evidence.officialSources.join(" · ")} · 100% public signals · zero infrastructure probing`
+            ? `Verified via ${evidence.officialSources.map((src) => sanitizeText(src, 80)).join(" · ")} · 100% public signals · zero infrastructure probing`
             : "100% public signals · zero infrastructure probing"}
         </p>
       </div>
@@ -574,13 +580,13 @@ function DeepResearchBanner({
               <p className="mt-1.5 font-display text-lg font-bold tracking-[-0.015em] text-foreground">
                 {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
                   ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}/100)`
-                  : `Score remediation roadmap for ${r.company.name}`}
+                  : `Score remediation roadmap for ${sanitizeText(r.company.name, 120)}`}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Top moves:{" "}
                 {playbook.actions
                   .slice(0, 2)
-                  .map((a) => a.title)
+                  .map((a) => sanitizeText(a.title, 160))
                   .join(" · ")}
               </p>
             </div>
@@ -708,6 +714,10 @@ export function ResultView({
   const heroTone = level && r.score !== null ? heat(r.score) : null;
   const playbook = useMemo(() => computeFixPlaybook(r), [r]);
 
+  const safeDomain = sanitizeText(r.company.domain, 253);
+  const safeName = sanitizeText(r.company.name, 120) || safeDomain;
+  const safeIndustry = r.industry ? sanitizeText(r.industry, 100) : "";
+
   return (
     <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
       {!inDrawer && (
@@ -738,13 +748,13 @@ export function ResultView({
         )}
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-12 sm:gap-4 sm:pr-0">
-            <CompanyLogo src={r.company.logo} name={r.company.name} size="xl" eager />
+            <CompanyLogo src={r.company.logo} name={safeName} size="xl" eager />
             <div className="min-w-0">
               <h2 className="break-words font-display text-2xl font-extrabold tracking-[-0.025em] sm:truncate sm:text-4xl">
-                {r.company.name}
+                {safeName}
               </h2>
               <p className="break-all font-mono text-sm text-muted-foreground sm:truncate">
-                {r.company.domain}
+                {safeDomain}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <Badge
@@ -752,7 +762,7 @@ export function ResultView({
                   size="sm"
                   className="max-w-full bg-background/70 font-medium text-muted-foreground"
                 >
-                  {r.industry ? `Industry: ${r.industry}` : UNCATEGORIZED_LABEL}
+                  {safeIndustry ? `Industry: ${safeIndustry}` : UNCATEGORIZED_LABEL}
                 </Badge>
                 {cohortBadges.map((badge) => (
                   <Badge
@@ -789,7 +799,7 @@ export function ResultView({
           >
             <strong>Limited evidence</strong>
             <p className="mt-1 leading-relaxed">
-              The issuer reported {r.annualControl.control} in its{" "}
+              The issuer reported {sanitizeText(r.annualControl.control, 240)} in its{" "}
               <a
                 className="font-medium underline underline-offset-4"
                 href={r.annualControl.url}
@@ -893,7 +903,7 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
             }`}
           >
             <div className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="font-medium text-foreground">{item.label}</span>
+              <span className="font-medium text-foreground">{sanitizeText(item.label, 120)}</span>
               <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
                 {item.points}/{item.maxPoints} pts
               </span>
@@ -904,7 +914,7 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
                 style={{ width: `${pct}%`, backgroundColor: tone }}
               />
             </div>
-            <p className="text-xs text-muted-foreground">{item.summary}</p>
+            <p className="text-xs text-muted-foreground">{sanitizeText(item.summary, 400)}</p>
           </div>
         );
       })}
@@ -980,6 +990,8 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
       <ul className="space-y-2">
         {visibleSignals.map((s) => {
           const tag = signalSourceTag(s);
+          const safeSignalText = sanitizeText(s.text, 500);
+          const safeEvidenceLabel = s.evidenceLabel ? sanitizeText(s.evidenceLabel, 80) : null;
           return (
             <li
               key={`${s.sourceUrl}:${s.text}:${s.evidenceUrl ?? ""}`}
@@ -987,10 +999,10 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
             >
               {tag && (
                 <span className="mr-1.5 inline-block rounded border border-border bg-muted px-1.5 py-0.5 align-baseline font-mono text-[10px] font-semibold text-foreground">
-                  {tag.label}
+                  {sanitizeText(tag.label, 80)}
                 </span>
               )}
-              <span>{s.text}</span>{" "}
+              <span>{safeSignalText}</span>{" "}
               <a
                 href={s.sourceUrl}
                 target="_blank"
@@ -1017,7 +1029,7 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
                 >
-                  {s.evidenceLabel ?? "Fix evidence"} <ExternalLink className="size-3" />
+                  {safeEvidenceLabel || "Fix evidence"} <ExternalLink className="size-3" />
                 </a>
               )}
             </li>
@@ -1053,7 +1065,9 @@ export function MetricCard({
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border/70 pb-2.5">
         <div className="min-w-0">
-          <h3 className="font-display text-xl font-bold tracking-[-0.015em]">{m.name}</h3>
+          <h3 className="font-display text-xl font-bold tracking-[-0.015em]">
+            {sanitizeText(m.name, 100)}
+          </h3>
           <p className="font-mono text-xs text-muted-foreground">
             weight {fmtW(m.usedWeight)}
             {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}
@@ -1080,7 +1094,7 @@ export function MetricCard({
           </span>
         )}
       </div>
-      <p className="mt-2.5 text-sm text-muted-foreground">{m.explanation}</p>
+      <p className="mt-2.5 text-sm text-muted-foreground">{sanitizeText(m.explanation, 500)}</p>
       <MetricBreakdownPanel m={m} />
       <MetricSignalsPanel m={m} />
     </article>

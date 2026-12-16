@@ -13,6 +13,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { heat } from "@/lib/levels";
 import type { RecentSearch } from "@/lib/recent-searches";
+import { sanitizeText } from "@/lib/safe-text";
 import {
   filterSearchSuggestions,
   pickQuickTryCompanies,
@@ -133,9 +134,11 @@ export function CommandPalette({
                         aria-hidden="true"
                       />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">{item.name}</p>
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {sanitizeText(item.name, 120)}
+                        </p>
                         <p className="truncate font-mono text-xs text-muted-foreground">
-                          {item.domain}
+                          {sanitizeText(item.domain, 253)}
                         </p>
                       </div>
                     </div>
@@ -166,9 +169,11 @@ export function CommandPalette({
                     <div className="flex min-w-0 items-center gap-2.5">
                       <CompanyLogo src={item.logo} name={item.name} size="sm" />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">{item.name}</p>
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {sanitizeText(item.name, 120)}
+                        </p>
                         <p className="truncate font-mono text-xs text-muted-foreground">
-                          {item.domain} · {item.tag}
+                          {sanitizeText(item.domain, 253)} · {sanitizeText(item.tag, 80)}
                         </p>
                       </div>
                     </div>

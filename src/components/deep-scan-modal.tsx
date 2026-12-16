@@ -32,6 +32,7 @@ import {
   THIN_EVIDENCE_TAG,
 } from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
+import { sanitizeText } from "@/lib/safe-text";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
 import { hostLabel } from "@/lib/url-host";
 
@@ -188,14 +189,16 @@ function PlaybookTabPanel({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-foreground">{action.title}</span>
+                      <span className="text-sm font-semibold text-foreground">
+                        {sanitizeText(action.title, 160)}
+                      </span>
                       <span className="rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-fresh tabular-nums">
                         −{action.overallPointsSaved} overall (−{action.metricPointsSaved}{" "}
-                        {action.category})
+                        {sanitizeText(action.category, 100)})
                       </span>
                     </span>
                     <span className="mt-1 block text-xs text-muted-foreground">
-                      {action.detail}
+                      {sanitizeText(action.detail, 400)}
                     </span>
                   </span>
                 </button>
@@ -231,11 +234,11 @@ function ClaimLedgerTabPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ember">
-              {entry.status} · {entry.category}
+              {sanitizeText(entry.status, 80)} · {sanitizeText(entry.category, 100)}
             </span>
-            <span className="text-muted-foreground">{entry.impact}</span>
+            <span className="text-muted-foreground">{sanitizeText(entry.impact, 160)}</span>
           </div>
-          <p className="mt-1 text-sm text-foreground">{entry.claim}</p>
+          <p className="mt-1 text-sm text-foreground">{sanitizeText(entry.claim, 500)}</p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             {entry.sources.map((url) => (
               <a
@@ -262,7 +265,7 @@ function SubprocessorsTabPanel({
 }) {
   return (
     <div className="space-y-3 rounded-xl border border-border bg-background p-4 text-sm">
-      <p className="font-medium text-foreground">{analysis.summary}</p>
+      <p className="font-medium text-foreground">{sanitizeText(analysis.summary, 400)}</p>
       {analysis.criticalVendors.length > 0 && (
         <div>
           <p className="font-mono text-[11px] uppercase tracking-wider text-cooked">
@@ -270,7 +273,7 @@ function SubprocessorsTabPanel({
           </p>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
             {analysis.criticalVendors.map((v) => (
-              <li key={v}>{v}</li>
+              <li key={v}>{sanitizeText(v, 200)}</li>
             ))}
           </ul>
         </div>
@@ -281,7 +284,7 @@ function SubprocessorsTabPanel({
         </p>
         <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
           {analysis.recommendedActions.map((a) => (
-            <li key={a}>{a}</li>
+            <li key={a}>{sanitizeText(a, 300)}</li>
           ))}
         </ul>
       </div>
@@ -347,14 +350,16 @@ function DeepScanRequestFooter({
   onEmailChange: (next: string) => void;
   onSubmit: (e: FormEvent) => void;
 }) {
+  const safeCompanyName = sanitizeText(companyName, 120);
+  const safeCompanyDomain = sanitizeText(companyDomain, 253);
   return (
     <div className="rounded-xl border border-ember/30 bg-ember/5 p-3.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-xs">
           <p className="font-semibold text-foreground">
             {monetizationEnabled
-              ? `Run Ultra Deep Research for ${companyName} · ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39)`
-              : `Want a full Ultra Deep Research dossier for ${companyName}?`}
+              ? `Run Ultra Deep Research for ${safeCompanyName} · ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39)`
+              : `Want a full Ultra Deep Research dossier for ${safeCompanyName}?`}
           </p>
           <p className="text-muted-foreground">
             {monetizationEnabled
@@ -394,12 +399,12 @@ function DeepScanRequestFooter({
       )}
       {requestResult?.ok && (
         <p role="status" className="mt-2 text-xs font-medium text-fresh">
-          Deep Research request logged for {companyDomain}. We&apos;ll notify your email!
+          Deep Research request logged for {safeCompanyDomain}. We&apos;ll notify your email!
         </p>
       )}
       {requestResult && !requestResult.ok && (
         <p role="alert" className="mt-2 text-xs text-cooked">
-          {requestResult.message}
+          {sanitizeText(requestResult.message, 300)}
         </p>
       )}
     </div>
@@ -514,9 +519,9 @@ export function DeepScanModal({
             </span>
           </div>
           <DialogTitle className="font-display text-2xl font-bold">
-            {result.company.name} ({result.company.domain})
+            {sanitizeText(result.company.name, 120)} ({sanitizeText(result.company.domain, 253)})
           </DialogTitle>
-          <DialogDescription>{report.dossier.verdict}</DialogDescription>
+          <DialogDescription>{sanitizeText(report.dossier.verdict, 400)}</DialogDescription>
         </DialogHeader>
 
         <DossierScoreHeader

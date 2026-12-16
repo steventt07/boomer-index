@@ -24,6 +24,7 @@ import {
   PUBLIC_SOURCE_COUNT,
 } from "@/lib/public-metrics";
 import { normalizePublicDomain } from "@/lib/trust-policy";
+import { sanitizeRawPreview, sanitizeText } from "@/lib/safe-text";
 
 type SnippetLang = "curl" | "typescript" | "python" | "action" | "mcp";
 
@@ -440,7 +441,7 @@ function EndpointResultPreview({ result, specPath }: { result: LiveTryState; spe
   if (result.error) {
     return (
       <div className="mt-3 rounded-lg border border-border bg-background p-2.5">
-        <p className="font-mono text-[11px] text-cooked">{result.error}</p>
+        <p className="font-mono text-[11px] text-cooked">{sanitizeText(result.error, 400)}</p>
       </div>
     );
   }
@@ -468,7 +469,7 @@ function EndpointResultPreview({ result, specPath }: { result: LiveTryState; spe
           {typeof result.durationMs === "number" ? ` · ${result.durationMs}ms` : ""}
         </p>
         <pre className="max-h-56 overflow-auto font-mono text-[11px] leading-relaxed text-muted-foreground">
-          {result.bodyText}
+          {sanitizeRawPreview(result.bodyText, 20_000)}
         </pre>
       </div>
     </div>

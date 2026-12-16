@@ -9,6 +9,7 @@ import {
 } from "@/lib/history";
 import { historyChart, historyStartedDate } from "@/lib/history-chart";
 import { displayDate } from "@/lib/display-date";
+import { sanitizeText } from "@/lib/safe-text";
 import { HistoryChangeBadges, HistoryLineChart } from "@/components/history-chart";
 
 /** Snapshots needed before a trend line says anything useful. */
@@ -72,7 +73,7 @@ export function ScoreHistory({
       <HistoryChangeBadges changes={changes} />
       {shift && (
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-          Part of this change comes from a methodology update ({shift.title},{" "}
+          Part of this change comes from a methodology update ({sanitizeText(shift.title, 160)},{" "}
           {displayDate(shift.effectiveAt)}), not new signals.
         </p>
       )}

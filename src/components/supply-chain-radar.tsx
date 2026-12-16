@@ -14,6 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
 import { heat } from "@/lib/levels";
+import { sanitizeText } from "@/lib/safe-text";
 import { getSupplyChainMap } from "@/lib/supply-chain.functions";
 import type { SupplyChainBlastRadius, SupplyChainOverview } from "@/lib/supply-chain";
 
@@ -41,13 +42,14 @@ function ShockwaveRings({ radius }: { radius: SupplyChainBlastRadius }) {
       ? heat(radius.root.score)
       : "var(--color-ember)";
 
+  const safeRootName = sanitizeText(radius.root.name, 120);
   return (
     <div className="relative flex items-center justify-center rounded-xl border border-border/80 bg-background/60 p-3">
       <svg
         viewBox="0 0 360 260"
         className="h-56 w-full max-w-[360px]"
         role="img"
-        aria-label={`Transitive blast radius shockwave rings for ${radius.root.name}`}
+        aria-label={`Transitive blast radius shockwave rings for ${safeRootName}`}
       >
         <circle
           cx="180"
@@ -94,7 +96,7 @@ function ShockwaveRings({ radius }: { radius: SupplyChainBlastRadius }) {
           return (
             <g key={`o-${item.domain}`}>
               <circle cx={pt.cx} cy={pt.cy} r="5.5" fill={fill} fillOpacity="0.88" />
-              <title>{`${item.name} (${item.domain}) via ${item.viaName}`}</title>
+              <title>{`${sanitizeText(item.name, 120)} (${sanitizeText(item.domain, 253)}) via ${sanitizeText(item.viaName, 120)}`}</title>
             </g>
           );
         })}
@@ -112,7 +114,7 @@ function ShockwaveRings({ radius }: { radius: SupplyChainBlastRadius }) {
                 stroke="var(--color-card, #111)"
                 strokeWidth="1.5"
               />
-              <title>{`${item.name} (${item.domain})`}</title>
+              <title>{`${sanitizeText(item.name, 120)} (${sanitizeText(item.domain, 253)})`}</title>
             </g>
           );
         })}
@@ -127,7 +129,7 @@ function ShockwaveRings({ radius }: { radius: SupplyChainBlastRadius }) {
           strokeWidth="2"
         />
         <text x="180" y="128" textAnchor="middle" className="fill-foreground text-[9px] font-bold">
-          {radius.root.name.slice(0, 12)}
+          {safeRootName.slice(0, 12)}
         </text>
         <text
           x="180"
@@ -245,7 +247,7 @@ function SystemicHubsSelector({
                 onClick={() => onPickVendor(v.domain)}
                 className={vendorChipClass(focusDomain === v.domain)}
               >
-                <span>{v.name}</span>
+                <span>{sanitizeText(v.name, 120)}</span>
                 <span className="font-mono text-[10px] opacity-80">{v.dependentCount}</span>
               </button>
             ))
@@ -259,7 +261,7 @@ function SystemicHubsSelector({
                 {hub.breached && (
                   <AlertTriangle className="size-3 text-cooked" aria-hidden="true" />
                 )}
-                <span>{hub.name}</span>
+                <span>{sanitizeText(hub.name, 120)}</span>
                 <span className="font-mono text-[10px] text-muted-foreground">
                   {hub.directDependents} ({hub.concentrationShare}%)
                 </span>
@@ -285,8 +287,12 @@ function FocusSummaryCard({
       <div className="rounded-xl border border-border bg-background/70 p-3.5 text-xs">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="font-display text-base font-bold text-foreground">{focus.root.name}</p>
-            <p className="font-mono text-[11px] text-muted-foreground">{focus.root.domain}</p>
+            <p className="font-display text-base font-bold text-foreground">
+              {sanitizeText(focus.root.name, 120)}
+            </p>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              {sanitizeText(focus.root.domain, 253)}
+            </p>
           </div>
           <button
             type="button"
@@ -376,7 +382,11 @@ function CascadingExposurePanel({
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {currentHop.companies.slice(0, 12).map((company) => {
               const scoreNum = typeof company.score === "number" ? company.score : null;
-              const prefix = currentHop.hop > 1 ? `via ${company.viaName}` : company.domain;
+              const prefix =
+                currentHop.hop > 1
+                  ? `via ${sanitizeText(company.viaName, 120)}`
+                  : sanitizeText(company.domain, 253);
+              const safePurpose = company.purpose ? sanitizeText(company.purpose, 200) : "";
               return (
                 <button
                   key={company.domain}
@@ -387,11 +397,11 @@ function CascadingExposurePanel({
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-foreground group-hover:text-ember">
-                      {company.name}
+                      {sanitizeText(company.name, 120)}
                     </p>
                     <p className="truncate font-mono text-[10px] text-muted-foreground">
                       {prefix}
-                      {company.purpose ? ` · ${company.purpose}` : ""}
+                      {safePurpose ? ` · ${safePurpose}` : ""}
                     </p>
                   </div>
                   <span
@@ -406,7 +416,7 @@ function CascadingExposurePanel({
           </div>
         ) : (
           <p className="mt-4 text-xs text-muted-foreground">
-            No downstream dependents mapped for {focus.root.name} yet.
+            No downstream dependents mapped for {sanitizeText(focus.root.name, 120)} yet.
           </p>
         )}
         {currentHop && currentHop.companies.length > 12 && (
@@ -421,8 +431,8 @@ function CascadingExposurePanel({
         <div className="mt-4 border-t border-border/70 pt-3">
           <p className="mb-1.5 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
             <GitBranch className="size-3" aria-hidden="true" />
-            {focus.root.name} itself relies on {focus.downstreamVendors.length} mapped
-            sub-processors:
+            {sanitizeText(focus.root.name, 120)} itself relies on {focus.downstreamVendors.length}{" "}
+            mapped sub-processors:
           </p>
           <div className="flex flex-wrap gap-1.5">
             {focus.downstreamVendors.slice(0, 8).map((v) => (
@@ -433,7 +443,7 @@ function CascadingExposurePanel({
                 className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
               >
                 {v.breached && <ShieldAlert className="size-3 text-cooked" aria-hidden="true" />}
-                <span>{v.name}</span>
+                <span>{sanitizeText(v.name, 120)}</span>
               </button>
             ))}
           </div>
@@ -470,8 +480,8 @@ function BreachedHubsAlert({
             onClick={() => onPickVendor(sw.root.domain)}
             className="rounded-md border border-cooked/30 bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-cooked"
           >
-            {sw.root.name} → <span className="font-mono text-cooked">{sw.totalAffected}</span>{" "}
-            impacted
+            {sw.root.name ? sanitizeText(sw.root.name, 120) : sanitizeText(sw.root.domain, 253)} →{" "}
+            <span className="font-mono text-cooked">{sw.totalAffected}</span> impacted
           </button>
         ))}
       </AlertDescription>

@@ -1,6 +1,7 @@
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Frame, FramePanel } from "@/components/ui/frame";
+import { sanitizeText } from "@/lib/safe-text";
 import {
   Stepper,
   StepperIndicator,
@@ -27,13 +28,15 @@ function FreshLookupProgress({ label }: { label?: string | undefined }) {
 
   const stageIndex = elapsed >= 20 ? 3 : elapsed >= 10 ? 2 : elapsed >= 3 ? 1 : 0;
 
+  const safeLabel = label ? sanitizeText(label, 120) : "";
+
   return (
     <Frame className="mx-auto max-w-xl">
       <FramePanel className="paper-sheet p-6">
         <div className="flex items-center justify-center gap-2.5">
           <Loader2 className="size-5 animate-spin text-ember" aria-hidden="true" />
           <p className="font-display text-lg font-bold">
-            {label ? `Researching ${label}…` : "Reading the public record…"}
+            {safeLabel ? `Researching ${safeLabel}…` : "Reading the public record…"}
           </p>
         </div>
         <p className="mt-1 text-center text-xs text-muted-foreground">

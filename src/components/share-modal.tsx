@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { companyPagePath } from "@/lib/company-seo";
 import type { BoomerResult } from "@/lib/scoring";
+import { sanitizeText } from "@/lib/safe-text";
 import {
   buildMarkdownSummary,
   buildScoreBadgeSvg,
@@ -164,12 +165,15 @@ export function ShareModal({
     }
   };
 
+  const safeCompanyName =
+    sanitizeText(result.company.name, 120) || sanitizeText(result.company.domain, 253);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl bg-card text-foreground">
         <DialogHeader>
           <DialogTitle className="font-display text-xl font-bold">
-            Share {result.company.name} scorecard
+            Share {safeCompanyName} scorecard
           </DialogTitle>
           <DialogDescription>
             Share the canonical page link, post to X with a 1200×630 PNG preview, or export SVG,
@@ -209,7 +213,7 @@ export function ShareModal({
         <div className="overflow-hidden rounded-xl border border-border bg-muted/40">
           <img
             src={previewSrc}
-            alt={`${result.company.name} Boomer Index score card preview`}
+            alt={`${safeCompanyName} Boomer Index score card preview`}
             className="aspect-[1200/630] w-full object-contain"
           />
         </div>
