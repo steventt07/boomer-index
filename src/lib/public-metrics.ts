@@ -1,5 +1,6 @@
 // Pure public-metrics provenance, confidence assessment, and canonical source catalog.
 // Browser-safe: no network, no filesystem, no server secrets.
+import { metricEvidence, type MetricEvidenceState } from "./metric-evidence";
 import { CURRENT_METHOD_SHORT } from "./history";
 import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
@@ -8,6 +9,7 @@ import { signalSourceTag } from "./signal-tags";
 export type EvidenceConfidence = "high" | "moderate" | "limited";
 
 export type EvidenceAssessment = {
+  metricStates: Partial<Record<MetricKey, MetricEvidenceState>>;
   confidence: EvidenceConfidence;
   label: string;
   reason: string;
@@ -73,6 +75,7 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
   }
 
   return {
+    metricStates: Object.fromEntries(r.metrics.map((m) => [m.key, metricEvidence(m)])),
     confidence,
     label,
     reason,
@@ -412,7 +415,7 @@ export const PUBLIC_METRICS_GUARANTEES = [
     id: "cited-urls",
     title: "Every signal cites a public URL",
     detail:
-      "Unsourced claims are dropped before scoring; missing non-security pillars stay No data, never a penalty.",
+      "Unscored metrics with citations show Partial evidence. Metrics without evidence show No data. Both carry zero weight.",
   },
   {
     id: "no-self-report",

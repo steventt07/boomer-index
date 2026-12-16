@@ -13,6 +13,12 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import {
+  coverageNote,
+  metricEvidence,
+  metricExplanation,
+  unscoredLabel,
+} from "@/lib/metric-evidence";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IncidentWatch } from "@/components/incident-watch";
 import { CompanyLogo } from "@/components/company-logo";
@@ -55,7 +61,11 @@ import {
 } from "@/lib/review-pending";
 import { type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
-import { formatSignalDisplayText, resolveSignalLinkLabel, signalSourceTag } from "@/lib/signal-tags";
+import {
+  formatSignalDisplayText,
+  resolveSignalLinkLabel,
+  signalSourceTag,
+} from "@/lib/signal-tags";
 
 const INITIAL_SIGNALS = 5;
 
@@ -299,25 +309,26 @@ function ResultHeroScore({
                     <span className="font-medium text-foreground">
                       {sanitizeText(detail.text, 400)}
                     </span>
-                    {detail.sources.length > 0 && (() => {
-                      const uniqueSources = dedupeSourceUrls(detail.sources);
-                      return (
-                        <span className="ml-2 inline-flex flex-wrap gap-x-2">
-                          {uniqueSources.map((url, idx) => (
-                            <a
-                              key={url}
-                              href={url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-0.5 font-mono text-[11px] underline underline-offset-2 hover:text-foreground"
-                            >
-                              {uniqueSources.length === 1 ? "Source" : `Source ${idx + 1}`}
-                              <ExternalLink className="size-2.5" aria-hidden="true" />
-                            </a>
-                          ))}
-                        </span>
-                      );
-                    })()}
+                    {detail.sources.length > 0 &&
+                      (() => {
+                        const uniqueSources = dedupeSourceUrls(detail.sources);
+                        return (
+                          <span className="ml-2 inline-flex flex-wrap gap-x-2">
+                            {uniqueSources.map((url, idx) => (
+                              <a
+                                key={url}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 font-mono text-[11px] underline underline-offset-2 hover:text-foreground"
+                              >
+                                {uniqueSources.length === 1 ? "Source" : `Source ${idx + 1}`}
+                                <ExternalLink className="size-2.5" aria-hidden="true" />
+                              </a>
+                            ))}
+                          </span>
+                        );
+                      })()}
                   </li>
                 ))}
               </ul>
@@ -434,13 +445,18 @@ function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">
             {m.noData || m.score === null ? (
-              <span className="font-mono text-xs text-muted-foreground">No data</span>
+              <span className="text-xs font-medium text-muted-foreground">{unscoredLabel(m)}</span>
             ) : (
               <span
                 className="font-mono text-lg font-bold tabular-nums"
                 style={{ color: heat(m.score) }}
               >
                 {m.score}
+                {metricEvidence(m) === "provisional" && (
+                  <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                    Limited sample
+                  </span>
+                )}
               </span>
             )}
           </div>
@@ -708,8 +724,7 @@ export function ResultView({
     }
   };
 
-  const missingOthers = r.metrics.filter((m) => m.key !== "security" && m.noData);
-  const allOthersMissing = missingOthers.length === 4;
+  const coverage = coverageNote(r.metrics);
   const evidence = assessEvidence(r);
   const reviewPending = assessReviewPending(r);
   const thinEvidence = assessThinEvidence(r);
@@ -858,14 +873,10 @@ export function ResultView({
         researchedAt={r.researchedAt}
       />
 
-      {missingOthers.length > 0 && (
+      {coverage && (
         <Alert variant="default" role="note" className="mt-4">
           <Info className="size-4" aria-hidden="true" />
-          <AlertDescription className="text-sm text-muted-foreground">
-            {allOthersMissing
-              ? `No public data for ${missingOthers.map((m) => m.name).join(", ")} — the score is the security score alone.`
-              : `No public data for ${missingOthers.map((m) => m.name).join(", ")} — their weights were redistributed across all available metrics (capped at 2x per non-security metric, overflow routed to Security posture).`}
-          </AlertDescription>
+          <AlertDescription className="text-sm text-muted-foreground">{coverage}</AlertDescription>
         </Alert>
       )}
 
@@ -1119,8 +1130,8 @@ export function MetricCard({
       id={`metric-${m.key}`}
       className={`paper-clipping scroll-mt-28 rounded-xl p-4 sm:p-5 md:scroll-mt-24 ${wide ? "sm:col-span-2" : ""}`}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border/70 pb-2.5">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 pb-2.5">
+        <div className="min-w-0 flex-1 basis-36">
           <h3 className="font-display text-xl font-bold tracking-[-0.015em]">
             {sanitizeText(m.name, 100)}
           </h3>
@@ -1130,8 +1141,8 @@ export function MetricCard({
             {checkedAt && (
               <span className="block mt-1 text-[11px]">
                 Checked {displayDate(checkedAt)} ·{" "}
-                {m.noData
-                  ? "Insufficient evidence"
+                {metricEvidence(m) === "none"
+                  ? "No public sources"
                   : m.signals.length + " cited " + (m.signals.length === 1 ? "signal" : "signals")}
               </span>
             )}
@@ -1139,7 +1150,7 @@ export function MetricCard({
         </div>
         {m.noData || m.score === null ? (
           <Badge variant="outline" size="sm" className="bg-muted text-muted-foreground">
-            No data
+            {unscoredLabel(m)}
           </Badge>
         ) : (
           <span
@@ -1150,7 +1161,12 @@ export function MetricCard({
           </span>
         )}
       </div>
-      <p className="mt-2.5 text-sm text-muted-foreground">{sanitizeText(m.explanation, 500)}</p>
+      <p className="mt-2.5 text-sm text-muted-foreground">
+        {metricEvidence(m) === "provisional" && (
+          <strong className="text-foreground">Limited sample. </strong>
+        )}
+        {sanitizeText(metricExplanation(m), 500)}
+      </p>
       <MetricBreakdownPanel m={m} />
       <MetricSignalsPanel m={m} companyDomain={companyDomain} />
     </article>

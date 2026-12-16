@@ -104,9 +104,22 @@ export function parseOsvFixReferences(json: unknown): GithubFixReference[] {
 export type ParsedGithubRepoAdvisory = {
   cveId: string;
   ghsaId: string;
+  fixedVersionSource?: string;
   publishedAt: string;
   url: string;
 };
+
+// Only published, versioned fixes for every listed package qualify as status evidence.
+function allVersionsPatched(vulns: unknown) {
+  return (
+    Array.isArray(vulns) &&
+    vulns.length > 0 &&
+    vulns.every((v) => {
+      const version = v?.patched_versions ?? v?.first_patched_version;
+      return typeof version === "string" && /^v?\d+(?:\.\d+){1,4}$/.test(version.trim());
+    })
+  );
+}
 
 function hasPatchedVersions(vulns: unknown): boolean {
   if (!Array.isArray(vulns)) return false;
@@ -153,7 +166,20 @@ export function parseGithubRepoAdvisories(json: unknown, now: number): ParsedGit
 
     const existing = byCve.get(cveId);
     if (!existing || publishedAt < existing.publishedAt) {
-      byCve.set(cveId, { cveId, ghsaId, publishedAt, url: parsedUrl.href });
+      const fixed =
+        !item["withdrawn_at"] &&
+        !parsedUrl.username &&
+        !parsedUrl.password &&
+        parsedUrl.pathname.endsWith("/security/advisories/" + ghsaId) &&
+        /^GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/i.test(ghsaId) &&
+        allVersionsPatched(item["vulnerabilities"]);
+      byCve.set(cveId, {
+        cveId,
+        ghsaId,
+        publishedAt,
+        url: parsedUrl.href,
+        ...(fixed ? { fixedVersionSource: parsedUrl.href } : {}),
+      });
     }
   }
 

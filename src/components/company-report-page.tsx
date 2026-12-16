@@ -1,3 +1,4 @@
+import { metricEvidence, unscoredLabel } from "@/lib/metric-evidence";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -181,8 +182,16 @@ function PassiveHygieneResultsCard({
           </p>
         </div>
         <div className="shrink-0 font-mono text-2xl font-bold tabular-nums">
-          <span style={{ color: score !== null ? heat(score) : undefined }}>{score ?? "—"}</span>
-          <span className="ml-0.5 text-xs text-muted-foreground">/100</span>
+          {score === null ? (
+            <Badge variant="secondary" size="xs">
+              {unscoredLabel(hygieneAudit.metric)}
+            </Badge>
+          ) : (
+            <>
+              <span style={{ color: heat(score) }}>{score}</span>
+              <span className="ml-0.5 text-xs text-muted-foreground">/100</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -261,7 +270,7 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
             Registries ({signalsAudit.paidCreditsUsed} Paid Credits)
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {agenticScore !== null
+            {metricEvidence(signalsAudit.agentic.metric) !== "none"
               ? sanitizeText(signalsAudit.agentic.metric.explanation, 500)
               : "No public registry entries found — Agentic readiness stays neutral (No data)."}
           </p>
@@ -274,7 +283,7 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
             </>
           ) : (
             <Badge variant="secondary" size="xs" className="font-mono">
-              Neutral
+              {unscoredLabel(signalsAudit.agentic.metric)}
             </Badge>
           )}
         </div>

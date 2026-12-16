@@ -1,6 +1,6 @@
 # Boomer Index scoring trial
 
-Public scores, rankings, badges and default CI checks use **v10.3-vendor-advisories**. The original v9 versus v10 comparison continues privately on its original dates. Trial observations keep their original method and inputs. Evaluate the v10.1 documented-controls expansion, v10.2 KEV/review-pending fixes, and v10.3 vendor advisory/site-map evidence separately.
+Public scores, rankings, badges and default CI checks use **v10.8-partial-evidence**. The original v9 versus v10 comparison continues privately on its original dates. Trial observations keep their original method and inputs. Evaluate the v10.1 documented-controls expansion, v10.2 KEV/review-pending fixes, and v10.3 vendor advisory/site-map evidence separately.
 
 ## How the annual evidence is reviewed
 
@@ -8,13 +8,22 @@ Public scores, rankings, badges and default CI checks use **v10.3-vendor-advisor
 
 [The public scoring step](src/lib/control-review.server.ts) uses this evidence only when control evidence would be missing or a reviewed citation was excluded. The security metric keeps all 35 unverified control points (13 for disclosure, 14 for certifications, 8 for trust transparency). All other metrics and the existing missing-data rules are retained. The filing carries no incident penalty. A confirmed incident or active alert is independent. The API returns the source under `result.annualControl` and sets evidence confidence to limited.
 
-The v10.1 documented-controls overlay stays active under v10.3, while v10.3 rescores earlier v10, v10.1, and v10.2 lookups rather than reusing cached pre-v10.3 scores. A subsequent fresh lookup still produces a v9 and original v10 pair during the trial window, then applies the public v10.1 control review, v10.2 review-pending/KEV rules, and v10.3 vendor advisory fixes. Keep reviewed evidence and rejected citations under version control.
+Fresh v10.8 scores retain the annual control review and verified-source filtering. The original v9 and v10 pair is saved independently. Never infer a new score from evidence text in older snapshots.
+
+## Public remediation fallback
+
+[The v10.8 overlay](src/lib/remediation.ts) runs after the paired comparison and control review, including after the trial ends. Preserve existing lag, blended and KEV-only scores. For otherwise unscored remediation, count each CVE once.
+
+- One or two dated releases use the normal verified open share and median lag penalty. The maximum weight is five percentage points per dated release.
+- With no dated fixes, score 100 times the open fraction of verified statuses. Require a recent explicit open record (within 30 days), an affirmative fixed version in the assigning authority's record, or published patched versions for every package in a verified repository advisory. Never infer lag from these statuses. An unresolved conflict contributes nothing. Cap the weight at 2.5 percentage points per verified status and 5 points total.
+- Multiply the applicable cap by the smaller of 1 and twice the share of the sample that contributed. Scale the other metrics' capped weights proportionally into the remaining space. Security is still mandatory.
+- Numbered small samples are provisional. Partial evidence and no data are both unscored. No additional provider requests are made.
 
 ## Default policy and migration
 
 The default maximum remains 60. Incomplete scores and confirmed active critical direct incidents trigger a hold. An unresolved report alone cannot confirm direct impact. A critical incident can remain urgent after it ages out of the numeric score. Public reads show the incident watch independently of the number.
 
-The score API returns v10.3 in `result.score` and `result.methodVersion`. The temporary `scorePreview` field is retired. A null score means there was insufficient evidence. A legacy score that lacks matching research stays unscored until a successful refresh. An incomplete refresh preserves an existing complete record.
+The score API returns the saved number in `result.score` and its method in `result.methodVersion`. The temporary `scorePreview` field is retired. A null score means there was insufficient evidence. A legacy score that lacks matching research stays unscored until a successful refresh. An incomplete refresh preserves an existing complete record.
 
 For verification, stack audits and MCP, use `blockBreached=true` to opt into the five-year incident rule, including v9 flags. Use `blockActiveCritical=false` to opt out of the separate urgent hold. The GitHub Action equivalents are `block-breached` and `block-active-critical`. Explicit settings override the new defaults. Actions pinned to older commits retain the defaults in those commits. The independent subprocessor and uncached-domain options are unchanged. Use `fail-on-unscored: "true"` to block missing domains as well.
 

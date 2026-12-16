@@ -263,15 +263,11 @@ export function selectAdvisoryCandidates(
     addIfCandidate(trustPageUrl, advisoryIndexTier(trustPageUrl, companyDomain), 1);
   }
   return out
-    .sort(
-      (a, b) =>
-        a.priorityGroup - b.priorityGroup || a.tier - b.tier || a.order - b.order,
-    )
+    .sort((a, b) => a.priorityGroup - b.priorityGroup || a.tier - b.tier || a.order - b.order)
     .map((item) => item.url);
 }
 
-const PATCH_STATIC_EXT_RE =
-  /\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|cjs|pdf|zip|gz|xml|json)$/i;
+const PATCH_STATIC_EXT_RE = /\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|cjs|pdf|zip|gz|xml|json)$/i;
 
 /**
  * Selects same-site HTTPS research vulnerability source URLs for recent CVEs lacking a counting
@@ -537,6 +533,9 @@ export function mergeVendorAdvisoryFixes(
         daysToFix: replacement.daysToFix,
         fixSource: replacement.fixSource,
         fixSourceUrl: replacement.fixSourceUrl,
+        ...(replacement.fixedVersionSource
+          ? { fixedVersionSource: replacement.fixedVersionSource }
+          : {}),
         ...(typeof epss === "number" ? { epss } : {}),
       });
       handled.add(id);

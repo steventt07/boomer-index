@@ -652,16 +652,12 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.7 methodology annotation", () => {
-  it("keeps CURRENT_METHOD_VERSION at v10.7-verified-vuln-sources and documents verified vuln source filtering, KEV count consistency, & alias dedupe", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.7-verified-vuln-sources");
-    expect(CURRENT_METHOD_ANNOTATION.key).toBe("v10.7-verified-vuln-sources");
-    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.7 verified vulnerability sources");
-    expect(CURRENT_METHOD_ANNOTATION.description).toBe(
-      "Research-claimed CVEs now require vendor-domain, verified GitHub org, or authoritative registry sources; KEV totals are unified across every surface; mobile/alias publisher URLs deduplicate. Weights unchanged.",
-    );
-    expect(CURRENT_METHOD_ANNOTATION.description).not.toContain(
-      "Research now cites only the company's own site",
-    );
+describe("v10.8 methodology annotation", () => {
+  it("identifies the new public method and explains the reduced weight", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.8-partial-evidence");
+    expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
+    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.8 partial evidence and remediation");
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/reduced remediation weight/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/partial evidence/i);
   });
 });

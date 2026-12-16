@@ -1,3 +1,4 @@
+import { withRemediation } from "./remediation";
 import { withReviewedControls } from "./control-review.server";
 import type { BoomerResult } from "./scoring";
 import { compareMethods, publicV10 } from "./scoring-v10";
@@ -85,7 +86,8 @@ export function presentLookup(
     result.methodVersion === "v10.3-vendor-advisories" ||
     result.methodVersion === "v10.4-discovery-floor" ||
     result.methodVersion === "v10.5-vendor-fix-dates" ||
-    result.methodVersion === "v10.6-stable-evidence";
+    result.methodVersion === "v10.6-stable-evidence" ||
+    result.methodVersion === "v10.7-verified-vuln-sources";
   const migrated =
     !isStoredV10 && Array.isArray(result.metrics) ? fromBaseline(result, _trial?.latest) : result;
   const published = withReviewedControls(
@@ -143,10 +145,16 @@ export function attachTrial(
       events,
       input.now,
     );
-    const published = withReviewedControls(
+    const reviewed = withReviewedControls(
       publicV10(current, latest),
       input.now,
       previous?.incomplete === true || Boolean(previous?.annualControl),
+    );
+    const published = withRemediation(
+      reviewed,
+      latest.fixes,
+      input.official?.cves ?? [],
+      input.now,
     );
     if (!recording) {
       return {

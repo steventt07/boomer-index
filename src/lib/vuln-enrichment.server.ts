@@ -86,10 +86,7 @@ export async function fetchGithubRepoAdvisories(
   };
 
   const targetRepos = repos.slice(0, 2);
-  const byCve = new Map<
-    string,
-    { cveId: string; ghsaId: string; publishedAt: string; url: string }
-  >();
+  const byCve = new Map<string, ReturnType<typeof parseGithubRepoAdvisories>[number]>();
   let rateLimited = false;
 
   for (const repo of targetRepos) {
@@ -113,6 +110,12 @@ export async function fetchGithubRepoAdvisories(
       }
       const parsed = parseGithubRepoAdvisories((await res.json()) as unknown, now);
       for (const adv of parsed) {
+        const expected = `/${cleanOrg}/${repo}/security/advisories/${adv.ghsaId}`;
+        if (
+          adv.fixedVersionSource &&
+          new URL(adv.fixedVersionSource).pathname.toLowerCase() !== expected.toLowerCase()
+        )
+          delete adv.fixedVersionSource;
         const existing = byCve.get(adv.cveId);
         if (!existing || adv.publishedAt < existing.publishedAt) byCve.set(adv.cveId, adv);
       }
@@ -141,7 +144,9 @@ export async function fetchGithubRepoAdvisories(
             await res.body?.cancel();
             return null;
           }
-          const json = (await res.json()) as { cveMetadata?: { datePublished?: string } } | null;
+          const json = (await res.json()) as {
+            cveMetadata?: { datePublished?: string; cveId?: string; state?: string };
+          } | null;
           const datePublished = json?.cveMetadata?.datePublished;
           if (typeof datePublished !== "string" || !Number.isFinite(Date.parse(datePublished)))
             return null;
@@ -150,6 +155,12 @@ export async function fetchGithubRepoAdvisories(
           if (days === null) return null;
           return {
             id: adv.cveId,
+            ...(adv.fixedVersionSource &&
+            Date.parse(adv.publishedAt) <= now &&
+            json?.cveMetadata?.cveId?.toUpperCase() === adv.cveId &&
+            json.cveMetadata.state === "PUBLISHED"
+              ? { fixedVersionSource: adv.fixedVersionSource }
+              : {}),
             published,
             sourceUrl: `https://nvd.nist.gov/vuln/detail/${adv.cveId}`,
             kev: false,

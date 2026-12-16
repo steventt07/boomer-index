@@ -1,3 +1,4 @@
+import { unscoredLabel } from "./metric-evidence";
 import { applyBreachFloor, isUrl, type BoomerResult, type MetricKey } from "./scoring";
 import { dedupeSourceUrls } from "./canonical-url";
 
@@ -634,7 +635,7 @@ export function buildPreviewDossier(
         claim: sig.text,
         category: isSub ? "subprocessors" : category,
         status: isRisk ? "risk" : "verified",
-        impact: `${metric.name} (${metric.score !== null ? `${metric.score}/100` : "No data"})`,
+        impact: `${metric.name} (${metric.score !== null ? `${metric.score}/100` : unscoredLabel(metric)})`,
         sources: dedupeSourceUrls([sig.sourceUrl, ...(sig.moreSources ?? []).filter(isUrl)]).slice(
           0,
           3,

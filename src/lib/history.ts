@@ -1,9 +1,8 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.7-verified-vuln-sources";
-export const CURRENT_METHOD_SHORT =
-  CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
+export const CURRENT_METHOD_VERSION = "v10.8-partial-evidence";
+export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
@@ -13,17 +12,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Scoring output changed in v10.7-verified-vuln-sources (research vuln source filter); earlier v10 lookups must rescore.
+// Only fresh v10.8 results can carry reduced-weight remediation scores.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-16T23:00:00Z",
-  title: "v10.7 verified vulnerability sources",
+  effectiveAt: "2026-12-16T22:34:00Z",
+  title: "v10.8 partial evidence and remediation",
   description:
-    "Research-claimed CVEs now require vendor-domain, verified GitHub org, or authoritative registry sources; KEV totals are unified across every surface; mobile/alias publisher URLs deduplicate. Weights unchanged.",
+    "Verified small samples receive reduced remediation weight. Confirmed patch status can be measured separately from speed. Unscored citations appear as partial evidence.",
   impacts: [],
 };
 export function snapshotMethod(

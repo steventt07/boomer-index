@@ -198,7 +198,7 @@ const METHODOLOGY_ROWS = [
     sources:
       "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
     rules:
-      "Uses verified open share and median fix lag once 3+ dated releases exist (blending with 25 + kevPenalty when >50% unknown). Overdue or undated KEVs with <3 dated fixes score clamp(25 + kevPenalty).",
+      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight. Without dates, verified patch status can contribute up to 5%.",
   },
   {
     pillar: "Time to deployment",
@@ -843,8 +843,16 @@ function MethodologySpecSection() {
             </p>
             <p>
               Read <code>result.score</code> and <code>result.methodVersion</code> from the score
-              API. A null score means there is insufficient evidence. Changes across the v10 release
-              may reflect the new method alone.
+              API. <code>evidence.metricStates</code> distinguishes scored, provisional, partial and
+              absent (none) records. Earlier scorecards keep their original calculation until
+              refreshed.
+            </p>
+            <p>
+              <strong>Limited sample.</strong> One or two verified release dates contribute at most
+              5% or 10% respectively. Without dates we measure the share of verified issues still
+              open, up to 2.5% per issue and 5% total. If fewer than half the sample is usable,
+              multiply that weight by twice the usable fraction. A fixed version confirms patch
+              availability only. Research claims and advisory dates alone cannot establish a fix.
             </p>
           </section>
 
@@ -872,12 +880,13 @@ function MethodologySpecSection() {
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
-            <strong className="text-foreground">Missing-data reweighting &amp; 2× cap:</strong> Any
-            non-security pillar without sourced data is marked{" "}
-            <code className="font-mono">No data</code>. Available weights scale proportionally up to{" "}
-            <strong className="text-foreground">2× base weight</strong> per non-security pillar, and
-            any overflow routes back to Security posture. Missing Security posture makes the report{" "}
-            <strong className="text-foreground">Incomplete</strong>.
+            <strong className="text-foreground">Missing metrics and the 2× cap.</strong> Unscored
+            metrics with sources show <code className="font-mono">Partial evidence</code>. Those
+            without evidence show <code className="font-mono">No data</code>. Neither contributes
+            points. After reserving any limited sample weight, available weights scale
+            proportionally up to <strong className="text-foreground">2× base weight</strong> per
+            non-security pillar, and any overflow routes back to Security posture. Missing Security
+            posture makes the report <strong className="text-foreground">Incomplete</strong>.
           </p>
         </FramePanel>
       </Frame>

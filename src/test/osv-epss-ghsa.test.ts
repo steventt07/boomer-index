@@ -271,7 +271,13 @@ describe("GitHub Repo Security Advisories (GHSA)", () => {
         }
         if (target === "https://cveawg.mitre.org/api/cve/CVE-2026-1001") {
           return new Response(
-            JSON.stringify({ cveMetadata: { datePublished: "2026-10-10T00:00:00Z" } }),
+            JSON.stringify({
+              cveMetadata: {
+                cveId: "CVE-2026-1001",
+                state: "PUBLISHED",
+                datePublished: "2026-10-10T00:00:00Z",
+              },
+            }),
             { status: 200 },
           );
         }
@@ -291,6 +297,8 @@ describe("GitHub Repo Security Advisories (GHSA)", () => {
         daysToFix: 10,
         fixSource: "ghsa-advisory",
         fixSourceUrl: "https://github.com/example/app/security/advisories/GHSA-aaaa-bbbb-cccc",
+        fixedVersionSource:
+          "https://github.com/example/app/security/advisories/GHSA-aaaa-bbbb-cccc",
       },
     ]);
     expect(advCalls).toBe(1);

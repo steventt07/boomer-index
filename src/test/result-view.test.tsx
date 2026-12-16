@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CompareMetricsGrid } from "@/components/compare-breakdown";
+import { buildMarkdownSummary } from "@/lib/share-card";
 import { ResultView } from "@/components/result-view";
 import {
   CURRENT_METHOD_ANNOTATION,
@@ -124,6 +126,79 @@ const baseResult: BoomerResult = {
 };
 
 describe("ResultView", () => {
+  it("distinguishes partial evidence, absent records and scored zero on cached reports", () => {
+    const result: BoomerResult = {
+      ...baseResult,
+      methodVersion: "v10.7-verified-vuln-sources",
+      metrics: baseResult.metrics.map((m) =>
+        m.key === "deployment"
+          ? {
+              ...m,
+              score: null,
+              noData: true,
+              usedWeight: 0,
+              explanation: "No public release cadence found.",
+              signals: [
+                {
+                  text: "Public changelog / release notes",
+                  sourceUrl: "https://acme.test/releases",
+                },
+              ],
+            }
+          : m.key === "vulnerabilities"
+            ? { ...m, score: 0 }
+            : m,
+      ),
+    };
+    render(<ResultView r={result} onSelect={vi.fn()} loading={false} />);
+    const card = document.getElementById("metric-deployment")!;
+    expect(card).toHaveTextContent("Partial evidence");
+    expect(card).toHaveTextContent("three distinct release dates");
+    expect(card).toHaveTextContent("1 cited signal");
+    expect(card).not.toHaveTextContent("No data");
+    expect(within(card).getByRole("link", { name: "acme.test" })).toHaveAttribute(
+      "href",
+      "https://acme.test/releases",
+    );
+    expect(document.getElementById("metric-reliability")).toHaveTextContent("No data");
+    expect(document.getElementById("metric-vulnerabilities")).not.toHaveTextContent("No data");
+    expect(screen.getByText(/Partial evidence for Time to deployment/)).toBeInTheDocument();
+    expect(screen.queryByText(/Only Security posture contributes/)).toBeNull();
+    expect(buildMarkdownSummary(result)).toContain("Partial evidence");
+    const comparison = render(<CompareMetricsGrid primary={result} secondary={baseResult} />);
+    expect(comparison.container).toHaveTextContent("Partial evidence");
+  });
+
+  it("labels a scored small sample and keeps its number visible", () => {
+    const result: BoomerResult = {
+      ...baseResult,
+      metrics: baseResult.metrics.map((m) =>
+        m.key === "vulnerabilities"
+          ? {
+              ...m,
+              score: 0,
+              usedWeight: 2.5,
+              remediation: {
+                mode: "status-only",
+                fixedWithoutDate: 1,
+                open: 0,
+                dated: 0,
+                sample: 1,
+                medianDays: null,
+                limitedWeight: 2.5,
+              },
+              explanation: "Patch status only.",
+            }
+          : m,
+      ),
+    };
+    render(<ResultView r={result} onSelect={vi.fn()} loading={false} />);
+    const card = document.getElementById("metric-vulnerabilities")!;
+    expect(card).toHaveTextContent("Limited sample");
+    expect(card).toHaveTextContent("weight 2.5%");
+    expect(within(card).getByText("0")).toBeInTheDocument();
+    expect(buildMarkdownSummary(result)).toContain("0/100 · Limited sample");
+  });
   it("shows the filing date, supporting link and limited-evidence notice", () => {
     const url = "https://www.sec.gov/Archives/edgar/data/1234/000000123426000001/R5.htm";
     const annualControl = {
@@ -298,7 +373,9 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText(`pre-${CURRENT_METHOD_SHORT} · queued for refresh`)).toBeInTheDocument();
+    expect(
+      screen.getByText(`pre-${CURRENT_METHOD_SHORT} · queued for refresh`),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: `Refresh to ${CURRENT_METHOD_SHORT}` }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
@@ -595,7 +672,7 @@ describe("ResultView", () => {
       screen.getByText((_, node) =>
         Boolean(
           node?.tagName === "P" &&
-            node.textContent?.includes(CURRENT_METHOD_ANNOTATION.description),
+          node.textContent?.includes(CURRENT_METHOD_ANNOTATION.description),
         ),
       ),
     ).toBeInTheDocument();
@@ -615,9 +692,7 @@ describe("ResultView", () => {
           score: 12,
           noData: false,
           explanation: "Trust center verified.",
-          signals: [
-            { text: "Public trust / security page", sourceUrl: "https://trust.okta.com/" },
-          ],
+          signals: [{ text: "Public trust / security page", sourceUrl: "https://trust.okta.com/" }],
         },
         {
           key: "vulnerabilities",

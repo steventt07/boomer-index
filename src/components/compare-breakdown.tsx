@@ -1,6 +1,7 @@
+import { metricEvidence, unscoredLabel } from "@/lib/metric-evidence";
 import { cookedLevel, heat } from "@/lib/levels";
 import { sanitizeText } from "@/lib/safe-text";
-import type { BoomerResult, MetricBreakdownItem, MetricKey } from "@/lib/scoring";
+import type { BoomerResult, Metric, MetricBreakdownItem, MetricKey } from "@/lib/scoring";
 
 const METRIC_ORDER: readonly MetricKey[] = [
   "security",
@@ -22,20 +23,22 @@ function formatDeltaText(delta: number, leftName: string, rightName: string): st
 
 function CompareMetricScoreColumn({
   companyName,
-  score,
+  metric,
 }: {
   companyName: string;
-  score: number | null;
+  metric: Metric | undefined;
 }) {
+  const score = metric && !metric.noData ? metric.score : null;
   return (
     <div className="space-y-1">
       <div className="flex items-baseline justify-between text-xs">
         <span className="truncate text-muted-foreground">{sanitizeText(companyName, 120)}</span>
         <span
-          className="font-mono font-semibold tabular-nums"
+          className="shrink-0 font-mono font-semibold tabular-nums"
           style={score !== null ? { color: heat(score) } : undefined}
         >
-          {score !== null ? score : "No data"}
+          {score !== null ? score : unscoredLabel(metric)}
+          {metric && metricEvidence(metric) === "provisional" && " · Limited sample"}
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -81,8 +84,8 @@ export function CompareMetricsGrid({
               )}
             </div>
             <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-              <CompareMetricScoreColumn companyName={primary.company.name} score={lScore} />
-              <CompareMetricScoreColumn companyName={secondary.company.name} score={rScore} />
+              <CompareMetricScoreColumn companyName={primary.company.name} metric={left} />
+              <CompareMetricScoreColumn companyName={secondary.company.name} metric={right} />
             </div>
           </div>
         );

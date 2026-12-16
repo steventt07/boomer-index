@@ -51,6 +51,16 @@ export type KevSummary = {
   remediatedBeforeDue: number;
   vendor?: string;
 };
+export type RemediationEvidence = {
+  mode: "limited-lag" | "status-only" | "insufficient";
+  sample: number;
+  dated: number;
+  open: number;
+  fixedWithoutDate: number;
+  medianDays: number | null;
+  // Absolute share of the total. Sparse samples never inherit missing metric weights.
+  limitedWeight?: number;
+};
 export type Metric = {
   key: MetricKey;
   name: string;
@@ -64,6 +74,7 @@ export type Metric = {
   breachFloor?: boolean;
   rawScore?: number;
   kevSummary?: KevSummary;
+  remediation?: RemediationEvidence;
 };
 export type BrandSnapshotJson =
   | string
@@ -205,6 +216,9 @@ export type CveOfficialRecord = {
   // v10 requires explicit vendor-release evidence independently of the v9 proxy date.
   releaseOn?: string;
   openOn?: string;
+  // An explicit fixed version in the CNA record or verified repository advisory.
+  // Never use the publication date of that record as a release date.
+  fixedVersionSource?: string;
   fixDate: string | null;
   daysToFix: number | null;
   fixSource: CveFixSource | null;
@@ -943,7 +957,10 @@ export function scoreVulnerabilities(
       if (typeof existing.days_to_fix !== "number" && typeof v.days_to_fix === "number") {
         existing.days_to_fix = v.days_to_fix;
       }
-      existing.extraSources = dedupeSourceUrls([...existing.extraSources, source], [existing.source]);
+      existing.extraSources = dedupeSourceUrls(
+        [...existing.extraSources, source],
+        [existing.source],
+      );
     }
   }
   const vulns = [...vulnsById.values()];
@@ -991,10 +1008,9 @@ export function scoreVulnerabilities(
         official.fixSource === "advisory-date"
           ? [official.sourceUrl, official.fixSourceUrl]
           : [`https://cveawg.mitre.org/api/cve/${official.id}`, official.sourceUrl];
-      const moreSources = dedupeSourceUrls(
-        [...v.extraSources, ...officialUrls].filter(isUrl),
-        [v.source],
-      );
+      const moreSources = dedupeSourceUrls([...v.extraSources, ...officialUrls].filter(isUrl), [
+        v.source,
+      ]);
       if (v.patched === true) {
         signals.push({
           text: `${v.id}: reported patched, no dated fix`,
@@ -1126,10 +1142,9 @@ export function scoreVulnerabilities(
     .filter((record) => !mergedOfficialIds.has(record.id.trim().toUpperCase()))
     .slice(0, 12)) {
     if (cve.fixSource === "advisory-date") {
-      const moreSources = dedupeSourceUrls(
-        isUrl(cve.fixSourceUrl) ? [cve.fixSourceUrl] : [],
-        [cve.sourceUrl],
-      );
+      const moreSources = dedupeSourceUrls(isUrl(cve.fixSourceUrl) ? [cve.fixSourceUrl] : [], [
+        cve.sourceUrl,
+      ]);
       signals.push({
         text: `${cve.id}: fix date not published`,
         sourceUrl: cve.sourceUrl,
@@ -1293,8 +1308,7 @@ export function scoreReliability(
   );
   const signals: Signal[] = [];
   if (status) {
-    const statusMore =
-      statusPage?.feedUrl ? dedupeSourceUrls([statusPage.feedUrl], [status]) : [];
+    const statusMore = statusPage?.feedUrl ? dedupeSourceUrls([statusPage.feedUrl], [status]) : [];
     signals.push({
       text: statusPage?.feedUrl
         ? "Public status page (official feed checked)"
@@ -1880,7 +1894,11 @@ export function combine(metrics: Metric[]): {
   const sec = metrics.find((m) => m.key === "security")!;
   const avail = metrics.filter((m) => !m.noData);
   const missingMetrics = metrics.filter((m) => m.noData).map((m) => m.name);
-  const availBaseSum = avail.reduce((sum, m) => sum + m.baseWeight, 0);
+  const limited = avail.find(
+    (m) => m.key === "vulnerabilities" && m.remediation?.limitedWeight !== undefined,
+  );
+  const reserve = limited?.remediation?.limitedWeight ?? 0;
+  const availBaseSum = avail.reduce((sum, m) => sum + (m === limited ? 0 : m.baseWeight), 0);
   if (availBaseSum === 0) {
     for (const m of metrics) m.usedWeight = 0;
   } else {
@@ -1888,6 +1906,10 @@ export function combine(metrics: Metric[]): {
     for (const m of metrics) {
       if (m.noData) {
         m.usedWeight = 0;
+        continue;
+      }
+      if (m === limited) {
+        m.usedWeight = reserve;
         continue;
       }
       const raw = (100 * m.baseWeight) / availBaseSum;
@@ -1903,6 +1925,11 @@ export function combine(metrics: Metric[]): {
     if (overflow > 0 && !sec.noData) {
       sec.usedWeight += overflow;
     }
+    // Preserve the other metrics' relative contributions, including the 2x cap.
+    if (limited)
+      for (const m of avail) {
+        if (m !== limited) m.usedWeight *= (100 - reserve) / 100;
+      }
   }
   if (sec.noData || sec.score === null) return { score: null, incomplete: true, missingMetrics };
   if (sec.breachFloor) {
@@ -2005,7 +2032,8 @@ export function evidenceSummary(r: BoomerResult): {
       if (/^Vendor CSAF feed\b/.test(s.text) || s.evidenceLabel === "vendor CSAF advisory")
         found.add("CSAF");
       if (
-        (isVendorAdvisoryLabel(s.sourceLabel) && isVendorAdvisoryHost(s.sourceUrl, companyDomain)) ||
+        (isVendorAdvisoryLabel(s.sourceLabel) &&
+          isVendorAdvisoryHost(s.sourceUrl, companyDomain)) ||
         (isVendorAdvisoryLabel(s.evidenceLabel) &&
           isVendorAdvisoryHost(s.evidenceUrl ?? s.sourceUrl, companyDomain)) ||
         (/\(\s*vendor advisory\s*\)/i.test(s.text) &&

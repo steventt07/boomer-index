@@ -1,4 +1,5 @@
 // Pure share-card SVG, shields-style SVG badge, and Markdown generator. No network, no I/O.
+import { metricEvidence, unscoredLabel } from "./metric-evidence";
 import { companyPagePath } from "./company-seo";
 import { compareDeltaHeadline } from "./compare-seo";
 import { displayDate } from "./display-date";
@@ -153,7 +154,10 @@ export function buildScoreCardSvg(
       const barColor = !m.noData && m.score !== null ? heatHex(m.score) : palette.muted;
       const label = escapeXml(METRIC_LABELS[m.key]);
       const weight = `${Number.isInteger(m.usedWeight) ? m.usedWeight : m.usedWeight.toFixed(1)}%`;
-      const valueText = m.noData || m.score === null ? "No data" : String(m.score);
+      const valueText =
+        m.noData || m.score === null
+          ? unscoredLabel(m)
+          : String(m.score) + (metricEvidence(m) === "provisional" ? " · Limited" : "");
       return `
         <g transform="translate(650, ${y})">
           <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="600" fill="${palette.fg}">${label}</text>
@@ -326,7 +330,10 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
 
   const lines = r.metrics.map((m) => {
     const label = METRIC_LABELS[m.key];
-    const score = m.noData || m.score === null ? "No data" : `${m.score}/100`;
+    const score =
+      m.noData || m.score === null
+        ? unscoredLabel(m)
+        : `${m.score}/100${metricEvidence(m) === "provisional" ? " · Limited sample" : ""}`;
     const weight = `${Number.isInteger(m.usedWeight) ? m.usedWeight : m.usedWeight.toFixed(1)}%`;
     return `- ${label} (${weight}): ${score}`;
   });
@@ -535,8 +542,14 @@ export function buildCompareCardSvg(
     const colorA = valA !== null ? heatHex(valA) : palette.muted;
     const colorB = valB !== null ? heatHex(valB) : palette.muted;
     const label = escapeXml(METRIC_LABELS[key]);
-    const txtA = valA !== null ? String(valA) : "—";
-    const txtB = valB !== null ? String(valB) : "—";
+    const txtA =
+      valA !== null
+        ? String(valA) + (mA && metricEvidence(mA) === "provisional" ? " · Limited" : "")
+        : unscoredLabel(mA);
+    const txtB =
+      valB !== null
+        ? String(valB) + (mB && metricEvidence(mB) === "provisional" ? " · Limited" : "")
+        : unscoredLabel(mB);
 
     return `
       <g transform="translate(${x}, ${y})">
