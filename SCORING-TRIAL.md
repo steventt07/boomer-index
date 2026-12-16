@@ -1,12 +1,20 @@
 # Boomer Index scoring trial
 
-The December 16 release promotes **v10-incident-response** to company scores, rankings, badges, new history snapshots and CI. The existing 30-day comparison retains v9 as its private baseline. Where both methods have data, the public number is the same v10 result evaluated by the trial. Prior history retains its original method.
+Public scores, rankings, badges and default CI checks use **v10.1-documented-controls**. The original v9 versus v10 comparison continues privately on its original dates. Trial observations keep their original method and inputs. Evaluate the v10.1 evidence expansion separately.
+
+## How the annual evidence is reviewed
+
+[The issuer register](src/lib/annual-controls.server.ts) binds an exact company domain and legal issuer to the SEC CIK, annual filing date, observed practice and citation. Each entry requires a review of an actual control in the issuer’s Form 10-K, such as recurring training or independent assessments. A filing index, risk warning, policy proposal or a similarly named company is insufficient. Verify the issuer again following a merger. Refresh these records before the 548-day age limit for a new calculation.
+
+[The public scoring step](src/lib/control-review.server.ts) uses this evidence only when control evidence would be missing or a reviewed citation was excluded. The security metric keeps all 35 unverified control points (13 for disclosure, 14 for certifications, 8 for trust transparency). All other metrics and the existing missing-data rules are retained. The filing carries no incident penalty. A confirmed incident or active alert is independent. The API returns the source under `result.annualControl` and sets evidence confidence to limited.
+
+The v10.1 transition reuses v10 metrics locally. A version change alone does not require another paid lookup. A subsequent fresh lookup still produces a v9 and original v10 pair during the trial window, then applies the public v10.1 review. Keep reviewed evidence and rejected citations under version control.
 
 ## Default policy and migration
 
 The default maximum remains 60. Incomplete scores and confirmed active critical direct incidents trigger a hold. An unresolved report alone cannot confirm direct impact. A critical incident can remain urgent after it ages out of the numeric score. Public reads show the incident watch independently of the number.
 
-The score API returns v10 in `result.score` and `result.methodVersion`. The temporary `scorePreview` field is retired. A null score means there was insufficient evidence. A legacy score that lacks matching research stays unscored until a successful refresh. An incomplete refresh preserves an existing complete record.
+The score API returns v10.1 in `result.score` and `result.methodVersion`. The temporary `scorePreview` field is retired. A null score means there was insufficient evidence. A legacy score that lacks matching research stays unscored until a successful refresh. An incomplete refresh preserves an existing complete record.
 
 For verification, stack audits and MCP, use `blockBreached=true` to opt into the five-year incident rule, including v9 flags. Use `blockActiveCritical=false` to opt out of the separate urgent hold. The GitHub Action equivalents are `block-breached` and `block-active-critical`. Explicit settings override the new defaults. Actions pinned to older commits retain the defaults in those commits. The independent subprocessor and uncached-domain options are unchanged. Use `fail-on-unscored: "true"` to block missing domains as well.
 

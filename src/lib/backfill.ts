@@ -1,3 +1,4 @@
+import { canReuseMethod } from "./history";
 import { AI_LABS, YC_COMPANIES, type CohortCompany } from "./cohorts";
 import { FORTUNE_500, type Fortune500Company } from "./fortune500";
 import { normalizePublicDomain } from "./trust-policy";
@@ -98,7 +99,7 @@ export function isLookupCurrentAndComplete(
     lookup.incomplete === false &&
     typeof lookup.score === "number" &&
     Number.isFinite(lookup.score) &&
-    lookup.method_version === currentMethodVersion,
+    canReuseMethod(lookup.method_version, currentMethodVersion),
   );
 }
 

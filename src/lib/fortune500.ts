@@ -1,3 +1,4 @@
+import { canReuseMethod } from "./history";
 // Fortune 500 companies (rank, legal-ish display name, primary public domain).
 // Public reference data used only to decide which real companies to look up.
 // No scores live here: every score comes from a real lookup of public signals.
@@ -518,6 +519,7 @@ export type Fortune500Lookup = {
   incomplete: boolean | null;
   scored_at: string | null;
   method_version?: string | null;
+  control_filing?: string | null;
 };
 
 export type Fortune500QueueEntry = { domain: string; status: string };
@@ -533,6 +535,7 @@ export type Fortune500Row = {
   logo: string | null;
   score: number | null;
   scoredAt: string | null;
+  limitedEvidence?: boolean;
 };
 
 export type Fortune500Coverage = {
@@ -597,6 +600,7 @@ export function buildFortune500Rows(
         logo: lookup?.logo ?? null,
         score: complete ? lookup!.score : null,
         scoredAt: lookup?.scored_at ?? null,
+        ...(lookup?.control_filing ? { limitedEvidence: true } : {}),
       };
     });
 }
@@ -640,7 +644,7 @@ export function fortune500StaleToRequeue(
     .sort((a, b) => a.rank - b.rank)
     .filter((company) => {
       const lookup = lookupByDomain.get(company.domain);
-      if (!lookup || lookup.method_version === currentMethodVersion) return false;
+      if (!lookup || canReuseMethod(lookup.method_version, currentMethodVersion)) return false;
       const queued = statusByDomain.get(company.domain);
       return queued !== "queued" && queued !== "running" && queued !== "failed";
     })

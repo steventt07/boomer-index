@@ -1,3 +1,4 @@
+import { withReviewedControls } from "./control-review.server";
 import type { BoomerResult } from "./scoring";
 import { compareMethods, publicV10 } from "./scoring-v10";
 import {
@@ -75,10 +76,13 @@ export function presentLookup(
   );
   const domain = result.company?.domain;
   if (!domain) return result;
-  const published =
-    result.methodVersion !== CURRENT_METHOD_VERSION && Array.isArray(result.metrics)
+  const migrated =
+    result.methodVersion !== CURRENT_METHOD_VERSION &&
+    result.methodVersion !== SHADOW_METHOD_VERSION &&
+    Array.isArray(result.metrics)
       ? fromBaseline(result, _trial?.latest)
       : result;
+  const published = withReviewedControls(migrated, now);
   const events = reconcileIncidents({
     domain,
     now,
@@ -128,7 +132,11 @@ export function attachTrial(
       events,
       input.now,
     );
-    const published = publicV10(current, latest);
+    const published = withReviewedControls(
+      publicV10(current, latest),
+      input.now,
+      previous?.incomplete === true || Boolean(previous?.annualControl),
+    );
     if (!recording) {
       return {
         ...published,

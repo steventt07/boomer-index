@@ -80,6 +80,7 @@ export type StackAuditScoredVendor = {
   incomplete: boolean;
   verdict: string | null;
   breached: boolean;
+  limitedEvidence?: boolean;
   incidentLevel?: "urgent" | "review" | "none" | "unknown";
   methodVersion: string | null;
   researchedAt: string;
@@ -197,7 +198,10 @@ function formatMarkdownReport(audit: Omit<StackAuditResult, "markdownReport">): 
   ];
 
   for (const v of audit.vendors) {
-    const scoreCell = v.score !== null ? `${v.score}/100` : "Unscored";
+    const scoreCell =
+      v.score !== null
+        ? `${v.score}/100${v.scored && v.limitedEvidence ? " (limited evidence)" : ""}`
+        : "Unscored";
     const verdictCell = v.verdict ?? (v.scored ? "Incomplete" : "Not cached");
     const statusCell = v.pass ? "PASS" : "FAIL";
     const notesCell = v.reasons.length
@@ -314,6 +318,7 @@ export function evaluateStackAudit(
       breached: evaluation.breached,
       incidentLevel: evaluation.incidentLevel ?? "unknown",
       methodVersion: evaluation.methodVersion,
+      ...(entry.result.annualControl ? { limitedEvidence: true } : {}),
       researchedAt: evaluation.researchedAt,
       reasons: evaluation.reasons,
       subprocessorCount: vendorList.length,

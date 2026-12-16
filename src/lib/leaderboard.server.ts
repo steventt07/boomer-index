@@ -11,7 +11,7 @@ export type CachedLookupResponse =
   | { ok: true; result: BoomerResult }
   | { ok: false; code: "not_found"; message: string };
 
-const COLUMNS = "domain, name, logo, score, incomplete, scored_at, industry";
+const COLUMNS = "domain, name, logo, score, incomplete, scored_at, industry, control_filing:result->annualControl->>filedOn";
 
 export async function readLeaderboard(industry: IndustryFilter = ALL_INDUSTRIES): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

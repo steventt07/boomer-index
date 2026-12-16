@@ -18,6 +18,9 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
       official: url.includes("sec.gov") || url.includes("haveibeenpwned.com"),
     };
   }
+  if (/^SEC Form 10-K\b/.test(text) && url.startsWith("https://www.sec.gov/archives/edgar/data/")) {
+    return { label: "SEC 10-K", official: true };
+  }
   if (/^SEC filing\b/.test(text) || url.includes("sec.gov")) {
     return { label: "SEC 8-K", official: true };
   }

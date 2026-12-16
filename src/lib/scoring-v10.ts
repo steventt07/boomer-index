@@ -18,6 +18,7 @@ import {
 } from "./incident-watch";
 import { SHADOW_METHOD_VERSION } from "./history";
 
+export const UNVERIFIED_CONTROL_POINTS = 13 + 14 + 8;
 const points = { limited: 10, serious: 30, critical: 55 };
 export const RISK_WEIGHTS = {
   history: 30,
@@ -202,7 +203,7 @@ export function compareMethods(
   const security =
     controls.score === null && history.items.length === 0
       ? null
-      : Math.round(Math.min(100, (controls.score ?? 35) + history.points));
+      : Math.round(Math.min(100, (controls.score ?? UNVERIFIED_CONTROL_POINTS) + history.points));
   const unfloored = current.metrics.map((m) => ({
     ...m,
     breachFloor: false,

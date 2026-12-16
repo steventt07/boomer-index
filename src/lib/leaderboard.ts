@@ -7,6 +7,7 @@ export type LeaderboardRow = {
   score: number | null;
   incomplete: boolean;
   scoredAt: string;
+  limitedEvidence?: boolean;
   industry?: string | null;
 };
 
@@ -25,6 +26,7 @@ export type StoredLeaderboardRow = {
   score: number | null;
   incomplete: boolean | null;
   scored_at: string | null;
+  control_filing?: unknown;
   industry?: string | null;
 };
 
@@ -37,6 +39,7 @@ export function toLeaderboardRow(row: StoredLeaderboardRow): LeaderboardRow {
     score: complete ? row.score : null,
     incomplete: !complete,
     scoredAt: row.scored_at ?? "",
+    ...(row.control_filing ? {limitedEvidence: true} : {}),
     industry: row.industry ?? null,
   };
 }

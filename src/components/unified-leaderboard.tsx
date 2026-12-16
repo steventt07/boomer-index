@@ -30,7 +30,7 @@ function rowAriaLabel(row: LeaderboardRow, idx: number, tab: BoardView): string 
   const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
   const prefix = tab === "recent" ? "" : `Number ${idx + 1}: `;
   const status = level ? `score ${row.score}, ${level.name}` : "Incomplete";
-  return `${prefix}${row.name}, ${status}. Open saved breakdown.`;
+  return `${prefix}${row.name}, ${status}${row.limitedEvidence ? ", limited evidence" : ""}. Open saved breakdown.`;
 }
 
 function LeaderboardControlsBar({
@@ -174,6 +174,9 @@ function LeaderboardListRow({
           <span className="block break-all font-mono text-xs text-muted-foreground sm:truncate">
             {row.domain} · {row.industry ?? UNCATEGORIZED_LABEL}
           </span>
+          {row.limitedEvidence && (
+            <span className="block text-xs font-medium">Limited evidence</span>
+          )}
           <time
             dateTime={row.scoredAt}
             className="block font-mono text-[10px] text-muted-foreground"
@@ -244,6 +247,7 @@ function LeaderboardGridCard({
           <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
             <span className={rankBadgeClass}>#{idx + 1}</span>
             <span>· {date}</span>
+            {row.limitedEvidence && <span>Limited evidence</span>}
           </span>
         </span>
         {level && row.score !== null ? (

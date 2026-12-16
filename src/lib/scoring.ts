@@ -49,6 +49,14 @@ export type BoomerResult = {
   methodVersion?: string;
   /** Kept only for callers that explicitly request the legacy five-year policy. */
   legacyIncidentFlag?: boolean;
+  annualControl?: {
+    issuer: string;
+    cik: number;
+    filedOn: string;
+    reviewedOn: string;
+    url: string;
+    control: string;
+  };
   confirmedIncident?: boolean;
   autoCookedReason?: string;
   pendingBreachAlert?: PendingBreachAlert;

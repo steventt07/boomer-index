@@ -27,7 +27,9 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           let query = supabaseAdmin
             .from("lookups")
-            .select("domain, name, logo, score, scored_at, industry")
+            .select(
+              "domain, name, logo, score, scored_at, industry, control_filing:result->annualControl->>filedOn",
+            )
             .eq("incomplete", false)
             .not("score", "is", null)
             .not("scored_at", "is", null)
@@ -63,6 +65,7 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
               name: row.name?.trim() || row.domain,
               logo: row.logo ?? null,
               score: row.score,
+              ...(row.control_filing ? { limitedEvidence: true } : {}),
               verdict: cookedLevel(row.score).name,
               industry: row.industry ?? null,
               cohorts: companyCohortBadges(row.domain).map((b) => b.cohort),

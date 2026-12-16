@@ -294,7 +294,7 @@ function CohortRowItem({
         type="button"
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${row.company} (${row.meta}), #${displayPos}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        aria-label={`${row.company} (${row.meta}), #${displayPos}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
         className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
@@ -318,7 +318,9 @@ function CohortRowItem({
           <RowScorePill status={row.status} score={row.score} />
         </span>
         <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>{rowStatusDetail(row.status, row.score)}</span>
+          <span>
+            {row.limitedEvidence ? "Limited evidence" : rowStatusDetail(row.status, row.score)}
+          </span>
           {date && <time dateTime={row.scoredAt!}>{date}</time>}
         </span>
       </button>
@@ -346,7 +348,7 @@ function Fortune500RowItem({
         type="button"
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        aria-label={`${row.company}, Fortune 500 rank ${row.rank}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
         className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
@@ -365,7 +367,9 @@ function Fortune500RowItem({
           <RowScorePill status={row.status} score={row.score} />
         </span>
         <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>{rowStatusDetail(row.status, row.score)}</span>
+          <span>
+            {row.limitedEvidence ? "Limited evidence" : rowStatusDetail(row.status, row.score)}
+          </span>
           {date && <time dateTime={row.scoredAt!}>{date}</time>}
         </span>
       </button>

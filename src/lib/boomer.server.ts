@@ -13,7 +13,7 @@ import {
   rankBrandLogos,
   type BrandLogoCandidate,
 } from "./logos";
-import { CURRENT_METHOD_VERSION, BASELINE_METHOD_VERSION } from "./history";
+import { canReuseMethod, CURRENT_METHOD_VERSION, BASELINE_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
 import { invalidateServerCaches } from "./server-cache";
 import { extractHibpBreachDate, formatHibpHeadline } from "./daily-hacks";
@@ -286,7 +286,7 @@ export async function runLookup(
   const freshSince = new Date(Date.now() - CACHE_MS).toISOString();
   const aliasKey = `${input.kind}:${input.value.toLowerCase()}`;
   const isCacheReusable = (saved: BoomerResult) =>
-    !options.refreshStale || saved.methodVersion === CURRENT_METHOD_VERSION;
+    !options.refreshStale || canReuseMethod(saved.methodVersion, CURRENT_METHOD_VERSION);
   const cachedResponse = async (saved: BoomerResult, targetDomain?: string) => {
     if (!isCacheReusable(saved)) return null;
     const reports = targetDomain ? await readDomainFeedEvidence(targetDomain) : [];

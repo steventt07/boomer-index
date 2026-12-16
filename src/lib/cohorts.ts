@@ -1,3 +1,4 @@
+import { canReuseMethod } from "./history";
 // AI Labs & YC Companies cohorts (rank, company, domain, meta).
 // Public reference lists used only to decide which real companies to look up and rank.
 // No scores live here: every score comes from a real lookup of public signals.
@@ -19,6 +20,7 @@ export type CohortLookup = {
   incomplete: boolean | null;
   scored_at: string | null;
   method_version?: string | null;
+  control_filing?: string | null;
 };
 
 export type CohortQueueEntry = {
@@ -38,6 +40,7 @@ export type CohortRow = {
   logo: string | null;
   score: number | null;
   scoredAt: string | null;
+  limitedEvidence?: boolean;
 };
 
 export type CohortCoverage = {
@@ -225,6 +228,7 @@ export function buildCohortRows(
         logo: lookup?.logo ?? null,
         score: complete ? lookup!.score : null,
         scoredAt: lookup?.scored_at ?? null,
+        ...(lookup?.control_filing ? { limitedEvidence: true } : {}),
       };
     });
 }
@@ -274,7 +278,7 @@ export function cohortStaleToRequeue(
     .sort((a, b) => a.rank - b.rank)
     .filter((company) => {
       const lookup = lookupByDomain.get(company.domain);
-      if (!lookup || lookup.method_version === currentMethodVersion) return false;
+      if (!lookup || canReuseMethod(lookup.method_version, currentMethodVersion)) return false;
       const queued = statusByDomain.get(company.domain);
       return queued !== "queued" && queued !== "running" && queued !== "failed";
     })

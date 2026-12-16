@@ -694,6 +694,27 @@ export function ResultView({
         </div>
 
         {r.incidentWatch && <IncidentWatch watch={r.incidentWatch} />}
+        {r.annualControl && (
+          <aside
+            aria-label="Limited evidence"
+            className="paper-clipping mt-4 rounded-xl p-4 text-sm"
+          >
+            <strong>Limited evidence</strong>
+            <p className="mt-1 leading-relaxed">
+              The issuer reported {r.annualControl.control} in its{" "}
+              <a
+                className="font-medium underline underline-offset-4"
+                href={r.annualControl.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Form 10-K filed {displayDate(r.annualControl.filedOn)}
+              </a>
+              . This establishes a basis to score security. The filing earns no credit for a
+              disclosure program, certification or trust center.
+            </p>
+          </aside>
+        )}
         <ResultHeroScore r={r} level={level} loading={loading} onRefreshStale={onRefreshStale} />
         {isCurrentMethod && (
           <p className="mx-auto mt-4 max-w-lg text-center text-xs leading-relaxed text-muted-foreground">
@@ -701,7 +722,7 @@ export function ResultView({
               href="/docs#v10"
               className="font-semibold text-foreground underline underline-offset-4"
             >
-              v10 incident response
+              v10.1 documented controls
             </a>{" "}
             · Confirmed incidents carry less weight over time. Active critical alerts apply at any
             score.
@@ -718,7 +739,7 @@ export function ResultView({
         />
       </div>
 
-      <ScoreHistory key={r.company.domain} domain={r.company.domain} />
+      <ScoreHistory key={`history-${r.company.domain}`} domain={r.company.domain} />
 
       {missingOthers.length > 0 && (
         <Alert variant="default" role="note" className="mt-4">

@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10-incident-response";
+export const CURRENT_METHOD_VERSION = "v10.1-documented-controls";
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
@@ -11,12 +11,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
+// This release can evaluate cached v10 metrics without another paid lookup.
+export function canReuseMethod(saved: string | null | undefined, target: string) {
+  return saved === target || (target === CURRENT_METHOD_VERSION && saved === SHADOW_METHOD_VERSION);
+}
+
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-16T16:30:00Z",
-  title: "v10 incident response",
+  effectiveAt: "2026-12-16T17:00:00Z",
+  title: "v10.1 documented controls",
   description:
-    "Confirmed direct incidents are weighted by impact and halve each year. The automatic score floor is retired. Fix speed requires three dated releases. Active critical incidents trigger an independent default hold. Changes at this boundary reflect a new method.",
+    "A matched Form 10-K describing implemented controls can support a limited-evidence score. The filing earns no disclosure, certification or trust-center credit. Unrelated citations have been excluded. The original paired trial remains unchanged.",
   impacts: [],
 };
 export function snapshotMethod(

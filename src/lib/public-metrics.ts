@@ -40,7 +40,12 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
   let label: string;
   let reason: string;
 
-  if (r.incomplete || base.scoredMetrics <= 1) {
+  if (r.annualControl) {
+    confidence = "limited";
+    label = "Limited evidence";
+    reason =
+      "The issuer describes implemented controls in its annual filing. This source alone earns no program or certification credit.";
+  } else if (r.incomplete || base.scoredMetrics <= 1) {
     confidence = "limited";
     label = "Limited public data";
     reason = r.incomplete
@@ -415,6 +420,6 @@ export const PUBLIC_METRICS_GUARANTEES = [
     id: "deterministic-open",
     title: "Deterministic & open-source",
     detail:
-      "Fixed v10-incident-response math in public scoring-v10.ts and scoring.ts so teams can audit every weight, curve, and CI gate deterministically.",
+      "Versioned v10.1 scoring and issuer evidence reviews are open source so teams can audit every weight, curve, and CI gate deterministically.",
   },
 ] as const;

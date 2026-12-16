@@ -46,7 +46,7 @@ import { invalidateServerCaches } from "./server-cache";
 import { matchSubprocessorDependents } from "./subprocessors";
 import { isMissingPriorityColumnError, tierLabelForPriority } from "./backfill";
 import { upsertScoreQueueWithPriorityFallback } from "./backfill.server";
-import { CURRENT_METHOD_VERSION } from "./history";
+import { canReuseMethod, CURRENT_METHOD_VERSION } from "./history";
 const DAY_MS = 86_400_000;
 const CACHE_MS = 7 * DAY_MS;
 const MAINTAIN_COOLDOWN_MS = 5 * 60_000;
@@ -891,7 +891,7 @@ export async function drainScoreQueue(
       const cachedMethod = cachedRow?.method_version ?? cachedRow?.result?.methodVersion ?? null;
       if (
         cachedRow &&
-        cachedMethod === CURRENT_METHOD_VERSION &&
+        canReuseMethod(cachedMethod, CURRENT_METHOD_VERSION) &&
         (!item.updated_at || (cachedRow.created_at && cachedRow.created_at >= item.updated_at))
       ) {
         await supabase

@@ -358,7 +358,7 @@ function HomeFrontpageHeader({
             href="/docs#v10"
             className="font-semibold text-foreground underline decoration-ember underline-offset-4 hover:text-ember"
           >
-            v10 scoring
+            v10.1 scoring
           </a>
         </div>
       </header>
@@ -1682,9 +1682,9 @@ function HowWeScore() {
         <p>
           Reports, rankings and default automated checks use{" "}
           <a href="/docs#v10" className="font-medium text-foreground underline">
-            v10 incident response
+            v10.1 documented controls
           </a>
-          . A method change can move a score even when the company’s practices stay the same.
+          . A limited-evidence label identifies scores supported by an issuer’s documented controls.
         </p>
         <p>
           The scale:{" "}

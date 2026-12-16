@@ -18,7 +18,7 @@ import { CURRENT_METHOD_VERSION } from "./history";
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 
-const LOOKUP_COLUMNS = "domain, name, logo, score, incomplete, scored_at" as const;
+const LOOKUP_COLUMNS = "domain, name, logo, score, incomplete, scored_at, control_filing:result->annualControl->>filedOn" as const;
 const QUEUE_LOOKUP_COLUMNS =
   "domain, name, logo, score, incomplete, scored_at, method_version:result->>methodVersion" as const;
 const BATCH_SIZE = 200;

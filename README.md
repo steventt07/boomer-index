@@ -8,7 +8,9 @@
 
 ## Incident scoring and default checks
 
-The public score and default CI policy use **v10-incident-response**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+The public score and default CI policy use **v10.1-documented-controls**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+
+V10.1 accepts [reviewed annual disclosures](src/lib/annual-controls.server.ts) for companies missing other qualifying evidence. A Form 10-K must match the issuer and describe a control in use. These scores are labeled **Limited evidence**. Filing alone gives no discount for a security certification, trust center or disclosure program. Existing CI thresholds apply.
 
 ## What it does
 
@@ -25,7 +27,7 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The current method is `v10-incident-response`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
+The current method is `v10.1-documented-controls`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
 | Metric | Base weight | What it looks at |
 | --- | --- | --- |

@@ -2,7 +2,8 @@
 
 > Public-signal software risk index (0 = Fresh, 100 = Fully cooked) across Fortune 500, Y Combinator, and AI labs. Every claim cites a verifiable public source.
 
-## Scoring Methodology (`v10-incident-response`)
+## Scoring Methodology (`v10.1-documented-controls`)
+- Limited evidence identifies a matched annual disclosure of implemented controls. The filing earns no credit for a trust page, disclosure program or certification.
 - Security posture (40%) combines disclosure, certifications and trust transparency with severity-weighted confirmed direct incidents. History points halve every 365 days and expire after 1,825 days.
 - Default CI checks hold scores above 60, incomplete results and urgent active critical incidents. Use blockBreached=true to add the five-year incident rule.
 - **Email & web hygiene (15%)**: Passive public DoH DNS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit), RFC 9116 `/.well-known/security.txt`, and optional Cloudflare Radar Post-Quantum TLS + mobile PageSpeed Insights audits.
@@ -16,12 +17,12 @@
 - **Every signal cites a public URL**: Unsourced claims are dropped before scoring; missing non-security pillars stay `No data`, never a penalty.
 - **Zero self-reporting bias**: Derived from regulatory filings, live exploitation feeds, passive DNS, and public registries rather than vendor questionnaires.
 - **Zero intrusive probing**: Only passive DNS-over-HTTPS, standard `/.well-known/security.txt`, and public read-only APIs/feeds — no port scans or fuzzing.
-- **Deterministic & open-source**: Fixed `v10-incident-response` weights and rules in public `src/lib/scoring-v10.ts` and `src/lib/scoring.ts` with deterministic evidence confidence (`High`, `Moderate`, `Limited`).
+- **Deterministic & open-source**: Fixed `v10.1-documented-controls` weights and rules in public `src/lib/scoring-v10.ts` and `src/lib/scoring.ts` with deterministic evidence confidence (`High`, `Moderate`, `Limited`).
 
 ## Public Read-Only & Passive APIs (Zero Auth, Zero Paid Credits)
 - Canonical company report pages: `GET /c/<domain>` (with `/company/<domain>` alias; SSR + 1200x630 PNG OG card + Schema.org JSON-LD, indexed in `/sitemap.xml`)
 - Shareable head-to-head VS comparison page: `GET /compare?a=<domainA>&b=<domainB>` (SSR + VS OG card, DB-only)
-- Interactive API Explorer & v10 methodology spec: `GET /docs`
+- Interactive API Explorer & v10.1 methodology spec: `GET /docs`
 - Shareable vendor stack auditor URL: `/?stack=openai.com,stripe.com#developers`
 - Live README badge SVG: `GET /api/public/badge?domain=stripe.com`
 - Live 1200x630 scorecard PNG (OG unfurls): `GET /api/public/og/stripe.com.png`

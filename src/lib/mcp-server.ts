@@ -34,7 +34,7 @@ export const MCP_TOOLS = [
   {
     name: "lookup_company_score",
     description:
-      "Read cached v10-incident-response Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, deterministic evidence confidence & official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
+      "Read cached v10.1-documented-controls Boomer Index 0-100 software risk scorecard, 6-pillar breakdown, deterministic evidence confidence & official citations, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).",
     inputSchema: {
       type: "object",
       additionalProperties: false,
