@@ -111,7 +111,18 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return {
         data: rows.map((row) =>
           this.columns.length
-            ? Object.fromEntries(this.columns.map((key) => [key, row[key]]))
+            ? Object.fromEntries(
+                this.columns.map((key) => {
+                  const jsonExtract = /^([a-z0-9_]+):([a-z0-9_]+)->>([a-zA-Z0-9_]+)$/.exec(key);
+                  if (jsonExtract) {
+                    const [, alias, source, field] = jsonExtract;
+                    if (row[alias!] !== undefined) return [alias!, row[alias!]];
+                    const nested = row[source!] as Row | null | undefined;
+                    return [alias!, nested?.[field!] ?? null];
+                  }
+                  return [key, row[key]];
+                }),
+              )
             : row,
         ),
         error: null,
@@ -498,5 +509,66 @@ describe("history reads", () => {
     ).toBe(true);
     const second = await repairHistoryRestatementsOnce(new Date("2026-12-16T19:00:00Z"));
     expect(second).toEqual({ updated: 0, ran: false });
+  });
+
+  it("reconciles stale same-day history against the current lookup row in readCompanyHistory", async () => {
+    mock.tables["score_history"] = [
+      history("okta.com", "2026-12-14", 86, "v9-ecosystem-signals", "snapshot", false),
+      history("okta.com", "2026-12-15", 86, "v9-ecosystem-signals", "snapshot", false),
+      history("okta.com", "2026-12-16", 87, "v9-ecosystem-signals", "scored", false),
+    ];
+    mock.tables["lookups"] = [
+      {
+        domain: "okta.com",
+        score: 18,
+        incomplete: false,
+        scored_at: "2026-12-16T17:36:00Z",
+        result: {
+          score: 18,
+          incomplete: false,
+          methodVersion: "v10.2-review-pending",
+          researchedAt: "2026-12-16T17:36:00Z",
+        },
+      },
+    ];
+    const { readCompanyHistory } = await import("@/lib/history.server");
+    const out = await readCompanyHistory("okta.com");
+    expect(out.points).toEqual([
+      { date: "2026-12-14", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+      { date: "2026-12-15", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+      { date: "2026-12-16", score: 18, methodVersion: "v10.2-review-pending", restated: true },
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("appends a newer lookup row and ignores incomplete or null lookups in readCompanyHistory", async () => {
+    mock.tables["score_history"] = [
+      history("new.test", "2026-12-15", 86, "v9-ecosystem-signals", "snapshot", false),
+      history("inc.test", "2026-12-15", 86, "v9-ecosystem-signals", "snapshot", false),
+    ];
+    mock.tables["lookups"] = [
+      {
+        domain: "new.test",
+        score: 22,
+        incomplete: false,
+        scored_at: "2026-12-16T08:00:00Z",
+        result: { methodVersion: "v10.2-review-pending" },
+      },
+      {
+        domain: "inc.test",
+        score: null,
+        incomplete: true,
+        scored_at: "2026-12-16T08:00:00Z",
+        result: { methodVersion: "v10.2-review-pending" },
+      },
+    ];
+    const { readCompanyHistory } = await import("@/lib/history.server");
+    expect((await readCompanyHistory("new.test")).points).toEqual([
+      { date: "2026-12-15", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+      { date: "2026-12-16", score: 22, methodVersion: "v10.2-review-pending", restated: true },
+    ]);
+    expect((await readCompanyHistory("inc.test")).points).toEqual([
+      { date: "2026-12-15", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+    ]);
   });
 });

@@ -60,6 +60,12 @@ export type HistoryPoint = {
   methodVersion: string;
   restated: boolean;
 };
+export type CurrentScoreSnapshot = {
+  score: number | null;
+  incomplete?: boolean | null;
+  methodVersion?: string | null;
+  researchedAt?: string | null;
+};
 export type Annotation = {
   key: string;
   effectiveAt: string;
@@ -121,6 +127,83 @@ export function deriveRestatedPoints(points: readonly HistoryPoint[]): HistoryPo
     if (version) prevMethod = version;
     return shifted && !point.restated ? { ...point, restated: true } : point;
   });
+}
+
+function utcDateFromIso(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Reconciles stored history points with the latest live lookup score without mutating inputs. */
+export function reconcileLatestPoint(
+  points: readonly HistoryPoint[],
+  current: CurrentScoreSnapshot | null | undefined,
+): HistoryPoint[] {
+  if (
+    !current ||
+    current.incomplete ||
+    typeof current.score !== "number" ||
+    !Number.isFinite(current.score)
+  ) {
+    return points.map((point) => ({ ...point }));
+  }
+  const currentDate = utcDateFromIso(current.researchedAt);
+  if (!currentDate) {
+    return points.map((point) => ({ ...point }));
+  }
+  const sorted = points.map((point) => ({ ...point })).sort((a, b) => a.date.localeCompare(b.date));
+  const latest = sorted.at(-1);
+  if (latest && latest.date > currentDate) {
+    return points.map((point) => ({ ...point }));
+  }
+  const currentMethod = current.methodVersion?.trim() || null;
+  if (
+    latest &&
+    latest.date === currentDate &&
+    latest.score === current.score &&
+    (currentMethod === null || latest.methodVersion === currentMethod)
+  ) {
+    return deriveRestatedPoints(sorted);
+  }
+  const before =
+    latest && latest.date === currentDate
+      ? sorted.filter((point) => point.date < currentDate)
+      : sorted;
+  let prevMethod: string | null = null;
+  for (let index = before.length - 1; index >= 0; index -= 1) {
+    const version = before[index]?.methodVersion?.trim();
+    if (version) {
+      prevMethod = version;
+      break;
+    }
+  }
+  const resolvedMethod = currentMethod ?? latest?.methodVersion ?? prevMethod ?? "";
+  const restated = Boolean(prevMethod && resolvedMethod && resolvedMethod !== prevMethod);
+  return deriveRestatedPoints([
+    ...before,
+    {
+      date: currentDate,
+      score: current.score,
+      methodVersion: resolvedMethod,
+      restated,
+    },
+  ]);
+}
+
+/** Builds the React Query key for company score history so rescores refetch immediately. */
+export function scoreHistoryQueryKey(
+  domain: string,
+  current?: Pick<CurrentScoreSnapshot, "score" | "methodVersion" | "researchedAt">,
+) {
+  return [
+    "history",
+    domain,
+    current?.researchedAt ?? null,
+    current?.score ?? null,
+    current?.methodVersion ?? null,
+  ] as const;
 }
 
 export function deriveRestatedRows<

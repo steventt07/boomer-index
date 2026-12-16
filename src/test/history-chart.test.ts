@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changeBadge, historyChart, historyStartedDate } from "@/lib/history-chart";
-import type { Annotation, HistoryPoint } from "@/lib/history";
+import { reconcileLatestPoint, type Annotation, type HistoryPoint } from "@/lib/history";
 
 const point = (date: string, score: number | null): HistoryPoint => ({
   date,
@@ -109,6 +109,38 @@ describe("history chart", () => {
     )!;
     expect(singleEach.segments).toHaveLength(2);
     expect(singleEach.path).toBeNull();
+  });
+
+  it("reconciles Okta's stale same-day v9 row to current v10.2 with a break and updated ariaLabel", () => {
+    const reconciled = reconcileLatestPoint(
+      [
+        { date: "2026-12-12", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+        { date: "2026-12-13", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+        { date: "2026-12-14", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+        { date: "2026-12-15", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
+        { date: "2026-12-16", score: 87, methodVersion: "v9-ecosystem-signals", restated: false },
+      ],
+      {
+        score: 18,
+        methodVersion: "v10.2-review-pending",
+        researchedAt: "2026-12-16T17:36:00Z",
+      },
+    );
+    const chart = historyChart(reconciled, [])!;
+    expect(chart.latest.score).toBe(18);
+    expect(chart.latest.date).toBe("2026-12-16");
+    expect(chart.latest.restated).toBe(true);
+    expect(chart.segments).toHaveLength(2);
+    expect(chart.segments[0]?.dots).toHaveLength(4);
+    expect(chart.segments[1]?.dots).toHaveLength(1);
+    expect(chart.restatedBreaks).toEqual([
+      expect.objectContaining({
+        date: "2026-12-16",
+        methodVersion: "v10.2-review-pending",
+        label: "Method changed",
+      }),
+    ]);
+    expect(chart.ariaLabel).toContain("Latest score 18 out of 100 on 2026-12-16.");
   });
 });
 

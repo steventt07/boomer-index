@@ -701,6 +701,7 @@ export function ResultView({
   const reviewPending = assessReviewPending(r);
   const thinEvidence = assessThinEvidence(r);
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
+  const historyScore = r.incomplete ? null : r.score;
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
   const methodShort = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
   const cohortBadges = companyCohortBadges(r.company.domain);
@@ -833,7 +834,13 @@ export function ResultView({
         />
       </div>
 
-      <ScoreHistory key={`history-${r.company.domain}`} domain={r.company.domain} />
+      <ScoreHistory
+        key={`history-${r.company.domain}-${r.researchedAt}-${historyScore ?? "na"}-${r.methodVersion ?? ""}`}
+        domain={r.company.domain}
+        score={historyScore}
+        methodVersion={r.methodVersion ?? null}
+        researchedAt={r.researchedAt}
+      />
 
       {missingOthers.length > 0 && (
         <Alert variant="default" role="note" className="mt-4">

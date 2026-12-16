@@ -8,6 +8,8 @@ import {
   deriveRestatedRows,
   historyRowFromResult,
   methodShift,
+  reconcileLatestPoint,
+  scoreHistoryQueryKey,
   snapshotMethod,
   type Annotation,
   type HistoryPoint,
@@ -303,5 +305,135 @@ describe("restatement derivation across method shifts", () => {
       { date: "2026-12-14", average: 80, n: 1 },
       { date: "2026-12-15", average: 30, n: 2, restated: true },
     ]);
+  });
+});
+
+describe("reconcileLatestPoint", () => {
+  it("replaces a stale same-day point in the Okta rescore case and marks the method change restated", () => {
+    const stored: HistoryPoint[] = [
+      point("2026-12-12", 86, "v9-ecosystem-signals", false),
+      point("2026-12-13", 86, "v9-ecosystem-signals", false),
+      point("2026-12-14", 86, "v9-ecosystem-signals", false),
+      point("2026-12-15", 86, "v9-ecosystem-signals", false),
+      point("2026-12-16", 87, "v9-ecosystem-signals", false),
+    ];
+    const snapshot = structuredClone(stored);
+    const reconciled = reconcileLatestPoint(stored, {
+      score: 18,
+      methodVersion: "v10.2-review-pending",
+      researchedAt: "2026-12-16T17:36:00Z",
+    });
+
+    expect(stored).toEqual(snapshot);
+    expect(reconciled).toEqual([
+      point("2026-12-12", 86, "v9-ecosystem-signals", false),
+      point("2026-12-13", 86, "v9-ecosystem-signals", false),
+      point("2026-12-14", 86, "v9-ecosystem-signals", false),
+      point("2026-12-15", 86, "v9-ecosystem-signals", false),
+      point("2026-12-16", 18, "v10.2-review-pending", true),
+    ]);
+    expect(computeChanges(reconciled)).toEqual({
+      d1: { delta: -68, from: "2026-12-15" },
+      w1: null,
+      m1: null,
+      all: { delta: -68, from: "2026-12-12" },
+    });
+  });
+
+  it("appends a newer current score using its UTC date and tracks method shifts", () => {
+    const existing = [point("2026-12-15", 86, "v9-ecosystem-signals", false)];
+
+    expect(
+      reconcileLatestPoint(existing, {
+        score: 18,
+        methodVersion: "v10.2-review-pending",
+        researchedAt: "2026-12-16T23:30:00-02:00",
+      }),
+    ).toEqual([
+      point("2026-12-15", 86, "v9-ecosystem-signals", false),
+      point("2026-12-17", 18, "v10.2-review-pending", true),
+    ]);
+
+    expect(
+      reconcileLatestPoint(existing, {
+        score: 84,
+        methodVersion: "v9-ecosystem-signals",
+        researchedAt: "2026-12-16T12:00:00Z",
+      }),
+    ).toEqual([
+      point("2026-12-15", 86, "v9-ecosystem-signals", false),
+      point("2026-12-16", 84, "v9-ecosystem-signals", false),
+    ]);
+
+    expect(
+      reconcileLatestPoint([], {
+        score: 0,
+        methodVersion: "v10.2-review-pending",
+        researchedAt: "2026-12-16T12:00:00Z",
+      }),
+    ).toEqual([point("2026-12-16", 0, "v10.2-review-pending", false)]);
+  });
+
+  it("reconciles same-day score or method changes without inventing a restatement on identical methods", () => {
+    expect(
+      reconcileLatestPoint(
+        [
+          point("2026-12-15", 50, "v9-ecosystem-signals"),
+          point("2026-12-16", 52, "v9-ecosystem-signals"),
+        ],
+        { score: 0, methodVersion: "v9-ecosystem-signals", researchedAt: "2026-12-16T12:00:00Z" },
+      ),
+    ).toEqual([
+      point("2026-12-15", 50, "v9-ecosystem-signals", false),
+      point("2026-12-16", 0, "v9-ecosystem-signals", false),
+    ]);
+
+    expect(
+      reconcileLatestPoint(
+        [
+          point("2026-12-15", 50, "v9-ecosystem-signals"),
+          point("2026-12-16", 50, "v9-ecosystem-signals"),
+        ],
+        { score: 50, methodVersion: "v10.2-review-pending", researchedAt: "2026-12-16T12:00:00Z" },
+      ),
+    ).toEqual([
+      point("2026-12-15", 50, "v9-ecosystem-signals", false),
+      point("2026-12-16", 50, "v10.2-review-pending", true),
+    ]);
+  });
+
+  it("leaves points unchanged when current is null, incomplete, invalidly dated, or older than latest", () => {
+    const stored = [
+      point("2026-12-15", 86, "v9-ecosystem-signals", false),
+      point("2026-12-16", 18, "v10.2-review-pending", true),
+    ];
+    for (const current of [
+      null,
+      undefined,
+      { score: null, researchedAt: "2026-12-16T12:00:00Z" },
+      { score: 10, incomplete: true, researchedAt: "2026-12-16T12:00:00Z" },
+      { score: 10, researchedAt: "not-a-date" },
+      { score: 10, researchedAt: "2026-12-14T12:00:00Z" },
+    ]) {
+      const reconciled = reconcileLatestPoint(stored, current);
+      expect(reconciled).toEqual(stored);
+      expect(reconciled).not.toBe(stored);
+    }
+  });
+
+  it("includes researchedAt, score, and methodVersion in scoreHistoryQueryKey", () => {
+    expect(
+      scoreHistoryQueryKey("okta.com", {
+        score: 87,
+        methodVersion: "v9-ecosystem-signals",
+        researchedAt: "2026-12-16T10:00:00Z",
+      }),
+    ).not.toEqual(
+      scoreHistoryQueryKey("okta.com", {
+        score: 18,
+        methodVersion: "v10.2-review-pending",
+        researchedAt: "2026-12-16T17:36:00Z",
+      }),
+    );
   });
 });

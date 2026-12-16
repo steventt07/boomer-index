@@ -9,8 +9,10 @@ import {
   deriveRestatedPoints,
   deriveRestatedRows,
   historyRowFromResult,
+  reconcileLatestPoint,
   snapshotMethod,
   type Annotation,
+  type CurrentScoreSnapshot,
   type HistoryPoint,
   type HistoryRow,
 } from "./history";
@@ -326,11 +328,55 @@ export async function repairHistoryRestatementsOnce(
   return { updated: toUpdate.length, ran: true };
 }
 
+type CurrentLookupRow = {
+  score: number | null;
+  incomplete: boolean | null;
+  scored_at: string | null;
+  created_at: string | null;
+  method_version: string | null;
+  researched_at: string | null;
+};
+
+async function readCurrentLookupScore(domain: string): Promise<CurrentScoreSnapshot | null> {
+  try {
+    const db = await admin();
+    const { data, error } = await db
+      .from("lookups")
+      .select(
+        "score, incomplete, scored_at, created_at, method_version:result->>methodVersion, researched_at:result->>researchedAt",
+      )
+      .eq("domain", domain)
+      .maybeSingle();
+    if (error || !data) return null;
+    const row = data as unknown as CurrentLookupRow;
+    if (row.incomplete || typeof row.score !== "number" || !Number.isFinite(row.score)) {
+      return null;
+    }
+    const researchedAt = row.scored_at ?? row.researched_at ?? row.created_at ?? null;
+    if (!researchedAt) return null;
+    return {
+      score: row.score,
+      incomplete: false,
+      methodVersion: typeof row.method_version === "string" ? row.method_version : null,
+      researchedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function readCompanyHistory(
   domain: string,
 ): Promise<{ points: HistoryPoint[]; annotations: Annotation[] }> {
-  const [rows, annotations] = await Promise.all([readPoints(domain), readAnnotations()]);
-  return { points: deriveRestatedPoints(rows.map(toPoint)), annotations };
+  const [rows, annotations, current] = await Promise.all([
+    readPoints(domain),
+    readAnnotations(),
+    readCurrentLookupScore(domain),
+  ]);
+  return {
+    points: reconcileLatestPoint(deriveRestatedPoints(rows.map(toPoint)), current),
+    annotations,
+  };
 }
 
 export async function readCompositeHistory() {

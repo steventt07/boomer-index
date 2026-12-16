@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getCompanyHistory } from "@/lib/history.functions";
-import { computeChanges, methodShift } from "@/lib/history";
+import {
+  computeChanges,
+  methodShift,
+  reconcileLatestPoint,
+  scoreHistoryQueryKey,
+} from "@/lib/history";
 import { historyChart, historyStartedDate } from "@/lib/history-chart";
 import { displayDate } from "@/lib/display-date";
 import { HistoryChangeBadges, HistoryLineChart } from "@/components/history-chart";
@@ -9,20 +14,37 @@ import { HistoryChangeBadges, HistoryLineChart } from "@/components/history-char
 /** Snapshots needed before a trend line says anything useful. */
 const MIN_TREND_POINTS = 3;
 
-export function ScoreHistory({ domain }: { domain: string }) {
+export function ScoreHistory({
+  domain,
+  score,
+  methodVersion,
+  researchedAt,
+}: {
+  domain: string;
+  score?: number | null;
+  methodVersion?: string | null;
+  researchedAt?: string | null;
+}) {
   const readHistory = useServerFn(getCompanyHistory);
+  const current = {
+    score: score ?? null,
+    methodVersion: methodVersion ?? null,
+    researchedAt: researchedAt ?? null,
+  };
   const { data, isError } = useQuery({
-    queryKey: ["history", domain],
+    queryKey: scoreHistoryQueryKey(domain, current),
     queryFn: () => readHistory({ data: { domain } }),
     staleTime: 60_000,
     retry: false,
   });
-  if (isError || !data?.points.length) return null;
-  const started = historyStartedDate(data.points);
-  if (data.points.length < MIN_TREND_POINTS) {
+  if (isError || !data) return null;
+  const points = reconcileLatestPoint(data.points, current);
+  if (!points.length) return null;
+  const started = historyStartedDate(points);
+  if (points.length < MIN_TREND_POINTS) {
     // One or two snapshots draw a flat line under a mostly empty chart; a short
     // note sets expectations without taking half the screen.
-    const remaining = MIN_TREND_POINTS - data.points.length;
+    const remaining = MIN_TREND_POINTS - points.length;
     return (
       <section
         aria-label="Company score history"
@@ -36,10 +58,10 @@ export function ScoreHistory({ domain }: { domain: string }) {
       </section>
     );
   }
-  const chart = historyChart(data.points, data.annotations);
+  const chart = historyChart(points, data.annotations);
   if (!chart) return null;
-  const changes = computeChanges(data.points);
-  const shift = methodShift(data.points, changes.all?.from ?? chart.first.date, data.annotations);
+  const changes = computeChanges(points);
+  const shift = methodShift(points, changes.all?.from ?? chart.first.date, data.annotations);
 
   return (
     <section

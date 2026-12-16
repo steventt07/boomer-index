@@ -4,8 +4,25 @@ import { ResultView } from "@/components/result-view";
 import type { BoomerResult } from "@/lib/scoring";
 
 vi.mock("@/components/score-history", () => ({
-  ScoreHistory: ({ domain }: { domain: string }) => (
-    <div data-testid="score-history">history:{domain}</div>
+  ScoreHistory: ({
+    domain,
+    score,
+    methodVersion,
+    researchedAt,
+  }: {
+    domain: string;
+    score?: number | null;
+    methodVersion?: string | null;
+    researchedAt?: string | null;
+  }) => (
+    <div
+      data-testid="score-history"
+      data-score={score === null || score === undefined ? "" : String(score)}
+      data-method={methodVersion ?? ""}
+      data-researched-at={researchedAt ?? ""}
+    >
+      history:{domain}
+    </div>
   ),
 }));
 
@@ -501,5 +518,22 @@ describe("ResultView", () => {
       "href",
       "https://react.doctor",
     );
+  });
+
+  it("passes score, methodVersion, and researchedAt into ScoreHistory and omits score when incomplete", () => {
+    const { rerender } = render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
+    const historyEl = screen.getByTestId("score-history");
+    expect(historyEl).toHaveAttribute("data-score", "26");
+    expect(historyEl).toHaveAttribute("data-method", "v10.2-review-pending");
+    expect(historyEl).toHaveAttribute("data-researched-at", "2026-12-08T12:00:00Z");
+
+    rerender(
+      <ResultView
+        r={{ ...baseResult, score: 26, incomplete: true }}
+        onSelect={vi.fn()}
+        loading={false}
+      />,
+    );
+    expect(screen.getByTestId("score-history")).toHaveAttribute("data-score", "");
   });
 });
