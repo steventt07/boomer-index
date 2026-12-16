@@ -1,12 +1,123 @@
 // Pure signal-source classifier for UI micro-badges. No network, no I/O.
+import { NVD_SOURCES } from "./nvd-sources";
 import type { Signal } from "./scoring";
+import { isSameSiteHttpsUrl, registrableDomain } from "./site-discovery";
+import { hostLabel } from "./url-host";
 
 export type SignalTag = {
   label: string;
   official: boolean;
 };
 
-export function signalSourceTag(signal: Signal): SignalTag | null {
+const NON_VENDOR_REGISTRY_HOSTS = [
+  "cve.org",
+  "mitre.org",
+  "nvd.nist.gov",
+  "github.com",
+  "osv.dev",
+  "cisa.gov",
+];
+
+function cleanHost(rawUrl: string | null | undefined): string | null {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function matchesHostOrSubdomain(host: string, target: string): boolean {
+  return host === target || host.endsWith(`.${target}`);
+}
+
+/** Returns true for cve.org / cveawg.mitre.org / mitre.org / nvd.nist.gov URLs. */
+export function isCveRegistryUrl(rawUrl: string | null | undefined): boolean {
+  const host = cleanHost(rawUrl);
+  if (!host) return false;
+  return (
+    matchesHostOrSubdomain(host, "cve.org") ||
+    matchesHostOrSubdomain(host, "mitre.org") ||
+    host === "nvd.nist.gov"
+  );
+}
+
+/** Returns unique CNA email domains registered for `companyDomain` in `NVD_SOURCES`. */
+export function vendorCnaDomains(companyDomain: string): string[] {
+  const normalized = companyDomain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+  if (!normalized) return [];
+  const root = registrableDomain(normalized);
+  const emails = [
+    ...(NVD_SOURCES[normalized] ?? []),
+    ...(root && root !== normalized ? (NVD_SOURCES[root] ?? []) : []),
+  ];
+  const domains = new Set<string>();
+  for (const email of emails) {
+    const domain = email.split("@").pop()?.trim().toLowerCase();
+    if (domain) domains.add(domain);
+  }
+  return [...domains];
+}
+
+/**
+ * Returns true only when `rawUrl` is hosted on `companyDomain` (or one of its verified CNA
+ * domains) and is never a CVE/NVD/GitHub/OSV/CISA registry URL.
+ */
+export function isVendorAdvisoryHost(
+  rawUrl: string | null | undefined,
+  companyDomain?: string | null,
+): boolean {
+  if (isCveRegistryUrl(rawUrl)) return false;
+  const host = cleanHost(rawUrl);
+  if (!host) return false;
+  const cleanCompany = companyDomain?.trim() ?? "";
+  if (cleanCompany) {
+    if (isSameSiteHttpsUrl(rawUrl, cleanCompany) !== null) return true;
+    return vendorCnaDomains(cleanCompany).some(
+      (cnaDomain) => isSameSiteHttpsUrl(rawUrl, cnaDomain) !== null,
+    );
+  }
+  if (typeof rawUrl !== "string") return false;
+  try {
+    if (new URL(rawUrl.trim()).protocol !== "https:") return false;
+  } catch {
+    return false;
+  }
+  return !NON_VENDOR_REGISTRY_HOSTS.some((blocked) => matchesHostOrSubdomain(host, blocked));
+}
+
+export function isVendorAdvisoryLabel(label: string | null | undefined): boolean {
+  return /^vendor\s+advisory$/i.test((label ?? "").trim());
+}
+
+/**
+ * Resolves the display label for a signal link, ensuring cve.org/cveawg/nvd/mitre links always
+ * display "CVE record" and "Vendor advisory" only appears for vendor-domain/CNA links.
+ */
+export function resolveSignalLinkLabel(
+  url: string,
+  rawLabel: string | null | undefined,
+  companyDomain?: string | null,
+  opts?: { fallback?: string },
+): string {
+  if (isCveRegistryUrl(url)) return "CVE record";
+  if (isVendorAdvisoryLabel(rawLabel)) {
+    return isVendorAdvisoryHost(url, companyDomain)
+      ? "Vendor advisory"
+      : (opts?.fallback ?? hostLabel(url));
+  }
+  const trimmed = rawLabel?.trim();
+  if (trimmed) return trimmed;
+  return opts?.fallback ?? hostLabel(url);
+}
+
+export function signalSourceTag(signal: Signal, companyDomain?: string | null): SignalTag | null {
   const url = signal.sourceUrl.toLowerCase();
   const evidenceUrl = signal.evidenceUrl?.toLowerCase() ?? "";
   const evidenceLabel = signal.evidenceLabel ?? "";
@@ -39,7 +150,14 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   if (/^Vendor CSAF feed\b/.test(text) || evidenceLabel === "vendor CSAF advisory") {
     return { label: "CSAF", official: true };
   }
-  if (evidenceLabel === "Vendor advisory") {
+  if (
+    (isVendorAdvisoryLabel(signal.sourceLabel) &&
+      isVendorAdvisoryHost(signal.sourceUrl, companyDomain)) ||
+    (isVendorAdvisoryLabel(evidenceLabel) &&
+      isVendorAdvisoryHost(signal.evidenceUrl ?? signal.sourceUrl, companyDomain)) ||
+    (/\(\s*vendor advisory\s*\)/i.test(text) &&
+      isVendorAdvisoryHost(signal.sourceUrl, companyDomain))
+  ) {
     return { label: "Vendor advisory", official: true };
   }
   if (evidenceLabel === "OSV / GitHub fix" || evidenceUrl.includes("osv.dev")) {
@@ -50,6 +168,7 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   }
   if (
     evidenceLabel === "CVE.org timeline" ||
+    evidenceLabel === "CVE record" ||
     evidenceLabel === "advisory date" ||
     url.includes("cve.org") ||
     url.includes("cveawg.mitre.org")
@@ -84,6 +203,7 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
     /^GitHub org\b/.test(text) ||
     evidenceLabel.startsWith("GitHub") ||
     text.includes("(GitHub org)") ||
+    text.includes("(GitHub, as of ") ||
     url.includes("github.com")
   ) {
     return { label: "GitHub", official: true };

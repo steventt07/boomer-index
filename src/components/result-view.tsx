@@ -55,8 +55,7 @@ import {
 } from "@/lib/review-pending";
 import { type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
-import { formatSignalDisplayText, signalSourceTag } from "@/lib/signal-tags";
-import { hostLabel } from "@/lib/url-host";
+import { formatSignalDisplayText, resolveSignalLinkLabel, signalSourceTag } from "@/lib/signal-tags";
 
 const INITIAL_SIGNALS = 5;
 
@@ -876,6 +875,7 @@ export function ResultView({
             key={m.key}
             m={m}
             checkedAt={r.researchedAt}
+            companyDomain={r.company.domain}
             wide={m.key === "security" || m.key === "hygiene"}
           />
         ))}
@@ -937,7 +937,13 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
   );
 }
 
-function MetricSignalsPanel({ m }: { m: Metric }) {
+function MetricSignalsPanel({
+  m,
+  companyDomain,
+}: {
+  m: Metric;
+  companyDomain?: string | undefined;
+}) {
   const [showAll, setShowAll] = useState(false);
   const [officialOnly, setOfficialOnly] = useState(false);
   const dedupedSignals = useMemo(() => {
@@ -952,6 +958,7 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
       out.push({
         text: s.text,
         sourceUrl: s.sourceUrl,
+        ...(s.sourceLabel !== undefined ? { sourceLabel: s.sourceLabel } : {}),
         ...(s.evidenceUrl !== undefined ? { evidenceUrl: s.evidenceUrl } : {}),
         ...(s.evidenceLabel !== undefined ? { evidenceLabel: s.evidenceLabel } : {}),
         ...(moreSources.length ? { moreSources } : {}),
@@ -961,7 +968,9 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
   }, [m.signals]);
   if (dedupedSignals.length === 0) return null;
 
-  const officialSignals = dedupedSignals.filter((s) => signalSourceTag(s)?.official === true);
+  const officialSignals = dedupedSignals.filter(
+    (s) => signalSourceTag(s, companyDomain)?.official === true,
+  );
   const canFilterOfficial =
     officialSignals.length > 0 &&
     officialSignals.length < dedupedSignals.length &&
@@ -1017,9 +1026,23 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
       )}
       <ul className="space-y-2">
         {visibleSignals.map((s) => {
-          const tag = signalSourceTag(s);
+          const tag = signalSourceTag(s, companyDomain);
           const safeSignalText = sanitizeText(s.text, 500);
-          const safeEvidenceLabel = s.evidenceLabel ? sanitizeText(s.evidenceLabel, 80) : null;
+          const inferredSourceLabel =
+            s.sourceLabel ??
+            (/\(\s*vendor advisory\s*\)/i.test(s.text) ? "Vendor advisory" : undefined);
+          const primaryLinkLabel = sanitizeText(
+            resolveSignalLinkLabel(s.sourceUrl, inferredSourceLabel, companyDomain),
+            80,
+          );
+          const safeEvidenceLabel = s.evidenceUrl
+            ? sanitizeText(
+                resolveSignalLinkLabel(s.evidenceUrl, s.evidenceLabel, companyDomain, {
+                  fallback: "Fix evidence",
+                }),
+                80,
+              )
+            : null;
           return (
             <li
               key={`${s.sourceUrl}:${s.text}:${s.evidenceUrl ?? ""}`}
@@ -1039,7 +1062,7 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
               >
-                {hostLabel(s.sourceUrl)} <ExternalLink className="size-3" />
+                {primaryLinkLabel} <ExternalLink className="size-3" />
               </a>{" "}
               {s.moreSources?.map((url) => (
                 <a
@@ -1049,7 +1072,8 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
                   rel="noopener noreferrer"
                   className="mr-1 inline-flex items-center gap-1 font-mono text-xs text-ember underline-offset-2 hover:underline"
                 >
-                  {hostLabel(url)} <ExternalLink className="size-3" />
+                  {sanitizeText(resolveSignalLinkLabel(url, undefined, companyDomain), 80)}{" "}
+                  <ExternalLink className="size-3" />
                 </a>
               ))}
               {s.evidenceUrl && (
@@ -1083,10 +1107,12 @@ export function MetricCard({
   m,
   wide,
   checkedAt,
+  companyDomain,
 }: {
   m: Metric;
   wide: boolean;
-  checkedAt?: string;
+  checkedAt?: string | undefined;
+  companyDomain?: string | undefined;
 }) {
   return (
     <article
@@ -1126,7 +1152,7 @@ export function MetricCard({
       </div>
       <p className="mt-2.5 text-sm text-muted-foreground">{sanitizeText(m.explanation, 500)}</p>
       <MetricBreakdownPanel m={m} />
-      <MetricSignalsPanel m={m} />
+      <MetricSignalsPanel m={m} companyDomain={companyDomain} />
     </article>
   );
 }

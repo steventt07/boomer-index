@@ -11,6 +11,7 @@ import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
 import type { SiteDiscoverySummary } from "./site-discovery";
 import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
+import { isCveRegistryUrl, isVendorAdvisoryHost, isVendorAdvisoryLabel } from "./signal-tags";
 import {
   isNamedCompany,
   SUBPROCESSOR_MAX_POINTS,
@@ -20,6 +21,7 @@ import type { VendorAdvisorySummary } from "./vendor-advisories";
 export type Signal = {
   text: string;
   sourceUrl: string;
+  sourceLabel?: string;
   evidenceUrl?: string;
   evidenceLabel?: string;
   moreSources?: string[];
@@ -60,6 +62,24 @@ export type BrandSnapshot = {
   ticker: string | null;
   fetchedAt: string;
 };
+export type GithubEvidenceSnapshot = {
+  org: string;
+  activeRepos: string[];
+  repos: GithubReleaseRepo[];
+  dates: string[];
+  agentic?: { openApiUrl?: string; mcpServerUrl?: string };
+  fetchedAt: string;
+  reused?: boolean;
+};
+export type OutageEvidenceSnapshot = {
+  date: string;
+  summary: string;
+  source: string;
+};
+export type EvidenceSnapshots = {
+  github?: GithubEvidenceSnapshot;
+  outages?: OutageEvidenceSnapshot[];
+};
 export type BoomerResult = {
   company: {
     name: string;
@@ -93,6 +113,7 @@ export type BoomerResult = {
   incidentWatch?: import("./incident-watch").Watch;
   discovery?: SiteDiscoverySummary;
   vendorAdvisories?: VendorAdvisorySummary;
+  evidenceSnapshots?: EvidenceSnapshots;
 };
 
 type Nullable<T> = T | null | undefined;
@@ -199,6 +220,7 @@ export type GithubReleaseRecords = {
   windowDays: number;
   activeRepos?: string[];
   agentic?: { mcpServerUrl?: string; openApiUrl?: string };
+  asOfDate?: string;
 };
 export type StatusPageOutage = {
   date: string;
@@ -743,6 +765,7 @@ export function scoreVulnerabilities(
   officialCves: CveOfficialRecord[] = [],
   kev: KevRecords | null = null,
   csaf: CsafSummary | null = null,
+  domain = "",
 ): Metric {
   const minYear = new Date(now).getUTCFullYear() - 3;
   const rawVulns = (r.vulnerabilities ?? []).filter((v) => {
@@ -923,20 +946,33 @@ export function scoreVulnerabilities(
     if (cve.fixSource === "vendor-advisory") {
       const fixDay = parseStrictDay(cve.fixDate, now) ?? cve.fixDate!.slice(0, 10);
       const moreSources = dedupeSourceUrls(extraResearch, [cve.fixSourceUrl!, cve.sourceUrl]);
+      const fixIsVendor = isVendorAdvisoryHost(cve.fixSourceUrl!, domain);
+      const sourceLabel = fixIsVendor
+        ? "Vendor advisory"
+        : isCveRegistryUrl(cve.fixSourceUrl!)
+          ? "CVE record"
+          : undefined;
+      const evLabel = isCveRegistryUrl(cve.sourceUrl)
+        ? "CVE record"
+        : isVendorAdvisoryHost(cve.sourceUrl, domain)
+          ? "Vendor advisory"
+          : undefined;
       signals.push({
-        text: `${cve.id} fixed ${fixDay} (vendor advisory)${epssNote}`,
+        text: `${cve.id} fixed ${fixDay}${fixIsVendor ? " (vendor advisory)" : ""}${epssNote}`,
         sourceUrl: cve.fixSourceUrl!,
+        ...(sourceLabel ? { sourceLabel } : {}),
         evidenceUrl: cve.sourceUrl,
-        evidenceLabel: label,
+        ...(evLabel ? { evidenceLabel: evLabel } : {}),
         ...(moreSources.length ? { moreSources } : {}),
       });
     } else {
       const moreSources = dedupeSourceUrls(extraResearch, [cve.sourceUrl, cve.fixSourceUrl!]);
+      const evLabel = isCveRegistryUrl(cve.fixSourceUrl!) ? "CVE record" : label;
       signals.push({
         text: `${cve.id}: fixed in ${cve.daysToFix} days (fix date from ${label})${epssNote}`,
         sourceUrl: cve.sourceUrl,
         evidenceUrl: cve.fixSourceUrl!,
-        evidenceLabel: label,
+        evidenceLabel: evLabel,
         ...(moreSources.length ? { moreSources } : {}),
       });
     }
@@ -1062,8 +1098,9 @@ export function scoreReliability(
       ? statusPage.statusPageUrl
       : null;
 
-  const byUrl = new Map<string, IncidentItem>();
+  const byKey = new Map<string, IncidentItem & { tier: "status" | "research" }>();
   const addOutage = (
+    tier: "status" | "research",
     kind: "breach" | "news",
     date: Nullable<string>,
     summary: Nullable<string>,
@@ -1075,10 +1112,14 @@ export function scoreReliability(
     const t = strictDayToUtcMs(strictDate);
     if (t === null || now - t > 730 * DAY) return;
     const cleanUrl = url.trim();
-    const urlKey = canonicalSourceUrl(cleanUrl);
-    const prev = byUrl.get(urlKey);
-    if (prev && dedupeSourceUrls([prev.url, cleanUrl])[0] === prev.url) return;
-    byUrl.set(urlKey, {
+    const key = `${strictDate}|${canonicalSourceUrl(cleanUrl)}`;
+    const prev = byKey.get(key);
+    if (prev) {
+      if (prev.tier === "status" && tier !== "status") return;
+      if (prev.tier === tier && dedupeSourceUrls([prev.url, cleanUrl])[0] === prev.url) return;
+    }
+    byKey.set(key, {
+      tier,
       kind,
       date: strictDate,
       title: str(summary) ?? fallbackTitle,
@@ -1086,14 +1127,17 @@ export function scoreReliability(
     });
   };
 
-  for (const o of rel.notable_outages ?? []) {
-    if (o) addOutage("breach", o.date, o.summary, o.source, "notable outage");
-  }
   for (const o of statusPage?.outages ?? []) {
-    addOutage("news", o.date, o.summary, o.sourceUrl, "status outage");
+    addOutage("status", "news", o.date, o.summary, o.sourceUrl, "status outage");
+  }
+  for (const o of rel.notable_outages ?? []) {
+    if (o) addOutage("research", "breach", o.date, o.summary, o.source, "notable outage");
   }
 
-  const outageGroups = groupIncidents([...byUrl.values()], companyName);
+  const outageGroups = groupIncidents(
+    [...byKey.values()].map(({ tier: _tier, ...item }) => item),
+    companyName,
+  );
   const signals: Signal[] = [];
   if (status) {
     const statusMore =
@@ -1256,17 +1300,18 @@ export function scoreDeployment(
   }
 
   const githubDates = inWindow(github?.dates ?? []);
+  const githubAsOf = github?.asOfDate ? ` (GitHub, as of ${github.asOfDate})` : "";
   if (github && githubDates.length) {
     const latest = new Date(Math.max(...githubDates)).toISOString().slice(0, 10);
     const atLeast = github.repos.some((repo) => repo.releaseCount === 10) ? "at least " : "";
     signals.push({
-      text: `GitHub org ${github.org}: ${atLeast}${githubDates.length} releases across ${github.repos.length} repos in the last ${github.windowDays} days (latest ${latest})`,
+      text: `GitHub org ${github.org}: ${atLeast}${githubDates.length} releases across ${github.repos.length} repos in the last ${github.windowDays} days (latest ${latest})${githubAsOf}`,
       sourceUrl: github.orgUrl,
     });
     for (const repo of github.repos.slice(0, 3)) {
       const count = repo.releaseCount === 10 ? "10+" : String(repo.releaseCount);
       signals.push({
-        text: `${repo.name}: ${count} releases, latest ${repo.latest.slice(0, 10)}`,
+        text: `${repo.name}: ${count} releases, latest ${repo.latest.slice(0, 10)}${githubAsOf}`,
         sourceUrl: repo.url,
       });
     }
@@ -1754,6 +1799,7 @@ export function buildScore(
       official.cves ?? [],
       official.kev ?? null,
       official.csaf ?? null,
+      domain,
     ),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreReliability(r, now, official.statusPage ?? null, companyName),
@@ -1769,6 +1815,7 @@ export function evidenceSummary(r: BoomerResult): {
   officialSources: string[];
 } {
   const found = new Set<string>();
+  const companyDomain = r.company?.domain ?? "";
   let signalCount = 0;
   for (const m of r.metrics) {
     signalCount += m.signals.length;
@@ -1789,9 +1836,12 @@ export function evidenceSummary(r: BoomerResult): {
       if (/^NVD sample:/.test(s.text) || s.sourceUrl.includes("nvd.nist.gov")) found.add("NVD");
       if (
         s.evidenceLabel === "CVE.org timeline" ||
+        s.evidenceLabel === "CVE record" ||
         s.evidenceLabel === "advisory date" ||
         s.sourceUrl.includes("cve.org") ||
-        s.sourceUrl.includes("cveawg.mitre.org")
+        s.sourceUrl.includes("cveawg.mitre.org") ||
+        s.evidenceUrl?.includes("cve.org") ||
+        s.evidenceUrl?.includes("cveawg.mitre.org")
       )
         found.add("CVE.org");
       if (s.evidenceLabel === "OSV / GitHub fix") found.add("OSV");
@@ -1800,11 +1850,19 @@ export function evidenceSummary(r: BoomerResult): {
       if (/^CISA KEV lists\b/.test(s.text)) found.add("CISA KEV");
       if (/^Vendor CSAF feed\b/.test(s.text) || s.evidenceLabel === "vendor CSAF advisory")
         found.add("CSAF");
-      if (s.evidenceLabel === "Vendor advisory") found.add("Vendor advisory");
+      if (
+        (isVendorAdvisoryLabel(s.sourceLabel) && isVendorAdvisoryHost(s.sourceUrl, companyDomain)) ||
+        (isVendorAdvisoryLabel(s.evidenceLabel) &&
+          isVendorAdvisoryHost(s.evidenceUrl ?? s.sourceUrl, companyDomain)) ||
+        (/\(\s*vendor advisory\s*\)/i.test(s.text) &&
+          isVendorAdvisoryHost(s.sourceUrl, companyDomain))
+      )
+        found.add("Vendor advisory");
       if (
         /^GitHub org\b/.test(s.text) ||
         s.evidenceLabel?.startsWith("GitHub") ||
-        s.text.includes("(GitHub org)")
+        s.text.includes("(GitHub org)") ||
+        s.text.includes("(GitHub, as of ")
       )
         found.add("GitHub");
       if (/^Changelog feed:/.test(s.text)) found.add("Changelog feed");

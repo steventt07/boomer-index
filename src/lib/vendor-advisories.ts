@@ -86,14 +86,17 @@ export function parseAdvisoryDate(raw: unknown, now = Date.now()): string | null
   return day ? `${day}T00:00:00.000Z` : null;
 }
 
-/**
- * Derives candidate vendor advisory index pages from real same-site vulnerability source URLs
- * (e.g. common parent path `/security-advisories/`). Never invents unlinked paths or returns leaf pages.
- */
-export function deriveAdvisoryParentsFromSources(
+type DerivedParentCandidate = {
+  url: string;
+  tier: number;
+  segments: number;
+  sharedCount: number;
+};
+
+function deriveAdvisoryParentCandidates(
   sourceUrls: readonly (string | null | undefined)[] | null | undefined,
   companyDomain: string,
-): string[] {
+): DerivedParentCandidate[] {
   if (!sourceUrls?.length) return [];
 
   const byOrigin = new Map<string, Map<string, { cleanUrl: string; segments: string[] }>>();
@@ -118,27 +121,51 @@ export function deriveAdvisoryParentsFromSources(
     }
   }
 
-  const candidates: Array<{ url: string; tier: number; segments: number }> = [];
-  const seen = new Set<string>();
-  const addCandidate = (rawUrl: string) => {
+  const candidatesByKey = new Map<string, DerivedParentCandidate>();
+  const addCandidate = (rawUrl: string, sharedCount: number) => {
     const clean = isSameSiteHttpsUrl(rawUrl, companyDomain);
     if (!clean || isAdvisoryLeafUrl(clean)) return;
     const tier = advisoryIndexTier(clean, companyDomain);
     if (tier === null) return;
     const dedupeKey = clean.replace(/\/$/, "");
-    if (seen.has(dedupeKey)) return;
-    seen.add(dedupeKey);
     let segCount = 0;
     try {
       segCount = new URL(clean).pathname.split("/").filter(Boolean).length;
     } catch {
       segCount = 0;
     }
-    candidates.push({ url: clean, tier, segments: segCount });
+    const prev = candidatesByKey.get(dedupeKey);
+    if (!prev) {
+      candidatesByKey.set(dedupeKey, { url: clean, tier, segments: segCount, sharedCount });
+      return;
+    }
+    const mergedCount = Math.max(prev.sharedCount, sharedCount);
+    const preferredUrl = clean.endsWith("/") && !prev.url.endsWith("/") ? clean : prev.url;
+    candidatesByKey.set(dedupeKey, {
+      ...prev,
+      url: preferredUrl,
+      sharedCount: mergedCount,
+    });
   };
 
   for (const [origin, entriesMap] of byOrigin) {
     const entries = [...entriesMap.values()];
+    const parentCounts = new Map<string, { url: string; count: number }>();
+    for (const entry of entries) {
+      if (entry.segments.length >= 2) {
+        const parentUrl = `${origin}/${entry.segments.slice(0, -1).join("/")}/`;
+        if (!isAdvisoryLeafUrl(parentUrl) && advisoryIndexTier(parentUrl, companyDomain) !== null) {
+          const parentKey = parentUrl.toLowerCase();
+          const current = parentCounts.get(parentKey);
+          parentCounts.set(parentKey, {
+            url: current?.url ?? parentUrl,
+            count: (current?.count ?? 0) + 1,
+          });
+        }
+      }
+    }
+
+    let addedCommonPrefix = false;
     if (entries.length >= 2) {
       const first = entries[0]!.segments;
       let commonLen = first.length;
@@ -156,53 +183,49 @@ export function deriveAdvisoryParentsFromSources(
       const prefix = first.slice(0, commonLen);
       const commonUrl = prefix.length ? `${origin}/${prefix.join("/")}/` : `${origin}/`;
       if (!isAdvisoryLeafUrl(commonUrl) && advisoryIndexTier(commonUrl, companyDomain) !== null) {
-        addCandidate(commonUrl);
-        continue;
+        addCandidate(commonUrl, entries.length);
+        addedCommonPrefix = true;
       }
-      for (const entry of entries) {
-        if (entry.segments.length >= 2) {
-          const parentUrl = `${origin}/${entry.segments.slice(0, -1).join("/")}/`;
-          if (
-            !isAdvisoryLeafUrl(parentUrl) &&
-            advisoryIndexTier(parentUrl, companyDomain) !== null
-          ) {
-            addCandidate(parentUrl);
-            continue;
-          }
-        }
-        addCandidate(entry.cleanUrl);
-      }
-      continue;
     }
 
-    const single = entries[0];
-    if (!single) continue;
-    if (single.segments.length >= 2) {
-      const parentUrl = `${origin}/${single.segments.slice(0, -1).join("/")}/`;
-      if (!isAdvisoryLeafUrl(parentUrl) && advisoryIndexTier(parentUrl, companyDomain) !== null) {
-        addCandidate(parentUrl);
-        continue;
-      }
+    for (const { url, count } of parentCounts.values()) {
+      addCandidate(url, count);
     }
-    addCandidate(single.cleanUrl);
+
+    if (!addedCommonPrefix && parentCounts.size === 0 && entries.length === 1) {
+      const single = entries[0]!;
+      addCandidate(single.cleanUrl, 1);
+    } else if (!addedCommonPrefix && parentCounts.size === 0) {
+      for (const entry of entries) addCandidate(entry.cleanUrl, 1);
+    }
   }
 
-  return candidates
-    .sort(
-      (a, b) =>
-        a.tier - b.tier ||
-        a.segments - b.segments ||
-        a.url.length - b.url.length ||
-        a.url.localeCompare(b.url),
-    )
-    .map((item) => item.url);
+  return [...candidatesByKey.values()].sort(
+    (a, b) =>
+      Number(b.sharedCount >= 2) - Number(a.sharedCount >= 2) ||
+      b.sharedCount - a.sharedCount ||
+      a.tier - b.tier ||
+      a.segments - b.segments ||
+      a.url.length - b.url.length ||
+      a.url.localeCompare(b.url),
+  );
 }
 
 /**
- * Chooses non-leaf candidate vendor advisory index pages, ranked by index specificity across:
- * 1) site-map discovered advisoryPageUrls
- * 2) common parent index paths derived from real research.vulnerabilities[].source URLs
- * 3) research.security_program.trust_page_url only when it is a dedicated advisory/bulletin index.
+ * Derives candidate vendor advisory index pages from real same-site vulnerability source URLs
+ * (e.g. common parent path `/security-advisories/`). Never invents unlinked paths or returns leaf pages.
+ */
+export function deriveAdvisoryParentsFromSources(
+  sourceUrls: readonly (string | null | undefined)[] | null | undefined,
+  companyDomain: string,
+): string[] {
+  return deriveAdvisoryParentCandidates(sourceUrls, companyDomain).map((item) => item.url);
+}
+
+/**
+ * Chooses non-leaf candidate vendor advisory index pages, prioritizing shared parent index paths
+ * derived from `research.vulnerabilities[].source` URLs, followed by site-map discovery URLs and
+ * dedicated advisory `trust_page_url`.
  */
 export function selectAdvisoryCandidates(
   discoveryUrls: readonly string[] | null | undefined,
@@ -211,26 +234,40 @@ export function selectAdvisoryCandidates(
   vulnerabilitySourceUrls?: readonly (string | null | undefined)[] | null,
 ): string[] {
   const seen = new Set<string>();
-  const out: Array<{ url: string; tier: number; order: number }> = [];
-  const addIfCandidate = (rawUrl: unknown, tier: number | null) => {
+  const out: Array<{ url: string; priorityGroup: number; tier: number; order: number }> = [];
+  const addIfCandidate = (rawUrl: unknown, tier: number | null, priorityGroup: number) => {
     if (tier === null) return;
     const clean = isSameSiteHttpsUrl(rawUrl, companyDomain);
     if (!clean || isAdvisoryLeafUrl(clean)) return;
     const dedupeKey = clean.replace(/\/$/, "");
     if (seen.has(dedupeKey)) return;
     seen.add(dedupeKey);
-    out.push({ url: clean, tier, order: out.length });
+    out.push({ url: clean, priorityGroup, tier, order: out.length });
   };
-  for (const url of discoveryUrls ?? []) {
-    addIfCandidate(url, advisoryIndexTier(url, companyDomain));
+
+  const derivedParents = deriveAdvisoryParentCandidates(vulnerabilitySourceUrls, companyDomain);
+  for (const parent of derivedParents) {
+    if (parent.sharedCount >= 2) {
+      addIfCandidate(parent.url, parent.tier, 0);
+    }
   }
-  for (const url of deriveAdvisoryParentsFromSources(vulnerabilitySourceUrls, companyDomain)) {
-    addIfCandidate(url, advisoryIndexTier(url, companyDomain));
+  for (const url of discoveryUrls ?? []) {
+    addIfCandidate(url, advisoryIndexTier(url, companyDomain), 1);
+  }
+  for (const parent of derivedParents) {
+    if (parent.sharedCount < 2) {
+      addIfCandidate(parent.url, parent.tier, 1);
+    }
   }
   if (trustPageUrl && isDedicatedAdvisoryIndexUrl(trustPageUrl, companyDomain)) {
-    addIfCandidate(trustPageUrl, advisoryIndexTier(trustPageUrl, companyDomain));
+    addIfCandidate(trustPageUrl, advisoryIndexTier(trustPageUrl, companyDomain), 1);
   }
-  return out.sort((a, b) => a.tier - b.tier || a.order - b.order).map((item) => item.url);
+  return out
+    .sort(
+      (a, b) =>
+        a.priorityGroup - b.priorityGroup || a.tier - b.tier || a.order - b.order,
+    )
+    .map((item) => item.url);
 }
 
 const PATCH_STATIC_EXT_RE =
@@ -264,10 +301,10 @@ export function selectPatchReleaseCandidates(
   const candidates: string[] = [];
   for (const v of vulns) {
     if (!v || typeof v.id !== "string" || typeof v.source !== "string") continue;
-    const id = v.id.trim().toUpperCase();
-    const match = /^CVE-(\d{4})-\d{4,}$/i.exec(id);
+    const match = /\b(CVE-(\d{4})-\d{4,})\b/i.exec(v.id);
     if (!match) continue;
-    const year = Number(match[1]);
+    const id = match[1]!.toUpperCase();
+    const year = Number(match[2]);
     if (!Number.isFinite(year) || year < minYear) continue;
     if (datedIds.has(id)) continue;
 

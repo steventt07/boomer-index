@@ -19,6 +19,12 @@ import {
   type Metric,
 } from "@/lib/scoring";
 import { cookedLevel } from "@/lib/levels";
+import {
+  isCveRegistryUrl,
+  isVendorAdvisoryHost,
+  resolveSignalLinkLabel,
+  signalSourceTag,
+} from "@/lib/signal-tags";
 
 const NOW = Date.UTC(2026, 11, 3);
 const src = "https://example.com/a";
@@ -579,8 +585,9 @@ describe("Boomer Index scoring", () => {
     expect(datedLines[0]).toEqual({
       text: "CVE-2023-7028 fixed 2024-01-11 (vendor advisory)",
       sourceUrl: "https://about.gitlab.com/releases/2024/01/11/critical-security-release/",
+      sourceLabel: "Vendor advisory",
       evidenceUrl: "https://www.cve.org/CVERecord?id=CVE-2023-7028",
-      evidenceLabel: "Vendor advisory",
+      evidenceLabel: "CVE record",
       moreSources: ["https://docs.gitlab.com/ee/security/CVE-2023-7028.html"],
     });
   });
@@ -1418,5 +1425,68 @@ describe("evidenceSummary", () => {
 
     expect(m.signals.some((s) => s.text.includes("AI Service Provider"))).toBe(false);
     expect(m.signals.some((s) => s.text.includes("Okta"))).toBe(true);
+  });
+
+  it("assigns Vendor advisory only to company/CNA domains and CVE record to cve.org/cveawg/nvd/mitre links", () => {
+    const oktaFixUrl =
+      "https://trust.okta.com/security-advisories/okta-verify-windows-auto-update-arbitrary-code-execution-cve-2024-0980/";
+    const cveOrgUrl = "https://www.cve.org/CVERecord?id=CVE-2024-0980";
+    const m = scoreVulnerabilities(
+      {},
+      NOW,
+      null,
+      [
+        {
+          id: "CVE-2024-0980",
+          published: "2024-03-20T00:00:00.000Z",
+          sourceUrl: cveOrgUrl,
+          kev: false,
+          fixDate: "2024-03-26T00:00:00.000Z",
+          daysToFix: 6,
+          fixSource: "vendor-advisory",
+          fixSourceUrl: oktaFixUrl,
+        },
+      ],
+      null,
+      null,
+      "okta.com",
+    );
+    expect(m.signals[0]).toMatchObject({
+      text: "CVE-2024-0980 fixed 2024-03-26 (vendor advisory)",
+      sourceUrl: oktaFixUrl,
+      sourceLabel: "Vendor advisory",
+      evidenceUrl: cveOrgUrl,
+      evidenceLabel: "CVE record",
+    });
+    expect(signalSourceTag(m.signals[0]!, "okta.com")).toEqual({
+      label: "Vendor advisory",
+      official: true,
+    });
+
+    expect(resolveSignalLinkLabel(oktaFixUrl, "Vendor advisory", "okta.com")).toBe("Vendor advisory");
+    expect(resolveSignalLinkLabel(cveOrgUrl, "Vendor advisory", "okta.com")).toBe("CVE record");
+    expect(
+      resolveSignalLinkLabel("https://cveawg.mitre.org/api/cve/CVE-2024-0980", "Vendor advisory", "okta.com"),
+    ).toBe("CVE record");
+    expect(
+      resolveSignalLinkLabel("https://nvd.nist.gov/vuln/detail/CVE-2024-0980", "Vendor advisory", "okta.com"),
+    ).toBe("CVE record");
+    expect(isCveRegistryUrl("https://www.cve.org/CVERecord?id=CVE-2024-0980")).toBe(true);
+    expect(isVendorAdvisoryHost(oktaFixUrl, "okta.com")).toBe(true);
+    expect(isVendorAdvisoryHost("https://security.emc.com/advisories/1", "dell.com")).toBe(true);
+    expect(isVendorAdvisoryHost("https://bleepingcomputer.com/news/okta", "okta.com")).toBe(false);
+    expect(resolveSignalLinkLabel("https://bleepingcomputer.com/news/okta", "Vendor advisory", "okta.com")).toBe(
+      "bleepingcomputer.com",
+    );
+    expect(
+      signalSourceTag(
+        {
+          text: "CVE-2024-0980 fixed 2024-03-26",
+          sourceUrl: cveOrgUrl,
+          evidenceLabel: "Vendor advisory",
+        },
+        "okta.com",
+      ),
+    ).toEqual({ label: "CVE.org", official: true });
   });
 });

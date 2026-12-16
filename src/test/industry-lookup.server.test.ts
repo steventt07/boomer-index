@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runLookup } from "@/lib/boomer.server";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { readCachedLookup } from "@/lib/leaderboard.server";
 
 const { upsert, maybeSingle, from } = vi.hoisted(() => {
@@ -78,7 +79,7 @@ describe("industry lookup persistence", () => {
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
     expect(response.result.score).toBe(27);
-    expect(response.result.methodVersion).toBe("v10.5-vendor-fix-dates");
+    expect(response.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
     expect(response.result).toHaveProperty("incidentWatch");

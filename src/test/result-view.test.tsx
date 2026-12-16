@@ -46,7 +46,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v10.5-vendor-fix-dates",
+  methodVersion: CURRENT_METHOD_VERSION,
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -228,7 +228,7 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v10.5")).toBeInTheDocument();
+    expect(screen.getByText(CURRENT_METHOD_SHORT)).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
     expect(screen.getByText("Moderate confidence")).toBeInTheDocument();
     expect(screen.getByText(/Verified via SEC · Disclose\.io/i)).toBeInTheDocument();
@@ -268,7 +268,9 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v10.5" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: `Refresh to ${CURRENT_METHOD_SHORT}` }),
+    ).not.toBeInTheDocument();
 
     // Share button opens scorecard modal with PNG/SVG/Markdown/README export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
@@ -284,7 +286,7 @@ describe("ResultView", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v10.5 queued badge and Refresh to v10.5 trigger when methodVersion is older or absent", () => {
+  it(`shows pre-${CURRENT_METHOD_SHORT} queued badge and Refresh to ${CURRENT_METHOD_SHORT} trigger when methodVersion is older or absent`, () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -296,8 +298,8 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v10.5 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.5" }));
+    expect(screen.getByText(`pre-${CURRENT_METHOD_SHORT} · queued for refresh`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: `Refresh to ${CURRENT_METHOD_SHORT}` }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
 
@@ -529,7 +531,7 @@ describe("ResultView", () => {
     const { rerender } = render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
     const historyEl = screen.getByTestId("score-history");
     expect(historyEl).toHaveAttribute("data-score", "26");
-    expect(historyEl).toHaveAttribute("data-method", "v10.5-vendor-fix-dates");
+    expect(historyEl).toHaveAttribute("data-method", CURRENT_METHOD_VERSION);
     expect(historyEl).toHaveAttribute("data-researched-at", "2026-12-08T12:00:00Z");
 
     rerender(
@@ -597,6 +599,69 @@ describe("ResultView", () => {
         ),
       ),
     ).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/v10\.[34]\b/i);
+    expect(document.body.textContent).not.toMatch(/v10\.[345]\b/i);
+  });
+
+  it("labels trust.okta.com links as Vendor advisory and cve.org links as CVE record", () => {
+    const oktaResult: BoomerResult = {
+      ...baseResult,
+      company: { name: "Okta", domain: "okta.com", logo: null },
+      metrics: [
+        {
+          key: "security",
+          name: "Security posture",
+          baseWeight: 40,
+          usedWeight: 72.7,
+          score: 12,
+          noData: false,
+          explanation: "Trust center verified.",
+          signals: [
+            { text: "Public trust / security page", sourceUrl: "https://trust.okta.com/" },
+          ],
+        },
+        {
+          key: "vulnerabilities",
+          name: "Vulnerabilities fixed",
+          baseWeight: 15,
+          usedWeight: 27.3,
+          score: 10,
+          noData: false,
+          explanation: "Fixes documented.",
+          signals: [
+            {
+              text: "CVE-2024-0980 fixed 2024-03-26 (vendor advisory)",
+              sourceUrl:
+                "https://trust.okta.com/security-advisories/okta-verify-windows-auto-update-arbitrary-code-execution-cve-2024-0980/",
+              sourceLabel: "Vendor advisory",
+              evidenceUrl: "https://www.cve.org/CVERecord?id=CVE-2024-0980",
+              evidenceLabel: "CVE record",
+            },
+            {
+              // Legacy stored v10.5 shape where cve.org mistakenly received evidenceLabel: "Vendor advisory"
+              text: "CVE-2023-0093 fixed 2023-05-10 (vendor advisory)",
+              sourceUrl: "https://trust.okta.com/security-advisories/okta-ad-agent-cve-2023-0093/",
+              evidenceUrl: "https://www.cve.org/CVERecord?id=CVE-2023-0093",
+              evidenceLabel: "Vendor advisory",
+            },
+          ],
+        },
+      ],
+    };
+
+    render(<ResultView r={oktaResult} onSelect={vi.fn()} loading={false} />);
+    const vulnCard = document.getElementById("metric-vulnerabilities");
+    expect(vulnCard).toBeTruthy();
+
+    const vendorLinks = within(vulnCard!).getAllByRole("link", { name: "Vendor advisory" });
+    expect(vendorLinks).toHaveLength(2);
+    expect(vendorLinks[0]).toHaveAttribute(
+      "href",
+      "https://trust.okta.com/security-advisories/okta-verify-windows-auto-update-arbitrary-code-execution-cve-2024-0980/",
+    );
+
+    const cveLinks = within(vulnCard!).getAllByRole("link", { name: "CVE record" });
+    expect(cveLinks).toHaveLength(2);
+    expect(cveLinks[0]).toHaveAttribute("href", "https://www.cve.org/CVERecord?id=CVE-2024-0980");
+    expect(cveLinks[1]).toHaveAttribute("href", "https://www.cve.org/CVERecord?id=CVE-2023-0093");
   });
 });

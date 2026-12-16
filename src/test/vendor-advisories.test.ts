@@ -422,8 +422,10 @@ describe("scoring integration with vendor-advisory fixes", () => {
     );
     expect(advisorySignal).toBeDefined();
     expect(advisorySignal?.sourceUrl).toBe(vendorPage);
-    expect(advisorySignal?.evidenceLabel).toBe("Vendor advisory");
-    expect(signalSourceTag(advisorySignal!)).toEqual({
+    expect(advisorySignal?.sourceLabel).toBe("Vendor advisory");
+    expect(advisorySignal?.evidenceUrl).toBe("https://www.cve.org/CVERecord?id=CVE-2026-1001");
+    expect(advisorySignal?.evidenceLabel).toBe("CVE record");
+    expect(signalSourceTag(advisorySignal!, "okta.com")).toEqual({
       label: "Vendor advisory",
       official: true,
     });
@@ -1123,5 +1125,215 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
     const pr = await fetchPatchReleaseAdvisories(gitlabPage, "gitlab.com", "test-key", NOW);
     expect(pr.fixes[0]?.daysToFix).toBe(6);
     expect(patchCalls).toBe(1);
+  });
+
+  it("scrapes the derived trailing-slash index first for 4 Okta leaf URLs, then at most 1 undated leaf (<= 2 scrapes total)", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    const oktaLeaves = [
+      {
+        id: "CVE-2024-0980",
+        url: "https://trust.okta.com/security-advisories/okta-verify-windows-auto-update-arbitrary-code-execution-cve-2024-0980/",
+      },
+      {
+        id: "CVE-2023-0093",
+        url: "https://trust.okta.com/security-advisories/okta-ad-agent-cve-2023-0093/",
+      },
+      {
+        id: "CVE-2024-2001",
+        url: "https://trust.okta.com/security-advisories/okta-verify-macos-escalation/",
+      },
+      {
+        id: "CVE-2025-3002",
+        url: "https://trust.okta.com/security-advisories/okta-fastpass-bypass/",
+      },
+    ];
+
+    expect(
+      selectAdvisoryCandidates(
+        ["https://trust.okta.com/security-advisories"],
+        "https://trust.okta.com/",
+        "okta.com",
+        oktaLeaves.map((l) => l.url),
+      )[0],
+    ).toBe("https://trust.okta.com/security-advisories/");
+
+    // Case A: index returns 1 dated fix (CVE-2024-0980), then at most 1 leaf for still-undated CVE-2023-0093
+    const scrapeUrlsA: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const target = String(url);
+        if (target.endsWith("/brand/retrieve")) {
+          return new Response(JSON.stringify({ brand: { domain: "okta.com", title: "Okta" } }), {
+            status: 200,
+          });
+        }
+        if (target.includes("/v1/web/urls")) {
+          return new Response(JSON.stringify({ urls: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/answers")) {
+          return new Response(
+            JSON.stringify({
+              json_content: {
+                security_program: { trust_page_url: "https://trust.okta.com/" },
+                vulnerabilities: oktaLeaves.map((l) => ({
+                  id: l.id,
+                  patched: null,
+                  days_to_fix: null,
+                  source: l.url,
+                })),
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.endsWith("/news/search")) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/scrape")) {
+          const body = JSON.parse(String(init?.body)) as { url: string };
+          scrapeUrlsA.push(body.url);
+          if (body.url === "https://trust.okta.com/security-advisories/") {
+            return new Response(
+              JSON.stringify({
+                json: {
+                  requested: true,
+                  success: true,
+                  data: {
+                    advisories: [
+                      {
+                        cve_ids: ["CVE-2024-0980"],
+                        title: "Okta Verify Windows",
+                        published_date: "2024-03-26",
+                        fixed_date: "2024-03-26",
+                        fixed_version: "5.1.1",
+                        url: oktaLeaves[0]!.url,
+                      },
+                    ],
+                  },
+                },
+              }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              json: {
+                requested: true,
+                success: true,
+                data: {
+                  release_date: "2023-03-10",
+                  published_date: null,
+                  title: "Okta AD Agent",
+                  cve_ids: ["CVE-2023-0093"],
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.startsWith("https://cveawg.mitre.org/api/cve/CVE-2024-0980")) {
+          return new Response(
+            JSON.stringify({ cveMetadata: { datePublished: "2024-03-20T00:00:00Z" } }),
+            { status: 200 },
+          );
+        }
+        if (target.startsWith("https://cveawg.mitre.org/api/cve/CVE-2023-0093")) {
+          return new Response(
+            JSON.stringify({ cveMetadata: { datePublished: "2023-03-01T00:00:00Z" } }),
+            { status: 200 },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const outA = await runLookup("okta.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(outA.ok).toBe(true);
+    expect(scrapeUrlsA).toEqual([
+      "https://trust.okta.com/security-advisories/",
+      oktaLeaves[1]!.url,
+    ]);
+    expect(scrapeUrlsA.length).toBeLessThanOrEqual(MAX_VENDOR_PAGE_SCRAPES);
+
+    // Case B: index returns 0 advisories -> falls back to 1 leaf, never exceeding 2 scrapes
+    clearVendorAdvisoryCaches();
+    mock.officialRecords = { nvd: null, sec: null, kev: null, cves: [] };
+    const scrapeUrlsB: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const target = String(url);
+        if (target.endsWith("/brand/retrieve")) {
+          return new Response(JSON.stringify({ brand: { domain: "okta.com", title: "Okta" } }), {
+            status: 200,
+          });
+        }
+        if (target.includes("/v1/web/urls")) {
+          return new Response(JSON.stringify({ urls: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/answers")) {
+          return new Response(
+            JSON.stringify({
+              json_content: {
+                security_program: { trust_page_url: "https://trust.okta.com/" },
+                vulnerabilities: oktaLeaves.map((l) => ({
+                  id: l.id,
+                  patched: null,
+                  days_to_fix: null,
+                  source: l.url,
+                })),
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.endsWith("/news/search")) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/scrape")) {
+          const body = JSON.parse(String(init?.body)) as { url: string };
+          scrapeUrlsB.push(body.url);
+          if (body.url === "https://trust.okta.com/security-advisories/") {
+            return new Response(
+              JSON.stringify({
+                json: { requested: true, success: true, data: { advisories: [] } },
+              }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              json: {
+                requested: true,
+                success: true,
+                data: {
+                  release_date: "2024-03-26",
+                  published_date: null,
+                  title: "Okta Verify Windows",
+                  cve_ids: ["CVE-2024-0980"],
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.startsWith("https://cveawg.mitre.org/api/cve/CVE-2024-0980")) {
+          return new Response(
+            JSON.stringify({ cveMetadata: { datePublished: "2024-03-20T00:00:00Z" } }),
+            { status: 200 },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const outB = await runLookup("okta.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(outB.ok).toBe(true);
+    expect(scrapeUrlsB).toEqual([
+      "https://trust.okta.com/security-advisories/",
+      oktaLeaves[0]!.url,
+    ]);
+    expect(scrapeUrlsB.length).toBeLessThanOrEqual(MAX_VENDOR_PAGE_SCRAPES);
   });
 });

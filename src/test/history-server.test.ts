@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import type { BoomerResult } from "@/lib/scoring";
 
 type Row = Record<string, unknown>;
@@ -228,7 +229,7 @@ describe("recordScoreHistory", () => {
         score: 50,
         snapshot_date: "2026-12-06",
         source: "scored",
-        method_version: "v10.5-vendor-fix-dates",
+        method_version: CURRENT_METHOD_VERSION,
         restated: false,
         weights: { security: 100 },
       });
@@ -283,12 +284,12 @@ describe("daily history snapshot", () => {
           domain: "c.test",
           score: 40,
           source: "snapshot",
-          method_version: "v10.5-vendor-fix-dates",
+          method_version: CURRENT_METHOD_VERSION,
           restated: true,
         }),
         expect.objectContaining({
           domain: "d.test",
-          method_version: "v10.5-vendor-fix-dates",
+          method_version: CURRENT_METHOD_VERSION,
           restated: false,
         }),
       ]),
@@ -297,7 +298,7 @@ describe("daily history snapshot", () => {
       options: { onConflict: "key", ignoreDuplicates: true },
     });
     expect(
-      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.5-vendor-fix-dates"),
+      mock.tables["methodology_annotations"]?.some((row) => row["key"] === CURRENT_METHOD_VERSION),
     ).toBe(true);
     expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({
       onConflict: "domain,snapshot_date",
@@ -377,7 +378,7 @@ describe("daily history snapshot", () => {
   });
   it("persists the current methodology annotation idempotently without overwriting existing rows", async () => {
     const customExisting = {
-      key: "v10.5-vendor-fix-dates",
+      key: CURRENT_METHOD_VERSION,
       effective_at: "2026-12-16T21:00:00Z",
       title: "Custom persisted title",
       description: "Keep me",

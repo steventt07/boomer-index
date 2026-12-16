@@ -25,6 +25,7 @@ import {
   type GithubRepoJson,
 } from "./official-records";
 import { isDatedFixRecord, type CveOfficialRecord, type GithubReleaseRecords, type OfficialRecords } from "./scoring";
+import type { GithubFetchOutcome } from "./evidence-snapshots";
 import { loadCisaCatalog } from "./cisa.server";
 import { fetchCsaf } from "./csaf.server";
 import { fetchEpssScores, fetchOsvFixReferences } from "./vuln-enrichment.server";
@@ -243,42 +244,128 @@ export async function fetchOfficialRecords(
   };
 }
 
-async function getGithubJson(url: string, headers: Record<string, string>, signal: AbortSignal): Promise<{ status: number; json: unknown | null }> {
-  const response = await fetch(url, { headers, signal, redirect: "manual" });
-  if (response.headers.get("x-ratelimit-remaining") === "0") {
-    await response.body?.cancel();
-    return { status: 429, json: null };
+export type { GithubFetchOutcome };
+
+const GITHUB_REQUEST_TIMEOUT_MS = 8_000;
+const GITHUB_RETRY_DELAY_MS = 400;
+
+export function clearGithubCachesForTest(): void {
+  githubOrgCache.clear();
+  githubReleaseCache.clear();
+}
+
+type GithubJsonOutcome =
+  | { kind: "ok"; status: number; json: unknown; rateLimitRemaining: string | null }
+  | { kind: "rate_limit"; status: number; rateLimitRemaining: string | null }
+  | { kind: "non_200"; status: number; rateLimitRemaining: string | null }
+  | { kind: "timeout"; rateLimitRemaining: string | null }
+  | { kind: "exception"; errorName: string; rateLimitRemaining: string | null };
+
+function errorNameOf(err: unknown): string {
+  if (typeof err === "object" && err !== null && "name" in err) {
+    const name = (err as { name?: unknown }).name;
+    if (typeof name === "string" && name) return name;
   }
-  if (!response.ok) {
-    await response.body?.cancel();
-    return { status: response.status, json: null };
+  return "Error";
+}
+
+function isAbortOrTimeoutError(err: unknown): boolean {
+  const name = errorNameOf(err);
+  return name === "AbortError" || name === "TimeoutError";
+}
+
+function sleep(ms: number): Promise<void> {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+function warnGithubNull(
+  domain: string,
+  path: string,
+  details: { status?: number; rateLimitRemaining?: string | null; errorName?: string } = {},
+): void {
+  const parts = [`[github] ${domain} returned null (${path})`];
+  if (typeof details.status === "number" && details.status > 0) parts.push(`status=${details.status}`);
+  if (details.rateLimitRemaining !== null && details.rateLimitRemaining !== undefined && details.rateLimitRemaining !== "") {
+    parts.push(`x-ratelimit-remaining=${details.rateLimitRemaining}`);
   }
+  if (details.errorName) parts.push(`error=${details.errorName}`);
+  console.warn(parts.join(" "));
+}
+
+async function fetchGithubJsonOnce(
+  url: string,
+  headers: Record<string, string>,
+): Promise<GithubJsonOutcome> {
+  const signal = AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS);
   try {
-    return { status: response.status, json: await response.json() };
-  } catch {
-    return { status: response.status, json: null };
+    const response = await fetch(url, { headers, signal, redirect: "manual" });
+    const remaining = response.headers.get("x-ratelimit-remaining");
+    if (remaining === "0" || response.status === 403 || response.status === 429) {
+      await response.body?.cancel();
+      return {
+        kind: "rate_limit",
+        status: remaining === "0" && response.ok ? 429 : response.status,
+        rateLimitRemaining: remaining,
+      };
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { kind: "non_200", status: response.status, rateLimitRemaining: remaining };
+    }
+    try {
+      return { kind: "ok", status: response.status, json: await response.json(), rateLimitRemaining: remaining };
+    } catch (err) {
+      if (isAbortOrTimeoutError(err)) return { kind: "timeout", rateLimitRemaining: remaining };
+      return { kind: "non_200", status: response.status, rateLimitRemaining: remaining };
+    }
+  } catch (err) {
+    if (isAbortOrTimeoutError(err)) return { kind: "timeout", rateLimitRemaining: null };
+    return {
+      kind: "exception",
+      errorName: errorNameOf(err),
+      rateLimitRemaining: null,
+    };
   }
 }
 
+async function fetchGithubJsonWithRetry(
+  url: string,
+  headers: Record<string, string>,
+  retryDelayMs = GITHUB_RETRY_DELAY_MS,
+): Promise<GithubJsonOutcome> {
+  const first = await fetchGithubJsonOnce(url, headers);
+  const shouldRetry =
+    first.kind === "timeout" ||
+    (first.kind === "non_200" && first.status >= 500 && first.status < 600);
+  if (!shouldRetry) return first;
+  await sleep(retryDelayMs);
+  return fetchGithubJsonOnce(url, headers);
+}
+
 async function getGithubAtom(org: string, repo: string, signal: AbortSignal): Promise<string | null> {
-  const response = await fetch(`https://github.com/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases.atom`, {
-    headers: { Accept: "application/atom+xml", "User-Agent": SEC_UA },
-    signal,
-    redirect: "manual",
-  });
-  if (response.status !== 200) {
-    await response.body?.cancel();
-    return null;
-  }
   try {
+    const response = await fetch(`https://github.com/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases.atom`, {
+      headers: { Accept: "application/atom+xml", "User-Agent": SEC_UA },
+      signal,
+      redirect: "manual",
+    });
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return null;
+    }
     return await response.text();
   } catch {
     return null;
   }
 }
 
-// Public GitHub metadata only. One 8-second budget covers org, repo, and Atom requests.
-export async function fetchGithubReleases(domain: string, name: string, now: number): Promise<GithubReleaseRecords | null> {
+// Public GitHub metadata only. Org lookup, repo list, and Atom feeds each use isolated 8-second AbortSignals.
+export async function fetchGithubReleases(
+  domain: string,
+  name: string,
+  now: number,
+  options?: { onOutcome?: (outcome: GithubFetchOutcome) => void; retryDelayMs?: number },
+): Promise<GithubReleaseRecords | null> {
   const token = process.env["GITHUB_TOKEN"];
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -287,23 +374,72 @@ export async function fetchGithubReleases(domain: string, name: string, now: num
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
   const domainKey = domain.trim().toLowerCase().replace(/\.$/, "");
+  const retryDelayMs = options?.retryDelayMs ?? GITHUB_RETRY_DELAY_MS;
   const cachedAcceptance = githubOrgCache.get(domainKey);
   const knownOrg = cachedAcceptance?.org ?? null;
   const knownRecords = knownOrg ? githubReleaseCache.get(knownOrg.toLowerCase()) : undefined;
-  if (knownRecords && cacheFresh(knownRecords.cachedAt, now)) return knownRecords.records;
-  if (cachedAcceptance && cacheFresh(cachedAcceptance.cachedAt, now) && !cachedAcceptance.org) return null;
+  if (knownRecords && cacheFresh(knownRecords.cachedAt, now)) {
+    options?.onOutcome?.("cache_hit");
+    return knownRecords.records;
+  }
+  if (cachedAcceptance && cacheFresh(cachedAcceptance.cachedAt, now) && !cachedAcceptance.org) {
+    options?.onOutcome?.("no_org_accepted");
+    warnGithubNull(domainKey, "no org accepted (cached)");
+    return null;
+  }
 
-  const signal = AbortSignal.timeout(8_000);
+  let warned = false;
+  const failNull = (
+    outcome: Exclude<GithubFetchOutcome, "ok" | "cache_hit" | "stale_cache">,
+    path: string,
+    details?: { status?: number; rateLimitRemaining?: string | null; errorName?: string },
+  ): null => {
+    options?.onOutcome?.(outcome);
+    if (!warned) {
+      warned = true;
+      warnGithubNull(domainKey, path, details);
+    }
+    return null;
+  };
+
   try {
     let org = cachedAcceptance && cacheFresh(cachedAcceptance.cachedAt, now) ? cachedAcceptance.org : null;
+    let lastRateLimitRemaining: string | null = null;
     if (!org) {
       for (const slug of githubOrgCandidates(domain, name)) {
-        const response = await getGithubJson(`https://api.github.com/orgs/${encodeURIComponent(slug)}`, headers, signal);
-        if (response.status === 404) continue;
-        if (response.status === 403 || response.status === 429) return knownRecords?.records ?? null;
-        if (response.status !== 200 || !response.json) return null;
-        const candidate = response.json as GithubOrgJson;
-        if (candidate.login && acceptsGithubOrg(candidate, domain)) {
+        const response = await fetchGithubJsonWithRetry(
+          `https://api.github.com/orgs/${encodeURIComponent(slug)}`,
+          headers,
+          retryDelayMs,
+        );
+        if (response.rateLimitRemaining !== null) {
+          lastRateLimitRemaining = response.rateLimitRemaining;
+        }
+        if (response.kind === "rate_limit") {
+          if (knownRecords?.records) {
+            options?.onOutcome?.("stale_cache");
+            return knownRecords.records;
+          }
+          return failNull("rate_limited", "403/429 rate limit", {
+            status: response.status,
+            rateLimitRemaining: response.rateLimitRemaining,
+          });
+        }
+        if (response.kind === "timeout") {
+          return failNull("timeout", "abort timeout");
+        }
+        if (response.kind === "exception") {
+          return failNull("exception", "exception", { errorName: response.errorName });
+        }
+        if (response.kind === "non_200") {
+          if (response.status === 404) continue;
+          return failNull("non_200", "non-200", {
+            status: response.status,
+            rateLimitRemaining: response.rateLimitRemaining,
+          });
+        }
+        const candidate = response.json as GithubOrgJson | null;
+        if (candidate?.login && acceptsGithubOrg(candidate, domain)) {
           org = candidate.login;
           setBoundedCache(githubOrgCache, domainKey, { org, cachedAt: now }, now);
           break;
@@ -311,15 +447,45 @@ export async function fetchGithubReleases(domain: string, name: string, now: num
       }
       if (!org) {
         setBoundedCache(githubOrgCache, domainKey, { org: null, cachedAt: now }, now);
-        return null;
+        return failNull("no_org_accepted", "no org accepted", {
+          rateLimitRemaining: lastRateLimitRemaining,
+        });
       }
     }
 
     const cachedRecords = githubReleaseCache.get(org.toLowerCase());
-    if (cachedRecords && cacheFresh(cachedRecords.cachedAt, now)) return cachedRecords.records;
-    const repoResponse = await getGithubJson(`https://api.github.com/orgs/${encodeURIComponent(org)}/repos?type=public&sort=pushed&per_page=30`, headers, signal);
-    if (repoResponse.status === 403 || repoResponse.status === 429) return cachedRecords?.records ?? knownRecords?.records ?? null;
-    if (repoResponse.status !== 200 || !Array.isArray(repoResponse.json)) return null;
+    if (cachedRecords && cacheFresh(cachedRecords.cachedAt, now)) {
+      options?.onOutcome?.("cache_hit");
+      return cachedRecords.records;
+    }
+    const repoResponse = await fetchGithubJsonWithRetry(
+      `https://api.github.com/orgs/${encodeURIComponent(org)}/repos?type=public&sort=pushed&per_page=30`,
+      headers,
+      retryDelayMs,
+    );
+    if (repoResponse.kind === "rate_limit") {
+      const stale = cachedRecords?.records ?? knownRecords?.records ?? null;
+      if (stale) {
+        options?.onOutcome?.("stale_cache");
+        return stale;
+      }
+      return failNull("rate_limited", "403/429 rate limit", {
+        status: repoResponse.status,
+        rateLimitRemaining: repoResponse.rateLimitRemaining,
+      });
+    }
+    if (repoResponse.kind === "timeout") {
+      return failNull("timeout", "abort timeout");
+    }
+    if (repoResponse.kind === "exception") {
+      return failNull("exception", "exception", { errorName: repoResponse.errorName });
+    }
+    if (repoResponse.kind === "non_200" || !Array.isArray(repoResponse.json)) {
+      return failNull("non_200", "non-200", {
+        status: repoResponse.status,
+        rateLimitRemaining: repoResponse.rateLimitRemaining,
+      });
+    }
     const repoList = repoResponse.json as GithubRepoJson[];
     const repoNames = selectGithubRepos(repoList, now);
     const agentic = extractGithubAgenticSignals(org, repoList);
@@ -330,9 +496,10 @@ export async function fetchGithubReleases(domain: string, name: string, now: num
     };
 
     // Atom is a web endpoint, not part of GitHub's REST allowance. Read five repos, three at a time.
+    const atomSignal = AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS);
     for (let start = 0; start < repoNames.length; start += 3) {
       const chunk = repoNames.slice(start, start + 3);
-      const feeds = await Promise.all(chunk.map((repo) => getGithubAtom(org, repo, signal)));
+      const feeds = await Promise.all(chunk.map((repo) => getGithubAtom(org, repo, atomSignal)));
       for (let i = 0; i < chunk.length; i += 1) {
         const xml = feeds[i];
         if (!xml) continue; // Missing, redirected, malformed, and failed feeds contribute no data.
@@ -352,8 +519,14 @@ export async function fetchGithubReleases(domain: string, name: string, now: num
     }
     result.dates.sort((a, b) => a.localeCompare(b));
     setBoundedCache(githubReleaseCache, org.toLowerCase(), { records: result, cachedAt: now }, now);
+    options?.onOutcome?.("ok");
     return result;
-  } catch {
-    return null;
+  } catch (err) {
+    if (isAbortOrTimeoutError(err)) {
+      return failNull("timeout", "abort timeout");
+    }
+    return failNull("exception", "exception", {
+      errorName: errorNameOf(err),
+    });
   }
 }

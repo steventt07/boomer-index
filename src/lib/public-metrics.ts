@@ -33,7 +33,7 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
 
   for (const m of r.metrics) {
     for (const s of m.signals) {
-      if (signalSourceTag(s)?.official) {
+      if (signalSourceTag(s, r.company?.domain)?.official) {
         officialSignalCount += 1;
       }
     }

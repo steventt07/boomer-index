@@ -29,6 +29,12 @@ import {
 } from "./logos";
 import { canReuseMethod, CURRENT_METHOD_VERSION, BASELINE_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
+import {
+  extractPriorOutages,
+  mergeOutageEvidence,
+  resolveGithubEvidence,
+  type GithubFetchOutcome,
+} from "./evidence-snapshots";
 import { invalidateServerCaches } from "./server-cache";
 import { extractHibpBreachDate, formatHibpHeadline } from "./daily-hacks";
 import { findHibpBreachesForDomain } from "./daily-hacks.server";
@@ -42,11 +48,13 @@ import {
   isDatedFixRecord,
   isUrl,
   measuredCadence,
+  splitIncidents,
   type AgenticOfficialRecords,
   type BoomerResult,
   type BrandSnapshot,
   type ChangelogPage,
   type CveOfficialRecord,
+  type EvidenceSnapshots,
   type NewsArticle,
   type Research,
 } from "./scoring";
@@ -586,12 +594,29 @@ export async function runLookup(
           }
         }
       }
+      if (cachedDomain !== domain) {
+        priorLookupResult = null;
+      }
+      if (!priorLookupResult) {
+        const { data: existingByDomain } = await supabaseAdmin
+          .from("lookups")
+          .select("result")
+          .eq("domain", domain)
+          .maybeSingle();
+        priorLookupResult =
+          (existingByDomain?.result as unknown as Partial<BoomerResult> | null) ?? null;
+      }
     }
 
     // 2 + 3 + public official registries + daily hack feeds in parallel
     const now = Date.now();
+    let githubOutcome: GithubFetchOutcome | null = null;
     const officialPromise = fetchOfficialRecords(domain, now, { ticker });
-    const githubPromise = fetchGithubReleases(domain, title, now);
+    const githubPromise = fetchGithubReleases(domain, title, now, {
+      onOutcome: (outcome) => {
+        githubOutcome = outcome;
+      },
+    });
     const agenticPromise = fetchAgenticOfficialRecords(domain, now).catch(() => null);
     const securityOfficialPromise = fetchSecurityOfficialRecords(domain, now).catch(() => null);
     const hibpPromise = findHibpBreachesForDomain(domain, now).catch(() => []);
@@ -668,7 +693,7 @@ export async function runLookup(
     const [
       official,
       changelog,
-      github,
+      rawGithub,
       statusPage,
       agenticOfficial,
       securityOfficial,
@@ -691,6 +716,17 @@ export async function runLookup(
       hygienePromise,
     ]);
 
+    const resolvedGithub = resolveGithubEvidence({
+      liveGithub: rawGithub,
+      outcome: githubOutcome,
+      priorResult: priorLookupResult,
+      domain,
+      companyName: title,
+      now,
+    });
+    const github = resolvedGithub.records;
+    const githubSnapshot = resolvedGithub.snapshot;
+
     let finalChangelog = changelog;
     if (
       !hasMeasuredChangelog(finalChangelog, now) &&
@@ -711,7 +747,7 @@ export async function runLookup(
     const feedHacks = feedRead ?? [];
     const existingDated = countDatedFixRecords(official.cves, now);
     const ghAdvisories =
-      github?.org && existingDated < 3
+      github?.org && !github.asOfDate && existingDated < 3
         ? await fetchGithubRepoAdvisories(
             github.org,
             (github.activeRepos ?? github.repos.map((repo) => repo.name)).slice(0, 2),
@@ -873,6 +909,7 @@ export async function runLookup(
         ? (discovery?.mcpUrl ?? null)
         : null;
 
+    const githubAgenticLabel = github?.asOfDate ? `GitHub, as of ${github.asOfDate}` : "GitHub org";
     const mergedAgentic: AgenticOfficialRecords | null =
       agenticOfficial ||
       github?.agentic ||
@@ -882,10 +919,10 @@ export async function runLookup(
         ? {
             ...(agenticOfficial ?? {}),
             ...(github?.agentic?.openApiUrl && !agenticOfficial?.openApiUrl
-              ? { openApiUrl: github.agentic.openApiUrl, openApiSourceLabel: "GitHub org" }
+              ? { openApiUrl: github.agentic.openApiUrl, openApiSourceLabel: githubAgenticLabel }
               : {}),
             ...(github?.agentic?.mcpServerUrl && !agenticOfficial?.mcpServerUrl
-              ? { mcpServerUrl: github.agentic.mcpServerUrl, mcpSourceLabel: "GitHub org" }
+              ? { mcpServerUrl: github.agentic.mcpServerUrl, mcpSourceLabel: githubAgenticLabel }
               : {}),
             ...(discoveryPublicApiUrl
               ? {
@@ -998,7 +1035,37 @@ export async function runLookup(
       mergedArticles.push({ title: h.headline, url: h.source_url, published_at: h.published_on });
     }
 
-    const scored = buildScore(mergedResearch, mergedArticles, now, official, title, domain);
+    const splitForOutages = splitIncidents(mergedResearch, mergedArticles);
+    const priorOutages = extractPriorOutages(priorLookupResult, now, domain);
+    const mergedOutages = mergeOutageEvidence({
+      statusOutages: statusPage?.outages,
+      researchOutages: splitForOutages.research.reliability?.notable_outages,
+      priorOutages,
+      now,
+    });
+    const researchForScoring: Research = mergedOutages.length
+      ? {
+          ...splitForOutages.research,
+          reliability: {
+            ...(splitForOutages.research.reliability ?? {}),
+            notable_outages: mergedOutages,
+          },
+        }
+      : splitForOutages.research;
+    const articlesForScoring = splitForOutages.news;
+    const evidenceSnapshots: EvidenceSnapshots = {
+      ...(githubSnapshot ? { github: githubSnapshot } : {}),
+      outages: mergedOutages,
+    };
+
+    const scored = buildScore(
+      researchForScoring,
+      articlesForScoring,
+      now,
+      official,
+      title,
+      domain,
+    );
     const baseline: BoomerResult = {
       company: { name: title, domain, logo, brandSnapshot },
       industry,
@@ -1006,6 +1073,7 @@ export async function runLookup(
       researchedAt: new Date(now).toISOString(),
       cached: false,
       methodVersion: BASELINE_METHOD_VERSION,
+      evidenceSnapshots,
       ...(discoveryRes?.summary ? { discovery: discoveryRes.summary } : {}),
       ...(vendorAdvisorySummary ? { vendorAdvisories: vendorAdvisorySummary } : {}),
     };
@@ -1053,8 +1121,8 @@ export async function runLookup(
         domain,
         now,
         official,
-        research: mergedResearch,
-        news: mergedArticles,
+        research: researchForScoring,
+        news: articlesForScoring,
         verified: hibpBreaches,
         reports: feedHacks,
       },

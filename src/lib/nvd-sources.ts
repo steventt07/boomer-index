@@ -1,0 +1,28 @@
+// Domain → the vendor's own CVE-issuing identities in NVD. Only CVEs the company itself
+// published about its own products count; ambiguous vendors are left out on purpose.
+export const NVD_SOURCES: Record<string, string[]> = {
+  "abc.xyz": ["chrome-cve-admin@google.com", "cve-coordination@google.com"],
+  "google.com": ["chrome-cve-admin@google.com", "cve-coordination@google.com"],
+  "adobe.com": ["psirt@adobe.com"],
+  "amd.com": ["psirt@amd.com"],
+  "apple.com": ["product-security@apple.com"],
+  "atlassian.com": ["security@atlassian.com"],
+  "cisco.com": ["psirt@cisco.com"],
+  "delltechnologies.com": ["security_alert@emc.com"],
+  "dell.com": ["security_alert@emc.com"],
+  "f5.com": ["f5sirt@f5.com"],
+  "fortinet.com": ["psirt@fortinet.com"],
+  "gitlab.com": ["cve@gitlab.com"],
+  "hp.com": ["hp-security-alert@hp.com"],
+  "hpe.com": ["security-alert@hpe.com"],
+  "ibm.com": ["psirt@us.ibm.com"],
+  "intel.com": ["secure@intel.com"],
+  "juniper.net": ["sirt@juniper.net"],
+  "microsoft.com": ["secure@microsoft.com"],
+  "nvidia.com": ["psirt@nvidia.com"],
+  "oracle.com": ["secalert_us@oracle.com"],
+  "paloaltonetworks.com": ["psirt@paloaltonetworks.com"],
+  "qualcomm.com": ["product-security@qualcomm.com"],
+  "sap.com": ["cna@sap.com"],
+  "vmware.com": ["security@vmware.com"],
+};

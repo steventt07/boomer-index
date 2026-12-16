@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runLookup } from "@/lib/boomer.server";
 import type { HibpBreachRecord } from "@/lib/daily-hacks";
 import { findHibpBreachesForDomain } from "@/lib/daily-hacks.server";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import type { BoomerResult } from "@/lib/scoring";
 
 const state = vi.hoisted(() => ({
@@ -70,10 +71,10 @@ afterEach(() => {
 });
 
 describe("runLookup with refreshStale", () => {
-  it("keeps cached result without spending credits or quota when methodVersion is already v10.5-vendor-fix-dates", async () => {
+  it(`keeps cached result without spending credits or quota when methodVersion is already ${CURRENT_METHOD_VERSION}`, async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(() => {
-      throw new Error("Should not fetch for current v10.5-vendor-fix-dates cache");
+      throw new Error(`Should not fetch for current ${CURRENT_METHOD_VERSION} cache`);
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -82,7 +83,7 @@ describe("runLookup with refreshStale", () => {
       industry: "Tech/Cloud",
       score: 22,
       incomplete: false,
-      methodVersion: "v10.5-vendor-fix-dates",
+      methodVersion: CURRENT_METHOD_VERSION,
       researchedAt: "2026-12-08T00:00:00Z",
       metrics: [],
       missingMetrics: [],
@@ -98,7 +99,7 @@ describe("runLookup with refreshStale", () => {
     expect(state.logInsertCount).toBe(0);
   });
 
-  it("bypasses stale cache, enforces lookup_log rate limits, and saves v10.5-vendor-fix-dates when cached method is older", async () => {
+  it(`bypasses stale cache, enforces lookup_log rate limits, and saves ${CURRENT_METHOD_VERSION} when cached method is older`, async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(
       async (url: string | URL | Request) =>
@@ -135,7 +136,7 @@ describe("runLookup with refreshStale", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("Expected fresh lookup");
     expect(res.result.cached).toBe(false);
-    expect(res.result.methodVersion).toBe("v10.5-vendor-fix-dates");
+    expect(res.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(state.logInsertCount).toBe(1);
     expect(fetchMock).toHaveBeenCalled();
     expect(state.lookupUpserts).toHaveLength(1);

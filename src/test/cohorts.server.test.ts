@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AI_LABS, YC_COMPANIES } from "@/lib/cohorts";
 import { queueCohorts, readAllCohorts } from "@/lib/cohorts.server";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 
 const mock = vi.hoisted(() => ({
   lookups: [] as Array<Record<string, unknown>>,
@@ -60,7 +61,7 @@ beforeEach(() => {
       score: 40,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v10.5-vendor-fix-dates",
+      method_version: CURRENT_METHOD_VERSION,
     },
     {
       domain: "anthropic.com",
@@ -69,7 +70,7 @@ beforeEach(() => {
       score: 20,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v10.5-vendor-fix-dates",
+      method_version: CURRENT_METHOD_VERSION,
     },
     {
       domain: "stripe.com",
@@ -78,7 +79,7 @@ beforeEach(() => {
       score: 14,
       incomplete: false,
       scored_at: "2026-12-06T00:00:00Z",
-      method_version: "v10.5-vendor-fix-dates",
+      method_version: CURRENT_METHOD_VERSION,
     },
   ];
   mock.queue = [
@@ -170,7 +171,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         scored_at: "2026-12-02T00:00:00Z",
         method_version: "v3-csaf",
       },
-      // Already v10.5-vendor-fix-dates complete & incomplete -> skipped
+      // Already CURRENT_METHOD_VERSION complete & incomplete -> skipped
       {
         domain: "anthropic.com",
         name: "Anthropic",
@@ -178,7 +179,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: 20,
         incomplete: false,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v10.5-vendor-fix-dates",
+        method_version: CURRENT_METHOD_VERSION,
       },
       {
         domain: "coinbase.com",
@@ -187,7 +188,7 @@ describe("cohorts.server batching and queue interleaving", () => {
         score: null,
         incomplete: true,
         scored_at: "2026-12-08T00:00:00Z",
-        method_version: "v10.5-vendor-fix-dates",
+        method_version: CURRENT_METHOD_VERSION,
       },
       // Pre-v4 but queued/running/failed -> skipped
       {
