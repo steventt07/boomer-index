@@ -5,6 +5,7 @@ import { drainScoreQueue } from "@/lib/feeds.server";
 import { fillMissingLogos } from "@/lib/logos.server";
 import { backfillIndustries, emptyIndustryCounts } from "@/lib/industry-backfill.server";
 import { repairHistoryRestatementsOnce, runDailyHistorySnapshot } from "@/lib/history.server";
+import { syncPageMonitors } from "@/lib/monitors.server";
 import { drainSubprocessors, queueMajorVendors } from "@/lib/subprocessors.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -53,6 +54,13 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
               }
               if (hasMaintenanceTime(15_000)) {
                 logos = await fillMissingLogos(20).catch(() => 0);
+              }
+              if (hasMaintenanceTime(15_000)) {
+                try {
+                  await syncPageMonitors();
+                } catch {
+                  console.error("Page monitor sync failed; auto-scoring is unaffected.");
+                }
               }
               if (hasMaintenanceTime(5_000)) {
                 try {

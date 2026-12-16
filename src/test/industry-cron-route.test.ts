@@ -18,6 +18,7 @@ const jobs = vi.hoisted(() => ({
     reason: "already_completed",
   })),
   logos: vi.fn(async (_limit: number) => 0),
+  syncMonitors: vi.fn(async () => ({ ok: true, reason: "synced" })),
   snapshot: vi.fn(async () => ({ inserted: 0, skipped: 0, ran: false })),
   repairRestated: vi.fn(async () => ({ updated: 0, ran: false })),
 }));
@@ -26,6 +27,7 @@ vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: j
 vi.mock("@/lib/backfill.server", () => ({ ensureBackfillRequeueOnce: jobs.ensureBackfill }));
 vi.mock("@/lib/feeds.server", () => ({ drainScoreQueue: jobs.drain }));
 vi.mock("@/lib/logos.server", () => ({ fillMissingLogos: jobs.logos }));
+vi.mock("@/lib/monitors.server", () => ({ syncPageMonitors: jobs.syncMonitors }));
 vi.mock("@/lib/history.server", () => ({
   runDailyHistorySnapshot: jobs.snapshot,
   repairHistoryRestatementsOnce: jobs.repairRestated,
@@ -62,6 +64,7 @@ describe("industry backfill scheduled callback", () => {
     });
     expect(jobs.drain).toHaveBeenCalledWith({ afterDrain: expect.any(Function) });
     expect(jobs.backfill).toHaveBeenCalledWith(25);
+    expect(jobs.syncMonitors).toHaveBeenCalledOnce();
     expect(jobs.snapshot).toHaveBeenCalledOnce();
     expect(jobs.snapshot.mock.invocationCallOrder[0]).toBeGreaterThan(
       jobs.logos.mock.invocationCallOrder[0] ?? 0,
@@ -109,6 +112,7 @@ describe("industry backfill scheduled callback", () => {
       failed: 1,
     });
     expect(jobs.backfill).toHaveBeenCalledWith(25);
+    expect(jobs.syncMonitors).toHaveBeenCalledOnce();
     expect(jobs.snapshot).toHaveBeenCalledOnce();
   });
   it("skips secondary maintenance when drainScoreQueue does not invoke afterDrain (busy lease or low budget)", async () => {
@@ -130,6 +134,7 @@ describe("industry backfill scheduled callback", () => {
     });
     expect(jobs.backfill).not.toHaveBeenCalled();
     expect(jobs.logos).not.toHaveBeenCalled();
+    expect(jobs.syncMonitors).not.toHaveBeenCalled();
     expect(jobs.snapshot).not.toHaveBeenCalled();
   });
   it("rejects untrusted callers before any paid work", async () => {
@@ -142,6 +147,7 @@ describe("industry backfill scheduled callback", () => {
     expect(response.status).toBe(401);
     expect(jobs.drain).not.toHaveBeenCalled();
     expect(jobs.backfill).not.toHaveBeenCalled();
+    expect(jobs.syncMonitors).not.toHaveBeenCalled();
     expect(jobs.snapshot).not.toHaveBeenCalled();
   });
   it("keeps auto-scoring successful when history snapshot fails and never logs the raw error", async () => {
@@ -156,6 +162,19 @@ describe("industry backfill scheduled callback", () => {
     expect(log).toHaveBeenCalledWith(
       "Daily score history snapshot failed; auto-scoring is unaffected.",
     );
+    log.mockRestore();
+  });
+  it("keeps auto-scoring successful when page monitor sync fails and never logs the raw error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    jobs.syncMonitors.mockRejectedValueOnce(new Error("secret monitor details"));
+    const response = await handler({
+      request: new Request("http://localhost/api/public/jobs/drain-score-queue", {
+        method: "POST",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(log).toHaveBeenCalledWith("Page monitor sync failed; auto-scoring is unaffected.");
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining("secret monitor details"));
     log.mockRestore();
   });
 });

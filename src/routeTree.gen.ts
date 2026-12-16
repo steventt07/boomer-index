@@ -35,6 +35,7 @@ import { Route as ApiPublicV1LeaderboardRouteImport } from './routes/api/public/
 import { Route as ApiPublicV1ScoreRouteImport } from './routes/api/public/v1/score'
 import { Route as ApiPublicV1SignalsRouteImport } from './routes/api/public/v1/signals'
 import { Route as ApiPublicV1VerifyRouteImport } from './routes/api/public/v1/verify'
+import { Route as ApiPublicWebhooksContextMonitorRouteImport } from './routes/api/public/webhooks/context-monitor'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -171,6 +172,12 @@ const ApiPublicV1VerifyRoute = ApiPublicV1VerifyRouteImport.update({
   path: '/api/public/v1/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicWebhooksContextMonitorRoute =
+  ApiPublicWebhooksContextMonitorRouteImport.update({
+    id: '/api/public/webhooks/context-monitor',
+    path: '/api/public/webhooks/context-monitor',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
+  '/api/public/webhooks/context-monitor': typeof ApiPublicWebhooksContextMonitorRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -227,6 +235,7 @@ export interface FileRoutesByTo {
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
+  '/api/public/webhooks/context-monitor': typeof ApiPublicWebhooksContextMonitorRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -256,6 +265,7 @@ export interface FileRoutesById {
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
+  '/api/public/webhooks/context-monitor': typeof ApiPublicWebhooksContextMonitorRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/score'
     | '/api/public/v1/signals'
     | '/api/public/v1/verify'
+    | '/api/public/webhooks/context-monitor'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/score'
     | '/api/public/v1/signals'
     | '/api/public/v1/verify'
+    | '/api/public/webhooks/context-monitor'
   id:
     | '__root__'
     | '/'
@@ -342,6 +354,7 @@ export interface FileRouteTypes {
     | '/api/public/v1/score'
     | '/api/public/v1/signals'
     | '/api/public/v1/verify'
+    | '/api/public/webhooks/context-monitor'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -371,6 +384,7 @@ export interface RootRouteChildren {
   ApiPublicV1ScoreRoute: typeof ApiPublicV1ScoreRoute
   ApiPublicV1SignalsRoute: typeof ApiPublicV1SignalsRoute
   ApiPublicV1VerifyRoute: typeof ApiPublicV1VerifyRoute
+  ApiPublicWebhooksContextMonitorRoute: typeof ApiPublicWebhooksContextMonitorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -557,6 +571,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1VerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/webhooks/context-monitor': {
+      id: '/api/public/webhooks/context-monitor'
+      path: '/api/public/webhooks/context-monitor'
+      fullPath: '/api/public/webhooks/context-monitor'
+      preLoaderRoute: typeof ApiPublicWebhooksContextMonitorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -588,6 +609,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicV1ScoreRoute: ApiPublicV1ScoreRoute,
   ApiPublicV1SignalsRoute: ApiPublicV1SignalsRoute,
   ApiPublicV1VerifyRoute: ApiPublicV1VerifyRoute,
+  ApiPublicWebhooksContextMonitorRoute: ApiPublicWebhooksContextMonitorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

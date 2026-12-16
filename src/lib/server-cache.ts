@@ -1,7 +1,14 @@
 // Bounded in-memory LRU cache with singleflight request coalescing, stale-while-error fallback, and scoped invalidation.
 
 export type ServerCacheScope =
-  "leaderboard" | "feed" | "fortune500" | "cohorts" | "lookup" | "subprocessors" | "supply-chain";
+  | "leaderboard"
+  | "feed"
+  | "fortune500"
+  | "cohorts"
+  | "lookup"
+  | "subprocessors"
+  | "supply-chain"
+  | "monitors";
 
 type CacheEntry<V> = {
   value: V;
