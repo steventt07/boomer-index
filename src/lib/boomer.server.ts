@@ -4,6 +4,7 @@ import { extractStockTicker } from "./official-records";
 import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
 import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
+import { isSafePublicHttpsUrl } from "./status-page";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchSiteDiscovery } from "./site-discovery.server";
 import { mergeVendorAdvisoryFixes, selectAdvisoryCandidates } from "./vendor-advisories";
@@ -30,6 +31,7 @@ import {
   isUrl,
   type AgenticOfficialRecords,
   type BoomerResult,
+  type BrandSnapshot,
   type ChangelogPage,
   type NewsArticle,
   type Research,
@@ -37,8 +39,20 @@ import {
 
 const API = "https://api.context.dev/v1";
 const CACHE_MS = 7 * 86_400_000;
+export const BRAND_CACHE_MS = 30 * 86_400_000;
 const PER_IP_HOUR = 5;
 const GLOBAL_DAY = 200;
+export const MAX_ANSWER_SOURCES = 20;
+export const AUTHORITATIVE_ANSWER_SOURCES = [
+  "nvd.nist.gov",
+  "github.com/advisories",
+  "sec.gov",
+  "cisa.gov",
+  "status.io",
+  "statuspage.io",
+  "cve.org",
+  "cveawg.mitre.org",
+] as const;
 
 export type LookupResponse =
   { ok: true; result: BoomerResult } | { ok: false; code: string; message: string };
@@ -114,14 +128,157 @@ export async function post(
   return { status: res.status, ok: true, json: parseJsonRecord(text) };
 }
 
-const researchTask = (title: string, domain: string) =>
-  `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server, with specific URLs (public_api_url, openapi_url, mcp_server_url) when found. Use null when unknown. Every signal must cite a source URL.`;
-const answersBody = (task: string) => ({
-  mode: "fast",
-  timeoutOpts: { milliseconds: 60000, behavior: "return-partial" },
-  task,
-  json_format: JSON_FORMAT,
-});
+function normalizeDomainHost(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.+$/, "");
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Normalizes stored `brandSnapshot.industryRaw` back into an EIC array for `industryStorage`. */
+export function extractBrandSnapshotEic(industryRaw: unknown): unknown {
+  if (Array.isArray(industryRaw)) return industryRaw;
+  if (typeof industryRaw === "string") {
+    try {
+      const parsed = JSON.parse(industryRaw) as unknown;
+      if (Array.isArray(parsed)) return parsed;
+      if (isPlainObject(parsed) && "industry" in parsed) return [parsed];
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  if (isPlainObject(industryRaw) && "industry" in industryRaw) {
+    return [industryRaw];
+  }
+  return null;
+}
+
+/** Validates and returns a cached 30-day brand snapshot matching `expectedDomain`. */
+export function readFreshBrandSnapshot(
+  result: unknown,
+  expectedDomain: string,
+  now = Date.now(),
+): BrandSnapshot | null {
+  if (!isPlainObject(result)) return null;
+  const company = result["company"];
+  if (!isPlainObject(company)) return null;
+  const raw = company["brandSnapshot"];
+  if (!isPlainObject(raw)) return null;
+
+  const fetchedAt = typeof raw["fetchedAt"] === "string" ? raw["fetchedAt"].trim() : "";
+  const fetchedMs = fetchedAt ? Date.parse(fetchedAt) : Number.NaN;
+  if (!Number.isFinite(fetchedMs) || now - fetchedMs >= BRAND_CACHE_MS) return null;
+
+  const expected = normalizeDomainHost(expectedDomain);
+  const rawDomain = typeof raw["domain"] === "string" ? normalizeDomainHost(raw["domain"]) : "";
+  if (!expected || !rawDomain || !DOMAIN_INPUT.test(rawDomain) || rawDomain !== expected) {
+    return null;
+  }
+
+  const title = typeof raw["title"] === "string" ? raw["title"].trim() : "";
+  if (!title) return null;
+
+  const logo = typeof raw["logo"] === "string" && raw["logo"].trim() ? raw["logo"].trim() : null;
+  const ticker =
+    typeof raw["ticker"] === "string" && raw["ticker"].trim() ? raw["ticker"].trim() : null;
+
+  return {
+    title,
+    domain: rawDomain,
+    logo,
+    industryRaw: (raw["industryRaw"] ?? null) as BrandSnapshot["industryRaw"],
+    ticker,
+    fetchedAt: raw["fetchedAt"] as string,
+  };
+}
+
+function extractOffDomainStatusHost(
+  statusPageUrl: string | null | undefined,
+  companyDomain: string,
+): string | null {
+  if (typeof statusPageUrl !== "string" || !isSafePublicHttpsUrl(statusPageUrl)) return null;
+  try {
+    const parsed = new URL(statusPageUrl.trim());
+    const host = normalizeDomainHost(parsed.hostname);
+    if (!host || !DOMAIN_INPUT.test(host)) return null;
+    const cleanDomain = normalizeDomainHost(companyDomain);
+    if (cleanDomain && (host === cleanDomain || host.endsWith(`.${cleanDomain}`))) return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
+
+/** Builds deduplicated authoritative URL prefixes (`<= 20`) for `/web/answers` `controls.sources`. */
+export function buildAnswersSources(
+  companyDomain: string,
+  statusPageUrl?: string | null,
+): string[] {
+  const sources: string[] = [];
+  const seen = new Set<string>();
+  const addSource = (value: string | null | undefined) => {
+    if (!value) return;
+    const normalized = normalizeDomainHost(value);
+    if (!normalized || seen.has(normalized) || sources.length >= MAX_ANSWER_SOURCES) return;
+    seen.add(normalized);
+    sources.push(normalized);
+  };
+
+  const cleanDomain = normalizeDomainHost(companyDomain);
+  if (cleanDomain && DOMAIN_INPUT.test(cleanDomain)) {
+    addSource(cleanDomain);
+  }
+  addSource(extractOffDomainStatusHost(statusPageUrl, cleanDomain));
+  for (const officialSource of AUTHORITATIVE_ANSWER_SOURCES) {
+    addSource(officialSource);
+  }
+  return sources.slice(0, MAX_ANSWER_SOURCES);
+}
+
+export const researchTask = (title: string, domain: string, sources?: readonly string[]) => {
+  const base = `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server, with specific URLs (public_api_url, openapi_url, mcp_server_url) when found. Use null when unknown. Every signal must cite a source URL.`;
+  if (sources?.length) {
+    return `${base} Use only the listed authoritative sources (${sources.join(", ")}).`;
+  }
+  return `${base} Use only the company's own site, its status page, and official registries (NVD, GitHub advisories, SEC, CISA, CVE, status pages).`;
+};
+
+export function answersBody(task: string, sources?: readonly string[]) {
+  const capped = sources ? [...sources].slice(0, MAX_ANSWER_SOURCES) : [];
+  return {
+    mode: "fast",
+    timeoutOpts: { milliseconds: 60000, behavior: "return-partial" },
+    task,
+    json_format: JSON_FORMAT,
+    ...(capped.length ? { controls: { sources: capped } } : {}),
+  };
+}
+
+type AnswersBody = Record<string, unknown> & {
+  controls?: {
+    sources?: string[];
+  };
+};
+
+/** Posts to `/web/answers` and retries once without `controls` only on HTTP 400. */
+export async function postAnswers(key: string, body: AnswersBody, timeoutMs: number) {
+  const first = await post("/web/answers", key, body, timeoutMs);
+  if (first.ok || first.status !== 400 || !body.controls) {
+    return first;
+  }
+  const count = Array.isArray(body.controls.sources) ? body.controls.sources.length : 0;
+  console.warn(
+    `[web/answers] HTTP 400 with controls.sources (${count} entries); retrying once without controls`,
+  );
+  const { controls: _omitted, ...fallbackBody } = body;
+  return post("/web/answers", key, fallbackBody, timeoutMs);
+}
 
 const DEEP_JSON_FORMAT = {
   ...JSON_FORMAT,
@@ -142,16 +299,22 @@ export type UltraResearchData = Research & {
   } | null;
 };
 
-export async function runUltraResearch(title: string, domain: string, key: string) {
-  const task = `${researchTask(title, domain)} Additionally, verify scope of compliance certifications, locate any official sub-processor list URL, and cite primary engineering/trust sources for deep due diligence.`;
-  return post(
-    "/web/answers",
+export async function runUltraResearch(
+  title: string,
+  domain: string,
+  key: string,
+  options: { statusPageUrl?: string | null } = {},
+) {
+  const sources = buildAnswersSources(domain, options.statusPageUrl);
+  const task = `${researchTask(title, domain, sources)} Additionally, verify scope of compliance certifications, locate any official sub-processor list URL, and cite primary engineering/trust sources for deep due diligence.`;
+  return postAnswers(
     key,
     {
       mode: "ultra",
       timeoutOpts: { milliseconds: 180_000, behavior: "return-partial" },
       task,
       json_format: DEEP_JSON_FORMAT,
+      ...(sources.length ? { controls: { sources } } : {}),
     },
     195_000,
   );
@@ -272,7 +435,12 @@ async function resolveChangelog(
 export async function runLookup(
   rawInput: string,
   ip: string,
-  options: { forceFresh?: boolean; queueJob?: boolean; refreshStale?: boolean } = {},
+  options: {
+    forceFresh?: boolean;
+    queueJob?: boolean;
+    refreshStale?: boolean;
+    refreshBrand?: boolean;
+  } = {},
 ): Promise<LookupResponse> {
   const key = process.env["CONTEXT_DEV_API_KEY"];
   if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
@@ -309,9 +477,10 @@ export async function runLookup(
       .select("domain")
       .eq("input", aliasKey)
       .maybeSingle();
-    cachedDomain = data?.domain ?? null;
+    cachedDomain = data?.domain ? normalizeDomainHost(data.domain) : null;
   }
-  if (!options.forceFresh && !cachedDomain && input.kind === "name") {
+  const skipLookupCache = Boolean(options.forceFresh || options.refreshBrand);
+  if (!skipLookupCache && !cachedDomain && input.kind === "name") {
     const { data } = await supabaseAdmin
       .from("lookups")
       .select("result")
@@ -325,7 +494,7 @@ export async function runLookup(
       if (cached) return cached;
     }
   }
-  if (!options.forceFresh && cachedDomain) {
+  if (!skipLookupCache && cachedDomain) {
     const { data } = await supabaseAdmin
       .from("lookups")
       .select("result, created_at")
@@ -372,57 +541,104 @@ export async function runLookup(
 
   try {
     // 1. Resolve company before launching paid research so canonical name, stock ticker, and cache hits avoid wasted credits.
-    const brandBody =
-      input.kind === "domain"
-        ? { type: "by_domain", domain: input.value, maxSpeed: true }
-        : { type: "by_name", name: input.value, maxSpeed: true };
-    const brandRes = await retrieveBrand(brandBody);
-    const brand = brandRes.brand;
-    if (brandRes.status === 402 || brandRes.status === 429) {
-      return {
-        ok: false,
-        code: "provider_quota",
-        message: "Our research provider is at its limit. Please try again tomorrow.",
-      };
-    }
-    if (!brandRes.ok || !brand?.domain) {
-      return {
-        ok: false,
-        code: "not_found",
-        message: "Couldn't find that company. Try its domain, like okta.com.",
-      };
-    }
-    const domain = brand.domain.toLowerCase().replace(/^www\./, "");
-    const title = brand.title?.trim() || domain;
-    const logo = await pickBrandLogo(brand.logos);
-    const industryFields = industryStorage(brand.industries?.eic);
-    const { industry } = industryFields;
-    const ticker = extractStockTicker(brand.stock);
-    await supabaseAdmin
-      .from("lookup_aliases")
-      .upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
-
-    // Cache may exist under the resolved domain
-    if (!options.forceFresh) {
-      const { data: hit } = await supabaseAdmin
+    let priorLookupResult: Partial<BoomerResult> | null = null;
+    let cachedBrand: BrandSnapshot | null = null;
+    if (cachedDomain) {
+      const { data: existingForBrand } = await supabaseAdmin
         .from("lookups")
         .select("result")
-        .eq("domain", domain)
-        .gte("created_at", freshSince)
+        .eq("domain", cachedDomain)
         .maybeSingle();
-      if (hit) {
-        const rawHit = hit.result as unknown as BoomerResult;
-        const cached = await cachedResponse(rawHit, domain);
-        if (cached) {
-          const saved = { ...rawHit, industry };
-          await supabaseAdmin
-            .from("lookups")
-            .update({
-              result: saved as never,
-              ...industryFields,
-            })
-            .eq("domain", domain);
-          return { ok: true, result: { ...cached.result, industry } };
+      priorLookupResult =
+        (existingForBrand?.result as unknown as Partial<BoomerResult> | null) ?? null;
+      if (!options.refreshBrand) {
+        cachedBrand = readFreshBrandSnapshot(priorLookupResult, cachedDomain, Date.now());
+      }
+    }
+
+    let domain: string;
+    let title: string;
+    let logo: string | null;
+    let industryFields: ReturnType<typeof industryStorage>;
+    let industry: string | null;
+    let ticker: string | null;
+    let brandSnapshot: BrandSnapshot;
+
+    if (cachedBrand) {
+      domain = cachedBrand.domain;
+      title = cachedBrand.title;
+      logo = cachedBrand.logo;
+      industryFields = industryStorage(extractBrandSnapshotEic(cachedBrand.industryRaw));
+      industry = industryFields.industry;
+      ticker = cachedBrand.ticker;
+      brandSnapshot = cachedBrand;
+    } else {
+      const brandBody =
+        input.kind === "domain"
+          ? { type: "by_domain", domain: input.value, maxSpeed: true }
+          : { type: "by_name", name: input.value, maxSpeed: true };
+      const brandRes = await retrieveBrand(brandBody);
+      const brand = brandRes.brand;
+      if (brandRes.status === 402 || brandRes.status === 429) {
+        return {
+          ok: false,
+          code: "provider_quota",
+          message: "Our research provider is at its limit. Please try again tomorrow.",
+        };
+      }
+      if (!brandRes.ok || !brand?.domain) {
+        return {
+          ok: false,
+          code: "not_found",
+          message: "Couldn't find that company. Try its domain, like okta.com.",
+        };
+      }
+      domain = normalizeDomainHost(brand.domain);
+      title = brand.title?.trim() || domain;
+      logo = await pickBrandLogo(brand.logos);
+      industryFields = industryStorage(brand.industries?.eic);
+      industry = industryFields.industry;
+      ticker = extractStockTicker(brand.stock);
+      brandSnapshot = {
+        title,
+        domain,
+        logo,
+        industryRaw: Array.isArray(brand.industries?.eic)
+          ? (brand.industries.eic as BrandSnapshot["industryRaw"])
+          : null,
+        ticker,
+        fetchedAt: new Date().toISOString(),
+      };
+      await supabaseAdmin
+        .from("lookup_aliases")
+        .upsert({ input: aliasKey, domain, created_at: new Date().toISOString() });
+
+      // Cache may exist under the resolved domain
+      if (!skipLookupCache) {
+        const { data: hit } = await supabaseAdmin
+          .from("lookups")
+          .select("result")
+          .eq("domain", domain)
+          .gte("created_at", freshSince)
+          .maybeSingle();
+        if (hit) {
+          const rawHit = hit.result as unknown as BoomerResult;
+          const cached = await cachedResponse(rawHit, domain);
+          if (cached) {
+            const saved = {
+              ...rawHit,
+              industry,
+              ...(rawHit.company ? { company: { ...rawHit.company, brandSnapshot } } : {}),
+            };
+            await supabaseAdmin
+              .from("lookups")
+              .update({
+                result: saved as never,
+                ...industryFields,
+              })
+              .eq("domain", domain);
+            return { ok: true, result: { ...cached.result, industry } };
+          }
         }
       }
     }
@@ -441,8 +657,28 @@ export async function runLookup(
     const hygienePromise = fetchHygieneRecords(domain, new Date(now), {
       includeExternalAudits: true,
     }).catch(() => null);
-    const [answers, news, siteDiscovery] = await Promise.allSettled([
-      post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
+    const discoveryRes = await fetchSiteDiscovery(domain, key, now).catch(() => null);
+    if (discoveryRes?.quota) {
+      return {
+        ok: false,
+        code: "provider_quota",
+        message: "Our research provider is at its limit. Please try again tomorrow.",
+      };
+    }
+    const discovery = discoveryRes?.discovery ?? null;
+    const priorDiscoveryStatusPageUrl =
+      typeof priorLookupResult?.discovery?.statusPageUrl === "string"
+        ? priorLookupResult.discovery.statusPageUrl
+        : null;
+    const discoveredStatusPageUrl = discovery?.statusPageUrl ?? priorDiscoveryStatusPageUrl;
+    const answersSources = buildAnswersSources(domain, discoveredStatusPageUrl);
+
+    const [answers, news] = await Promise.allSettled([
+      postAnswers(
+        key,
+        answersBody(researchTask(title, domain, answersSources), answersSources),
+        85_000,
+      ),
       post(
         "/news/search",
         key,
@@ -453,16 +689,12 @@ export async function runLookup(
         },
         40_000,
       ),
-      fetchSiteDiscovery(domain, key, now),
     ]);
-    const discoveryRes = siteDiscovery.status === "fulfilled" ? siteDiscovery.value : null;
-    const discovery = discoveryRes?.discovery ?? null;
-    const providerQuota =
-      [answers, news].some(
-        (response) =>
-          response.status === "fulfilled" &&
-          (response.value.status === 402 || response.value.status === 429),
-      ) || Boolean(discoveryRes?.quota);
+    const providerQuota = [answers, news].some(
+      (response) =>
+        response.status === "fulfilled" &&
+        (response.value.status === 402 || response.value.status === 429),
+    );
     if (providerQuota)
       return {
         ok: false,
@@ -716,7 +948,7 @@ export async function runLookup(
 
     const scored = buildScore(mergedResearch, mergedArticles, now, official, title, domain);
     const baseline: BoomerResult = {
-      company: { name: title, domain, logo },
+      company: { name: title, domain, logo, brandSnapshot },
       industry,
       ...scored,
       researchedAt: new Date(now).toISOString(),

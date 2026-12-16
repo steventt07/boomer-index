@@ -39,8 +39,28 @@ export type Metric = {
   breachFloor?: boolean;
   rawScore?: number;
 };
+export type BrandSnapshotJson =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: BrandSnapshotJson | undefined }
+  | BrandSnapshotJson[];
+export type BrandSnapshot = {
+  title: string;
+  domain: string;
+  logo: string | null;
+  industryRaw: BrandSnapshotJson;
+  ticker: string | null;
+  fetchedAt: string;
+};
 export type BoomerResult = {
-  company: { name: string; domain: string; logo: string | null };
+  company: {
+    name: string;
+    domain: string;
+    logo: string | null;
+    brandSnapshot?: BrandSnapshot;
+  };
   industry: string | null;
   score: number | null;
   incomplete: boolean;

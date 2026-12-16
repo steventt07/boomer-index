@@ -21,7 +21,7 @@ export const CURRENT_METHOD_ANNOTATION: Annotation = {
   effectiveAt: "2026-12-16T17:45:00Z",
   title: "v10.3 vendor advisories",
   description:
-    "Vulnerabilities fixed now also reads vendor security-advisory pages: an advisory's published patch/fix date counts as the fix date, with the vendor page as the source. One site-map lookup finds status pages, changelogs and API/OpenAPI/MCP docs for the existing free readers. Weights unchanged.",
+    "Vulnerabilities fixed now also reads vendor security-advisory pages: an advisory's published patch/fix date counts as the fix date, with the vendor page as the source. One site-map lookup finds status pages, changelogs and API/OpenAPI/MCP docs for the existing free readers. Weights unchanged. Research now cites only the company's own site and official registries (NVD, GitHub advisories, SEC, CISA, status pages).",
   impacts: [],
 };
 export function snapshotMethod(
