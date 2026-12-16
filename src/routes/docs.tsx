@@ -15,7 +15,11 @@ import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
-import { CURRENT_METHOD_VERSION } from "@/lib/history";
+import {
+  CURRENT_METHOD_ANNOTATION,
+  CURRENT_METHOD_SHORT,
+  CURRENT_METHOD_VERSION,
+} from "@/lib/history";
 import { MCP_TOOLS } from "@/lib/mcp-server";
 import {
   PUBLIC_METRICS_GUARANTEES,
@@ -56,7 +60,7 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     path: "/api/public/v1/score",
     tag: "DB-only",
     format: "json",
-    summary: "Read the cached v10.3 score, incident watch, six metrics and cited evidence.",
+    summary: `Read the cached ${CURRENT_METHOD_SHORT} score, incident watch, six metrics and cited evidence.`,
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
   },
   {
@@ -223,9 +227,8 @@ const METHODOLOGY_ROWS = [
 export const Route = createFileRoute("/docs")({
   staticData: { sitemap: true },
   head: () => {
-    const title = "Public API, MCP Server and v10.3 scoring — Boomer Index";
-    const description =
-      "Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete v10.3-vendor-advisories scoring specification.";
+    const title = `Public API, MCP Server and ${CURRENT_METHOD_SHORT} scoring — Boomer Index`;
+    const description = `Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete ${CURRENT_METHOD_VERSION} scoring specification.`;
     const canonical = "https://boomerindex.com/docs";
     const imageUrl = "https://boomerindex.com/og-broadsheet.png";
     const imageAlt = "Boomer Index — Public API & Scoring Methodology";
@@ -807,12 +810,13 @@ function MethodologySpecSection() {
             className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
           >
             <h3 id="v10-heading" className="font-display text-lg font-bold text-foreground">
-              v10.3 vendor advisories
+              {CURRENT_METHOD_ANNOTATION.title}
             </h3>
             <p>
-              Company reports, rankings and default automated checks use v10.3. The v9 automatic
-              incident minimum has been retired. Confirmed direct incidents add 10, 30 or 55
-              security points depending on impact. Each contribution halves every 365 days and
+              Company reports, rankings and default automated checks use {CURRENT_METHOD_SHORT} (
+              <code>{CURRENT_METHOD_VERSION}</code>). {CURRENT_METHOD_ANNOTATION.description} The v9
+              automatic incident minimum has been retired. Confirmed direct incidents add 10, 30 or
+              55 security points depending on impact. Each contribution halves every 365 days and
               expires after 1,825 days. A report under review remains visible in the incident watch.
             </p>
             <p>

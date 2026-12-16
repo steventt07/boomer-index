@@ -596,6 +596,17 @@ it("preserves already-saved v10.2-review-pending and v10.3-vendor-advisories sco
   expect(presented103.score).toBe(24);
   expect(presented103.incomplete).toBe(false);
   expect(presented103.methodVersion).toBe("v10.3-vendor-advisories");
+
+  const savedV104 = {
+    ...current,
+    score: 21,
+    incomplete: false,
+    methodVersion: "v10.4-discovery-floor",
+  };
+  const presented104 = presentLookup(savedV104, [], now);
+  expect(presented104.score).toBe(21);
+  expect(presented104.incomplete).toBe(false);
+  expect(presented104.methodVersion).toBe("v10.4-discovery-floor");
 });
 
 it("ignores advisory-date records in v10 remediationStats", () => {

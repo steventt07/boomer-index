@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ExternalLink, X } from "lucide-react";
 import { displayDate } from "@/lib/display-date";
 import { cookedLevel, heat } from "@/lib/levels";
-import { HACK_SEVERITY_LABELS } from "@/lib/subprocessors";
+import { HACK_SEVERITY_LABELS, isNamedCompany } from "@/lib/subprocessors";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
 import type { PublicSubprocessors } from "@/lib/subprocessors.server";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/safe-text";
@@ -127,7 +127,7 @@ function SubprocessorsFoundBody({
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState("");
   const q = filter.trim().toLowerCase();
-  const vendors = data.vendors;
+  const vendors = data.vendors.filter((vendor) => isNamedCompany(vendor.name));
   const filtered = q
     ? vendors.filter(
         (vendor) =>
@@ -194,7 +194,9 @@ function SubprocessorsFoundBody({
 
       {visible.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
-          No sub-processors match &ldquo;{sanitizeText(filter, 100)}&rdquo;.
+          {vendors.length === 0
+            ? "No named sub-processors listed."
+            : `No sub-processors match “${sanitizeText(filter, 100)}”.`}
         </p>
       ) : (
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">

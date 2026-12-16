@@ -652,13 +652,13 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.4 methodology annotation", () => {
-  it("keeps CURRENT_METHOD_VERSION at v10.4-discovery-floor and documents restored full-web research", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.4-discovery-floor");
-    expect(CURRENT_METHOD_ANNOTATION.key).toBe("v10.4-discovery-floor");
-    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.4 discovery floor");
+describe("v10.5 methodology annotation", () => {
+  it("keeps CURRENT_METHOD_VERSION at v10.5-vendor-fix-dates and documents vendor advisory & strict date updates", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.5-vendor-fix-dates");
+    expect(CURRENT_METHOD_ANNOTATION.key).toBe("v10.5-vendor-fix-dates");
+    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.5 vendor fix dates");
     expect(CURRENT_METHOD_ANNOTATION.description).toBe(
-      "Restores full-web research, site map only adds pages, vendor-advisory fixes need a vendor-stated date, undated advisory-date fixes no longer count. Weights unchanged.",
+      "Vendor advisory/patch-release pages now yield dated fixes; undated or partial dates are treated as unknown; site map and registries add status/MCP/changelog pages. Weights unchanged.",
     );
     expect(CURRENT_METHOD_ANNOTATION.description).not.toContain(
       "Research now cites only the company's own site",

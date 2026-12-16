@@ -106,3 +106,13 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   }
   return null;
 }
+
+/** Trims redundant badge prefixes from rendered signal copy (e.g. `FedRAMP` badge + `FedRAMP Authorized`). */
+export function formatSignalDisplayText(text: string, tag: SignalTag | null): string {
+  if (!tag) return text;
+  if (tag.label === "FedRAMP") {
+    const trimmed = text.replace(/^FedRAMP\s+/i, "").trim();
+    return trimmed || text;
+  }
+  return text;
+}

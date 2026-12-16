@@ -31,11 +31,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Frame, FramePanel } from "@/components/ui/frame";
+import { canonicalSourceUrl, dedupeSourceUrls } from "@/lib/canonical-url";
 import { companyCohortBadges } from "@/lib/company-badges";
 import { companyPagePath } from "@/lib/company-seo";
 import { computeFixPlaybook } from "@/lib/deep-scan";
 import { displayDate } from "@/lib/display-date";
-import { CURRENT_METHOD_VERSION } from "@/lib/history";
+import {
+  CURRENT_METHOD_ANNOTATION,
+  CURRENT_METHOD_SHORT,
+  CURRENT_METHOD_VERSION,
+} from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import { cookedLevel, heat, type CookedLevel } from "@/lib/levels";
 import { assessEvidence } from "@/lib/public-metrics";
@@ -50,7 +55,7 @@ import {
 } from "@/lib/review-pending";
 import { type BoomerResult, type Metric, type MetricKey } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
-import { signalSourceTag } from "@/lib/signal-tags";
+import { formatSignalDisplayText, signalSourceTag } from "@/lib/signal-tags";
 import { hostLabel } from "@/lib/url-host";
 
 const INITIAL_SIGNALS = 5;
@@ -295,22 +300,25 @@ function ResultHeroScore({
                     <span className="font-medium text-foreground">
                       {sanitizeText(detail.text, 400)}
                     </span>
-                    {detail.sources.length > 0 && (
-                      <span className="ml-2 inline-flex flex-wrap gap-x-2">
-                        {detail.sources.map((url, idx) => (
-                          <a
-                            key={url}
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-0.5 font-mono text-[11px] underline underline-offset-2 hover:text-foreground"
-                          >
-                            {detail.sources.length === 1 ? "Source" : `Source ${idx + 1}`}
-                            <ExternalLink className="size-2.5" aria-hidden="true" />
-                          </a>
-                        ))}
-                      </span>
-                    )}
+                    {detail.sources.length > 0 && (() => {
+                      const uniqueSources = dedupeSourceUrls(detail.sources);
+                      return (
+                        <span className="ml-2 inline-flex flex-wrap gap-x-2">
+                          {uniqueSources.map((url, idx) => (
+                            <a
+                              key={url}
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 font-mono text-[11px] underline underline-offset-2 hover:text-foreground"
+                            >
+                              {uniqueSources.length === 1 ? "Source" : `Source ${idx + 1}`}
+                              <ExternalLink className="size-2.5" aria-hidden="true" />
+                            </a>
+                          ))}
+                        </span>
+                      );
+                    })()}
                   </li>
                 ))}
               </ul>
@@ -709,7 +717,7 @@ export function ResultView({
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
   const historyScore = r.incomplete ? null : r.score;
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
-  const methodShort = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
+  const methodShort = CURRENT_METHOD_SHORT;
   const cohortBadges = companyCohortBadges(r.company.domain);
   const heroTone = level && r.score !== null ? heat(r.score) : null;
   const playbook = useMemo(() => computeFixPlaybook(r), [r]);
@@ -827,10 +835,9 @@ export function ResultView({
               href="/docs#v10"
               className="font-semibold text-foreground underline underline-offset-4"
             >
-              v10.3 vendor advisories
+              {CURRENT_METHOD_ANNOTATION.title}
             </a>{" "}
-            · Confirmed incidents carry less weight over time. Active critical alerts apply at any
-            score.
+            · {CURRENT_METHOD_ANNOTATION.description}
           </p>
         )}
         <ResultOverviewPillars metrics={r.metrics} />
@@ -933,12 +940,33 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
 function MetricSignalsPanel({ m }: { m: Metric }) {
   const [showAll, setShowAll] = useState(false);
   const [officialOnly, setOfficialOnly] = useState(false);
-  if (m.signals.length === 0) return null;
+  const dedupedSignals = useMemo(() => {
+    const out: Metric["signals"] = [];
+    const seen = new Set<string>();
+    for (const s of m.signals) {
+      const key = `${s.text}|${canonicalSourceUrl(s.sourceUrl)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const exclude = [s.sourceUrl, ...(s.evidenceUrl ? [s.evidenceUrl] : [])];
+      const moreSources = dedupeSourceUrls(s.moreSources ?? [], exclude);
+      out.push({
+        text: s.text,
+        sourceUrl: s.sourceUrl,
+        ...(s.evidenceUrl !== undefined ? { evidenceUrl: s.evidenceUrl } : {}),
+        ...(s.evidenceLabel !== undefined ? { evidenceLabel: s.evidenceLabel } : {}),
+        ...(moreSources.length ? { moreSources } : {}),
+      });
+    }
+    return out;
+  }, [m.signals]);
+  if (dedupedSignals.length === 0) return null;
 
-  const officialSignals = m.signals.filter((s) => signalSourceTag(s)?.official === true);
+  const officialSignals = dedupedSignals.filter((s) => signalSourceTag(s)?.official === true);
   const canFilterOfficial =
-    officialSignals.length > 0 && officialSignals.length < m.signals.length && m.signals.length > 2;
-  const activeSignals = officialOnly && canFilterOfficial ? officialSignals : m.signals;
+    officialSignals.length > 0 &&
+    officialSignals.length < dedupedSignals.length &&
+    dedupedSignals.length > 2;
+  const activeSignals = officialOnly && canFilterOfficial ? officialSignals : dedupedSignals;
   const visibleSignals = showAll ? activeSignals : activeSignals.slice(0, INITIAL_SIGNALS);
   const hiddenCount = Math.max(0, activeSignals.length - INITIAL_SIGNALS);
 
@@ -967,7 +995,7 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              All ({m.signals.length})
+              All ({dedupedSignals.length})
             </button>
             <button
               type="button"
@@ -998,11 +1026,13 @@ function MetricSignalsPanel({ m }: { m: Metric }) {
               className="break-words text-sm leading-relaxed"
             >
               {tag && (
-                <span className="mr-1.5 inline-block rounded border border-border bg-muted px-1.5 py-0.5 align-baseline font-mono text-[10px] font-semibold text-foreground">
-                  {sanitizeText(tag.label, 80)}
-                </span>
+                <>
+                  <span className="mr-1.5 inline-block rounded border border-border bg-muted px-1.5 py-0.5 align-baseline font-mono text-[10px] font-semibold text-foreground">
+                    {sanitizeText(tag.label, 80)}
+                  </span>{" "}
+                </>
               )}
-              <span>{safeSignalText}</span>{" "}
+              <span>{formatSignalDisplayText(safeSignalText, tag)}</span>{" "}
               <a
                 href={s.sourceUrl}
                 target="_blank"

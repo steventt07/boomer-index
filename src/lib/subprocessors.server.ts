@@ -6,6 +6,7 @@ import {
   extractVendorBreach,
   flagVendorFromResult,
   isAllowedSubprocessorHost,
+  isNamedCompany,
   looksLikeSubprocessorUrl,
   normalizeVendor,
   parseSubprocessorHtml,
@@ -253,7 +254,7 @@ function storedVendors(value: unknown): SubprocessorVendor[] {
   return value.flatMap((entry) => {
     const row = object(entry);
     const name = row?.["name"];
-    if (typeof name !== "string" || !name.trim() || name.length > 80) return [];
+    if (typeof name !== "string" || !isNamedCompany(name)) return [];
     const key = normalizeVendor(typeof row?.["key"] === "string" ? row["key"] : name);
     if (!key) return [];
     const purpose = row?.["purpose"];

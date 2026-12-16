@@ -298,8 +298,8 @@ describe("public database-only vendor reads", () => {
     expect(await readSubprocessors("client.example")).toMatchObject({ status: "not_found", sourceUrl: null, fetchedAt: at(0), summary: null, vendors: [] }); expect(fetch).not.toHaveBeenCalled();
   });
   it("never guesses between two exact normalized-name matches", async () => {
-    db.state.tables["lookups"] = [lookup("one.example", "Vendor LLC"), lookup("two.example", "Vendor Inc.")];
-    db.state.tables["subprocessor_lists"] = [list("client.example", "found", at(0), [{ name: "Vendor", key: "vendor" }])];
+    db.state.tables["lookups"] = [lookup("one.example", "Shared Cloud LLC"), lookup("two.example", "Shared Cloud Inc.")];
+    db.state.tables["subprocessor_lists"] = [list("client.example", "found", at(0), [{ name: "Shared Cloud", key: "shared cloud" }])];
     expect((await readSubprocessors("client.example")).vendors[0]?.linked).toBeNull();
   });
   it("pages through names and found lists while loading only matched saved result domains", async () => {

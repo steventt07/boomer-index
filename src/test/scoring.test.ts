@@ -1344,4 +1344,79 @@ describe("evidenceSummary", () => {
     expect(ev.officialSources).toContain("Manufact");
     expect(ev.officialSources).toContain("Is Agentic");
   });
+
+  it("explains Atlassian-style cooked agentic score 8 with direction and inputs (Readiness 76/100 + API/OpenAPI/MCP)", () => {
+    const atlassian = scoreAgentic(
+      {
+        agentic: {
+          public_api: true,
+          openapi_docs: true,
+          mcp_server: true,
+          sources: [
+            "https://developer.atlassian.com/",
+            "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json",
+            "https://support.atlassian.com/rovo/docs/getting-started-with-the-atlassian-remote-mcp-server/",
+          ],
+        },
+      },
+      {
+        isAgentic: {
+          score: 76,
+          scoreLabel: "Ready",
+          reportUrl: "https://is-agentic.com/scan/atlassian.com",
+          scannedAt: "2026-12-10T00:00:00Z",
+        },
+      },
+    );
+
+    expect(atlassian.score).toBe(8);
+    expect(atlassian.explanation).toBe(
+      "Readiness 76/100 from Is Agentic; API, OpenAPI, MCP found; cooked score 8 (lower = more ready).",
+    );
+  });
+
+  it("drops unnamed placeholder subprocessor breaches in scoreSecurity while keeping real vendors", () => {
+    const m = scoreSecurity(
+      {
+        security_program: {
+          trust_page_url: "https://acme.example/trust",
+          sources: ["https://acme.example/trust"],
+        },
+      },
+      [],
+      NOW,
+      [],
+      "Acme",
+      null,
+      [
+        {
+          vendorName: "AI Service Provider",
+          vendorDomain: "placeholder.example",
+          vendorScore: 50,
+          severity: "high",
+          severityReason: "disclosed breach",
+          points: 9,
+          incidentDate: "2026-08-01",
+          incidentSummary: "Placeholder breach",
+          sourceUrl: "https://hibp.example/placeholder",
+          breachCount24m: 1,
+        },
+        {
+          vendorName: "Okta",
+          vendorDomain: "okta.com",
+          vendorScore: 55,
+          severity: "high",
+          severityReason: "disclosed breach",
+          points: 9,
+          incidentDate: "2026-08-01",
+          incidentSummary: "Real vendor breach",
+          sourceUrl: "https://hibp.example/okta",
+          breachCount24m: 1,
+        },
+      ],
+    );
+
+    expect(m.signals.some((s) => s.text.includes("AI Service Provider"))).toBe(false);
+    expect(m.signals.some((s) => s.text.includes("Okta"))).toBe(true);
+  });
 });

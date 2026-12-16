@@ -5,11 +5,17 @@ import {
   isIncidentSubject,
   type IncidentItem,
 } from "./incidents";
+import { canonicalSourceUrl, dedupeSourceUrls } from "./canonical-url";
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
 import type { SiteDiscoverySummary } from "./site-discovery";
-import { SUBPROCESSOR_MAX_POINTS, type SubprocessorBreachSignal } from "./subprocessors";
+import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
+import {
+  isNamedCompany,
+  SUBPROCESSOR_MAX_POINTS,
+  type SubprocessorBreachSignal,
+} from "./subprocessors";
 import type { VendorAdvisorySummary } from "./vendor-advisories";
 export type Signal = {
   text: string;
@@ -293,25 +299,28 @@ export function applyBreachFloor(rawScore: number): number {
 }
 const str = (s: unknown) => (typeof s === "string" && s.trim() ? s.trim() : null);
 const firstUrl = (arr: Nullable<Array<Nullable<string>>>) => (arr ?? []).find(isUrl) ?? null;
-const parseDate = (s: Nullable<string>) => {
-  if (!s) return null;
-  const t = Date.parse(s);
-  if (!Number.isNaN(t)) return t;
-  const y = /\b(19|20)\d{2}\b/.exec(s);
-  return y ? Date.UTC(Number(y[0]), 0, 1) : null;
-};
 
 export function filterNews(articles: NewsArticle[], companyName: string): NewsArticle[] {
-  const seen = new Set<string>();
-  return articles.filter((a) => {
-    if (!a || !isUrl(a.url) || typeof a.title !== "string") return false;
+  const indexByKey = new Map<string, number>();
+  const kept: NewsArticle[] = [];
+  for (const a of articles) {
+    if (!a || !isUrl(a.url) || typeof a.title !== "string") continue;
     const t = a.title.toLowerCase();
-    if (!BREACH_WORDS.some((w) => t.includes(w)) || !isIncidentSubject(a.title, companyName))
-      return false;
-    if (seen.has(a.url)) return false;
-    seen.add(a.url);
-    return true;
-  });
+    if (!BREACH_WORDS.some((w) => t.includes(w)) || !isIncidentSubject(a.title, companyName)) {
+      continue;
+    }
+    const key = canonicalSourceUrl(a.url);
+    const prevIndex = indexByKey.get(key);
+    if (prevIndex === undefined) {
+      indexByKey.set(key, kept.length);
+      kept.push(a);
+    } else {
+      const prev = kept[prevIndex]!;
+      const preferred = dedupeSourceUrls([prev.url, a.url])[0];
+      if (preferred === a.url.trim()) kept[prevIndex] = a;
+    }
+  }
+  return kept;
 }
 
 const words = (t: string) =>
@@ -374,29 +383,53 @@ export function scoreSecurity(
   const split = splitIncidents(r, news);
   r = split.research;
   news = split.news;
-  const breaches = (r.breaches ?? []).filter((b) => {
+  const rawBreaches = (r.breaches ?? []).filter((b) => {
     if (!b || !isUrl(b.source)) return false;
     if (typeof b.summary === "string" && NON_BREACH_SUMMARY.test(b.summary)) return false;
-    const t = parseDate(b.date);
+    const t = strictDayToUtcMs(parseStrictDay(b.date, now));
     return t === null || now - t <= 5 * 365 * DAY;
   });
-  news = news.filter((a) => {
+  const breachesByKey = new Map<string, (typeof rawBreaches)[number]>();
+  for (const b of rawBreaches) {
+    const key = canonicalSourceUrl(b.source!);
+    const prev = breachesByKey.get(key);
+    if (!prev || dedupeSourceUrls([prev.source, b.source])[0] === b.source!.trim()) {
+      breachesByKey.set(key, b);
+    }
+  }
+  const breaches = [...breachesByKey.values()];
+
+  const rawNews = news.filter((a) => {
     if (!a || !isUrl(a.url)) return false;
-    const t = parseDate(a.published_at);
+    const t = strictDayToUtcMs(parseStrictDay(a.published_at, now));
     return t === null || now - t <= 5 * 365 * DAY;
   });
+  const newsByKey = new Map<string, NewsArticle>();
+  for (const a of rawNews) {
+    const key = canonicalSourceUrl(a.url);
+    const prev = newsByKey.get(key);
+    if (!prev || dedupeSourceUrls([prev.url, a.url])[0] === a.url.trim()) {
+      newsByKey.set(key, a);
+    }
+  }
+  news = [...newsByKey.values()];
   const items: IncidentItem[] = [];
   for (const b of breaches) {
     if (isUrl(b.source))
       items.push({
         kind: "breach",
-        date: b.date ?? null,
+        date: parseStrictDay(b.date, now),
         title: str(b.summary) ?? "security incident",
         url: b.source,
       });
   }
   for (const a of news)
-    items.push({ kind: "news", date: a.published_at ?? null, title: a.title, url: a.url });
+    items.push({
+      kind: "news",
+      date: parseStrictDay(a.published_at, now),
+      title: a.title,
+      url: a.url,
+    });
   const incidents = groupIncidents(items, companyName);
   const sp = r.security_program ?? {};
   const spSource = firstUrl(sp.sources);
@@ -415,29 +448,36 @@ export function scoreSecurity(
   const hasProgram =
     trust !== null || bounty !== null || certs.length > 0 || hasOfficialVdp || hasOfficialFedramp;
   const secInWindow = sec.filter((f) => {
-    const t = parseDate(f.filedAt);
+    const t = strictDayToUtcMs(parseStrictDay(f.filedAt, now));
     return t === null || now - t <= 5 * 365 * DAY;
   });
   const signals: Signal[] = [];
   for (const group of incidents) {
     const first = group[0];
     if (!first) continue;
+    const firstKey = canonicalSourceUrl(first.url);
+    const sourceUrl =
+      dedupeSourceUrls(
+        group.filter((item) => canonicalSourceUrl(item.url) === firstKey).map((item) => item.url),
+      )[0] ?? first.url;
     const text =
       first.kind === "breach"
-        ? `Disclosed incident${first.date ? ` (${first.date})` : ""}: ${first.title}`
-        : `News: ${first.title}${first.date ? ` (${first.date.slice(0, 10)})` : ""}`;
-    const moreSources = [...new Set(group.map((item) => item.url))].filter(
-      (url) => url !== first.url,
+        ? `Disclosed incident (${first.date ?? "date unknown"}): ${first.title}`
+        : `News: ${first.title} (${first.date ?? "date unknown"})`;
+    const moreSources = dedupeSourceUrls(
+      group.map((item) => item.url),
+      [sourceUrl],
     );
     signals.push({
-      text: `${text}${group.length > 1 ? ` · ${group.length} sources` : ""}`,
-      sourceUrl: first.url,
+      text: `${text}${moreSources.length > 0 && group.length > 1 ? ` · ${group.length} sources` : ""}`,
+      sourceUrl,
       ...(moreSources.length ? { moreSources } : {}),
     });
   }
   for (const f of secInWindow) {
+    const strictFiled = parseStrictDay(f.filedAt, now);
     signals.push({
-      text: `SEC filing ${f.form} (${f.filedAt}): Item 1.05 material cybersecurity incident${f.form === "8-K/A" ? " · amendment" : ""}`,
+      text: `SEC filing ${f.form} (${strictFiled ?? "date unknown"}): Item 1.05 material cybersecurity incident${f.form === "8-K/A" ? " · amendment" : ""}`,
       sourceUrl: f.sourceUrl,
     });
   }
@@ -478,7 +518,14 @@ export function scoreSecurity(
 
   const subByVendor = new Map<string, SubprocessorBreachSignal>();
   for (const b of subprocessorBreaches) {
-    if (!b || !isUrl(b.sourceUrl) || !Number.isFinite(b.points) || b.points <= 0) continue;
+    if (
+      !b ||
+      !isNamedCompany(b.vendorName) ||
+      !isUrl(b.sourceUrl) ||
+      !Number.isFinite(b.points) ||
+      b.points <= 0
+    )
+      continue;
     const key = b.vendorDomain.trim().toLowerCase();
     if (!key) continue;
     const prev = subByVendor.get(key);
@@ -515,7 +562,7 @@ export function scoreSecurity(
     let total = 0;
     for (const group of groups) {
       const dates = group
-        .map((item) => parseDate(item.date))
+        .map((item) => strictDayToUtcMs(parseStrictDay(item.date, now)))
         .filter((t): t is number => t !== null);
       total += incidentWeight(dates.length ? Math.min(...dates) : null);
     }
@@ -526,7 +573,10 @@ export function scoreSecurity(
   const newsGroups = incidents.filter((group) => group.some((item) => item.kind === "news"));
   const secPenalty = Math.min(
     65,
-    secIncidents.reduce((sum, f) => sum + incidentWeight(parseDate(f.filedAt)), 0),
+    secIncidents.reduce(
+      (sum, f) => sum + incidentWeight(strictDayToUtcMs(parseStrictDay(f.filedAt, now))),
+      0,
+    ),
   );
   const rawIncidentPenalty = Math.max(
     groupPenalty(breachGroups),
@@ -537,9 +587,9 @@ export function scoreSecurity(
   const incidentPoints = Math.min(65, rawIncidentPenalty + secMaterialityBump);
   const count = Math.max(breachGroups.length, newsGroups.length, secIncidents.length);
   const recent = [
-    ...breaches.map((b) => parseDate(b.date)),
-    ...news.map((a) => parseDate(a.published_at)),
-    ...secIncidents.map((f) => parseDate(f.filedAt)),
+    ...breaches.map((b) => strictDayToUtcMs(parseStrictDay(b.date, now))),
+    ...news.map((a) => strictDayToUtcMs(parseStrictDay(a.published_at, now))),
+    ...secIncidents.map((f) => strictDayToUtcMs(parseStrictDay(f.filedAt, now))),
   ].some((t) => t !== null && now - t <= 730 * DAY);
 
   const hasStrongBounty = hasOfficialVdp && (vdp.offersBounty || vdp.safeHarbor === "full");
@@ -660,12 +710,27 @@ export function kevVulnerabilityPenalty(kev: KevRecords | null): number {
   return Math.min(35, overdue * 15 + recent * 7);
 }
 
-export function isDatedFixRecord(cve: CveOfficialRecord): boolean {
+const COUNTING_FIX_SOURCES = new Set<CveFixSource>([
+  "vendor-advisory",
+  "csaf-advisory",
+  "github-release",
+  "timeline",
+  "github-commit",
+  "github-pr",
+  "osv-fix",
+  "ghsa-advisory",
+]);
+
+export function isDatedFixRecord(cve: CveOfficialRecord, opts?: { now?: number }): boolean {
+  const refNow =
+    opts && typeof opts === "object" && typeof opts.now === "number" && Number.isFinite(opts.now)
+      ? opts.now
+      : Date.now();
   return Boolean(
-    cve.fixDate &&
     cve.fixSource &&
-    cve.fixSource !== "advisory-date" &&
-    cve.fixSourceUrl &&
+    COUNTING_FIX_SOURCES.has(cve.fixSource) &&
+    parseStrictDay(cve.fixDate, refNow) !== null &&
+    isUrl(cve.fixSourceUrl) &&
     typeof cve.daysToFix === "number" &&
     Number.isFinite(cve.daysToFix),
   );
@@ -714,16 +779,12 @@ export function scoreVulnerabilities(
       existing.patched = v.patched;
       existing.days_to_fix = v.days_to_fix;
       existing.source = source;
-      if (prevSource !== source && !existing.extraSources.includes(prevSource)) {
-        existing.extraSources.push(prevSource);
-      }
+      existing.extraSources = dedupeSourceUrls([prevSource, ...existing.extraSources], [source]);
     } else {
       if (typeof existing.days_to_fix !== "number" && typeof v.days_to_fix === "number") {
         existing.days_to_fix = v.days_to_fix;
       }
-      if (source !== existing.source && !existing.extraSources.includes(source)) {
-        existing.extraSources.push(source);
-      }
+      existing.extraSources = dedupeSourceUrls([...existing.extraSources, source], [existing.source]);
     }
   }
   const vulns = [...vulnsById.values()];
@@ -734,7 +795,7 @@ export function scoreVulnerabilities(
 
   const datedById = new Map<string, CveOfficialRecord>();
   for (const cve of officialCves) {
-    if (!isDatedFixRecord(cve)) continue;
+    if (!isDatedFixRecord(cve, { now })) continue;
     const id = cve.id.trim().toUpperCase();
     if (!datedById.has(id)) datedById.set(id, cve);
   }
@@ -757,10 +818,10 @@ export function scoreVulnerabilities(
   for (const v of vulns) {
     if (datedById.has(v.id)) {
       const prev = researchSourcesForDated.get(v.id) ?? [];
-      for (const u of [v.source, ...v.extraSources]) {
-        if (isUrl(u) && !prev.includes(u)) prev.push(u);
-      }
-      researchSourcesForDated.set(v.id, prev);
+      researchSourcesForDated.set(
+        v.id,
+        dedupeSourceUrls([...prev, v.source, ...v.extraSources].filter(isUrl)),
+      );
       continue;
     }
 
@@ -771,8 +832,9 @@ export function scoreVulnerabilities(
         official.fixSource === "advisory-date"
           ? [official.sourceUrl, official.fixSourceUrl]
           : [`https://cveawg.mitre.org/api/cve/${official.id}`, official.sourceUrl];
-      const moreSources = [...new Set([...v.extraSources, ...officialUrls])].filter(
-        (u): u is string => isUrl(u) && u !== v.source,
+      const moreSources = dedupeSourceUrls(
+        [...v.extraSources, ...officialUrls].filter(isUrl),
+        [v.source],
       );
       if (v.patched === true) {
         signals.push({
@@ -799,10 +861,11 @@ export function scoreVulnerabilities(
       continue;
     }
 
+    const extraSources = dedupeSourceUrls(v.extraSources, [v.source]);
     signals.push({
       text: `${v.id}: ${v.patched === true ? "patched" : v.patched === false ? "not patched" : "patch status unknown"}${typeof v.days_to_fix === "number" ? ` · ${v.days_to_fix} days to fix` : ""}`,
       sourceUrl: v.source,
-      ...(v.extraSources.length ? { moreSources: v.extraSources } : {}),
+      ...(extraSources.length ? { moreSources: extraSources } : {}),
     });
   }
 
@@ -820,10 +883,11 @@ export function scoreVulnerabilities(
     });
   }
   if (csaf && dated.some((cve) => cve.fixSource === "csaf-advisory")) {
+    const csafMore = dedupeSourceUrls(csaf.advisoryUrls, [csaf.providerUrl]);
     signals.push({
       text: csafSummaryText(csaf, officialCves),
       sourceUrl: csaf.providerUrl,
-      ...(csaf.advisoryUrls.length ? { moreSources: csaf.advisoryUrls } : {}),
+      ...(csafMore.length ? { moreSources: csafMore } : {}),
     });
   }
 
@@ -857,20 +921,17 @@ export function scoreVulnerabilities(
         : "";
     const extraResearch = researchSourcesForDated.get(id) ?? [];
     if (cve.fixSource === "vendor-advisory") {
-      const moreSources = extraResearch.filter(
-        (u) => u !== cve.fixSourceUrl && u !== cve.sourceUrl,
-      );
+      const fixDay = parseStrictDay(cve.fixDate, now) ?? cve.fixDate!.slice(0, 10);
+      const moreSources = dedupeSourceUrls(extraResearch, [cve.fixSourceUrl!, cve.sourceUrl]);
       signals.push({
-        text: `${cve.id} fixed ${cve.fixDate!.slice(0, 10)} (vendor advisory)${epssNote}`,
+        text: `${cve.id} fixed ${fixDay} (vendor advisory)${epssNote}`,
         sourceUrl: cve.fixSourceUrl!,
         evidenceUrl: cve.sourceUrl,
         evidenceLabel: label,
         ...(moreSources.length ? { moreSources } : {}),
       });
     } else {
-      const moreSources = extraResearch.filter(
-        (u) => u !== cve.sourceUrl && u !== cve.fixSourceUrl,
-      );
+      const moreSources = dedupeSourceUrls(extraResearch, [cve.sourceUrl, cve.fixSourceUrl!]);
       signals.push({
         text: `${cve.id}: fixed in ${cve.daysToFix} days (fix date from ${label})${epssNote}`,
         sourceUrl: cve.sourceUrl,
@@ -884,10 +945,10 @@ export function scoreVulnerabilities(
     .filter((record) => !mergedOfficialIds.has(record.id.trim().toUpperCase()))
     .slice(0, 12)) {
     if (cve.fixSource === "advisory-date") {
-      const moreSources =
-        cve.fixSourceUrl && isUrl(cve.fixSourceUrl) && cve.fixSourceUrl !== cve.sourceUrl
-          ? [cve.fixSourceUrl]
-          : [];
+      const moreSources = dedupeSourceUrls(
+        isUrl(cve.fixSourceUrl) ? [cve.fixSourceUrl] : [],
+        [cve.sourceUrl],
+      );
       signals.push({
         text: `${cve.id}: fix date not published`,
         sourceUrl: cve.sourceUrl,
@@ -956,7 +1017,12 @@ export function splitIncidents(
   const movedNews = news.filter((a) => a && isUrl(a.url) && isAvail(a.title));
   if (!moved.length && !movedNews.length) return { research: r, news };
   const existing = (r.reliability?.notable_outages ?? []).filter(Boolean);
-  const seen = new Set(existing.map((o) => o!.source));
+  const seen = new Set(
+    existing
+      .map((o) => o!.source)
+      .filter((u): u is string => typeof u === "string")
+      .map(canonicalSourceUrl),
+  );
   const extra: Array<{
     date?: Nullable<string>;
     summary?: Nullable<string>;
@@ -966,8 +1032,9 @@ export function splitIncidents(
     ...moved.map((b) => ({ date: b!.date, summary: b!.summary, source: b!.source })),
     ...movedNews.map((a) => ({ date: a.published_at, summary: a.title, source: a.url })),
   ]) {
-    if (seen.has(o.source)) continue;
-    seen.add(o.source);
+    const key = typeof o.source === "string" ? canonicalSourceUrl(o.source) : "";
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
     extra.push(o);
   }
   const movedSet = new Set(moved);
@@ -1004,13 +1071,16 @@ export function scoreReliability(
     fallbackTitle: string,
   ) => {
     if (!isUrl(url)) return;
-    const t = parseDate(date);
+    const strictDate = parseStrictDay(date, now);
+    const t = strictDayToUtcMs(strictDate);
     if (t === null || now - t > 730 * DAY) return;
     const cleanUrl = url.trim();
-    if (byUrl.has(cleanUrl)) return;
-    byUrl.set(cleanUrl, {
+    const urlKey = canonicalSourceUrl(cleanUrl);
+    const prev = byUrl.get(urlKey);
+    if (prev && dedupeSourceUrls([prev.url, cleanUrl])[0] === prev.url) return;
+    byUrl.set(urlKey, {
       kind,
-      date: date ?? null,
+      date: strictDate,
       title: str(summary) ?? fallbackTitle,
       url: cleanUrl,
     });
@@ -1026,25 +1096,31 @@ export function scoreReliability(
   const outageGroups = groupIncidents([...byUrl.values()], companyName);
   const signals: Signal[] = [];
   if (status) {
+    const statusMore =
+      statusPage?.feedUrl ? dedupeSourceUrls([statusPage.feedUrl], [status]) : [];
     signals.push({
       text: statusPage?.feedUrl
         ? "Public status page (official feed checked)"
         : "Public status page",
       sourceUrl: status,
-      ...(statusPage?.feedUrl && statusPage.feedUrl !== status
-        ? { moreSources: [statusPage.feedUrl] }
-        : {}),
+      ...(statusMore.length ? { moreSources: statusMore } : {}),
     });
   }
   for (const group of outageGroups) {
     const first = group[0];
     if (!first) continue;
-    const moreSources = [...new Set(group.map((item) => item.url))].filter(
-      (url) => url !== first.url,
+    const firstKey = canonicalSourceUrl(first.url);
+    const sourceUrl =
+      dedupeSourceUrls(
+        group.filter((item) => canonicalSourceUrl(item.url) === firstKey).map((item) => item.url),
+      )[0] ?? first.url;
+    const moreSources = dedupeSourceUrls(
+      group.map((item) => item.url),
+      [sourceUrl],
     );
     signals.push({
-      text: `Outage${first.date ? ` (${first.date})` : ""}: ${first.title}${group.length > 1 ? ` · ${group.length} sources` : ""}`,
-      sourceUrl: first.url,
+      text: `Outage (${first.date ?? "date unknown"}): ${first.title}${moreSources.length > 0 && group.length > 1 ? ` · ${group.length} sources` : ""}`,
+      sourceUrl,
       ...(moreSources.length ? { moreSources } : {}),
     });
   }
@@ -1168,12 +1244,14 @@ export function scoreDeployment(
   const changelogMeasured = measuredCadence(changelogDatesFound);
   if (page && isUrl(page.url) && changelogMeasured) {
     const prefix = feedDates.length ? "Changelog feed" : "Changelog";
+    const feedMore =
+      feedDates.length && page.feedUrl && isUrl(page.feedUrl)
+        ? dedupeSourceUrls([page.feedUrl], [page.url])
+        : [];
     signals.push({
       text: `${prefix}: ${changelogDatesFound.length} dated releases in the last ${CHANGELOG_WINDOW_DAYS} days, median ${Math.round(changelogMeasured.medianGap)} days apart (latest ${new Date(changelogDatesFound[changelogDatesFound.length - 1]!).toISOString().slice(0, 10)})`,
       sourceUrl: page.url,
-      ...(feedDates.length && page.feedUrl && isUrl(page.feedUrl) && page.feedUrl !== page.url
-        ? { moreSources: [page.feedUrl] }
-        : {}),
+      ...(feedMore.length ? { moreSources: feedMore } : {}),
     });
   }
 
@@ -1361,6 +1439,12 @@ export function scoreAgentic(
     });
   }
 
+  const shortAgenticLabel = (label: string): string => {
+    if (label === "Public API") return "API";
+    if (label.startsWith("OpenAPI")) return "OpenAPI";
+    if (label === "MCP server") return "MCP";
+    return label;
+  };
   const checklistScore = 100 - sourced.reduce((total, claim) => total + claim.penalty, 0);
   const parts: string[] = [];
   if (hasChecklistData) {
@@ -1390,22 +1474,32 @@ export function scoreAgentic(
       evidenceLabel: "Is Agentic",
     });
     if (hasChecklistData) {
-      parts.push(`Is Agentic scored ${readinessScore}/100.`);
+      const finalScore = Math.round(checklistScore * 0.65 + isAgenticCooked * 0.35);
+      const summaryParts: string[] = [];
+      if (sourced.length) {
+        summaryParts.push(`${sourced.map((c) => shortAgenticLabel(c.label)).join(", ")} found`);
+      }
+      if (explicitlyFalse.length && hasResearchSources) {
+        summaryParts.push(
+          `no ${explicitlyFalse.map((c) => shortAgenticLabel(c.label)).join(", ")} found`,
+        );
+      }
       return metric(
         "agentic",
-        Math.round(checklistScore * 0.65 + isAgenticCooked * 0.35),
-        parts.join(" "),
+        finalScore,
+        `Readiness ${readinessScore}/100 from Is Agentic; ${summaryParts.length ? `${summaryParts.join("; ")}; ` : ""}cooked score ${finalScore} (lower = more ready).`,
         signals,
       );
     }
     return metric(
       "agentic",
       isAgenticCooked,
-      `Is Agentic (Vercel/Ora) readiness audit scored ${readinessScore}/100 (${isAgentic.scoreLabel}).`,
+      `Readiness ${readinessScore}/100 from Is Agentic (${isAgentic.scoreLabel}); cooked score ${isAgenticCooked} (lower = more ready).`,
       signals,
     );
   }
 
+  parts.push(`Cooked score ${checklistScore}/100 (lower = more ready).`);
   return metric("agentic", checklistScore, parts.join(" "), signals);
 }
 

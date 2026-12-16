@@ -151,4 +151,38 @@ describe("SubprocessorsCard", () => {
     ).toBeInTheDocument();
     expect(container.textContent).not.toContain("PRIVATE_ERROR_SECRET");
   });
+
+  it("drops unnamed generic placeholder vendors from the displayed list and handles empty-after-filter cleanly", async () => {
+    mocks.getSubprocessors.mockResolvedValueOnce({
+      status: "found",
+      sourceUrl: "https://acme.example/subprocessors",
+      fetchedAt: "2026-12-05T00:00:00Z",
+      summary: null,
+      usedByCount: 0,
+      vendors: [
+        { name: "AI Service Provider", linked: null, recentBreach: false, kev: false },
+        { name: "Third party", linked: null, recentBreach: false, kev: false },
+        { name: "Cloudflare", linked: null, recentBreach: false, kev: false },
+      ],
+    });
+    renderCard("acme.example");
+    expect(await screen.findByText("Cloudflare")).toBeInTheDocument();
+    expect(screen.queryByText("AI Service Provider")).not.toBeInTheDocument();
+    expect(screen.queryByText("Third party")).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.getSubprocessors.mockResolvedValueOnce({
+      status: "found",
+      sourceUrl: "https://onlyplaceholders.example/subprocessors",
+      fetchedAt: "2026-12-05T00:00:00Z",
+      summary: null,
+      usedByCount: 0,
+      vendors: [
+        { name: "AI Service Provider", linked: null, recentBreach: false, kev: false },
+        { name: "TBD", linked: null, recentBreach: false, kev: false },
+      ],
+    });
+    renderCard("onlyplaceholders.example");
+    expect(await screen.findByText("No named sub-processors listed.")).toBeInTheDocument();
+  });
 });

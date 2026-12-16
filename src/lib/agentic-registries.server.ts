@@ -6,6 +6,7 @@ import {
   parseIsAgenticReport,
   parseManufactCatalogForDomain,
   parseMcpRegistryForDomain,
+  reverseDomainPrefix,
   type IsAgenticReportSummary,
   type ManufactMcpSummary,
 } from "./agentic-registries";
@@ -98,7 +99,17 @@ async function loadMcpForDomain(domain: string, now = Date.now()): Promise<McpEn
       5_000,
     );
     if (!json) return null;
-    const parsed = parseMcpRegistryForDomain(json, domain);
+    let parsed = parseMcpRegistryForDomain(json, domain);
+    if (!parsed) {
+      const rev = reverseDomainPrefix(domain);
+      if (rev && rev !== domain.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "")) {
+        const revJson = await fetchJsonWithTimeout(
+          `${MCP_REGISTRY_URL}?search=${encodeURIComponent(rev)}&limit=20`,
+          5_000,
+        );
+        if (revJson) parsed = parseMcpRegistryForDomain(revJson, domain);
+      }
+    }
     setCached(mcpCache, domain, parsed, now);
     return parsed;
   } catch {

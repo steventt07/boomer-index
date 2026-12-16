@@ -30,7 +30,9 @@ const admin = async () => supabaseAdmin;
 let cacheGeneration = 0;
 let readCache: { expires: number; rows: StoredPoint[]; annotations: Annotation[] } | undefined;
 let readInFlight:
-  Promise<{ expires: number; rows: StoredPoint[]; annotations: Annotation[] }> | undefined;
+  | Promise<{ expires: number; rows: StoredPoint[]; annotations: Annotation[] }>
+  | undefined;
+let syncedAnnotationKey: string | null = null;
 
 function invalidateReadCache() {
   cacheGeneration += 1;
@@ -189,7 +191,10 @@ async function ensureCurrentMethodologyAnnotation(db: typeof supabaseAdmin): Pro
       { onConflict: "key", ignoreDuplicates: true },
     );
     if (error) console.error("Methodology annotation sync failed.");
-    else invalidateReadCache();
+    else {
+      syncedAnnotationKey = CURRENT_METHOD_ANNOTATION.key;
+      invalidateReadCache();
+    }
   } catch {
     console.error("Methodology annotation sync failed.");
   }
@@ -220,6 +225,9 @@ export async function runDailyHistorySnapshot(
       state.data?.last_success_at &&
       new Date(state.data.last_success_at).toISOString().slice(0, 10) === today
     ) {
+      if (syncedAnnotationKey !== CURRENT_METHOD_ANNOTATION.key) {
+        await ensureCurrentMethodologyAnnotation(db);
+      }
       return { inserted: 0, skipped: 0, ran: false };
     }
     const previous = new Map<string, StoredPoint>();

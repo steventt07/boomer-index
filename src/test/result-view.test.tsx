@@ -1,6 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResultView } from "@/components/result-view";
+import {
+  CURRENT_METHOD_ANNOTATION,
+  CURRENT_METHOD_SHORT,
+  CURRENT_METHOD_VERSION,
+} from "@/lib/history";
 import type { BoomerResult } from "@/lib/scoring";
 
 vi.mock("@/components/score-history", () => ({
@@ -41,7 +46,7 @@ const baseResult: BoomerResult = {
   industry: "Tech/Cloud",
   score: 26,
   incomplete: false,
-  methodVersion: "v10.4-discovery-floor",
+  methodVersion: "v10.5-vendor-fix-dates",
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],
@@ -223,7 +228,7 @@ describe("ResultView", () => {
     );
 
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("v10.4")).toBeInTheDocument();
+    expect(screen.getByText("v10.5")).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
     expect(screen.getByText("Moderate confidence")).toBeInTheDocument();
     expect(screen.getByText(/Verified via SEC · Disclose\.io/i)).toBeInTheDocument();
@@ -263,7 +268,7 @@ describe("ResultView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Compare Acme Cloud/i }));
     expect(onCompare).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Refresh to v10.4" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh to v10.5" })).not.toBeInTheDocument();
 
     // Share button opens scorecard modal with PNG/SVG/Markdown/README export actions
     fireEvent.click(screen.getByRole("button", { name: /Share Acme Cloud scorecard/i }));
@@ -279,7 +284,7 @@ describe("ResultView", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
-  it("shows pre-v10.4 queued badge and Refresh to v10.4 trigger when methodVersion is older or absent", () => {
+  it("shows pre-v10.5 queued badge and Refresh to v10.5 trigger when methodVersion is older or absent", () => {
     const onRefreshStale = vi.fn();
     const { methodVersion: _omitted, ...legacyResult } = baseResult;
     render(
@@ -291,8 +296,8 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByText("pre-v10.4 · queued for refresh")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.4" }));
+    expect(screen.getByText("pre-v10.5 · queued for refresh")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.5" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
   });
 
@@ -524,7 +529,7 @@ describe("ResultView", () => {
     const { rerender } = render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
     const historyEl = screen.getByTestId("score-history");
     expect(historyEl).toHaveAttribute("data-score", "26");
-    expect(historyEl).toHaveAttribute("data-method", "v10.4-discovery-floor");
+    expect(historyEl).toHaveAttribute("data-method", "v10.5-vendor-fix-dates");
     expect(historyEl).toHaveAttribute("data-researched-at", "2026-12-08T12:00:00Z");
 
     rerender(
@@ -535,5 +540,63 @@ describe("ResultView", () => {
       />,
     );
     expect(screen.getByTestId("score-history")).toHaveAttribute("data-score", "");
+  });
+
+  it("renders FedRAMP Authorized without duplicating the FedRAMP badge prefix", () => {
+    const slackResult: BoomerResult = {
+      ...baseResult,
+      company: { name: "Slack", domain: "slack.com", logo: null },
+      metrics: [
+        {
+          key: "security",
+          name: "Security posture",
+          baseWeight: 40,
+          usedWeight: 100,
+          score: 15,
+          noData: false,
+          explanation: "FedRAMP Authorized.",
+          signals: [
+            {
+              text: "FedRAMP Authorized (Moderate · 2 offerings)",
+              sourceUrl: "https://marketplace.fedramp.gov/products/F123",
+            },
+          ],
+        },
+      ],
+    };
+
+    render(<ResultView r={slackResult} onSelect={vi.fn()} loading={false} />);
+    const fedrampBadge = screen.getByText("FedRAMP");
+    const row = fedrampBadge.closest("li");
+    expect(row?.textContent).toContain("FedRAMP Authorized (Moderate · 2 offerings)");
+    expect(row?.textContent).not.toContain("FedRAMPFedRAMP");
+  });
+
+  it("derives the rendered methodology label and note strictly from CURRENT_METHOD_VERSION", () => {
+    render(
+      <ResultView
+        r={{ ...baseResult, methodVersion: CURRENT_METHOD_VERSION }}
+        onSelect={vi.fn()}
+        loading={false}
+      />,
+    );
+    expect(screen.getByRole("link", { name: CURRENT_METHOD_ANNOTATION.title })).toHaveAttribute(
+      "href",
+      "/docs#v10",
+    );
+    expect(screen.getByText(CURRENT_METHOD_SHORT)).toBeInTheDocument();
+    expect(screen.getByText(CURRENT_METHOD_SHORT)).toHaveAttribute(
+      "title",
+      `Scored under the current ${CURRENT_METHOD_VERSION} methodology`,
+    );
+    expect(
+      screen.getByText((_, node) =>
+        Boolean(
+          node?.tagName === "P" &&
+            node.textContent?.includes(CURRENT_METHOD_ANNOTATION.description),
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/v10\.[34]\b/i);
   });
 });

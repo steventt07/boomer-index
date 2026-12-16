@@ -37,7 +37,11 @@ import {
   PUBLIC_SOURCE_COUNT,
 } from "@/lib/public-metrics";
 import { sendFeedback } from "@/lib/feedback.functions";
-import { CURRENT_METHOD_VERSION } from "@/lib/history";
+import {
+  CURRENT_METHOD_ANNOTATION,
+  CURRENT_METHOD_SHORT,
+  CURRENT_METHOD_VERSION,
+} from "@/lib/history";
 import { ALL_INDUSTRIES, availableIndustries, type IndustryFilter } from "@/lib/industry-stats";
 import { displayDate } from "@/lib/display-date";
 import {
@@ -359,7 +363,7 @@ function HomeFrontpageHeader({
             href="/docs#v10"
             className="font-semibold text-foreground underline decoration-ember underline-offset-4 hover:text-ember"
           >
-            v10.3 scoring
+            {CURRENT_METHOD_SHORT} scoring
           </a>
         </div>
       </header>
@@ -1676,9 +1680,10 @@ function HowWeScore() {
         <p>
           Reports, rankings and default automated checks use{" "}
           <a href="/docs#v10" className="font-medium text-foreground underline">
-            v10.3 vendor advisories
+            {CURRENT_METHOD_ANNOTATION.title}
           </a>
-          . A limited-evidence label identifies scores supported by an issuer’s documented controls.
+          . {CURRENT_METHOD_ANNOTATION.description} A limited-evidence label identifies scores
+          supported by an issuer’s documented controls.
         </p>
         <p>
           The scale:{" "}

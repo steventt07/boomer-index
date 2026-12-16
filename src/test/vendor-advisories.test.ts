@@ -4,14 +4,21 @@ import { evidenceSummary, scoreVulnerabilities, type CveOfficialRecord } from "@
 import { compareMethods, remediationStats } from "@/lib/scoring-v10";
 import { signalSourceTag } from "@/lib/signal-tags";
 import {
+  MAX_VENDOR_PAGE_SCRAPES,
   buildVendorAdvisoryFixes,
   deriveAdvisoryParentsFromSources,
   mergeVendorAdvisoryFixes,
   parseAdvisoryDate,
+  parsePatchReleasePage,
   parseVendorAdvisories,
   selectAdvisoryCandidates,
+  selectPatchReleaseCandidates,
 } from "@/lib/vendor-advisories";
-import { clearVendorAdvisoryCaches, fetchVendorAdvisories } from "@/lib/vendor-advisories.server";
+import {
+  clearVendorAdvisoryCaches,
+  fetchPatchReleaseAdvisories,
+  fetchVendorAdvisories,
+} from "@/lib/vendor-advisories.server";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 
@@ -637,7 +644,7 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
       advisoryPageUrl: "https://trust.acme.test/security-advisories/",
       openApiUrl: "https://developers.acme.test/openapi.json",
       mcpUrl: "https://developers.acme.test/ai-tools/mcp",
-      creditsUsed: 1,
+      creditsUsed: 2,
     });
     expect(out.result.vendorAdvisories).toEqual({
       pageUrl: "https://trust.acme.test/security-advisories/",
@@ -827,5 +834,294 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
       code: "provider_quota",
       message: "Our research provider is at its limit. Please try again tomorrow.",
     });
+  });
+
+  it("ignores advisory-date records in the Okta scrape gate so vendor-advisory fixes still run", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    // 4 existing advisory-date records must NOT satisfy the <3 dated-fix gate
+    mock.officialRecords = {
+      nvd: null,
+      sec: null,
+      kev: null,
+      cves: [1, 2, 3, 4].map((i) => ({
+        id: `CVE-2026-710${i}`,
+        published: "2026-06-01T00:00:00.000Z",
+        sourceUrl: `https://nvd.nist.gov/vuln/detail/CVE-2026-710${i}`,
+        kev: false,
+        fixDate: "2026-06-01T00:00:00.000Z",
+        daysToFix: 0,
+        fixSource: "advisory-date" as const,
+        fixSourceUrl: `https://cveawg.mitre.org/api/cve/CVE-2026-710${i}`,
+      })),
+    };
+
+    const scrapeBodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const target = String(url);
+        if (target.endsWith("/brand/retrieve")) {
+          return new Response(JSON.stringify({ brand: { domain: "okta.com", title: "Okta" } }), {
+            status: 200,
+          });
+        }
+        if (target.includes("/v1/web/urls")) {
+          return new Response(JSON.stringify({ urls: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/answers")) {
+          return new Response(
+            JSON.stringify({
+              json_content: {
+                security_program: { trust_page_url: "https://trust.okta.com/" },
+                vulnerabilities: [
+                  {
+                    id: "CVE-2026-7101",
+                    patched: null,
+                    days_to_fix: null,
+                    source: "https://trust.okta.com/security-advisories/okta-adv-1/",
+                  },
+                  {
+                    id: "CVE-2026-7102",
+                    patched: null,
+                    days_to_fix: null,
+                    source: "https://trust.okta.com/security-advisories/okta-adv-2/",
+                  },
+                ],
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.endsWith("/news/search")) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/scrape")) {
+          scrapeBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return new Response(
+            JSON.stringify({
+              json: {
+                requested: true,
+                success: true,
+                data: {
+                  advisories: [
+                    {
+                      cve_ids: ["CVE-2026-7101", "CVE-2026-7102", "CVE-2026-7103"],
+                      title: "Okta Advisory Index Fix",
+                      published_date: "2026-06-10",
+                      fixed_date: "2026-06-11",
+                      fixed_version: "2026.06",
+                      url: "https://trust.okta.com/security-advisories/okta-adv-1/",
+                    },
+                  ],
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const out = await runLookup("okta.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(out.ok).toBe(true);
+    if (!out.ok) throw new Error("Expected ok");
+    expect(scrapeBodies).toHaveLength(1);
+    expect(scrapeBodies[0]?.["url"]).toBe("https://trust.okta.com/security-advisories/");
+    const vulns = out.result.metrics.find((m) => m.key === "vulnerabilities");
+    expect(
+      vulns?.signals.some((s) => s.text.includes("CVE-2026-7101 fixed 2026-06-11 (vendor advisory)")),
+    ).toBe(true);
+  });
+
+  it("scrapes GitLab patch-release candidates, emits ONE dated line per CVE, and never invents missing dates", () => {
+    const parsed = parsePatchReleasePage(
+      {
+        release_date: "2024-01-11",
+        published_date: null,
+        title: "GitLab Patch Release: 16.7.2",
+        cve_ids: ["CVE-2023-7028"],
+      },
+      "https://docs.gitlab.com/releases/patches/patch-release-gitlab-16-7-2-released/",
+      "gitlab.com",
+      NOW,
+    );
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({
+      cveIds: ["CVE-2023-7028"],
+      fixDate: "2024-01-11T00:00:00.000Z",
+    });
+
+    // Missing date on page => never invented
+    expect(
+      parsePatchReleasePage(
+        { release_date: null, published_date: null, title: "Undated patch", cve_ids: ["CVE-2023-7028"] },
+        "https://docs.gitlab.com/releases/patches/undated/",
+        "gitlab.com",
+        NOW,
+      ),
+    ).toEqual([]);
+
+    const candidates = selectPatchReleaseCandidates(
+      [
+        {
+          id: "CVE-2023-7028",
+          patched: null,
+          days_to_fix: null,
+          source: "https://docs.gitlab.com/releases/patches/patch-release-gitlab-16-7-2-released/",
+        },
+      ],
+      [],
+      "gitlab.com",
+      NOW,
+    );
+    expect(candidates).toEqual([
+      "https://docs.gitlab.com/releases/patches/patch-release-gitlab-16-7-2-released/",
+    ]);
+  });
+
+  it("runs GitLab end-to-end patch-release scrape, caches 0-advisory Atlassian skips, and caps scrapes at MAX_VENDOR_PAGE_SCRAPES (2)", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    const gitlabPage = "https://docs.gitlab.com/releases/patches/patch-release-gitlab-16-7-2-released/";
+    mock.officialRecords = {
+      nvd: null,
+      sec: null,
+      kev: null,
+      cves: [
+        {
+          id: "CVE-2023-7028",
+          published: "2024-01-11T00:00:00.000Z",
+          sourceUrl: "https://www.cve.org/CVERecord?id=CVE-2023-7028",
+          kev: true,
+          fixDate: null,
+          daysToFix: null,
+          fixSource: null,
+          fixSourceUrl: null,
+        },
+      ],
+    };
+
+    const scrapeUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const target = String(url);
+        if (target.endsWith("/brand/retrieve")) {
+          return new Response(JSON.stringify({ brand: { domain: "gitlab.com", title: "GitLab" } }), {
+            status: 200,
+          });
+        }
+        if (target.includes("/v1/web/urls")) {
+          return new Response(JSON.stringify({ urls: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/answers")) {
+          return new Response(
+            JSON.stringify({
+              json_content: {
+                security_program: { trust_page_url: "https://about.gitlab.com/security/" },
+                vulnerabilities: [
+                  { id: "CVE-2023-7028", patched: null, days_to_fix: null, source: gitlabPage },
+                  { id: "CVE-2024-1111", patched: null, days_to_fix: null, source: "https://about.gitlab.com/releases/2024/02/01/p1/" },
+                  { id: "CVE-2024-2222", patched: null, days_to_fix: null, source: "https://about.gitlab.com/releases/2024/03/01/p2/" },
+                ],
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.endsWith("/news/search")) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/scrape")) {
+          const body = JSON.parse(String(init?.body)) as { url: string };
+          scrapeUrls.push(body.url);
+          if (body.url === gitlabPage) {
+            return new Response(
+              JSON.stringify({
+                json: {
+                  requested: true,
+                  success: true,
+                  data: {
+                    release_date: "2024-01-11",
+                    published_date: null,
+                    title: "GitLab Critical Patch Release: 16.7.2",
+                    cve_ids: ["CVE-2023-7028"],
+                  },
+                },
+              }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({ json: { requested: true, success: true, data: { release_date: null, published_date: null, title: null, cve_ids: [] } } }),
+            { status: 200 },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const out = await runLookup("gitlab.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(out.ok).toBe(true);
+    if (!out.ok) throw new Error("Expected ok");
+    expect(scrapeUrls.length).toBeLessThanOrEqual(MAX_VENDOR_PAGE_SCRAPES);
+    expect(scrapeUrls).toContain(gitlabPage);
+
+    const vulns = out.result.metrics.find((m) => m.key === "vulnerabilities");
+    const cveLines = (vulns?.signals ?? []).filter((s) => s.text.includes("CVE-2023-7028"));
+    expect(cveLines).toHaveLength(1);
+    expect(cveLines[0]?.text).toBe("CVE-2023-7028 fixed 2024-01-11 (vendor advisory)");
+    expect(cveLines[0]?.sourceUrl).toBe(gitlabPage);
+
+    // Atlassian leaf-only URL must never be selected; 0-advisory index page is skipped on retry within cache window
+    expect(
+      selectAdvisoryCandidates(
+        ["https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets"],
+        "https://www.atlassian.com/trust/security",
+        "atlassian.com",
+      ),
+    ).toEqual([]);
+
+    let indexScrapes = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        indexScrapes += 1;
+        return new Response(
+          JSON.stringify({ json: { requested: true, success: true, data: { advisories: [] } } }),
+          { status: 200 },
+        );
+      }),
+    );
+    await fetchVendorAdvisories("https://www.atlassian.com/trust/security/advisories", "atlassian.com", "test-key", NOW);
+    await fetchVendorAdvisories("https://www.atlassian.com/trust/security/advisories", "atlassian.com", "test-key", NOW + 60_000);
+    expect(indexScrapes).toBe(1);
+
+    // Confirm fetchPatchReleaseAdvisories uses the cache seamlessly too
+    clearVendorAdvisoryCaches();
+    let patchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const u = String(url);
+        if (u.endsWith("/web/scrape")) {
+          patchCalls += 1;
+          return new Response(
+            JSON.stringify({
+              json: {
+                requested: true,
+                success: true,
+                data: { release_date: "2026-10-01", published_date: null, title: "Patch", cve_ids: ["CVE-2026-9001"] },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ cveMetadata: { datePublished: "2026-09-25T00:00:00Z" } }), { status: 200 });
+      }),
+    );
+    const pr = await fetchPatchReleaseAdvisories(gitlabPage, "gitlab.com", "test-key", NOW);
+    expect(pr.fixes[0]?.daysToFix).toBe(6);
+    expect(patchCalls).toBe(1);
   });
 });

@@ -1,4 +1,5 @@
 import { applyBreachFloor, isUrl, type BoomerResult, type MetricKey } from "./scoring";
+import { dedupeSourceUrls } from "./canonical-url";
 
 export function isMonetizationEnabled(envValue?: string): boolean {
   return (envValue ?? "").trim().toLowerCase() === "true";
@@ -634,7 +635,10 @@ export function buildPreviewDossier(
         category: isSub ? "subprocessors" : category,
         status: isRisk ? "risk" : "verified",
         impact: `${metric.name} (${metric.score !== null ? `${metric.score}/100` : "No data"})`,
-        sources: [sig.sourceUrl, ...(sig.moreSources ?? []).filter(isUrl)].slice(0, 3),
+        sources: dedupeSourceUrls([sig.sourceUrl, ...(sig.moreSources ?? []).filter(isUrl)]).slice(
+          0,
+          3,
+        ),
       });
     }
   }

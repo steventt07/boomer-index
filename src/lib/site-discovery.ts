@@ -1,15 +1,20 @@
 // Pure site-map discovery URL regexes and canonical classifiers. Browser-safe, zero network/I/O.
 import { isSafePublicHttpsUrl } from "./status-page";
 
-export const SITE_DISCOVERY_MAX_LINKS = 200;
+export const SITE_DISCOVERY_HOST_ROOTS_MAX_LINKS = 50;
+export const SITE_DISCOVERY_MAX_LINKS = 100;
+
+// RE2-compatible (<= 256 chars) filter capturing subdomain roots before high-volume API docs saturate path links.
+export const SITE_DISCOVERY_HOST_ROOTS_URL_REGEX =
+  "(?i)^https://(status|mcp|trust|security|psirt|developers?|docs|api|help|support)\\.[^/]+/?$";
 
 // RE2-compatible (<= 256 chars) filter for candidate trust, status, release, advisory, API, and MCP pages.
 export const SITE_DISCOVERY_URL_REGEX =
-  "(?i)(?:^https://(?:status|trust|security|psirt|developers?|docs|api)\\.|/(?:status|changelog|release-notes|releases|whats-new|security-advisor|advisories|security-bulletins?|psirt|openapi|swagger|api-reference|mcp))";
+  "(?i)(?:^https://(?:status|mcp|trust|security|psirt|developers?|docs|api)\\.|/(?:status|changelog|release-notes|releases|whats-new|security-advisor|advisories|security-bulletins?|psirt|openapi|swagger|api-reference|mcp))";
 
-// RE2-compatible (<= 256 chars) exclusion for locale duplicates and app/integration directories.
+// RE2-compatible (<= 256 chars) exclusion for locale duplicates, noisy API references, blogs/press, and app directories.
 export const SITE_DISCOVERY_EXCLUDE_URL_REGEX =
-  "(?i)(?:/[a-z]{2}-[a-z]{2}(?:/|$)|/(?:ja|ko|zh|de|fr|es|pt)(?:/|$)|/(?:integrations|apps|marketplace)(?:/|$))";
+  "(?i)(?:/[a-z]{2}-[a-z]{2}(?:/|$)|/(?:ja|ko|zh|de|fr|es|pt)(?:/|$)|/(?:integrations|apps|marketplace|api-reference|reference|press|blog)(?:/|$)|/docs/api(?:/|$))";
 
 export type SiteDiscoveryClassification = {
   statusPageUrl: string | null;
@@ -137,6 +142,35 @@ function pathSegments(parsed: URL): string[] {
     .map((segment) => segment.toLowerCase());
 }
 
+const DATE_SLUG_RE =
+  /(?:^|[-_])(?:19|20)\d{2}[-_](?:0[1-9]|1[0-2])(?:[-_](?:0[1-9]|[12]\d|3[01]))?(?:$|[-_])|(?:^|[-_])(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:$|[-_])/;
+const ADVISORY_LEAF_PREFIX_RE =
+  /^(?:security-advisor(?:y|ies)|advisor(?:y|ies)|security-bulletins?|bulletins?|sa)-.+/i;
+
+/** Returns true when a URL path looks like an individual advisory detail/leaf page rather than an index. */
+export function isAdvisoryLeafUrl(rawOrUrl: URL | string): boolean {
+  let parsed: URL;
+  try {
+    parsed = typeof rawOrUrl === "string" ? new URL(rawOrUrl) : rawOrUrl;
+  } catch {
+    return false;
+  }
+  const segments = pathSegments(parsed);
+  if (segments.length > 5) return true;
+  if (segments.some((s) => /\bcve-\d{4}-\d{4,}\b/i.test(s) || DATE_SLUG_RE.test(s))) return true;
+  const last = segments.at(-1) ?? "";
+  if (ADVISORY_LEAF_PREFIX_RE.test(last)) return true;
+  const secondLast = segments.at(-2) ?? "";
+  if (
+    segments.length >= 2 &&
+    ADVISORY_SEGMENT_RE.test(secondLast) &&
+    !ADVISORY_SEGMENT_RE.test(last)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function advisoryTier(parsed: URL, rootDomain: string): number | null {
   if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
     return null;
@@ -145,33 +179,70 @@ function advisoryTier(parsed: URL, rootDomain: string): number | null {
   if (segments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
   const last = segments.at(-1) ?? "";
   const secondLast = segments.at(-2) ?? "";
-  if (segments.length >= 1 && segments.length <= 3 && ADVISORY_SEGMENT_RE.test(last)) {
-    return 0;
-  }
   const prefix = hostPrefixFor(parsed, rootDomain);
-  if ((prefix === "psirt" || prefix.startsWith("psirt.")) && segments.length <= 2) {
-    return 1;
+
+  if (!isAdvisoryLeafUrl(parsed)) {
+    if (segments.length >= 1 && segments.length <= 4 && ADVISORY_SEGMENT_RE.test(last)) {
+      return 0;
+    }
+    if ((prefix === "psirt" || prefix.startsWith("psirt.")) && segments.length <= 2) {
+      return 1;
+    }
+    if (
+      segments.length >= 1 &&
+      segments.length <= 3 &&
+      segments.some((segment) => /security-advisor|advisories|security-bulletin|psirt/i.test(segment))
+    ) {
+      return 1;
+    }
+    if (
+      (segments.length === 2 && segments[0] === "trust" && segments[1] === "security") ||
+      (segments.length === 1 &&
+        last === "security" &&
+        (prefix === "" || prefix === "trust" || prefix === "security"))
+    ) {
+      return 2;
+    }
+    return null;
   }
-  if (segments.length >= 2 && segments.length <= 4 && ADVISORY_SEGMENT_RE.test(secondLast)) {
-    return 1;
-  }
+
   if (
-    segments.length >= 1 &&
-    segments.length <= 3 &&
-    segments.some((segment) => /security-advisor|advisories|security-bulletin|psirt/i.test(segment))
+    segments.length <= 5 &&
+    (ADVISORY_SEGMENT_RE.test(secondLast) ||
+      segments.some((segment) => /security-advisor|advisories|security-bulletin|psirt/i.test(segment)))
   ) {
-    return 2;
+    return 3;
   }
   return null;
 }
 
-/** Returns true only when a same-site HTTPS URL looks like a security-advisory or bulletin page. */
+/** Returns the index tier (0–2) when a same-site HTTPS URL is a non-leaf security index page, else null. */
+export function advisoryIndexTier(rawUrl: unknown, companyDomain: string): number | null {
+  const cleanUrl = isSameSiteHttpsUrl(rawUrl, companyDomain);
+  if (!cleanUrl) return null;
+  const root = registrableDomain(companyDomain);
+  try {
+    const tier = advisoryTier(new URL(cleanUrl), root);
+    return tier !== null && tier <= 2 ? tier : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Returns true when a same-site HTTPS URL is a dedicated advisory/bulletin index page (excludes generic `/security`). */
+export function isDedicatedAdvisoryIndexUrl(rawUrl: unknown, companyDomain: string): boolean {
+  const tier = advisoryIndexTier(rawUrl, companyDomain);
+  return tier !== null && tier <= 1;
+}
+
+/** Returns true only when a same-site HTTPS URL looks like a dedicated security-advisory or bulletin page. */
 export function looksLikeAdvisoryPageUrl(rawUrl: unknown, companyDomain: string): boolean {
   const cleanUrl = isSameSiteHttpsUrl(rawUrl, companyDomain);
   if (!cleanUrl) return false;
   const root = registrableDomain(companyDomain);
   try {
-    return advisoryTier(new URL(cleanUrl), root) !== null;
+    const tier = advisoryTier(new URL(cleanUrl), root);
+    return tier !== null && (tier <= 1 || tier === 3);
   } catch {
     return false;
   }
@@ -254,15 +325,24 @@ function changelogTier(parsed: URL, rootDomain: string): number | null {
   if (isDocsOrDevHost && norm.length === 4 && PRIMARY_CHANGELOG_SEGMENT_RE.test(last)) {
     return 1;
   }
-  if (norm.length >= 1 && norm.length <= 2 && SECONDARY_CHANGELOG_SEGMENT_RE.test(last)) {
+  if (
+    norm.length === 2 &&
+    PRIMARY_CHANGELOG_SEGMENT_RE.test(norm[0] ?? "") &&
+    !/\b(?:19|20)\d{2}\b/.test(norm[1] ?? "") &&
+    !/^(?:19|20)\d{2}[-_]/.test(norm[1] ?? "") &&
+    /^[a-z0-9-]{2,20}$/.test(norm[1] ?? "")
+  ) {
     return 2;
+  }
+  if (norm.length >= 1 && norm.length <= 2 && SECONDARY_CHANGELOG_SEGMENT_RE.test(last)) {
+    return 3;
   }
   if (
     norm.length >= 1 &&
     norm.length <= 3 &&
     norm.some((segment) => CHANGELOG_SEGMENT_RE.test(segment))
   ) {
-    return 3;
+    return 4;
   }
   return null;
 }
@@ -361,6 +441,39 @@ function rankCandidates(candidates: RankedCandidate[]): string[] {
     .map((item) => item.url);
 }
 
+/** Returns up to `limit` ranked same-site changelog / release-notes URLs. */
+export function rankChangelogCandidates(
+  urls: readonly string[],
+  companyDomain: string,
+  limit = 3,
+): string[] {
+  const root = registrableDomain(companyDomain);
+  if (!root) return [];
+  const seen = new Set<string>();
+  const candidates: RankedCandidate[] = [];
+  for (const raw of urls) {
+    const cleanUrl = isSameSiteHttpsUrl(raw, root);
+    if (!cleanUrl || seen.has(cleanUrl)) continue;
+    seen.add(cleanUrl);
+    let parsed: URL;
+    try {
+      parsed = new URL(cleanUrl);
+    } catch {
+      continue;
+    }
+    const cTier = changelogTier(parsed, root);
+    if (cTier !== null) {
+      candidates.push({
+        url: cleanUrl,
+        tier: cTier,
+        hasQuery: parsed.search.length > 0,
+        segments: pathSegments(parsed).length,
+      });
+    }
+  }
+  return rankCandidates(candidates).slice(0, limit);
+}
+
 /** Classifies site-map URLs into canonical same-site HTTPS leads. Never fabricates a URL. */
 export function classifySiteUrls(
   urls: readonly string[],
@@ -421,10 +534,13 @@ export function classifySiteUrls(
     if (mTier !== null) mcpCandidates.push({ ...base, tier: mTier });
   }
 
+  // Never surface a standalone advisory leaf URL as the sole candidate when no index exists.
+  const hasAdvisoryIndex = advisoryCandidates.some((c) => c.tier <= 2);
+
   return {
     statusPageUrl: rankCandidates(statusCandidates)[0] ?? null,
     changelogUrl: rankCandidates(changelogCandidates)[0] ?? null,
-    advisoryPageUrls: rankCandidates(advisoryCandidates).slice(0, 3),
+    advisoryPageUrls: hasAdvisoryIndex ? rankCandidates(advisoryCandidates).slice(0, 3) : [],
     openApiUrl: rankCandidates(openApiCandidates)[0] ?? null,
     developerDocsUrl: rankCandidates(developerDocsCandidates)[0] ?? null,
     mcpUrl: rankCandidates(mcpCandidates)[0] ?? null,

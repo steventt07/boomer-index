@@ -1,5 +1,6 @@
 // Pure public-metrics provenance, confidence assessment, and canonical source catalog.
 // Browser-safe: no network, no filesystem, no server secrets.
+import { CURRENT_METHOD_SHORT } from "./history";
 import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
 import { signalSourceTag } from "./signal-tags";
@@ -428,7 +429,6 @@ export const PUBLIC_METRICS_GUARANTEES = [
   {
     id: "deterministic-open",
     title: "Deterministic & open-source",
-    detail:
-      "Versioned v10.4 scoring and issuer evidence reviews are open source so teams can audit every weight, curve, and CI gate deterministically.",
+    detail: `Versioned ${CURRENT_METHOD_SHORT} scoring and issuer evidence reviews are open source so teams can audit every weight, curve, and CI gate deterministically.`,
   },
 ] as const;

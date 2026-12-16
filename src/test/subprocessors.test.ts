@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { flagVendorFromResult, looksLikeSubprocessorUrl, normalizeVendor, parseSubprocessorHtml, parseSubprocessorMarkdown, summarizeSubprocessors, VENDOR_DOMAINS } from "../lib/subprocessors";
+import {
+  flagVendorFromResult,
+  isNamedCompany,
+  looksLikeSubprocessorUrl,
+  normalizeVendor,
+  parseSubprocessorHtml,
+  parseSubprocessorMarkdown,
+  summarizeSubprocessors,
+  VENDOR_DOMAINS,
+} from "../lib/subprocessors";
 import type { BoomerResult } from "../lib/scoring";
 
 // Parser fixtures model public documentation structures, not seeded/displayed company data.
@@ -232,5 +241,49 @@ describe("saved vendor result flags", () => {
     flagVendorFromResult(result, now);
     expect(JSON.stringify(result)).toBe(before);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("isNamedCompany & parse/ingest placeholder filtering", () => {
+  it("drops generic placeholders and unnamed descriptors while keeping real company names", () => {
+    expect(isNamedCompany("AI Service Provider")).toBe(false);
+    expect(isNamedCompany("Cloud Provider")).toBe(false);
+    expect(isNamedCompany("Service Provider")).toBe(false);
+    expect(isNamedCompany("Third party")).toBe(false);
+    expect(isNamedCompany("Vendor")).toBe(false);
+    expect(isNamedCompany("Partner")).toBe(false);
+    expect(isNamedCompany("N/A")).toBe(false);
+    expect(isNamedCompany("TBD")).toBe(false);
+    expect(isNamedCompany("custom analytics provider")).toBe(false);
+    expect(isNamedCompany("   ")).toBe(false);
+
+    expect(isNamedCompany("Amazon Web Services, Inc.")).toBe(true);
+    expect(isNamedCompany("Cloudflare")).toBe(true);
+    expect(isNamedCompany("OpenAI")).toBe(true);
+    expect(isNamedCompany("Vendor 01")).toBe(true);
+    expect(isNamedCompany("V1")).toBe(true);
+  });
+
+  it("excludes unnamed sub-processor rows when parsing HTML tables and Markdown lists", () => {
+    const html = `<h1>Subprocessors</h1><table>
+      <thead><tr><th>Name</th><th>Purpose</th></tr></thead><tbody>
+      <tr><td>AI Service Provider</td><td>Inference</td></tr>
+      <tr><td>Cloud Provider</td><td>Hosting</td></tr>
+      <tr><td>Anthropic</td><td>AI models</td></tr>
+      <tr><td>Cloudflare</td><td>CDN</td></tr>
+      <tr><td>Stripe</td><td>Payments</td></tr>
+      </tbody></table>`;
+    expect(parseSubprocessorHtml(html).vendors.map((v) => v.name)).toEqual([
+      "Anthropic",
+      "Cloudflare",
+      "Stripe",
+    ]);
+
+    const md = `# Sub-processors\n\n- **Service Provider** — Support\n- **N/A** — None\n- **Cloudflare** — CDN\n- **Anthropic** — AI models\n- **Stripe** — Payments\n`;
+    expect(parseSubprocessorMarkdown(md).vendors.map((v) => v.name)).toEqual([
+      "Cloudflare",
+      "Anthropic",
+      "Stripe",
+    ]);
   });
 });

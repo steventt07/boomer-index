@@ -1,8 +1,10 @@
 // Pure review-pending and thin-evidence evaluators. Browser-safe: no network, no I/O.
+import { canonicalSourceUrl, dedupeSourceUrls } from "./canonical-url";
 import { classifyIncident, isIncidentSubject } from "./incidents";
 import type { Episode } from "./incident-watch";
 import { cookedLevel, type CookedLevel } from "./levels";
 import type { BoomerResult } from "./scoring";
+import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
 
 const DAY_MS = 86_400_000;
 const FIVE_YEARS_MS = 5 * 365 * DAY_MS;
@@ -51,16 +53,14 @@ function normalizeUrl(raw: string | undefined | null): string | null {
   }
 }
 
-function parseDateInfo(raw: string | undefined | null): { day: string | null; ms: number | null } {
-  if (!raw || typeof raw !== "string") return { day: null, ms: null };
-  const trimmed = raw.trim();
-  if (!trimmed) return { day: null, ms: null };
-  const isoDay = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed)?.[1];
-  const ms = Date.parse(isoDay ?? trimmed);
-  if (!Number.isFinite(ms)) return { day: null, ms: null };
+function parseDateInfo(
+  raw: string | undefined | null,
+  refNow?: number,
+): { day: string | null; ms: number | null } {
+  const day = parseStrictDay(raw, refNow);
   return {
-    day: isoDay ?? new Date(ms).toISOString().slice(0, 10),
-    ms,
+    day,
+    ms: strictDayToUtcMs(day),
   };
 }
 
@@ -80,7 +80,7 @@ function withinAge(
   refNow: number,
   windowMs: number,
 ): { ok: boolean; day: string | null; ms: number | null } {
-  const info = parseDateInfo(rawDate);
+  const info = parseDateInfo(rawDate, refNow);
   if (info.ms === null) return { ok: true, ...info };
   return { ok: info.ms <= refNow && refNow - info.ms <= windowMs, ...info };
 }
@@ -92,7 +92,7 @@ function isCoveredByAdjudicated(
   adjudicated: readonly Episode[],
   coveredUrls: ReadonlySet<string>,
 ): boolean {
-  if (sources.some((url) => coveredUrls.has(url))) return true;
+  if (sources.some((url) => coveredUrls.has(canonicalSourceUrl(url)))) return true;
   for (const ep of adjudicated) {
     if (ep.basis === "review") {
       if (!itemDay || itemDay <= ep.reviewedOn) return true;
@@ -123,7 +123,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
   for (const ep of adjudicated) {
     for (const s of ep.sources ?? []) {
       const clean = normalizeUrl(s);
-      if (clean) coveredUrls.add(clean);
+      if (clean) coveredUrls.add(canonicalSourceUrl(clean));
     }
   }
 
@@ -131,10 +131,12 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
   const reportByKey = new Map<string, string>();
 
   const addFiling = (key: string, url: string) => {
-    if (!filingByKey.has(key)) filingByKey.set(key, url);
+    const canon = url ? canonicalSourceUrl(url) : key;
+    if (!filingByKey.has(canon)) filingByKey.set(canon, url);
   };
   const addReport = (key: string, url: string) => {
-    if (!reportByKey.has(key)) reportByKey.set(key, url);
+    const canon = url ? canonicalSourceUrl(url) : key;
+    if (!reportByKey.has(canon)) reportByKey.set(canon, url);
   };
 
   for (const e of episodes) {
@@ -200,7 +202,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
     }
 
     const newsMatch =
-      /^News:\s*(.+?)(?:\s*\((\d{4}(?:-\d{2}(?:-\d{2})?)?)\))?(?:\s*·\s*\d+\s*sources)?$/i.exec(
+      /^News:\s*(.+?)(?:\s*\((\d{4}(?:-\d{2}(?:-\d{2})?)?|date unknown)\))?(?:\s*·\s*\d+\s*sources)?$/i.exec(
         text,
       );
     if (newsMatch) {
@@ -240,7 +242,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
   }
 
   const details: ReviewPendingReason[] = [];
-  const filingUrls = [...filingByKey.values()].filter(Boolean);
+  const filingUrls = dedupeSourceUrls([...filingByKey.values()].filter(Boolean));
   if (filingByKey.size > 0) {
     const n = filingByKey.size;
     details.push({
@@ -253,7 +255,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
     });
   }
 
-  const reportUrls = [...reportByKey.values()].filter(Boolean);
+  const reportUrls = dedupeSourceUrls([...reportByKey.values()].filter(Boolean));
   if (reportByKey.size > 0) {
     const n = reportByKey.size;
     details.push({
@@ -311,14 +313,12 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
       }
     }
 
-    const cveUrls = [
-      ...new Set(
-        vulnSignals
-          .filter((s) => /^CVE-\d{4}-\d+\b/i.test(s.text))
-          .map((s) => normalizeUrl(s.sourceUrl))
-          .filter((u): u is string => u !== null),
-      ),
-    ].slice(0, 3);
+    const cveUrls = dedupeSourceUrls(
+      vulnSignals
+        .filter((s) => /^CVE-\d{4}-\d+\b/i.test(s.text))
+        .map((s) => normalizeUrl(s.sourceUrl))
+        .filter((u): u is string => u !== null),
+    ).slice(0, 3);
 
     if (pastDueUndated >= KEV_PENDING_MIN_COUNT) {
       details.push({

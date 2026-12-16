@@ -1,12 +1,15 @@
-// Server caller for vendor security-advisory JSON scraping (POST /v1/web/scrape, 5 credits)
-// and CVE.org publish-date resolution. Capped, bounded-cached, and neutral on failures.
+// Server caller for vendor security-advisory and patch-release JSON scraping
+// (POST /v1/web/scrape, 5 credits) and CVE.org publish-date resolution. Capped, bounded-cached, neutral on failures.
 import type { CveOfficialRecord, KevRecords } from "./scoring";
 import { isSameSiteHttpsUrl } from "./site-discovery";
 import {
+  PATCH_RELEASE_INSTRUCTIONS,
+  PATCH_RELEASE_JSON_SCHEMA,
   VENDOR_ADVISORIES_INSTRUCTIONS,
   VENDOR_ADVISORIES_JSON_SCHEMA,
   VENDOR_ADVISORY_MAX_CVES,
   buildVendorAdvisoryFixes,
+  parsePatchReleasePage,
   parseVendorAdvisories,
   vendorAdvisoryCveIdsToLookUp,
   type VendorAdvisoryEntry,
@@ -22,6 +25,8 @@ const CACHE_MS = 6 * 60 * 60 * 1000;
 const MAX_SCRAPE_CACHE = 200;
 const MAX_CVE_CACHE = 1000;
 
+export type VendorScrapeMode = "index" | "patch";
+
 export type VendorAdvisoryFetchResult = {
   ok: boolean;
   quota: boolean;
@@ -31,12 +36,36 @@ export type VendorAdvisoryFetchResult = {
   summary: VendorAdvisorySummary | null;
 };
 
-const scrapeCache = new Map<string, { at: number; rawData: unknown }>();
+type CachedScrape = {
+  at: number;
+  advisoriesRead: number;
+  rawData: unknown;
+};
+
+const scrapeCache = new Map<string, CachedScrape>();
 const cvePublishedCache = new Map<string, { at: number; date: string | null }>();
 
 export function clearVendorAdvisoryCaches(): void {
   scrapeCache.clear();
   cvePublishedCache.clear();
+}
+
+function scrapeCacheKey(mode: VendorScrapeMode, companyDomain: string, cleanPageUrl: string): string {
+  return `${mode}|${companyDomain.trim().toLowerCase()}|${cleanPageUrl}`;
+}
+
+/** True when `pageUrl` already returned 0 advisories within the current cache window. */
+export function isCachedEmptyVendorScrape(
+  pageUrl: string,
+  companyDomain: string,
+  mode: VendorScrapeMode = "index",
+  now = Date.now(),
+): boolean {
+  const cleanPageUrl = isSameSiteHttpsUrl(pageUrl, companyDomain);
+  if (!cleanPageUrl) return false;
+  const cached = scrapeCache.get(scrapeCacheKey(mode, companyDomain, cleanPageUrl));
+  if (!cached || now < cached.at || now - cached.at >= CACHE_MS) return false;
+  return cached.advisoriesRead === 0;
 }
 
 function setBoundedCache<T extends { at: number }>(
@@ -115,31 +144,47 @@ async function fetchCvePublishedDate(
   }
 }
 
-/**
- * Scrapes one vendor security-advisory page via context.dev JSON extraction (5 credits),
- * matches CVEs against CVE.org publish dates, and returns dated vendor-advisory fixes.
- */
-export async function fetchVendorAdvisories(
+async function scrapeVendorPage(
+  mode: VendorScrapeMode,
   pageUrl: string,
   companyDomain: string,
   key: string,
-  now = Date.now(),
-  opts: { existingCves?: readonly CveOfficialRecord[]; kev?: KevRecords | null } = {},
+  now: number,
+  opts: { existingCves?: readonly CveOfficialRecord[]; kev?: KevRecords | null },
 ): Promise<VendorAdvisoryFetchResult> {
   const cleanPageUrl = isSameSiteHttpsUrl(pageUrl, companyDomain);
   if (!cleanPageUrl || !key) {
     return { ok: false, quota: false, status: 0, creditsUsed: 0, fixes: [], summary: null };
   }
 
-  const cacheKey = `${companyDomain.trim().toLowerCase()}|${cleanPageUrl}`;
+  const cacheKey = scrapeCacheKey(mode, companyDomain, cleanPageUrl);
   const cachedScrape = scrapeCache.get(cacheKey);
+  const parseEntries = (data: unknown) =>
+    mode === "index"
+      ? parseVendorAdvisories(data, cleanPageUrl, companyDomain, now)
+      : parsePatchReleasePage(data, cleanPageUrl, companyDomain, now);
+
   let entries: VendorAdvisoryEntry[];
   let creditsUsed = 0;
   let status = 200;
 
   if (cachedScrape && now >= cachedScrape.at && now - cachedScrape.at < CACHE_MS) {
-    entries = parseVendorAdvisories(cachedScrape.rawData, cleanPageUrl, companyDomain, now);
+    if (cachedScrape.advisoriesRead === 0) {
+      return {
+        ok: true,
+        quota: false,
+        status: 200,
+        creditsUsed: 0,
+        fixes: [],
+        summary: { pageUrl: cleanPageUrl, advisoriesRead: 0, datedFixes: 0 },
+      };
+    }
+    entries = parseEntries(cachedScrape.rawData);
   } else {
+    const schema =
+      mode === "index" ? VENDOR_ADVISORIES_JSON_SCHEMA : PATCH_RELEASE_JSON_SCHEMA;
+    const instructions =
+      mode === "index" ? VENDOR_ADVISORIES_INSTRUCTIONS : PATCH_RELEASE_INSTRUCTIONS;
     try {
       const res = await fetch(`${API}/web/scrape`, {
         method: "POST",
@@ -150,10 +195,7 @@ export async function fetchVendorAdvisories(
         body: JSON.stringify({
           url: cleanPageUrl,
           formats: { json: true },
-          jsonParams: {
-            schema: VENDOR_ADVISORIES_JSON_SCHEMA,
-            instructions: VENDOR_ADVISORIES_INSTRUCTIONS,
-          },
+          jsonParams: { schema, instructions },
         }),
         signal: AbortSignal.timeout(SCRAPE_TIMEOUT_MS),
       });
@@ -191,6 +233,13 @@ export async function fetchVendorAdvisories(
           ? (jsonBlock as Record<string, unknown>)
           : null;
       if (!jsonObj || jsonObj["success"] !== true || jsonObj["data"] == null) {
+        setBoundedCache(
+          scrapeCache,
+          cacheKey,
+          { at: now, advisoriesRead: 0, rawData: null },
+          MAX_SCRAPE_CACHE,
+          now,
+        );
         return {
           ok: false,
           quota: false,
@@ -201,11 +250,11 @@ export async function fetchVendorAdvisories(
         };
       }
 
-      entries = parseVendorAdvisories(jsonObj["data"], cleanPageUrl, companyDomain, now);
+      entries = parseEntries(jsonObj["data"]);
       setBoundedCache(
         scrapeCache,
         cacheKey,
-        { at: now, rawData: jsonObj["data"] },
+        { at: now, advisoriesRead: entries.length, rawData: jsonObj["data"] },
         MAX_SCRAPE_CACHE,
         now,
       );
@@ -214,12 +263,23 @@ export async function fetchVendorAdvisories(
     }
   }
 
+  if (!entries.length) {
+    return {
+      ok: true,
+      quota: false,
+      status,
+      creditsUsed,
+      fixes: [],
+      summary: { pageUrl: cleanPageUrl, advisoriesRead: 0, datedFixes: 0 },
+    };
+  }
+
   const published = new Map<string, string>();
   const kevIds = new Set<string>((opts.kev?.cves ?? []).map((c) => c.id.toUpperCase()));
   const epssById = new Map<string, number>();
 
   for (const existing of opts.existingCves ?? []) {
-    const id = existing.id.toUpperCase();
+    const id = existing.id.trim().toUpperCase();
     if (existing.kev) kevIds.add(id);
     if (typeof existing.epss === "number") epssById.set(id, existing.epss);
     const pubTs = Date.parse(existing.published);
@@ -250,4 +310,32 @@ export async function fetchVendorAdvisories(
       datedFixes: fixes.length,
     },
   };
+}
+
+/**
+ * Scrapes one vendor security-advisory index page via context.dev JSON extraction (5 credits),
+ * matches CVEs against CVE.org publish dates, and returns dated vendor-advisory fixes.
+ */
+export async function fetchVendorAdvisories(
+  pageUrl: string,
+  companyDomain: string,
+  key: string,
+  now = Date.now(),
+  opts: { existingCves?: readonly CveOfficialRecord[]; kev?: KevRecords | null } = {},
+): Promise<VendorAdvisoryFetchResult> {
+  return scrapeVendorPage("index", pageUrl, companyDomain, key, now, opts);
+}
+
+/**
+ * Scrapes one vendor patch-release page via context.dev JSON extraction (5 credits),
+ * taking the page's explicit release/publish date as the vendor fix date for listed CVEs.
+ */
+export async function fetchPatchReleaseAdvisories(
+  pageUrl: string,
+  companyDomain: string,
+  key: string,
+  now = Date.now(),
+  opts: { existingCves?: readonly CveOfficialRecord[]; kev?: KevRecords | null } = {},
+): Promise<VendorAdvisoryFetchResult> {
+  return scrapeVendorPage("patch", pageUrl, companyDomain, key, now, opts);
 }

@@ -1,4 +1,5 @@
 import { ShieldAlert, ExternalLink } from "lucide-react";
+import { dedupeSourceUrls } from "@/lib/canonical-url";
 import { displayDate } from "@/lib/display-date";
 import type { Watch } from "@/lib/incident-watch";
 import { sanitizeText } from "@/lib/safe-text";
@@ -69,7 +70,7 @@ export function IncidentWatch({ watch }: { watch: Watch }) {
                 Updated {displayDate(e.reviewedOn)}
               </div>
               <div className="flex flex-wrap gap-x-3">
-                {e.sources.map((url, i) => (
+                {dedupeSourceUrls(e.sources).map((url, i) => (
                   <a
                     key={url}
                     href={url}

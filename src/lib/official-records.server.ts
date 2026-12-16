@@ -227,7 +227,9 @@ export async function fetchOfficialRecords(
   }
   const csaf = await csafPromise;
   if (csaf) {
-    const datedIds = new Set(cves.filter(isDatedFixRecord).map((record) => record.id));
+    const datedIds = new Set(
+      cves.filter((record) => isDatedFixRecord(record, { now })).map((record) => record.id),
+    );
     for (const fix of csaf.fixes) {
       if (!datedIds.has(fix.id)) cves.push(fix);
     }

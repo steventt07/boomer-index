@@ -1,5 +1,6 @@
 // Pure status-page HTML feed discovery and Atom/RSS outage parsing. Browser-safe, no I/O.
 import type { StatusPageOutage } from "./scoring";
+import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
 
 const DAY_MS = 86_400_000;
 const STATUS_WINDOW_DAYS = 730;
@@ -130,11 +131,11 @@ export function parseStatusFeed(
     const title = titleRaw ? decodeXml(titleRaw) : "";
     const dateValue = dateRaw ? decodeXml(dateRaw) : "";
     if (!title || !dateValue || MAINTENANCE_RE.test(title)) return;
-    const ts = Date.parse(dateValue);
-    if (!Number.isFinite(ts) || ts > now + DAY_MS || now - ts > STATUS_WINDOW_DAYS * DAY_MS) return;
+    const isoDate = parseStrictDay(dateValue, now);
+    const ts = strictDayToUtcMs(isoDate);
+    if (!isoDate || ts === null || now - ts > STATUS_WINDOW_DAYS * DAY_MS) return;
     const sourceUrl = resolveItemUrl(linkRaw, feedUrl, statusPageUrl);
     if (!sourceUrl) return;
-    const isoDate = new Date(ts).toISOString().slice(0, 10);
     const dedupeKey = `${sourceUrl}|${isoDate}|${title.toLowerCase()}`;
     if (seen.has(dedupeKey)) return;
     seen.add(dedupeKey);

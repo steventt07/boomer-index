@@ -130,7 +130,9 @@ export function parseMcpRegistryForDomain(
   const servers = root?.["servers"];
   if (!Array.isArray(servers)) return null;
 
-  const prefix = `${reverseDomainPrefix(cleanDomain)}/`;
+  const rev = reverseDomainPrefix(cleanDomain);
+  const slashPrefix = `${rev}/`;
+  const dotPrefix = `${rev}.`;
 
   for (const rawEntry of servers) {
     const entry = asObj(rawEntry);
@@ -138,7 +140,9 @@ export function parseMcpRegistryForDomain(
     if (!server) continue;
 
     const name = typeof server["name"] === "string" ? server["name"].trim() : "";
-    const nameMatch = name.toLowerCase().startsWith(prefix);
+    const nameLower = name.toLowerCase();
+    const nameMatch =
+      nameLower === rev || nameLower.startsWith(slashPrefix) || nameLower.startsWith(dotPrefix);
     if (cleanDomain === "github.com" && !nameMatch) continue;
 
     const websiteUrl = safeHttps(server["websiteUrl"]);
@@ -154,8 +158,14 @@ export function parseMcpRegistryForDomain(
       websiteUrl !== null &&
       ownsDomainHost(websiteUrl, cleanDomain) &&
       (!GENERIC_HOSTS.has(cleanDomain) || nameMatch);
-    const remoteMatch = remotes.some((u) => ownsDomainHost(u, cleanDomain));
-    if (!nameMatch && !websiteMatch && !remoteMatch) continue;
+    const repoMatch =
+      repoUrl !== null &&
+      ownsDomainHost(repoUrl, cleanDomain) &&
+      (!GENERIC_HOSTS.has(cleanDomain) || nameMatch);
+    const remoteMatch = remotes.some(
+      (u) => ownsDomainHost(u, cleanDomain) && (!GENERIC_HOSTS.has(cleanDomain) || nameMatch),
+    );
+    if (!nameMatch && !websiteMatch && !repoMatch && !remoteMatch) continue;
 
     const mcpServerUrl =
       websiteUrl ??

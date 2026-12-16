@@ -1,6 +1,7 @@
 import type { HibpBreachRecord } from "./daily-hacks";
 import type { NewsArticle, OfficialRecords, Research } from "./scoring";
 import { classifyIncident } from "./incidents";
+import { parseStrictDay } from "./strict-date";
 
 export const DAY = 86_400_000;
 export type Impact = "limited" | "serious" | "critical";
@@ -40,9 +41,8 @@ export type Report = {
 };
 export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 export function validDay(value: string | undefined | null, now: number): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const t = Date.parse(value);
-  return Number.isFinite(t) && t <= now && dayOf(t) === value;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return parseStrictDay(value, now) === value;
 }
 export function safePublicUrl(url: string) {
   try {

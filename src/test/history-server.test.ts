@@ -228,7 +228,7 @@ describe("recordScoreHistory", () => {
         score: 50,
         snapshot_date: "2026-12-06",
         source: "scored",
-        method_version: "v10.4-discovery-floor",
+        method_version: "v10.5-vendor-fix-dates",
         restated: false,
         weights: { security: 100 },
       });
@@ -283,12 +283,12 @@ describe("daily history snapshot", () => {
           domain: "c.test",
           score: 40,
           source: "snapshot",
-          method_version: "v10.4-discovery-floor",
+          method_version: "v10.5-vendor-fix-dates",
           restated: true,
         }),
         expect.objectContaining({
           domain: "d.test",
-          method_version: "v10.4-discovery-floor",
+          method_version: "v10.5-vendor-fix-dates",
           restated: false,
         }),
       ]),
@@ -297,7 +297,7 @@ describe("daily history snapshot", () => {
       options: { onConflict: "key", ignoreDuplicates: true },
     });
     expect(
-      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.4-discovery-floor"),
+      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.5-vendor-fix-dates"),
     ).toBe(true);
     expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({
       onConflict: "domain,snapshot_date",
@@ -377,8 +377,8 @@ describe("daily history snapshot", () => {
   });
   it("persists the current methodology annotation idempotently without overwriting existing rows", async () => {
     const customExisting = {
-      key: "v10.4-discovery-floor",
-      effective_at: "2026-12-07T00:00:00Z",
+      key: "v10.5-vendor-fix-dates",
+      effective_at: "2026-12-16T21:00:00Z",
       title: "Custom persisted title",
       description: "Keep me",
       impacts: [],
@@ -389,6 +389,25 @@ describe("daily history snapshot", () => {
     await runDailyHistorySnapshot(new Date("2026-12-06"));
     await runDailyHistorySnapshot(new Date("2026-12-07"));
     expect(mock.tables["methodology_annotations"]).toEqual([customExisting]);
+  });
+
+  it("writes the CURRENT_METHOD_VERSION annotation row even when a same-day snapshot already succeeded", async () => {
+    const { CURRENT_METHOD_ANNOTATION } = await import("@/lib/history");
+    mock.tables["feed_state"] = [
+      { id: "history_snapshot", last_success_at: "2026-12-06T01:00:00Z", last_error: null },
+    ];
+    mock.tables["lookups"] = [{ domain: "a.test", result: result("a.test") }];
+    const { runDailyHistorySnapshot } = await import("@/lib/history.server");
+    expect(await runDailyHistorySnapshot(new Date("2026-12-06T12:00:00Z"))).toEqual({
+      inserted: 0,
+      skipped: 0,
+      ran: false,
+    });
+    expect(
+      mock.tables["methodology_annotations"]?.some(
+        (row) => row["key"] === CURRENT_METHOD_ANNOTATION.key,
+      ),
+    ).toBe(true);
   });
 });
 

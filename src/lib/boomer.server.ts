@@ -1,4 +1,5 @@
 import { attachTrial, presentLookup, TRIAL_STATE_ID, trialIsActive } from "./scoring-trial.server";
+import { canonicalSourceUrl } from "./canonical-url";
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { extractStockTicker } from "./official-records";
 import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
@@ -6,8 +7,18 @@ import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchSiteDiscovery } from "./site-discovery.server";
-import { mergeVendorAdvisoryFixes, selectAdvisoryCandidates } from "./vendor-advisories";
-import { fetchVendorAdvisories } from "./vendor-advisories.server";
+import {
+  MAX_VENDOR_PAGE_SCRAPES,
+  mergeVendorAdvisoryFixes,
+  selectAdvisoryCandidates,
+  selectPatchReleaseCandidates,
+  type VendorAdvisorySummary,
+} from "./vendor-advisories";
+import {
+  fetchPatchReleaseAdvisories,
+  fetchVendorAdvisories,
+  isCachedEmptyVendorScrape,
+} from "./vendor-advisories.server";
 import { fetchGithubRepoAdvisories } from "./vuln-enrichment.server";
 import { industryStorage } from "./industry";
 import {
@@ -26,13 +37,16 @@ import { readSubprocessorBreachesForScoring } from "./subprocessor-breaches.serv
 import {
   CHANGELOG_MIN_DATES,
   buildScore,
+  changelogDates,
   filterNews,
   isDatedFixRecord,
   isUrl,
+  measuredCadence,
   type AgenticOfficialRecords,
   type BoomerResult,
   type BrandSnapshot,
   type ChangelogPage,
+  type CveOfficialRecord,
   type NewsArticle,
   type Research,
 } from "./scoring";
@@ -341,6 +355,26 @@ async function resolveChangelog(
     return { url: feed.url, feedUrl: feed.feedUrl, feedDates: feed.dates, markdown: "" };
   }
   return readChangelog(url, key);
+}
+
+function hasMeasuredChangelog(page: ChangelogPage | null, now: number): boolean {
+  if (!page || !isUrl(page.url)) return false;
+  if (Array.isArray(page.feedDates) && page.feedDates.length >= CHANGELOG_MIN_DATES) return true;
+  return measuredCadence(changelogDates(page.markdown, now)) !== null;
+}
+
+function countDatedFixRecords(
+  cves: readonly CveOfficialRecord[] | null | undefined,
+  now: number,
+): number {
+  if (!cves?.length) return 0;
+  const ids = new Set<string>();
+  for (const cve of cves) {
+    if (isDatedFixRecord(cve, { now })) {
+      ids.add(cve.id.trim().toUpperCase());
+    }
+  }
+  return ids.size;
 }
 
 export async function runLookup(
@@ -657,8 +691,25 @@ export async function runLookup(
       hygienePromise,
     ]);
 
+    let finalChangelog = changelog;
+    if (
+      !hasMeasuredChangelog(finalChangelog, now) &&
+      !(researchChangelogUrl && research.deployment?.release_cadence)
+    ) {
+      const currentChangelogKey = changelogUrl ? canonicalSourceUrl(changelogUrl) : "";
+      const altChangelogUrl = (discoveryRes?.changelogUrls ?? []).find(
+        (u) => canonicalSourceUrl(u) !== currentChangelogKey,
+      );
+      if (altChangelogUrl) {
+        const fallbackChangelog = await resolveChangelog(altChangelogUrl, key, now);
+        if (hasMeasuredChangelog(fallbackChangelog, now) || (!finalChangelog && fallbackChangelog)) {
+          finalChangelog = fallbackChangelog;
+        }
+      }
+    }
+
     const feedHacks = feedRead ?? [];
-    const existingDated = (official.cves ?? []).filter(isDatedFixRecord).length;
+    const existingDated = countDatedFixRecords(official.cves, now);
     const ghAdvisories =
       github?.org && existingDated < 3
         ? await fetchGithubRepoAdvisories(
@@ -668,38 +719,116 @@ export async function runLookup(
           ).catch(() => [])
         : [];
     if (ghAdvisories.length) {
-      official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], ghAdvisories);
+      official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], ghAdvisories, now);
     }
 
-    const datedAfterGh = (official.cves ?? []).filter(isDatedFixRecord).length;
     const vulnSourceUrls = (research.vulnerabilities ?? [])
       .map((v) => v?.source)
       .filter((u): u is string => typeof u === "string");
-    const advisoryCandidate =
-      selectAdvisoryCandidates(
-        discovery?.advisoryPageUrls,
-        research.security_program?.trust_page_url,
+    const indexCandidates = selectAdvisoryCandidates(
+      discovery?.advisoryPageUrls,
+      research.security_program?.trust_page_url,
+      domain,
+      vulnSourceUrls,
+    ).filter((url) => !isCachedEmptyVendorScrape(url, domain, "index", now));
+
+    let scrapesUsed = 0;
+    const scrapedUrls: string[] = [];
+    const advisorySummaries: VendorAdvisorySummary[] = [];
+
+    const firstIndexCandidate = indexCandidates[0];
+    if (
+      countDatedFixRecords(official.cves, now) < 3 &&
+      scrapesUsed < MAX_VENDOR_PAGE_SCRAPES &&
+      firstIndexCandidate
+    ) {
+      const res = await fetchVendorAdvisories(firstIndexCandidate, domain, key, now, {
+        existingCves: official.cves ?? [],
+        kev: official.kev ?? null,
+      });
+      if (res.quota) {
+        return {
+          ok: false,
+          code: "provider_quota",
+          message: "Our research provider is at its limit. Please try again tomorrow.",
+        };
+      }
+      scrapesUsed += 1;
+      scrapedUrls.push(firstIndexCandidate);
+      if (res.fixes.length) {
+        official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], res.fixes, now);
+      }
+      if (res.summary) advisorySummaries.push(res.summary);
+    }
+
+    if (countDatedFixRecords(official.cves, now) < 3 && scrapesUsed < MAX_VENDOR_PAGE_SCRAPES) {
+      const patchCandidates = selectPatchReleaseCandidates(
+        research.vulnerabilities,
+        official.cves ?? [],
         domain,
-        vulnSourceUrls,
-      )[0] ?? null;
-    const vendorAdv =
-      datedAfterGh < 3 && advisoryCandidate
-        ? await fetchVendorAdvisories(advisoryCandidate, domain, key, now, {
+        now,
+        scrapedUrls,
+      ).filter((url) => !isCachedEmptyVendorScrape(url, domain, "patch", now));
+
+      if (patchCandidates.length) {
+        for (const candidate of patchCandidates) {
+          if (
+            countDatedFixRecords(official.cves, now) >= 3 ||
+            scrapesUsed >= MAX_VENDOR_PAGE_SCRAPES
+          ) {
+            break;
+          }
+          const res = await fetchPatchReleaseAdvisories(candidate, domain, key, now, {
             existingCves: official.cves ?? [],
             kev: official.kev ?? null,
-          })
-        : null;
-    if (vendorAdv?.quota) {
-      return {
-        ok: false,
-        code: "provider_quota",
-        message: "Our research provider is at its limit. Please try again tomorrow.",
-      };
+          });
+          if (res.quota) {
+            return {
+              ok: false,
+              code: "provider_quota",
+              message: "Our research provider is at its limit. Please try again tomorrow.",
+            };
+          }
+          scrapesUsed += 1;
+          scrapedUrls.push(candidate);
+          if (res.fixes.length) {
+            official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], res.fixes, now);
+          }
+          if (res.summary) advisorySummaries.push(res.summary);
+        }
+      } else {
+        const secondIndexCandidate = indexCandidates[1];
+        if (secondIndexCandidate) {
+          const res = await fetchVendorAdvisories(secondIndexCandidate, domain, key, now, {
+            existingCves: official.cves ?? [],
+            kev: official.kev ?? null,
+          });
+          if (res.quota) {
+            return {
+              ok: false,
+              code: "provider_quota",
+              message: "Our research provider is at its limit. Please try again tomorrow.",
+            };
+          }
+          scrapesUsed += 1;
+          scrapedUrls.push(secondIndexCandidate);
+          if (res.fixes.length) {
+            official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], res.fixes, now);
+          }
+          if (res.summary) advisorySummaries.push(res.summary);
+        }
+      }
     }
-    if (vendorAdv?.fixes.length) {
-      official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], vendorAdv.fixes);
-    }
-    const vendorAdvisorySummary = vendorAdv?.summary ?? null;
+
+    const vendorAdvisorySummary: VendorAdvisorySummary | null = advisorySummaries.length
+      ? {
+          pageUrl:
+            advisorySummaries.find((s) => s.datedFixes > 0)?.pageUrl ??
+            advisorySummaries[0]!.pageUrl,
+          advisoriesRead: advisorySummaries.reduce((sum, s) => sum + s.advisoriesRead, 0),
+          datedFixes: advisorySummaries.reduce((sum, s) => sum + s.datedFixes, 0),
+        }
+      : null;
     if (vendorAdvisorySummary) {
       official.vendorAdvisories = vendorAdvisorySummary;
     }
@@ -779,7 +908,7 @@ export async function runLookup(
           }
         : null;
 
-    official.changelog = changelog;
+    official.changelog = finalChangelog;
     official.github = github;
     official.statusPage = statusPage;
     official.agentic = mergedAgentic;
@@ -792,11 +921,13 @@ export async function runLookup(
     const seenBreachUrls = new Set(
       existingBreaches
         .map((b) => b?.source)
-        .filter((url): url is string => typeof url === "string"),
+        .filter((url): url is string => typeof url === "string")
+        .map(canonicalSourceUrl),
     );
     for (const h of hibpBreaches) {
-      if (seenBreachUrls.has(h.sourceUrl)) continue;
-      seenBreachUrls.add(h.sourceUrl);
+      const keyUrl = canonicalSourceUrl(h.sourceUrl);
+      if (seenBreachUrls.has(keyUrl)) continue;
+      seenBreachUrls.add(keyUrl);
       existingBreaches.push({
         date: h.breachDate,
         summary: formatHibpHeadline(h),
@@ -804,8 +935,9 @@ export async function runLookup(
       });
     }
     for (const h of feedHacks) {
-      if (h.product === "hibp" && !seenBreachUrls.has(h.source_url)) {
-        seenBreachUrls.add(h.source_url);
+      const keyUrl = canonicalSourceUrl(h.source_url);
+      if (h.product === "hibp" && !seenBreachUrls.has(keyUrl)) {
+        seenBreachUrls.add(keyUrl);
         existingBreaches.push({
           date: extractHibpBreachDate(h.headline) ?? h.published_on,
           summary: h.headline,
@@ -813,28 +945,56 @@ export async function runLookup(
         });
       }
     }
-    const mergedResearch: Research = existingBreaches.length
-      ? { ...research, breaches: existingBreaches }
-      : research;
+    const discoveredReliability =
+      !researchStatusPageUrl && discovery?.statusPageUrl
+        ? {
+            reliability: {
+              ...(research.reliability ?? {}),
+              status_page_url: discovery.statusPageUrl,
+            },
+          }
+        : {};
+    const discoveredDeployment =
+      !researchChangelogUrl && discovery?.changelogUrl
+        ? {
+            deployment: {
+              ...(research.deployment ?? {}),
+              changelog_url: discovery.changelogUrl,
+            },
+          }
+        : {};
+    const mergedResearch: Research =
+      existingBreaches.length ||
+      (!researchStatusPageUrl && discovery?.statusPageUrl) ||
+      (!researchChangelogUrl && discovery?.changelogUrl)
+        ? {
+            ...research,
+            ...(existingBreaches.length ? { breaches: existingBreaches } : {}),
+            ...discoveredReliability,
+            ...discoveredDeployment,
+          }
+        : research;
 
     const secFromFeed = feedHacks.filter((h) => h.product === "sec_8k");
     if (secFromFeed.length) {
       const existingSec = [...(official.sec ?? [])];
-      const seenSecUrls = new Set(existingSec.map((f) => f.sourceUrl));
+      const seenSecUrls = new Set(existingSec.map((f) => canonicalSourceUrl(f.sourceUrl)));
       for (const h of secFromFeed) {
-        if (seenSecUrls.has(h.source_url)) continue;
-        seenSecUrls.add(h.source_url);
+        const keyUrl = canonicalSourceUrl(h.source_url);
+        if (seenSecUrls.has(keyUrl)) continue;
+        seenSecUrls.add(keyUrl);
         existingSec.push({ form: "8-K", filedAt: h.published_on, sourceUrl: h.source_url });
       }
       official.sec = existingSec;
     }
 
     const mergedArticles = filterNews(Array.isArray(articles) ? articles : [], title);
-    const seenNewsUrls = new Set(mergedArticles.map((a) => a.url));
+    const seenNewsUrls = new Set(mergedArticles.map((a) => canonicalSourceUrl(a.url)));
     for (const h of feedHacks) {
       if (h.product === "hibp" || h.product === "sec_8k") continue;
-      if (!isUrl(h.source_url) || seenNewsUrls.has(h.source_url)) continue;
-      seenNewsUrls.add(h.source_url);
+      const keyUrl = canonicalSourceUrl(h.source_url);
+      if (!isUrl(h.source_url) || seenNewsUrls.has(keyUrl)) continue;
+      seenNewsUrls.add(keyUrl);
       mergedArticles.push({ title: h.headline, url: h.source_url, published_at: h.published_on });
     }
 

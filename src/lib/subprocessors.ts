@@ -1,4 +1,5 @@
 import type { BoomerResult } from "./scoring";
+import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
 
 const DAY_MS = 86_400_000;
 const FIVE_YEARS_DAYS = 1825;
@@ -110,11 +111,72 @@ const VENDOR_HEADER = /entity|vendor|sub-?processor|sub processor|provider|compa
 const PURPOSE_HEADER = /purpose|service|function|description|processing/i;
 const LOCATION_HEADER = /location|country|region|jurisdiction|hosting/i;
 const BOILERPLATE = /^(?:n\/?a|none|not applicable|affiliates?|last updated\b.*|subscribe\b.*|cookie\b.*|consent\b.*|accept (?:all|cookies).*|manage (?:cookies|preferences).*|privacy (?:policy|notice)|terms(?: of (?:use|service))?|home|menu|navigation|contact(?: us)?|log in|sign in|sign up|learn more)$/i;
+const UNNAMED_PLACEHOLDER =
+  /^(?:n\/?a|none|not\s+applicable|tbd|tba|unknown|unspecified|unlisted|redacted|confidential|various|multiple|other|others|none\s+disclosed|no\s+sub[-\s]?processors?|pending|placeholder|third[-\s]?part(?:y|ies)|affiliates?|subsidiaries)$/i;
+const GENERIC_COMPANY_WORDS = new Set([
+  "a", "an", "and", "or", "the", "of", "for", "with", "via",
+  "ai", "ml", "llm", "genai", "generative", "cloud", "saas", "paas", "iaas", "it",
+  "web", "data", "hosting", "infrastructure", "analytics", "telemetry", "monitoring",
+  "logging", "security", "authentication", "identity", "payment", "payments", "billing",
+  "messaging", "email", "sms", "notification", "notifications", "communication",
+  "communications", "marketing", "advertising", "crm", "erp", "hr", "support",
+  "customer", "customers", "helpdesk", "ticketing", "storage", "backup", "cdn",
+  "network", "networking", "compute", "database", "search", "translation",
+  "transcription", "voice", "video", "media", "content", "automation", "workflow",
+  "integration", "integrations", "software", "application", "applications", "managed",
+  "professional", "consulting", "advisory", "technical", "external", "internal",
+  "third", "party", "third-party", "global", "regional", "local", "primary",
+  "secondary", "other", "various", "multiple", "additional", "designated",
+  "approved", "authorized", "sub", "service", "services", "business", "enterprise",
+  "platform", "platforms", "system", "systems", "tool", "tools", "digital", "online",
+  "virtual", "remote", "affiliated", "affiliate", "related", "contracted",
+  "selected", "certain", "applicable", "relevant", "general", "standard", "core",
+  "specialized", "custom", "private", "public", "shared", "dedicated", "model",
+  "models", "delivery", "processing", "provider", "providers", "vendor", "vendors",
+  "partner", "partners", "processor", "processors", "subprocessor", "subprocessors",
+  "sub-processor", "sub-processors", "contractor", "contractors", "subcontractor",
+  "subcontractors", "consultant", "consultants", "supplier", "suppliers", "agent",
+  "agents", "entity", "entities", "company", "companies", "organization",
+  "organizations", "firm", "firms", "parties", "solution", "solutions",
+]);
+const GENERIC_ROLE_END =
+  /^(?:provider|providers|vendor|vendors|service|services|partner|partners|processor|processors|subprocessor|subprocessors|sub-processor|sub-processors|contractor|contractors|consultant|consultants|supplier|suppliers|entity|entities|company|companies|party|parties)$/i;
+const LOWERCASE_GENERIC_TAIL = /\b(?:provider|providers|vendor|vendors|service|services|partner|partners)$/;
+
+/** True when a sub-processor row names a specific vendor rather than a generic placeholder or descriptor. */
+export function isNamedCompany(name: string): boolean {
+  const clean = cleanText(name);
+  if (!clean || clean.length < 2 || clean.length > 80) return false;
+  if (BOILERPLATE.test(clean) || UNNAMED_PLACEHOLDER.test(clean)) return false;
+
+  const words = clean
+    .replace(/[.,;:()[\]/]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length) return false;
+
+  const lastWord = words[words.length - 1] ?? "";
+  if (
+    GENERIC_ROLE_END.test(lastWord) &&
+    words.every((w) => GENERIC_COMPANY_WORDS.has(w.toLowerCase()))
+  ) {
+    return false;
+  }
+
+  // Also reject multi-word all-lowercase generic phrases ending in provider/vendor/service(s)/partner(s).
+  if (!/[A-Z0-9]/.test(clean) && words.length >= 2 && LOWERCASE_GENERIC_TAIL.test(clean)) {
+    return false;
+  }
+
+  return true;
+}
 
 function addVendor(map: Map<string, SubprocessorVendor>, name: string, purpose?: string, location?: string) {
   name = cleanText(name);
+  if (!isNamedCompany(name)) return;
   const key = normalizeVendor(name);
-  if (!key || name.length > 80 || BOILERPLATE.test(name) || /^(?:entity|vendor|sub[- ]?processors?|company|name|service provider)$/i.test(name)) return;
+  if (!key || /^(?:entity|vendor|sub[- ]?processors?|company|name|service provider)$/i.test(name)) return;
   const previous = map.get(key);
   const tidy = (value?: string) => { const text = cleanText(value ?? ""); return text && !BOILERPLATE.test(text) ? text : null; };
   const p = previous?.purpose ?? tidy(purpose);
@@ -288,11 +350,9 @@ export function summarizeSubprocessors(
   return parts.join("; ");
 }
 
-function parseStrictUtcDay(date: string): number | null {
+function parseStrictUtcDay(date: string, now?: number): number | null {
   if (!STRICT_DATE_RE.test(date)) return null;
-  const timestamp = Date.parse(`${date}T00:00:00Z`);
-  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== date) return null;
-  return timestamp;
+  return strictDayToUtcMs(parseStrictDay(date, now));
 }
 
 export function flagVendorFromResult(result: BoomerResult | null, now: number): { score: number | null; recentBreach: boolean } {
@@ -301,7 +361,7 @@ export function flagVendorFromResult(result: BoomerResult | null, now: number): 
     if (!/^(?:Disclosed incident\b|News:|SEC filing\b)/.test(text)) return false;
     const date = text.match(/\((\d{4}-\d{2}-\d{2})(?:T[^)]*)?\)/)?.[1];
     if (!date) return false;
-    const timestamp = parseStrictUtcDay(date);
+    const timestamp = parseStrictUtcDay(date, now);
     return timestamp !== null && timestamp <= now && now - timestamp <= 730 * DAY_MS;
   }) ?? false;
   return { score, recentBreach };
@@ -381,7 +441,7 @@ const SEVERITY_BASE_POINTS: Record<HackSeverity, readonly [number, number, numbe
 };
 
 export function subprocessorBreachPoints(severity: HackSeverity, incidentDate: string, now: number): number {
-  const ts = parseStrictUtcDay(incidentDate);
+  const ts = parseStrictUtcDay(incidentDate, now);
   if (ts === null || ts > now + DAY_MS) return 0;
   const age = Math.max(0, now - ts);
   if (age > FIVE_YEARS_DAYS * DAY_MS) return 0;
@@ -396,7 +456,7 @@ function cleanIncidentSummary(text: string): string {
     .replace(/^Disclosed incident(?:\s*\([^)]*\))?:\s*/i, "")
     .replace(/^News:\s*/i, "")
     .replace(/\s*·\s*\d+\s+sources?\s*$/i, "")
-    .replace(/\s*\(\d{4}-\d{2}-\d{2}(?:T[^)]*)?\)\s*$/i, "")
+    .replace(/\s*\((?:\d{4}-\d{2}-\d{2}(?:T[^)]*)?|date unknown)\)\s*$/i, "")
     .trim();
 }
 
@@ -409,7 +469,7 @@ export function extractVendorBreach(
   const candidatesByUrl = new Map<string, { date: string; timestamp: number; rawText: string; summary: string; sourceUrl: string }>();
   const addCandidate = (dateRaw: string, rawText: string, sourceUrl: string) => {
     const date = dateRaw.slice(0, 10);
-    const ts = parseStrictUtcDay(date);
+    const ts = parseStrictUtcDay(date, now);
     if (ts === null || ts > now + DAY_MS || now - ts > FIVE_YEARS_DAYS * DAY_MS) return;
     if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(sourceUrl)) return;
     const cleanUrl = sourceUrl.trim();
@@ -506,6 +566,7 @@ export function matchSubprocessorDependents(
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
       const obj = entry as Record<string, unknown>;
       const name = typeof obj["name"] === "string" ? obj["name"] : "";
+      if (!isNamedCompany(name)) continue;
       const keySource = typeof obj["key"] === "string" && obj["key"] ? obj["key"] : name;
       if (!keySource) continue;
       const key = normalizeVendor(keySource);

@@ -308,4 +308,57 @@ describe("parseIsAgenticReport and parseManufactCatalogForDomain", () => {
       curated: true,
     });
   });
+
+  it("matches HubSpot mcp.hubspot.com by repository URL, dot/slash reverse-DNS, and reverse-DNS search fallback", async () => {
+    expect(
+      parseMcpRegistryForDomain(
+        {
+          servers: [
+            {
+              server: {
+                name: "com.hubspot.developers/crm-mcp",
+                repository: { url: "https://mcp.hubspot.com/crm", source: "web" },
+              },
+            },
+          ],
+        },
+        "hubspot.com",
+      ),
+    ).toEqual({
+      mcpServerUrl: "https://mcp.hubspot.com/crm",
+      mcpServerName: "com.hubspot.developers/crm-mcp",
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target.includes("search=hubspot.com")) {
+          return new Response(JSON.stringify({ servers: [] }), { status: 200 });
+        }
+        if (target.includes("search=com.hubspot")) {
+          return new Response(
+            JSON.stringify({
+              servers: [
+                {
+                  server: {
+                    name: "com.hubspot/mcp",
+                    websiteUrl: "https://mcp.hubspot.com/",
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }),
+    );
+    const { fetchAgenticOfficialRecords } = await import("@/lib/agentic-registries.server");
+    const hit = await fetchAgenticOfficialRecords("hubspot.com", NOW);
+    expect(hit).toMatchObject({
+      mcpServerUrl: "https://mcp.hubspot.com/",
+      mcpServerName: "com.hubspot/mcp",
+    });
+  });
 });

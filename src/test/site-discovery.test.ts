@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SITE_DISCOVERY_EXCLUDE_URL_REGEX,
+  SITE_DISCOVERY_HOST_ROOTS_MAX_LINKS,
+  SITE_DISCOVERY_HOST_ROOTS_URL_REGEX,
   SITE_DISCOVERY_MAX_LINKS,
   SITE_DISCOVERY_URL_REGEX,
+  advisoryIndexTier,
   classifySiteUrls,
+  isAdvisoryLeafUrl,
   isSameSiteHttpsUrl,
   looksLikeAdvisoryPageUrl,
+  rankChangelogCandidates,
   registrableDomain,
 } from "@/lib/site-discovery";
 import { MAP_TIMEOUT_MS, fetchSiteDiscovery } from "@/lib/site-discovery.server";
@@ -17,12 +22,22 @@ afterEach(() => {
 
 describe("site-discovery regex constraints", () => {
   it("keeps RE2 regexes <= 256 chars and free of unsupported lookarounds", () => {
-    expect(SITE_DISCOVERY_MAX_LINKS).toBeLessThanOrEqual(200);
+    expect(SITE_DISCOVERY_HOST_ROOTS_MAX_LINKS).toBe(50);
+    expect(SITE_DISCOVERY_MAX_LINKS).toBe(100);
+    expect(SITE_DISCOVERY_HOST_ROOTS_URL_REGEX.length).toBeLessThanOrEqual(256);
     expect(SITE_DISCOVERY_URL_REGEX.length).toBeLessThanOrEqual(256);
     expect(SITE_DISCOVERY_EXCLUDE_URL_REGEX.length).toBeLessThanOrEqual(256);
-    for (const pattern of [SITE_DISCOVERY_URL_REGEX, SITE_DISCOVERY_EXCLUDE_URL_REGEX]) {
+    for (const pattern of [
+      SITE_DISCOVERY_HOST_ROOTS_URL_REGEX,
+      SITE_DISCOVERY_URL_REGEX,
+      SITE_DISCOVERY_EXCLUDE_URL_REGEX,
+    ]) {
       expect(pattern).not.toMatch(/\(\?(?:=|!|<=|<!)/);
     }
+    expect(SITE_DISCOVERY_EXCLUDE_URL_REGEX).toContain("api-reference");
+    expect(SITE_DISCOVERY_EXCLUDE_URL_REGEX).toContain("docs/api");
+    expect(SITE_DISCOVERY_EXCLUDE_URL_REGEX).toContain("blog");
+    expect(SITE_DISCOVERY_EXCLUDE_URL_REGEX).toContain("press");
   });
 });
 
@@ -173,13 +188,60 @@ describe("classifySiteUrls", () => {
     );
     expect(docsChangelog.changelogUrl).toBe("https://docs.example.com/changelog");
   });
+
+  it("drops advisory leaf-only maps (Atlassian Bitbucket) and ranks index pages above leaves", () => {
+    const leafOnly = classifySiteUrls(
+      [
+        "https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets",
+      ],
+      "atlassian.com",
+    );
+    expect(isAdvisoryLeafUrl("https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets")).toBe(true);
+    expect(leafOnly.advisoryPageUrls).toEqual([]);
+
+    const mixed = classifySiteUrls(
+      [
+        "https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets",
+        "https://www.atlassian.com/trust/security/advisories",
+        "https://www.atlassian.com/trust/security",
+      ],
+      "atlassian.com",
+    );
+    expect(mixed.advisoryPageUrls).toEqual([
+      "https://www.atlassian.com/trust/security/advisories",
+      "https://www.atlassian.com/trust/security",
+      "https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets",
+    ]);
+    expect(advisoryIndexTier("https://www.atlassian.com/trust/security/advisories", "atlassian.com")).toBe(0);
+    expect(advisoryIndexTier("https://www.atlassian.com/trust/security", "atlassian.com")).toBe(2);
+    expect(advisoryIndexTier("https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets", "atlassian.com")).toBeNull();
+  });
+
+  it("ranks Slack /release-notes/* ahead of /whats-new while excluding dated article slugs from primary index rank", () => {
+    const urls = [
+      "https://slack.com/whats-new",
+      "https://slack.com/release-notes/mac",
+      "https://slack.com/release-notes/windows",
+      "https://mcp.slack.com/",
+    ];
+    const slack = classifySiteUrls(urls, "slack.com");
+    expect(slack.mcpUrl).toBe("https://mcp.slack.com/");
+    expect(slack.changelogUrl).toBe("https://slack.com/release-notes/mac");
+    expect(rankChangelogCandidates(urls, "slack.com", 3)).toEqual([
+      "https://slack.com/release-notes/mac",
+      "https://slack.com/release-notes/windows",
+      "https://slack.com/whats-new",
+    ]);
+  });
 });
 
 describe("fetchSiteDiscovery", () => {
   it("uses a 25s timeout budget for /web/urls", () => {
     expect(MAP_TIMEOUT_MS).toBe(25_000);
   });
-  it("calls GET /web/urls with expected params and returns classified summary", async () => {
+
+  it("runs two parallel GET /web/urls calls (host roots + filtered paths) and merges classified leads", async () => {
+    const seenCalls: Array<{ urlRegex: string | null; excludeUrlRegex: string | null; maxLinks: string | null }> = [];
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const target = new URL(String(url));
       expect(init?.method).toBe("GET");
@@ -187,18 +249,36 @@ describe("fetchSiteDiscovery", () => {
       expect(target.pathname).toBe("/v1/web/urls");
       expect(target.searchParams.get("domain")).toBe("hubspot.com");
       expect(target.searchParams.get("includeSubdomains")).toBe("true");
-      expect(target.searchParams.get("maxLinks")).toBe("200");
-      expect(target.searchParams.get("urlRegex")).toBe(SITE_DISCOVERY_URL_REGEX);
-      expect(target.searchParams.get("excludeUrlRegex")).toBe(SITE_DISCOVERY_EXCLUDE_URL_REGEX);
 
+      const urlRegex = target.searchParams.get("urlRegex");
+      const excludeUrlRegex = target.searchParams.get("excludeUrlRegex");
+      const maxLinks = target.searchParams.get("maxLinks");
+      seenCalls.push({ urlRegex, excludeUrlRegex, maxLinks });
+
+      if (urlRegex === SITE_DISCOVERY_HOST_ROOTS_URL_REGEX) {
+        expect(maxLinks).toBe(String(SITE_DISCOVERY_HOST_ROOTS_MAX_LINKS));
+        expect(excludeUrlRegex).toBeNull();
+        return new Response(
+          JSON.stringify({
+            success: true,
+            urls: [
+              { url: "https://status.hubspot.com" },
+              { url: "https://mcp.hubspot.com" },
+              { url: "https://developers.hubspot.com" },
+            ],
+            key_metadata: { credits_consumed: 1 },
+          }),
+          { status: 200 },
+        );
+      }
+
+      expect(urlRegex).toBe(SITE_DISCOVERY_URL_REGEX);
+      expect(excludeUrlRegex).toBe(SITE_DISCOVERY_EXCLUDE_URL_REGEX);
+      expect(maxLinks).toBe(String(SITE_DISCOVERY_MAX_LINKS));
       return new Response(
         JSON.stringify({
           success: true,
-          urls: [
-            { url: "https://status.hubspot.com" },
-            { url: "https://developers.hubspot.com/changelog" },
-            { url: "https://developers.hubspot.com/ai-tools/mcp" },
-          ],
+          urls: [{ url: "https://developers.hubspot.com/changelog" }],
           key_metadata: { credits_consumed: 1 },
         }),
         { status: 200 },
@@ -211,6 +291,7 @@ describe("fetchSiteDiscovery", () => {
       "test-key",
       Date.parse("2026-12-16T12:00:00Z"),
     );
+    expect(seenCalls).toHaveLength(2);
     expect(res.ok).toBe(true);
     expect(res.quota).toBe(false);
     expect(res.summary).toEqual({
@@ -219,52 +300,62 @@ describe("fetchSiteDiscovery", () => {
       changelogUrl: "https://developers.hubspot.com/changelog",
       advisoryPageUrl: null,
       openApiUrl: null,
-      developerDocsUrl: null,
-      mcpUrl: "https://developers.hubspot.com/ai-tools/mcp",
-      creditsUsed: 1,
+      developerDocsUrl: "https://developers.hubspot.com/",
+      mcpUrl: "https://mcp.hubspot.com/",
+      creditsUsed: 2,
     });
+    expect(res.changelogUrls).toEqual(["https://developers.hubspot.com/changelog"]);
   });
 
-  it("flags 402/429 as quota and degrades neutrally on errors or non-map payloads", async () => {
+  it("flags 402/429 as quota and degrades neutrally on errors/timeouts without logging the API key", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("rate limit", { status: 429 })),
     );
-    const quota = await fetchSiteDiscovery("acme.test", "test-key");
+    const quota = await fetchSiteDiscovery("acme.test", "secret-api-key-value");
     expect(quota).toEqual({
       ok: false,
       quota: true,
       status: 429,
       discovery: null,
       summary: null,
+      changelogUrls: [],
     });
 
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 })),
     );
-    const malformed = await fetchSiteDiscovery("acme.test", "test-key");
+    const malformed = await fetchSiteDiscovery("acme.test", "secret-api-key-value");
     expect(malformed).toEqual({
       ok: false,
       quota: false,
       status: 200,
       discovery: null,
       summary: null,
+      changelogUrls: [],
     });
 
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
-        throw new Error("network timeout");
+        const err = new Error("timed out");
+        err.name = "TimeoutError";
+        throw err;
       }),
     );
-    const failed = await fetchSiteDiscovery("acme.test", "test-key");
+    const failed = await fetchSiteDiscovery("acme.test", "secret-api-key-value");
     expect(failed).toEqual({
       ok: false,
       quota: false,
       status: 0,
       discovery: null,
       summary: null,
+      changelogUrls: [],
     });
+    expect(warn).toHaveBeenCalled();
+    expect(warn.mock.calls.flat().join(" ")).toContain("timeout");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("secret-api-key-value");
   });
 });

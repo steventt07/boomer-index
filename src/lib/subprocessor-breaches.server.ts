@@ -3,6 +3,7 @@ import { extractHibpBreachDate } from "./daily-hacks";
 import type { BoomerResult } from "./scoring";
 import {
   extractVendorBreach,
+  isNamedCompany,
   normalizeVendor,
   VENDOR_DOMAINS,
   type SubprocessorBreachSignal,
@@ -94,7 +95,7 @@ export async function readSubprocessorBreachesForScoring(
       const obj = asObject(entry);
       const name = typeof obj?.["name"] === "string" ? obj["name"].trim() : "";
       const keySource = typeof obj?.["key"] === "string" && obj["key"] ? obj["key"] : name;
-      if (!name || !keySource || name.length > 80) continue;
+      if (!isNamedCompany(name) || !keySource) continue;
       const key = normalizeVendor(keySource);
       if (!key) continue;
       const exact = byName.get(key);

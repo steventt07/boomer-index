@@ -102,9 +102,13 @@ const OKTA_STYLE_RESEARCH = {
 };
 
 function stubLookupFetch(options: {
+  brandDomain?: string;
+  brandTitle?: string;
   research?: Record<string, unknown>;
   urlsResponse?: () => Response | Promise<Response>;
 }) {
+  const brandDomain = options.brandDomain ?? "okta.com";
+  const brandTitle = options.brandTitle ?? "Okta";
   const events: string[] = [];
   const fetchMock = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
     const target = String(url);
@@ -112,7 +116,11 @@ function stubLookupFetch(options: {
       events.push("brand");
       return new Response(
         JSON.stringify({
-          brand: { domain: "okta.com", title: "Okta", stock: { ticker: "OKTA" } },
+          brand: {
+            domain: brandDomain,
+            title: brandTitle,
+            ...(brandDomain === "okta.com" ? { stock: { ticker: "OKTA" } } : {}),
+          },
         }),
         { status: 200 },
       );
@@ -257,9 +265,9 @@ describe("discovery floor", () => {
 
   it("runs /web/urls in parallel with /web/answers and /news/search without blocking them", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
-    let releaseUrls!: (value: Response) => void;
-    let urlsStarted = false;
-    let urlsSettled = false;
+    const releaseUrls: Array<(value: Response) => void> = [];
+    let urlsStarted = 0;
+    let urlsSettled = 0;
     let urlsStartedBeforeAnswersResolved = false;
     let answersResolvedWhileUrlsPending = false;
 
@@ -273,21 +281,24 @@ describe("discovery floor", () => {
           });
         }
         if (target.includes("/v1/web/urls")) {
-          urlsStarted = true;
+          urlsStarted += 1;
           return new Promise<Response>((resolve) => {
-            releaseUrls = (res) => {
-              urlsSettled = true;
+            releaseUrls.push((res) => {
+              urlsSettled += 1;
               resolve(res);
-            };
+            });
           });
         }
         if (target.endsWith("/web/answers")) {
-          // Yield one microtask so Promise.allSettled initiates /web/urls in the same turn.
+          // Yield two microtasks so Promise.all initiates both parallel /web/urls calls.
           await Promise.resolve();
-          urlsStartedBeforeAnswersResolved = urlsStarted;
-          answersResolvedWhileUrlsPending = urlsStarted && !urlsSettled;
+          await Promise.resolve();
+          urlsStartedBeforeAnswersResolved = urlsStarted === 2;
+          answersResolvedWhileUrlsPending = urlsStarted === 2 && urlsSettled === 0;
           setTimeout(() => {
-            releaseUrls(new Response(JSON.stringify({ urls: [] }), { status: 200 }));
+            for (const release of releaseUrls) {
+              release(new Response(JSON.stringify({ urls: [] }), { status: 200 }));
+            }
           }, 0);
           return new Response(JSON.stringify({ json_content: OKTA_STYLE_RESEARCH }), {
             status: 200,
@@ -307,5 +318,135 @@ describe("discovery floor", () => {
     expect(out.ok).toBe(true);
     expect(urlsStartedBeforeAnswersResolved).toBe(true);
     expect(answersResolvedWhileUrlsPending).toBe(true);
+  });
+
+  it("Discovery Floor 2 adds real registry/map MCP, Slack release-notes changelog, and GitLab status host without guessing", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    const { fetchAgenticOfficialRecords } = await import("@/lib/agentic-registries.server");
+
+    // 1. HubSpot: mcp.hubspot.com from official MCP registry + developers.hubspot.com/changelog
+    vi.mocked(fetchAgenticOfficialRecords).mockResolvedValueOnce({
+      mcpServerUrl: "https://mcp.hubspot.com/",
+      mcpServerName: "com.hubspot/hubspot-mcp",
+    });
+    stubLookupFetch({
+      brandDomain: "hubspot.com",
+      brandTitle: "HubSpot",
+      research: {
+        security_program: { trust_page_url: "https://trust.hubspot.com/" },
+      },
+      urlsResponse: () =>
+        new Response(
+          JSON.stringify({
+            urls: [
+              { url: "https://status.hubspot.com/" },
+              { url: "https://developers.hubspot.com/changelog" },
+            ],
+            key_metadata: { credits_consumed: 1 },
+          }),
+          { status: 200 },
+        ),
+    });
+    const hubspot = await runLookup("hubspot.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(hubspot.ok).toBe(true);
+    if (!hubspot.ok) throw new Error("Expected ok");
+    const hubspotUrls = new Set(
+      hubspot.result.metrics.flatMap((m) => m.signals.map((s) => s.sourceUrl)),
+    );
+    expect(hubspotUrls).toContain("https://mcp.hubspot.com/");
+    expect(hubspotUrls).toContain("https://developers.hubspot.com/changelog");
+    expect(hubspotUrls).toContain("https://status.hubspot.com/");
+
+    // 2. Slack: map finds mcp.slack.com and ranks release-notes/mac ahead of /whats-new
+    const daysAgo = (d: number) =>
+      new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const target = String(url);
+        if (target.endsWith("/brand/retrieve")) {
+          return new Response(JSON.stringify({ brand: { domain: "slack.com", title: "Slack" } }), {
+            status: 200,
+          });
+        }
+        if (target.includes("/v1/web/urls")) {
+          const parsed = new URL(target);
+          if (!parsed.searchParams.has("excludeUrlRegex")) {
+            return new Response(JSON.stringify({ urls: ["https://mcp.slack.com/"] }), {
+              status: 200,
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              urls: ["https://slack.com/whats-new", "https://slack.com/release-notes/mac"],
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.endsWith("/web/answers")) {
+          return new Response(
+            JSON.stringify({
+              json_content: {
+                security_program: { trust_page_url: "https://slack.com/trust" },
+                deployment: { changelog_url: "https://slack.com/whats-new", release_cadence: null },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.endsWith("/news/search")) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        if (target.endsWith("/web/scrape")) {
+          const body = JSON.parse(String(init?.body)) as { url?: string };
+          if (body.url === "https://slack.com/whats-new") {
+            return new Response(
+              JSON.stringify({ markdown: { success: true, data: "# What's new\nOverview page." } }),
+              { status: 200 },
+            );
+          }
+          if (body.url === "https://slack.com/release-notes/mac") {
+            return new Response(
+              JSON.stringify({
+                markdown: {
+                  success: true,
+                  data: `- ${daysAgo(2)} Release 4.41\n- ${daysAgo(10)} Release 4.40\n- ${daysAgo(18)} Release 4.39`,
+                },
+              }),
+              { status: 200 },
+            );
+          }
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    const slack = await runLookup("slack.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(slack.ok).toBe(true);
+    if (!slack.ok) throw new Error("Expected ok");
+    const slackDeploy = slack.result.metrics.find((m) => m.key === "deployment");
+    expect(slackDeploy?.noData).toBe(false);
+    expect(slackDeploy?.signals.some((s) => s.sourceUrl === "https://slack.com/release-notes/mac")).toBe(true);
+    const slackAgentic = slack.result.metrics.find((m) => m.key === "agentic");
+    expect(slackAgentic?.signals.some((s) => s.sourceUrl === "https://mcp.slack.com/")).toBe(true);
+
+    // 3. GitLab: map finds status.gitlab.com; even if Atom/RSS feed check returns null, real map URL is cited
+    vi.mocked(fetchStatusPageRecords).mockResolvedValueOnce(null);
+    stubLookupFetch({
+      brandDomain: "gitlab.com",
+      brandTitle: "GitLab",
+      research: {
+        security_program: { trust_page_url: "https://about.gitlab.com/security/" },
+      },
+      urlsResponse: () =>
+        new Response(JSON.stringify({ urls: [{ url: "https://status.gitlab.com/" }] }), {
+          status: 200,
+        }),
+    });
+    const gitlab = await runLookup("gitlab.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    expect(gitlab.ok).toBe(true);
+    if (!gitlab.ok) throw new Error("Expected ok");
+    const gitlabRel = gitlab.result.metrics.find((m) => m.key === "reliability");
+    expect(gitlabRel?.noData).toBe(false);
+    expect(gitlabRel?.signals.some((s) => s.sourceUrl === "https://status.gitlab.com/")).toBe(true);
   });
 });

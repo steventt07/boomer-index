@@ -1,7 +1,9 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.4-discovery-floor";
+export const CURRENT_METHOD_VERSION = "v10.5-vendor-fix-dates";
+export const CURRENT_METHOD_SHORT =
+  CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
@@ -11,17 +13,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Scoring formulas changed in v10.4-discovery-floor; earlier v10 lookups must rescore.
+// Scoring formulas changed in v10.5-vendor-fix-dates; earlier v10 lookups must rescore.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-16T19:15:00Z",
-  title: "v10.4 discovery floor",
+  effectiveAt: "2026-12-16T21:00:00Z",
+  title: "v10.5 vendor fix dates",
   description:
-    "Restores full-web research, site map only adds pages, vendor-advisory fixes need a vendor-stated date, undated advisory-date fixes no longer count. Weights unchanged.",
+    "Vendor advisory/patch-release pages now yield dated fixes; undated or partial dates are treated as unknown; site map and registries add status/MCP/changelog pages. Weights unchanged.",
   impacts: [],
 };
 export function snapshotMethod(

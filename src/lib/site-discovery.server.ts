@@ -1,10 +1,13 @@
-// Server caller for context.dev site-map discovery (GET /v1/web/urls, 1 credit per call).
+// Server caller for context.dev site-map discovery (2 parallel GET /v1/web/urls calls, 1 credit each).
 // Failures/timeouts degrade neutrally with no URLs; 402/429 surfaces quota status.
 import {
   SITE_DISCOVERY_EXCLUDE_URL_REGEX,
+  SITE_DISCOVERY_HOST_ROOTS_MAX_LINKS,
+  SITE_DISCOVERY_HOST_ROOTS_URL_REGEX,
   SITE_DISCOVERY_MAX_LINKS,
   SITE_DISCOVERY_URL_REGEX,
   classifySiteUrls,
+  rankChangelogCandidates,
   type SiteDiscoveryClassification,
   type SiteDiscoverySummary,
 } from "./site-discovery";
@@ -18,6 +21,15 @@ export type SiteDiscoveryFetchResult = {
   status: number;
   discovery: SiteDiscoveryClassification | null;
   summary: SiteDiscoverySummary | null;
+  changelogUrls: string[];
+};
+
+type MapCallOutcome = {
+  ok: boolean;
+  quota: boolean;
+  status: number;
+  urls: string[];
+  creditsUsed: number;
 };
 
 function parseJsonRecord(text: string): Record<string, unknown> | null {
@@ -46,29 +58,12 @@ function extractUrlStrings(rawUrls: unknown[]): string[] {
   return out;
 }
 
-/** Runs one site-map discovery call for `domain` and classifies same-site HTTPS leads. */
-export async function fetchSiteDiscovery(
-  domain: string,
+async function fetchMapCall(
+  label: "host_roots" | "paths",
+  cleanDomain: string,
+  params: URLSearchParams,
   key: string,
-  now = Date.now(),
-): Promise<SiteDiscoveryFetchResult> {
-  const cleanDomain = domain
-    .trim()
-    .toLowerCase()
-    .replace(/^www\./, "")
-    .replace(/\.$/, "");
-  if (!cleanDomain || !key) {
-    return { ok: false, quota: false, status: 0, discovery: null, summary: null };
-  }
-
-  const params = new URLSearchParams({
-    domain: cleanDomain,
-    includeSubdomains: "true",
-    urlRegex: SITE_DISCOVERY_URL_REGEX,
-    excludeUrlRegex: SITE_DISCOVERY_EXCLUDE_URL_REGEX,
-    maxLinks: String(SITE_DISCOVERY_MAX_LINKS),
-  });
-
+): Promise<MapCallOutcome> {
   try {
     const res = await fetch(`${API}/web/urls?${params.toString()}`, {
       method: "GET",
@@ -81,21 +76,23 @@ export async function fetchSiteDiscovery(
 
     if (res.status === 402 || res.status === 429) {
       await res.body?.cancel();
-      return { ok: false, quota: true, status: res.status, discovery: null, summary: null };
+      console.warn(`[site-discovery] ${label} ${cleanDomain} quota (${res.status})`);
+      return { ok: false, quota: true, status: res.status, urls: [], creditsUsed: 0 };
     }
 
     if (!res.ok) {
       await res.body?.cancel();
-      return { ok: false, quota: false, status: res.status, discovery: null, summary: null };
+      console.warn(`[site-discovery] ${label} ${cleanDomain} http_${res.status}`);
+      return { ok: false, quota: false, status: res.status, urls: [], creditsUsed: 0 };
     }
 
     const json = parseJsonRecord(await res.text());
     const rawUrls = json?.["urls"];
     if (!Array.isArray(rawUrls)) {
-      return { ok: false, quota: false, status: res.status, discovery: null, summary: null };
+      console.warn(`[site-discovery] ${label} ${cleanDomain} invalid_body (${res.status})`);
+      return { ok: false, quota: false, status: res.status, urls: [], creditsUsed: 0 };
     }
 
-    const discovery = classifySiteUrls(extractUrlStrings(rawUrls), cleanDomain);
     const keyMeta = json?.["key_metadata"];
     const consumed =
       keyMeta && typeof keyMeta === "object" && !Array.isArray(keyMeta)
@@ -104,19 +101,117 @@ export async function fetchSiteDiscovery(
     const creditsUsed =
       typeof consumed === "number" && Number.isFinite(consumed) && consumed >= 0 ? consumed : 1;
 
-    const summary: SiteDiscoverySummary = {
-      mappedAt: new Date(now).toISOString(),
-      statusPageUrl: discovery.statusPageUrl,
-      changelogUrl: discovery.changelogUrl,
-      advisoryPageUrl: discovery.advisoryPageUrls[0] ?? null,
-      openApiUrl: discovery.openApiUrl,
-      developerDocsUrl: discovery.developerDocsUrl,
-      mcpUrl: discovery.mcpUrl,
+    return {
+      ok: true,
+      quota: false,
+      status: res.status,
+      urls: extractUrlStrings(rawUrls),
       creditsUsed,
     };
-
-    return { ok: true, quota: false, status: res.status, discovery, summary };
-  } catch {
-    return { ok: false, quota: false, status: 0, discovery: null, summary: null };
+  } catch (err) {
+    const reason =
+      err instanceof Error && err.name === "TimeoutError"
+        ? "timeout"
+        : err instanceof Error && err.name === "AbortError"
+          ? "abort"
+          : "network_error";
+    console.warn(`[site-discovery] ${label} ${cleanDomain} ${reason}`);
+    return { ok: false, quota: false, status: 0, urls: [], creditsUsed: 0 };
   }
+}
+
+/**
+ * Runs two parallel site-map discovery calls for `domain` (subdomain roots + filtered paths)
+ * and classifies same-site HTTPS leads without letting large API-doc trees crowd out roots.
+ */
+export async function fetchSiteDiscovery(
+  domain: string,
+  key: string,
+  now = Date.now(),
+): Promise<SiteDiscoveryFetchResult> {
+  const cleanDomain = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+  if (!cleanDomain || !key) {
+    return {
+      ok: false,
+      quota: false,
+      status: 0,
+      discovery: null,
+      summary: null,
+      changelogUrls: [],
+    };
+  }
+
+  const hostRootsParams = new URLSearchParams({
+    domain: cleanDomain,
+    includeSubdomains: "true",
+    urlRegex: SITE_DISCOVERY_HOST_ROOTS_URL_REGEX,
+    maxLinks: String(SITE_DISCOVERY_HOST_ROOTS_MAX_LINKS),
+  });
+
+  const pathsParams = new URLSearchParams({
+    domain: cleanDomain,
+    includeSubdomains: "true",
+    urlRegex: SITE_DISCOVERY_URL_REGEX,
+    excludeUrlRegex: SITE_DISCOVERY_EXCLUDE_URL_REGEX,
+    maxLinks: String(SITE_DISCOVERY_MAX_LINKS),
+  });
+
+  const [hostRoots, paths] = await Promise.all([
+    fetchMapCall("host_roots", cleanDomain, hostRootsParams, key),
+    fetchMapCall("paths", cleanDomain, pathsParams, key),
+  ]);
+
+  if (hostRoots.quota || paths.quota) {
+    const status = hostRoots.quota ? hostRoots.status : paths.status;
+    return {
+      ok: false,
+      quota: true,
+      status,
+      discovery: null,
+      summary: null,
+      changelogUrls: [],
+    };
+  }
+
+  if (!hostRoots.ok && !paths.ok) {
+    const status = paths.status || hostRoots.status;
+    return {
+      ok: false,
+      quota: false,
+      status,
+      discovery: null,
+      summary: null,
+      changelogUrls: [],
+    };
+  }
+
+  const mergedUrls = [...hostRoots.urls, ...paths.urls];
+  const discovery = classifySiteUrls(mergedUrls, cleanDomain);
+  const changelogUrls = rankChangelogCandidates(mergedUrls, cleanDomain, 3);
+  const creditsUsed =
+    (hostRoots.ok ? hostRoots.creditsUsed : 0) + (paths.ok ? paths.creditsUsed : 0);
+
+  const summary: SiteDiscoverySummary = {
+    mappedAt: new Date(now).toISOString(),
+    statusPageUrl: discovery.statusPageUrl,
+    changelogUrl: discovery.changelogUrl,
+    advisoryPageUrl: discovery.advisoryPageUrls[0] ?? null,
+    openApiUrl: discovery.openApiUrl,
+    developerDocsUrl: discovery.developerDocsUrl,
+    mcpUrl: discovery.mcpUrl,
+    creditsUsed,
+  };
+
+  return {
+    ok: true,
+    quota: false,
+    status: paths.ok ? paths.status : hostRoots.status,
+    discovery,
+    summary,
+    changelogUrls,
+  };
 }
