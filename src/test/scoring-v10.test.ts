@@ -25,6 +25,7 @@ import {
 import { parseCveOrg, makeCveOfficialRecord } from "@/lib/official-records";
 import { evaluateTrustPolicy, parseTrustPolicyParams } from "@/lib/trust-policy";
 import { evaluateStackAudit, parseStackAuditPolicy } from "@/lib/stack-audit";
+import { assessReviewPending } from "@/lib/review-pending";
 
 const day = "2026-12-15",
   now = Date.parse(day),
@@ -344,6 +345,7 @@ describe("release evidence", () => {
       { vulnerabilities: [{ id: "CVE-2026-1010", source: src, patched: true }] },
       { cves: [...fixes, fixes[0]!, record("Patch released")] },
       now,
+      domain,
     );
     expect(stats).toMatchObject({
       dated: 4,
@@ -406,7 +408,7 @@ describe("release evidence", () => {
     expect(ivantiVuln.signals).toEqual(
       expect.arrayContaining([
         {
-          text: "CISA KEV: 26 CVEs past due date, 0 with a dated fix",
+          text: "CISA KEV: 26 CVEs past CISA due date; 0 have a dated vendor fix, 26 do not",
           sourceUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
         },
         expect.objectContaining({
@@ -513,6 +515,122 @@ describe("release evidence", () => {
     }
     expect(Math.round(noKevPair.metrics.reduce((s, m) => s + m.weight, 0))).toBe(100);
   });
+
+  it("reports identical KEV totals (5 overdue, 1 dated fix, 4 without) across v10 stats, signals, and review-pending while dropping third-party PoC sources", () => {
+    const gitlabKevs = [
+      { id: "CVE-2023-7028", dateAdded: date(695), dueDate: date(674) },
+      { id: "CVE-2023-2825", dateAdded: date(800), dueDate: date(779) },
+      { id: "CVE-2021-22205", dateAdded: date(750), dueDate: date(729) },
+      { id: "CVE-2024-0402", dateAdded: date(500), dueDate: date(479) },
+      { id: "CVE-2023-4998", dateAdded: date(450), dueDate: date(429) },
+    ];
+    const gitlabOfficial: OfficialRecords = {
+      kev: {
+        vendor: "GitLab",
+        total: 5,
+        recent: 0,
+        overdue: 5,
+        cves: gitlabKevs,
+        windowDays: 1095,
+      },
+      cves: [
+        {
+          id: "CVE-2023-7028",
+          published: date(700),
+          sourceUrl: "https://www.cve.org/CVERecord?id=CVE-2023-7028",
+          kev: true,
+          fixDate: date(699),
+          daysToFix: 1,
+          fixSource: "vendor-advisory",
+          fixSourceUrl: "https://about.gitlab.com/releases/2024/01/11/critical-security-release/",
+        },
+        ...gitlabKevs.slice(1).map((k) => ({
+          id: k.id,
+          published: k.dateAdded,
+          sourceUrl: `https://nvd.nist.gov/vuln/detail/${k.id}`,
+          kev: true,
+          fixDate: null,
+          daysToFix: null,
+          fixSource: null,
+          fixSourceUrl: null,
+        })),
+      ],
+    };
+    const gitlabResearch: Research = {
+      ...r,
+      vulnerabilities: [
+        {
+          id: "CVE-2023-2825",
+          patched: true,
+          source: "https://github.com/Occamsec/CVE-2023-2825",
+        },
+      ],
+    };
+
+    const baseline: BoomerResult = {
+      ...buildScore(gitlabResearch, [], now, gitlabOfficial, "GitLab", "gitlab.com"),
+      company: { name: "GitLab", domain: "gitlab.com", logo: null },
+      cached: false,
+      industry: null,
+      researchedAt: new Date(now).toISOString(),
+      methodVersion: BASELINE_METHOD_VERSION,
+    };
+    const pair = compareMethods(baseline, gitlabResearch, gitlabOfficial, [], now);
+    expect(pair.fixes).toMatchObject({
+      mode: "kev-only",
+      score: 60,
+      kevTotal: 5,
+      kevOverdue: 5,
+      kevOverdueDated: 1,
+      kevOverdueUndated: 4,
+      kevDated: 1,
+      kevReview: 4,
+      kevRemediatedBeforeDue: 1,
+    });
+
+    const v10Result = publicV10(baseline, pair);
+    const vulnMetric = v10Result.metrics.find((m) => m.key === "vulnerabilities")!;
+    expect(vulnMetric.score).toBe(60);
+    expect(vulnMetric.kevSummary).toEqual({
+      total: 5,
+      recent: 0,
+      overdue: 5,
+      overdueDated: 1,
+      overdueUndated: 4,
+      dated: 1,
+      undated: 4,
+      remediatedBeforeDue: 1,
+      vendor: "GitLab",
+    });
+    expect(vulnMetric.signals.map((s) => s.text)).toEqual(
+      expect.arrayContaining([
+        "CISA KEV: 5 CVEs past CISA due date; 1 has a dated vendor fix, 4 do not",
+        "CISA KEV lists 5 GitLab CVEs added in the last 3 years (0 in the last 12 months; 5 past CISA due date)",
+      ]),
+    );
+    expect(JSON.stringify(vulnMetric.signals)).not.toContain("Occamsec");
+
+    const pending = assessReviewPending(v10Result, now);
+    expect(pending.pending).toBe(true);
+    expect(pending.reasons).toEqual([
+      "5 CISA KEVs past CISA due date; 1 has a dated vendor fix, 4 do not",
+    ]);
+
+    const lateFixStats = remediationStats(
+      gitlabResearch,
+      {
+        ...gitlabOfficial,
+        cves: gitlabOfficial.cves!.map((c) =>
+          c.id === "CVE-2023-7028" ? { ...c, fixDate: date(670), daysToFix: 30 } : c,
+        ),
+      },
+      now,
+      "gitlab.com",
+    );
+    expect(lateFixStats.kevRemediatedBeforeDue).toBe(0);
+    expect(lateFixStats.kevOverdueDated).toBe(1);
+    expect(lateFixStats.kevOverdueUndated).toBe(4);
+  });
 });
 
 describe("seeded incident reviews register", () => {
@@ -618,6 +736,17 @@ it("preserves already-saved v10.2-review-pending and v10.3-vendor-advisories sco
   expect(presented105.score).toBe(19);
   expect(presented105.incomplete).toBe(false);
   expect(presented105.methodVersion).toBe("v10.5-vendor-fix-dates");
+
+  const savedV106 = {
+    ...current,
+    score: 18,
+    incomplete: false,
+    methodVersion: "v10.6-stable-evidence",
+  };
+  const presented106 = presentLookup(savedV106, [], now);
+  expect(presented106.score).toBe(18);
+  expect(presented106.incomplete).toBe(false);
+  expect(presented106.methodVersion).toBe("v10.6-stable-evidence");
 });
 
 it("ignores advisory-date records in v10 remediationStats", () => {

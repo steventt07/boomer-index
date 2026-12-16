@@ -2,7 +2,7 @@
 
 > Public-signal software risk index (0 = Fresh, 100 = Fully cooked) across Fortune 500, Y Combinator, and AI labs. Every claim cites a verifiable public source.
 
-## Scoring Methodology (`v10.6-stable-evidence`)
+## Scoring Methodology (`v10.7-verified-vuln-sources`)
 - **Review-pending & thin-evidence trust flags**: Unreviewed recent SEC 8-K Item 1.05 filings (5y), direct breach reports (3y), or >=3 overdue/undated CISA KEVs replace verdict labels with `Incident review pending` (`reviewPending`, `reviewPendingReasons`) and exclude them from the Freshest board. Scorecards with `<3` scored pillars set `thinEvidence: true` (`Thin evidence`).
 - **Limited evidence**: Identifies a matched annual disclosure of implemented controls (`annualControl`). The filing earns no credit for a trust page, disclosure program or certification.
 - Security posture (40%) combines disclosure, certifications and trust transparency with severity-weighted confirmed direct incidents. History points halve every 365 days and expire after 1,825 days.
@@ -18,12 +18,12 @@
 - **Every signal cites a public URL**: Unsourced claims are dropped before scoring; missing non-security pillars stay `No data`, never a penalty.
 - **Zero self-reporting bias**: Derived from regulatory filings, live exploitation feeds, passive DNS, and public registries rather than vendor questionnaires.
 - **Zero intrusive probing**: Only passive DNS-over-HTTPS, standard `/.well-known/security.txt`, and public read-only APIs/feeds — no port scans or fuzzing.
-- **Deterministic & open-source**: Fixed `v10.6-stable-evidence` weights and rules in public `src/lib/scoring-v10.ts` and `src/lib/scoring.ts` with deterministic evidence confidence (`High`, `Moderate`, `Limited`), `reviewPending`, and `thinEvidence` flags.
+- **Deterministic & open-source**: Fixed `v10.7-verified-vuln-sources` weights and rules in public `src/lib/scoring-v10.ts` and `src/lib/scoring.ts` with deterministic evidence confidence (`High`, `Moderate`, `Limited`), `reviewPending`, and `thinEvidence` flags.
 
 ## Public Read-Only & Passive APIs (Zero Auth, Zero Paid Credits)
 - Canonical company report pages: `GET /c/<domain>` (with `/company/<domain>` alias; SSR + 1200x630 PNG OG card + Schema.org JSON-LD, indexed in `/sitemap.xml`)
 - Shareable head-to-head VS comparison page: `GET /compare?a=<domainA>&b=<domainB>` (SSR + VS OG card, DB-only)
-- Interactive API Explorer & v10.6 methodology spec: `GET /docs`
+- Interactive API Explorer & v10.7 methodology spec: `GET /docs`
 - Shareable vendor stack auditor URL: `/?stack=openai.com,stripe.com#developers`
 - Live README badge SVG: `GET /api/public/badge?domain=stripe.com`
 - Live 1200x630 scorecard PNG (OG unfurls): `GET /api/public/og/stripe.com.png`

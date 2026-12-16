@@ -20,6 +20,7 @@ import {
 } from "@/lib/scoring";
 import { cookedLevel } from "@/lib/levels";
 import {
+  isAcceptedVulnSourceUrl,
   isCveRegistryUrl,
   isVendorAdvisoryHost,
   resolveSignalLinkLabel,
@@ -145,6 +146,9 @@ describe("Boomer Index scoring", () => {
       },
       [],
       NOW,
+      {},
+      "Example",
+      "example.com",
     );
     expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(
       (100 * 40) / 65,
@@ -227,6 +231,8 @@ describe("Boomer Index scoring", () => {
           vdp: { policyUrl: "https://example.com/vdp", offersBounty: true, safeHarbor: "full" },
         },
       },
+      "Example",
+      "example.com",
     );
     // rawSec = 8 (old breach) + 0 (bounty) + 5 (14 - 9 certs) + 0 (trust) = 13; deploy = 20 (weekly); avail weight = 85
     // rawTotal = (45/85)*13 + (15/85)*20 = 10.41 -> 81 + round(0.1041 * 19) = 83
@@ -414,6 +420,11 @@ describe("Boomer Index scoring", () => {
         ],
       },
       NOW,
+      null,
+      [],
+      null,
+      null,
+      "example.com",
     );
     expect(m.score).toBe(80);
   });
@@ -454,7 +465,7 @@ describe("Boomer Index scoring", () => {
       officialCve("CVE-2026-2", 20),
       officialCve("CVE-2026-3", 30),
     ];
-    const m = scoreVulnerabilities(r, NOW, null, official);
+    const m = scoreVulnerabilities(r, NOW, null, official, null, null, "example.com");
     expect(m.score).toBe(33);
     expect(m.signals.some((s) => s.text === "CVE-2026-0: not patched" && s.sourceUrl === src)).toBe(
       true,
@@ -552,7 +563,15 @@ describe("Boomer Index scoring", () => {
       },
     ];
 
-    const mergedUndated = scoreVulnerabilities(research, NOW, null, officialUndated);
+    const mergedUndated = scoreVulnerabilities(
+      research,
+      NOW,
+      null,
+      officialUndated,
+      null,
+      null,
+      "gitlab.com",
+    );
     const cveLines = mergedUndated.signals.filter((s) => s.text.startsWith("CVE-2023-7028"));
     expect(cveLines).toHaveLength(1);
     expect(cveLines[0]).toEqual({
@@ -579,7 +598,15 @@ describe("Boomer Index scoring", () => {
         fixSourceUrl: "https://about.gitlab.com/releases/2024/01/11/critical-security-release/",
       },
     ];
-    const mergedDated = scoreVulnerabilities(research, NOW, null, officialDated);
+    const mergedDated = scoreVulnerabilities(
+      research,
+      NOW,
+      null,
+      officialDated,
+      null,
+      null,
+      "gitlab.com",
+    );
     const datedLines = mergedDated.signals.filter((s) => s.text.startsWith("CVE-2023-7028"));
     expect(datedLines).toHaveLength(1);
     expect(datedLines[0]).toEqual({
@@ -1488,5 +1515,193 @@ describe("evidenceSummary", () => {
         "okta.com",
       ),
     ).toEqual({ label: "CVE.org", official: true });
+  });
+
+  it("drops third-party PoC/blog vulnerability sources (e.g. GitLab CVE-2023-2825 on Occamsec) and keeps only accepted vendor/registry/verified-org sources", () => {
+    const pocUrl = "https://github.com/Occamsec/CVE-2023-2825";
+    const vendorUrl =
+      "https://about.gitlab.com/releases/2023/05/23/critical-security-release-gitlab-16-0-1-released/";
+
+    // Accepted sources
+    expect(isAcceptedVulnSourceUrl(vendorUrl, { domain: "gitlab.com" })).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://security.emc.com/advisories/1", { domain: "dell.com" }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://github.com/gitlabhq/gitlabhq/security/advisories/GHSA-1", {
+        domain: "gitlab.com",
+        githubOrg: "gitlabhq",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://nvd.nist.gov/vuln/detail/CVE-2023-2825", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://www.cve.org/CVERecord?id=CVE-2023-2825", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://cveawg.mitre.org/api/cve/CVE-2023-2825", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://www.cisa.gov/known-exploited-vulnerabilities-catalog", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://github.com/advisories/GHSA-1234-5678-90ab", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://osv.dev/vulnerability/GHSA-1234-5678-90ab", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://docs.github.com/en/code-security", {
+        domain: "github.com",
+        githubOrg: "github",
+      }),
+    ).toBe(true);
+    expect(
+      isAcceptedVulnSourceUrl("https://github.com/github/advisory-database", {
+        domain: "github.com",
+        githubOrg: "github",
+      }),
+    ).toBe(true);
+
+    // Rejected sources
+    expect(isAcceptedVulnSourceUrl(pocUrl, { domain: "gitlab.com" })).toBe(false);
+    expect(isAcceptedVulnSourceUrl(pocUrl, { domain: "gitlab.com", githubOrg: "gitlabhq" })).toBe(
+      false,
+    );
+    expect(isAcceptedVulnSourceUrl(pocUrl, { domain: "github.com", githubOrg: "github" })).toBe(
+      false,
+    );
+    expect(
+      isAcceptedVulnSourceUrl("https://bleepingcomputer.com/news/security/gitlab-cve-2023-2825/", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(false);
+    expect(
+      isAcceptedVulnSourceUrl("https://gitlab-security.evil.example/CVE-2023-2825", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(false);
+    expect(
+      isAcceptedVulnSourceUrl("http://about.gitlab.com/releases/2023/05/23/", {
+        domain: "gitlab.com",
+      }),
+    ).toBe(false);
+
+    // Research-only CVE with only Occamsec PoC is completely dropped (no score, no signal)
+    const droppedOnly = scoreVulnerabilities(
+      { vulnerabilities: [{ id: "CVE-2023-2825", patched: true, days_to_fix: 1, source: pocUrl }] },
+      NOW,
+      null,
+      [],
+      null,
+      null,
+      "gitlab.com",
+      "gitlabhq",
+    );
+    expect(droppedOnly.noData).toBe(true);
+    expect(droppedOnly.score).toBeNull();
+    expect(droppedOnly.signals).toEqual([]);
+
+    // Paired with an undated official record: Occamsec is dropped, never added to moreSources or treated as patched
+    const officialUndated: CveOfficialRecord = {
+      id: "CVE-2023-2825",
+      published: "2023-05-24T00:00:00.000Z",
+      sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2023-2825",
+      kev: true,
+      fixDate: null,
+      daysToFix: null,
+      fixSource: null,
+      fixSourceUrl: null,
+    };
+    const pairedUndated = scoreVulnerabilities(
+      { vulnerabilities: [{ id: "CVE-2023-2825", patched: true, source: pocUrl }] },
+      NOW,
+      null,
+      [officialUndated],
+      null,
+      null,
+      "gitlab.com",
+      "gitlabhq",
+    );
+    expect(pairedUndated.noData).toBe(true);
+    expect(pairedUndated.signals).toEqual([
+      {
+        text: "CVE-2023-2825: no dated fix record found",
+        sourceUrl: "https://cveawg.mitre.org/api/cve/CVE-2023-2825",
+      },
+    ]);
+
+    // Mixed Occamsec + accepted vendor source for same CVE keeps only the accepted vendor source
+    const mixed = scoreVulnerabilities(
+      {
+        vulnerabilities: [
+          { id: "CVE-2023-2825", patched: true, days_to_fix: 2, source: pocUrl },
+          { id: "CVE-2023-2825", patched: true, days_to_fix: 2, source: vendorUrl },
+        ],
+      },
+      NOW,
+      null,
+      [],
+      null,
+      null,
+      "gitlab.com",
+      "gitlabhq",
+    );
+    expect(mixed.noData).toBe(false);
+    expect(mixed.signals).toEqual([
+      {
+        text: "CVE-2023-2825: patched · 2 days to fix",
+        sourceUrl: vendorUrl,
+      },
+    ]);
+
+    // buildScore wires official.github.org so verified org repos are accepted while third-party repos stay dropped
+    const built = buildScore(
+      {
+        security_program: { trust_page_url: "https://about.gitlab.com/security/" },
+        vulnerabilities: [
+          { id: "CVE-2023-2825", patched: true, days_to_fix: 2, source: pocUrl },
+          {
+            id: "CVE-2024-0402",
+            patched: true,
+            days_to_fix: 3,
+            source: "https://github.com/gitlabhq/gitlabhq/security/advisories/GHSA-1",
+          },
+        ],
+      },
+      [],
+      NOW,
+      {
+        github: {
+          org: "gitlabhq",
+          orgUrl: "https://github.com/gitlabhq",
+          repos: [],
+          dates: [],
+          windowDays: 180,
+        },
+      },
+      "GitLab",
+      "gitlab.com",
+    );
+    const vulnMetric = built.metrics.find((m) => m.key === "vulnerabilities")!;
+    expect(vulnMetric.signals).toEqual([
+      {
+        text: "CVE-2024-0402: patched · 3 days to fix",
+        sourceUrl: "https://github.com/gitlabhq/gitlabhq/security/advisories/GHSA-1",
+      },
+    ]);
   });
 });

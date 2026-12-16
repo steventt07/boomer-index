@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.6-stable-evidence";
+export const CURRENT_METHOD_VERSION = "v10.7-verified-vuln-sources";
 export const CURRENT_METHOD_SHORT =
   CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
@@ -13,17 +13,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Scoring output changed in v10.6-stable-evidence (stale-evidence reuse); earlier v10 lookups must rescore.
+// Scoring output changed in v10.7-verified-vuln-sources (research vuln source filter); earlier v10 lookups must rescore.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-16T22:00:00Z",
-  title: "v10.6 stable evidence",
+  effectiveAt: "2026-12-16T23:00:00Z",
+  title: "v10.7 verified vulnerability sources",
   description:
-    "Verified GitHub release/org signals and dated outages observed earlier are reused for up to 30 days when a live read fails, shown with their as-of date; vendor-advisory label only for vendor-domain pages. Weights unchanged.",
+    "Research-claimed CVEs now require vendor-domain, verified GitHub org, or authoritative registry sources; KEV totals are unified across every surface; mobile/alias publisher URLs deduplicate. Weights unchanged.",
   impacts: [],
 };
 export function snapshotMethod(

@@ -2,9 +2,13 @@
 import {
   combine,
   fixSpeedPenalty,
+  formatKevListingSignal,
+  formatKevSummarySignal,
+  isAcceptedVulnSourceUrl,
   kevVulnerabilityPenalty,
   scoreHygiene,
   scoreSecurity,
+  summarizeKevCounts,
   type BoomerResult,
   type OfficialRecords,
   type Research,
@@ -41,7 +45,7 @@ function median(values: number[]) {
     (sorted[Math.floor((sorted.length - 1) / 2)]! + sorted[Math.floor(sorted.length / 2)]!) / 2
   );
 }
-export function remediationStats(r: Research, official: OfficialRecords, now: number) {
+export function remediationStats(r: Research, official: OfficialRecords, now: number, domain = "") {
   type Evidence = {
     published: string[];
     releases: string[];
@@ -82,7 +86,13 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
     }
   }
   for (const v of r.vulnerabilities ?? []) {
-    if (!v?.source || !safePublicUrl(v.source)) continue;
+    if (
+      !v?.source ||
+      !safePublicUrl(v.source) ||
+      !isAcceptedVulnSourceUrl(v.source, { domain, githubOrg: official.github?.org ?? null })
+    ) {
+      continue;
+    }
     // A boolean web claim is context, never proof of a dated release or outstanding issue.
     const year = Number(v.id?.slice(4, 8));
     if (year >= new Date(now).getUTCFullYear() - 3 && year <= new Date(now).getUTCFullYear())
@@ -137,17 +147,24 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
   const p90 = lags[Math.ceil(lags.length * 0.9) - 1] ?? null;
   const share = openCount / (openCount + lags.length || 1);
 
-  const kevDated = details.filter((d) => d.kev && d.lag !== null).length;
-  const kevUndatedRows = details.filter((d) => d.kev && d.lag === null).length;
-  const kevTotal = Math.max(details.filter((d) => d.kev).length, official.kev?.total ?? 0);
-  const kevReview = Math.max(kevUndatedRows, Math.max(0, (official.kev?.total ?? 0) - kevDated));
+  const datedKevFixDayById = new Map<string, string>();
+  const extraKevIds = new Set<string>();
+  for (const d of details) {
+    if (!d.kev) continue;
+    extraKevIds.add(d.id);
+    if (d.lag !== null && d.release !== null) {
+      datedKevFixDayById.set(d.id, d.release);
+    }
+  }
+  const kevSummary = summarizeKevCounts(official.kev, datedKevFixDayById, now, extraKevIds);
+  const kevDated = kevSummary?.dated ?? 0;
+  const kevTotal = kevSummary?.total ?? 0;
+  const kevReview = kevSummary?.undated ?? 0;
   const rowOverdueTotal = details.filter((d) => d.kev && d.kevOverdue).length;
-  const kevOverdue = Math.max(rowOverdueTotal, official.kev?.overdue ?? 0);
-  const rowOverdueUndated = details.filter((d) => d.kev && d.kevOverdue && d.lag === null).length;
-  const kevOverdueUndated =
-    rowOverdueTotal >= (official.kev?.overdue ?? 0)
-      ? rowOverdueUndated
-      : Math.min(kevReview, Math.max(0, (official.kev?.overdue ?? 0) - kevDated));
+  const kevOverdue = kevSummary?.overdue ?? 0;
+  const kevOverdueDated = kevSummary?.overdueDated ?? 0;
+  const kevOverdueUndated = kevSummary?.overdueUndated ?? 0;
+  const kevRemediatedBeforeDue = kevSummary?.remediatedBeforeDue ?? 0;
 
   const effectiveKev = official.kev
     ? {
@@ -189,8 +206,11 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
     kevTotal,
     kevDated,
     kevOverdue,
+    kevOverdueDated,
     kevOverdueUndated,
     kevReview,
+    kevRemediatedBeforeDue,
+    kevSummary,
     kevPenalty,
     details,
   };
@@ -259,7 +279,7 @@ export function compareMethods(
 ) {
   const history = incidentHistory(episodes, now);
   const response = responseStats(episodes, now);
-  const fixes = remediationStats(r, official, now);
+  const fixes = remediationStats(r, official, now, current.company.domain);
   const controls = scoreSecurity(
     { security_program: r.security_program },
     [],
@@ -376,7 +396,7 @@ export function publicV10(
   const { autoCookedReason, ...rest } = baseline;
   const metrics = baseline.metrics.map((m) => {
     const item = pair?.metrics.find((v) => v.key === m.key);
-    const { rawScore, breachFloor, breakdown, ...base } = m;
+    const { rawScore, breachFloor, breakdown, kevSummary: _oldKevSummary, ...base } = m;
     const value = item?.score ?? null;
     const updated = {
       ...base,
@@ -402,7 +422,11 @@ export function publicV10(
     if (m.key === "vulnerabilities") {
       const KEV_CATALOG_URL = "https://www.cisa.gov/known-exploited-vulnerabilities-catalog";
       const fixes = pair?.fixes;
-      const existingSignals = m.signals ?? [];
+      const kevSummary = fixes?.kevSummary ?? null;
+      const listingText = kevSummary ? formatKevListingSignal(kevSummary) : null;
+      const existingSignals = (m.signals ?? []).map((s) =>
+        listingText && /^CISA KEV lists\b/i.test(s.text) ? { ...s, text: listingText } : s,
+      );
       const existingTexts = new Set(existingSignals.map((s) => s.text));
       const extraSignals: Signal[] = [];
       if (fixes?.mode === "blended") {
@@ -411,25 +435,9 @@ export function publicV10(
           extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
         }
       }
-      const overdueUndated = fixes?.kevOverdueUndated ?? 0;
-      const overdueTotal = fixes?.kevOverdue ?? 0;
-      const undatedTotal = fixes?.kevReview ?? 0;
-      const datedKev = fixes?.kevDated ?? 0;
-      if (overdueUndated > 0) {
-        const text = `CISA KEV: ${overdueUndated} ${overdueUndated === 1 ? "CVE" : "CVEs"} past due date, ${datedKev} with a dated fix`;
-        if (!existingTexts.has(text)) {
-          extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
-        }
-      } else if (overdueTotal > 0) {
-        const text = `CISA KEV: ${overdueTotal} ${overdueTotal === 1 ? "CVE" : "CVEs"} past due date, ${datedKev} with a dated fix`;
-        if (!existingTexts.has(text)) {
-          extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
-        }
-      } else if (undatedTotal > 0) {
-        const text = `CISA KEV: ${undatedTotal} ${undatedTotal === 1 ? "CVE" : "CVEs"} with no dated fix, ${datedKev} with a dated fix`;
-        if (!existingTexts.has(text)) {
-          extraSignals.push({ text, sourceUrl: KEV_CATALOG_URL });
-        }
+      const summaryText = kevSummary ? formatKevSummarySignal(kevSummary) : null;
+      if (summaryText && !existingTexts.has(summaryText)) {
+        extraSignals.push({ text: summaryText, sourceUrl: KEV_CATALOG_URL });
       }
       const explanation =
         value === null
@@ -441,6 +449,7 @@ export function publicV10(
               : "Verified open issues and median time to a dated fix determine this score.";
       return {
         ...updated,
+        ...(kevSummary ? { kevSummary } : {}),
         signals: [...extraSignals, ...existingSignals],
         explanation,
       };

@@ -84,7 +84,8 @@ export function presentLookup(
     result.methodVersion === "v10.2-review-pending" ||
     result.methodVersion === "v10.3-vendor-advisories" ||
     result.methodVersion === "v10.4-discovery-floor" ||
-    result.methodVersion === "v10.5-vendor-fix-dates";
+    result.methodVersion === "v10.5-vendor-fix-dates" ||
+    result.methodVersion === "v10.6-stable-evidence";
   const migrated =
     !isStoredV10 && Array.isArray(result.metrics) ? fromBaseline(result, _trial?.latest) : result;
   const published = withReviewedControls(

@@ -270,30 +270,79 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
 
   const vulnMetric = result.metrics.find((m) => m.key === "vulnerabilities");
   if (vulnMetric) {
-    let pastDueUndated = 0;
+    let overdueTotal = 0;
+    let overdueDated = 0;
+    let overdueUndated = 0;
+    let catalogTotal = 0;
+    let catalogDated = 0;
     let undatedOnly = 0;
     const vulnSignals = vulnMetric.signals ?? [];
 
-    const pastDueSignal = vulnSignals
-      .map((s) =>
-        /^CISA KEV:\s*(\d+)\s+CVEs?\s+past due date,\s*(\d+)\s+with a dated fix/i.exec(s.text),
-      )
-      .find((m): m is RegExpExecArray => m !== null);
-    const undatedSignal = vulnSignals
-      .map((s) =>
-        /^CISA KEV:\s*(\d+)\s+CVEs?\s+with no dated fix,\s*(\d+)\s+with a dated fix/i.exec(s.text),
-      )
-      .find((m): m is RegExpExecArray => m !== null);
-
-    if (pastDueSignal) {
-      pastDueUndated = Number(pastDueSignal[1]);
-    } else if (undatedSignal) {
-      undatedOnly = Number(undatedSignal[1]);
+    if (vulnMetric.kevSummary) {
+      const k = vulnMetric.kevSummary;
+      overdueTotal = Math.max(0, k.overdue);
+      overdueDated = Math.max(0, k.overdueDated);
+      overdueUndated = Math.max(0, k.overdueUndated);
+      catalogTotal = Math.max(0, k.total);
+      catalogDated = Math.max(0, k.dated);
+      undatedOnly = Math.max(0, k.undated);
     } else {
+      const newPastDueSignal = vulnSignals
+        .map((s) =>
+          /^CISA KEV:\s*(\d+)\s+CVEs?\s+past CISA due date;\s*(\d+)\s+(?:has|have)\s+a dated vendor fix,\s*(\d+)\s+(?:does|do)\s+not/i.exec(
+            s.text,
+          ),
+        )
+        .find((m): m is RegExpExecArray => m !== null);
+      const newCatalogSignal = vulnSignals
+        .map((s) =>
+          /^CISA KEV:\s*(\d+)\s+CVEs?\s+in catalog;\s*(\d+)\s+(?:has|have)\s+a dated vendor fix,\s*(\d+)\s+(?:does|do)\s+not/i.exec(
+            s.text,
+          ),
+        )
+        .find((m): m is RegExpExecArray => m !== null);
+      const legacyPastDueSignal = vulnSignals
+        .map((s) =>
+          /^CISA KEV:\s*(\d+)\s+CVEs?\s+past due date,\s*(\d+)\s+with a dated fix/i.exec(s.text),
+        )
+        .find((m): m is RegExpExecArray => m !== null);
+      const legacyUndatedSignal = vulnSignals
+        .map((s) =>
+          /^CISA KEV:\s*(\d+)\s+CVEs?\s+with no dated fix,\s*(\d+)\s+with a dated fix/i.exec(
+            s.text,
+          ),
+        )
+        .find((m): m is RegExpExecArray => m !== null);
       const listSignal = vulnSignals
         .map((s) => /^CISA KEV lists\s+(\d+)\s+.+?\(([^)]*)\)\s*$/i.exec(s.text))
         .find((m): m is RegExpExecArray => m !== null);
-      if (listSignal) {
+
+      if (newPastDueSignal) {
+        overdueTotal = Number(newPastDueSignal[1]);
+        overdueDated = Number(newPastDueSignal[2]);
+        overdueUndated = Number(newPastDueSignal[3]);
+      } else if (newCatalogSignal) {
+        catalogTotal = Number(newCatalogSignal[1]);
+        catalogDated = Number(newCatalogSignal[2]);
+        undatedOnly = Number(newCatalogSignal[3]);
+      } else if (legacyPastDueSignal) {
+        overdueUndated = Number(legacyPastDueSignal[1]);
+        const legacyDated = Number(legacyPastDueSignal[2]);
+        const overdueMatch = listSignal
+          ? /;\s*(\d+)\s+past CISA due date/i.exec(listSignal[2] ?? "")
+          : null;
+        overdueTotal = overdueMatch
+          ? Math.max(overdueUndated, Number(overdueMatch[1]))
+          : overdueUndated + legacyDated;
+        overdueDated = Math.max(0, overdueTotal - overdueUndated);
+      } else if (legacyUndatedSignal) {
+        undatedOnly = Number(legacyUndatedSignal[1]);
+        catalogDated = Number(legacyUndatedSignal[2]);
+        catalogTotal = listSignal
+          ? Math.max(undatedOnly, Number(listSignal[1]))
+          : undatedOnly + catalogDated;
+        catalogDated = Math.max(0, catalogTotal - undatedOnly);
+      } else if (listSignal) {
         const totalKev = Number(listSignal[1]);
         const overdueMatch = /;\s*(\d+)\s+past CISA due date/i.exec(listSignal[2] ?? "");
         const overdueKev = overdueMatch ? Number(overdueMatch[1]) : 0;
@@ -306,9 +355,13 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
         ).length;
         const knownDated = officialCountMatch ? Number(officialCountMatch[1]) : datedCveSignals;
         if (overdueKev > 0) {
-          pastDueUndated = Math.max(0, overdueKev - knownDated);
+          overdueTotal = overdueKev;
+          overdueUndated = Math.max(0, overdueKev - knownDated);
+          overdueDated = Math.max(0, overdueTotal - overdueUndated);
         } else {
+          catalogTotal = totalKev;
           undatedOnly = Math.max(0, totalKev - knownDated);
+          catalogDated = Math.max(0, catalogTotal - undatedOnly);
         }
       }
     }
@@ -320,16 +373,22 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
         .filter((u): u is string => u !== null),
     ).slice(0, 3);
 
-    if (pastDueUndated >= KEV_PENDING_MIN_COUNT) {
+    if (overdueUndated >= KEV_PENDING_MIN_COUNT) {
       details.push({
         kind: "kev",
-        text: `${pastDueUndated} CISA KEVs past due, no dated fix found`,
+        text:
+          overdueDated > 0
+            ? `${overdueTotal} CISA KEVs past CISA due date; ${overdueDated} ${overdueDated === 1 ? "has" : "have"} a dated vendor fix, ${overdueUndated} ${overdueUndated === 1 ? "does" : "do"} not`
+            : `${overdueTotal} CISA KEVs past due, no dated fix found`,
         sources: [KEV_CATALOG_URL, ...cveUrls],
       });
     } else if (undatedOnly >= KEV_PENDING_MIN_COUNT) {
       details.push({
         kind: "kev",
-        text: `${undatedOnly} CISA KEVs with no dated fix found`,
+        text:
+          catalogDated > 0
+            ? `${catalogTotal} CISA KEVs in catalog; ${catalogDated} ${catalogDated === 1 ? "has" : "have"} a dated vendor fix, ${undatedOnly} ${undatedOnly === 1 ? "does" : "do"} not`
+            : `${catalogTotal} CISA KEVs with no dated fix found`,
         sources: [KEV_CATALOG_URL, ...cveUrls],
       });
     }

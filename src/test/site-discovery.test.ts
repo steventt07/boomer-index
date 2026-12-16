@@ -232,6 +232,21 @@ describe("classifySiteUrls", () => {
       "https://slack.com/release-notes/windows",
       "https://slack.com/whats-new",
     ]);
+
+    const withGeneralIndex = [
+      "https://slack.com/whats-new",
+      "https://slack.com/release-notes/ios",
+      "https://slack.com/release-notes/mac",
+      "https://slack.com/release-notes",
+    ];
+    expect(classifySiteUrls(withGeneralIndex, "slack.com").changelogUrl).toBe(
+      "https://slack.com/release-notes",
+    );
+    expect(rankChangelogCandidates(withGeneralIndex, "slack.com", 3)).toEqual([
+      "https://slack.com/release-notes",
+      "https://slack.com/release-notes/ios",
+      "https://slack.com/release-notes/mac",
+    ]);
   });
 });
 

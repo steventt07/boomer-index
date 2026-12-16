@@ -357,6 +357,76 @@ describe("Fix 2: assessReviewPending", () => {
       ),
     });
     expect(assessReviewPending(twoKevs, NOW_MS).pending).toBe(false);
+
+    const structuredGitlab = makeResult({
+      company: { name: "GitLab", domain: "gitlab.com", logo: null },
+      metrics: makeResult().metrics.map((m) =>
+        m.key === "vulnerabilities"
+          ? {
+              ...m,
+              score: 60,
+              kevSummary: {
+                total: 5,
+                recent: 0,
+                overdue: 5,
+                overdueDated: 1,
+                overdueUndated: 4,
+                dated: 1,
+                undated: 4,
+                remediatedBeforeDue: 1,
+                vendor: "GitLab",
+              },
+              signals: [],
+            }
+          : m,
+      ),
+    });
+    expect(assessReviewPending(structuredGitlab, NOW_MS).reasons).toEqual([
+      "5 CISA KEVs past CISA due date; 1 has a dated vendor fix, 4 do not",
+    ]);
+
+    const textFallbackGitlab = makeResult({
+      company: { name: "GitLab", domain: "gitlab.com", logo: null },
+      metrics: makeResult().metrics.map((m) =>
+        m.key === "vulnerabilities"
+          ? {
+              ...m,
+              score: 60,
+              signals: [
+                {
+                  text: "CISA KEV: 5 CVEs past CISA due date; 1 has a dated vendor fix, 4 do not",
+                  sourceUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+                },
+              ],
+            }
+          : m,
+      ),
+    });
+    expect(assessReviewPending(textFallbackGitlab, NOW_MS).reasons).toEqual([
+      "5 CISA KEVs past CISA due date; 1 has a dated vendor fix, 4 do not",
+    ]);
+
+    const mostlyFixed = makeResult({
+      metrics: makeResult().metrics.map((m) =>
+        m.key === "vulnerabilities"
+          ? {
+              ...m,
+              kevSummary: {
+                total: 5,
+                recent: 0,
+                overdue: 5,
+                overdueDated: 3,
+                overdueUndated: 2,
+                dated: 3,
+                undated: 2,
+                remediatedBeforeDue: 2,
+              },
+              signals: [],
+            }
+          : m,
+      ),
+    });
+    expect(assessReviewPending(mostlyFixed, NOW_MS).pending).toBe(false);
   });
 
   it("never shows 'Fresh' across SVG cards, badges, share text, SEO, trust policy, MCP, and leaderboard while keeping score & threshold unchanged", async () => {

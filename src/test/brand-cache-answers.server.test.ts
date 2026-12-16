@@ -652,13 +652,13 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.6 methodology annotation", () => {
-  it("keeps CURRENT_METHOD_VERSION at v10.6-stable-evidence and documents stale-evidence reuse & advisory label updates", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.6-stable-evidence");
-    expect(CURRENT_METHOD_ANNOTATION.key).toBe("v10.6-stable-evidence");
-    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.6 stable evidence");
+describe("v10.7 methodology annotation", () => {
+  it("keeps CURRENT_METHOD_VERSION at v10.7-verified-vuln-sources and documents verified vuln source filtering, KEV count consistency, & alias dedupe", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.7-verified-vuln-sources");
+    expect(CURRENT_METHOD_ANNOTATION.key).toBe("v10.7-verified-vuln-sources");
+    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.7 verified vulnerability sources");
     expect(CURRENT_METHOD_ANNOTATION.description).toBe(
-      "Verified GitHub release/org signals and dated outages observed earlier are reused for up to 30 days when a live read fails, shown with their as-of date; vendor-advisory label only for vendor-domain pages. Weights unchanged.",
+      "Research-claimed CVEs now require vendor-domain, verified GitHub org, or authoritative registry sources; KEV totals are unified across every surface; mobile/alias publisher URLs deduplicate. Weights unchanged.",
     );
     expect(CURRENT_METHOD_ANNOTATION.description).not.toContain(
       "Research now cites only the company's own site",

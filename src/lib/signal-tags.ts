@@ -2,6 +2,7 @@
 import { NVD_SOURCES } from "./nvd-sources";
 import type { Signal } from "./scoring";
 import { isSameSiteHttpsUrl, registrableDomain } from "./site-discovery";
+import { isSafePublicHttpsUrl } from "./status-page";
 import { hostLabel } from "./url-host";
 
 export type SignalTag = {
@@ -90,6 +91,61 @@ export function isVendorAdvisoryHost(
     return false;
   }
   return !NON_VENDOR_REGISTRY_HOSTS.some((blocked) => matchesHostOrSubdomain(host, blocked));
+}
+
+/**
+ * Accepts a research-claimed vulnerability source URL only when it is hosted on the company's own
+ * domains (or verified CNA domains), a verified GitHub org of the company, or an authoritative
+ * vulnerability registry (`nvd.nist.gov`, `cve.org`, `cveawg.mitre.org`, `cisa.gov`,
+ * `github.com/advisories`, `osv.dev`). Rejects third-party PoC repos and blogs.
+ */
+export function isAcceptedVulnSourceUrl(
+  rawUrl: unknown,
+  opts?: { domain?: string | null; githubOrg?: string | null },
+): boolean {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isSafePublicHttpsUrl(trimmed)) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  const bareHost = host.replace(/^www\./, "");
+
+  if (
+    bareHost === "nvd.nist.gov" ||
+    bareHost === "cve.org" ||
+    bareHost.endsWith(".cve.org") ||
+    bareHost === "cveawg.mitre.org" ||
+    bareHost === "cisa.gov" ||
+    bareHost.endsWith(".cisa.gov") ||
+    bareHost === "osv.dev" ||
+    bareHost.endsWith(".osv.dev")
+  ) {
+    return true;
+  }
+
+  // Evaluate github.com before company-domain matching so third-party PoC repos are rejected even on github.com.
+  if (bareHost === "github.com") {
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    const owner = parts[0]?.toLowerCase() ?? "";
+    if (!owner) return false;
+    if (owner === "advisories") return true;
+    const verifiedOrg = opts?.githubOrg?.trim().toLowerCase() ?? "";
+    return Boolean(verifiedOrg && owner === verifiedOrg);
+  }
+
+  const companyDomain = opts?.domain?.trim() ?? "";
+  if (companyDomain && isVendorAdvisoryHost(trimmed, companyDomain)) {
+    return true;
+  }
+
+  return false;
 }
 
 export function isVendorAdvisoryLabel(label: string | null | undefined): boolean {

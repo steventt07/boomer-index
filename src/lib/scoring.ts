@@ -11,7 +11,13 @@ import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
 import type { SiteDiscoverySummary } from "./site-discovery";
 import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
-import { isCveRegistryUrl, isVendorAdvisoryHost, isVendorAdvisoryLabel } from "./signal-tags";
+import {
+  isAcceptedVulnSourceUrl,
+  isCveRegistryUrl,
+  isVendorAdvisoryHost,
+  isVendorAdvisoryLabel,
+} from "./signal-tags";
+export { isAcceptedVulnSourceUrl };
 import {
   isNamedCompany,
   SUBPROCESSOR_MAX_POINTS,
@@ -34,6 +40,17 @@ export type MetricBreakdownItem = {
   maxPoints: number;
   summary: string;
 };
+export type KevSummary = {
+  total: number;
+  recent: number;
+  overdue: number;
+  overdueDated: number;
+  overdueUndated: number;
+  dated: number;
+  undated: number;
+  remediatedBeforeDue: number;
+  vendor?: string;
+};
 export type Metric = {
   key: MetricKey;
   name: string;
@@ -46,6 +63,7 @@ export type Metric = {
   breakdown?: MetricBreakdownItem[];
   breachFloor?: boolean;
   rawScore?: number;
+  kevSummary?: KevSummary;
 };
 export type BrandSnapshotJson =
   | string
@@ -374,7 +392,7 @@ function metric(
   explanation: string,
   signals: Signal[],
   breakdown?: MetricBreakdownItem[],
-  extras?: { breachFloor?: boolean; rawScore?: number },
+  extras?: { breachFloor?: boolean; rawScore?: number; kevSummary?: KevSummary },
 ): Metric {
   return {
     key,
@@ -390,6 +408,7 @@ function metric(
     ...(typeof extras?.rawScore === "number"
       ? { rawScore: Math.round(clamp(extras.rawScore)) }
       : {}),
+    ...(extras?.kevSummary ? { kevSummary: extras.kevSummary } : {}),
   };
 }
 
@@ -732,6 +751,121 @@ export function kevVulnerabilityPenalty(kev: KevRecords | null): number {
   return Math.min(35, overdue * 15 + recent * 7);
 }
 
+function validCalendarDay(raw: unknown): string | null {
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const ts = Date.parse(`${raw}T00:00:00Z`);
+  if (!Number.isFinite(ts)) return null;
+  return new Date(ts).toISOString().slice(0, 10) === raw ? raw : null;
+}
+
+/**
+ * Computes consistent CISA KEV counts once: total N, recent, overdue O, overdue with dated vendor
+ * fix R, overdue without dated vendor fix (O - R), dated, undated, and remediated-before-due Z.
+ */
+export function summarizeKevCounts(
+  kev: KevRecords | null | undefined,
+  datedFixDayById: ReadonlyMap<string, string>,
+  now: number,
+  extraKevIds?: ReadonlySet<string>,
+): KevSummary | null {
+  const today = new Date(now).toISOString().slice(0, 10);
+  const kevRows = new Map<string, { dueDate: string | null; overdue: boolean }>();
+
+  for (const c of kev?.cves ?? []) {
+    if (!c.id || !/^CVE-\d{4}-\d+$/i.test(c.id)) continue;
+    if (parseStrictDay(c.dateAdded, now) === null) continue;
+    const id = c.id.trim().toUpperCase();
+    const dueDate = validCalendarDay(c.dueDate);
+    const overdue = dueDate !== null && dueDate < today;
+    const prev = kevRows.get(id);
+    if (!prev) {
+      kevRows.set(id, { dueDate, overdue });
+    } else {
+      const mergedDue =
+        dueDate && (!prev.dueDate || dueDate < prev.dueDate) ? dueDate : prev.dueDate;
+      kevRows.set(id, { dueDate: mergedDue, overdue: prev.overdue || overdue });
+    }
+  }
+
+  for (const rawId of extraKevIds ?? []) {
+    const id = rawId.trim().toUpperCase();
+    if (!/^CVE-\d{4}-\d+$/i.test(id) || kevRows.has(id)) continue;
+    kevRows.set(id, { dueDate: null, overdue: false });
+  }
+
+  const total = Math.max(kevRows.size, Math.max(0, kev?.total ?? 0));
+  if (total <= 0) return null;
+
+  const recent = Math.min(total, Math.max(0, kev?.recent ?? 0));
+  let rowDated = 0;
+  let rowOverdueTotal = 0;
+  let rowOverdueDated = 0;
+  let rowOverdueUndated = 0;
+  let remediatedBeforeDue = 0;
+
+  for (const [id, row] of kevRows) {
+    const fixDay = validCalendarDay(datedFixDayById.get(id));
+    if (fixDay !== null) rowDated += 1;
+    if (row.overdue) {
+      rowOverdueTotal += 1;
+      if (fixDay !== null) rowOverdueDated += 1;
+      else rowOverdueUndated += 1;
+    }
+    if (fixDay !== null && row.dueDate !== null && fixDay <= row.dueDate) {
+      remediatedBeforeDue += 1;
+    }
+  }
+
+  const dated = Math.min(total, rowDated);
+  const undated = Math.max(0, total - dated);
+  const rawKevOverdue = Math.max(0, kev?.overdue ?? 0);
+  const overdue = Math.min(total, Math.max(rowOverdueTotal, rawKevOverdue));
+
+  let overdueDated: number;
+  let overdueUndated: number;
+  if (rowOverdueTotal >= rawKevOverdue) {
+    overdueDated = rowOverdueDated;
+    overdueUndated = rowOverdueUndated;
+  } else {
+    overdueUndated = Math.min(undated, Math.max(0, overdue - dated));
+    overdueDated = Math.max(0, overdue - overdueUndated);
+  }
+
+  return {
+    total,
+    recent,
+    overdue,
+    overdueDated,
+    overdueUndated,
+    dated,
+    undated,
+    remediatedBeforeDue,
+    ...(kev?.vendor ? { vendor: kev.vendor } : {}),
+  };
+}
+
+export function formatKevSummarySignal(summary: KevSummary): string | null {
+  if (summary.overdue > 0) {
+    const o = summary.overdue;
+    const r = summary.overdueDated;
+    const u = summary.overdueUndated;
+    return `CISA KEV: ${o} ${o === 1 ? "CVE" : "CVEs"} past CISA due date; ${r} ${r === 1 ? "has" : "have"} a dated vendor fix, ${u} ${u === 1 ? "does" : "do"} not`;
+  }
+  if (summary.undated > 0) {
+    const n = summary.total;
+    const d = summary.dated;
+    const u = summary.undated;
+    return `CISA KEV: ${n} ${n === 1 ? "CVE" : "CVEs"} in catalog; ${d} ${d === 1 ? "has" : "have"} a dated vendor fix, ${u} ${u === 1 ? "does" : "do"} not`;
+  }
+  return null;
+}
+
+export function formatKevListingSignal(summary: KevSummary): string {
+  const vendorPart = summary.vendor ? ` ${summary.vendor}` : "";
+  const overdueNote = summary.overdue > 0 ? `; ${summary.overdue} past CISA due date` : "";
+  return `CISA KEV lists ${summary.total}${vendorPart} ${summary.total === 1 ? "CVE" : "CVEs"} added in the last 3 years (${summary.recent} in the last 12 months${overdueNote})`;
+}
+
 const COUNTING_FIX_SOURCES = new Set<CveFixSource>([
   "vendor-advisory",
   "csaf-advisory",
@@ -766,10 +900,12 @@ export function scoreVulnerabilities(
   kev: KevRecords | null = null,
   csaf: CsafSummary | null = null,
   domain = "",
+  githubOrg: string | null = null,
 ): Metric {
   const minYear = new Date(now).getUTCFullYear() - 3;
   const rawVulns = (r.vulnerabilities ?? []).filter((v) => {
     if (!v || !isUrl(v.source)) return false;
+    if (!isAcceptedVulnSourceUrl(v.source, { domain, githubOrg })) return false;
     const m = /CVE-(\d{4})-/i.exec(v.id ?? "");
     const y = m ? Number(m[1]) : null;
     return y !== null && y >= minYear;
@@ -892,10 +1028,19 @@ export function scoreVulnerabilities(
     });
   }
 
-  if (kev) {
-    const overdueNote = kev.overdue && kev.overdue > 0 ? `; ${kev.overdue} past CISA due date` : "";
+  const datedFixDayById = new Map<string, string>();
+  for (const [id, cve] of datedById) {
+    const fixDay = parseStrictDay(cve.fixDate, now);
+    if (fixDay) datedFixDayById.set(id, fixDay);
+  }
+  const extraKevIds = new Set(
+    officialCves.filter((c) => c.kev).map((c) => c.id.trim().toUpperCase()),
+  );
+  const kevSummary = summarizeKevCounts(kev, datedFixDayById, now, extraKevIds);
+
+  if (kev && kevSummary) {
     signals.push({
-      text: `CISA KEV lists ${kev.total} ${kev.vendor} CVEs added in the last 3 years (${kev.recent} in the last 12 months${overdueNote})`,
+      text: formatKevListingSignal(kevSummary),
       sourceUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
     });
   }
@@ -1006,6 +1151,8 @@ export function scoreVulnerabilities(
     : "";
   const kevPenalty = kevVulnerabilityPenalty(kev);
 
+  const kevExtras = kevSummary ? { kevSummary } : undefined;
+
   if (!known.length) {
     if (kevPenalty > 0) {
       const baseUnverifiedKev = 25;
@@ -1015,6 +1162,8 @@ export function scoreVulnerabilities(
         s,
         `Active CISA KEV exposure (+${kevPenalty} pts above ${baseUnverifiedKev}-pt baseline without 3 dated fixes).${officialNote}`,
         signals,
+        undefined,
+        kevExtras,
       );
     }
     return metric(
@@ -1022,6 +1171,8 @@ export function scoreVulnerabilities(
       null,
       `No dated fix record found with enough evidence to score. Official-only scoring needs at least 3 dated fixes; found ${officialForScore.length}.${officialNote}`,
       signals,
+      undefined,
+      kevExtras,
     );
   }
   const unpatched = known.filter((v) => v.patched === false).length;
@@ -1039,6 +1190,8 @@ export function scoreVulnerabilities(
     s,
     `${unpatched} of ${known.length} recent CVEs unpatched${medianFixDays !== null ? `, median ${Math.round(medianFixDays)} days to fix` : ""}${kevNote}.${officialNote}`,
     signals,
+    undefined,
+    kevExtras,
   );
 }
 
@@ -1800,6 +1953,7 @@ export function buildScore(
       official.kev ?? null,
       official.csaf ?? null,
       domain,
+      official.github?.org ?? null,
     ),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreReliability(r, now, official.statusPage ?? null, companyName),

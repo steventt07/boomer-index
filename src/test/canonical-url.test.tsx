@@ -28,17 +28,81 @@ describe("canonicalSourceUrl & dedupeSourceUrls", () => {
       "https://www.economictimes.indiatimes.com/tech/technology/acme-data-breach/articleshow/12345.cms/";
 
     expect(canonicalSourceUrl(desktop)).toBe(
-      "https://economictimes.indiatimes.com/tech/technology/acme-data-breach/articleshow/12345.cms",
+      "https://economictimes.indiatimes.com/articleshow/12345",
     );
     expect(canonicalSourceUrl(mobileAmp)).toBe(canonicalSourceUrl(desktop));
     expect(canonicalSourceUrl(wwwSlash)).toBe(canonicalSourceUrl(desktop));
 
+    expect(canonicalSourceUrl("https://example.com/news/item?b=2&utm_medium=email&a=1#frag")).toBe(
+      "https://example.com/news/item?a=1&b=2",
+    );
     expect(
       canonicalSourceUrl("https://mobile.example.com/post?b=2&utm_medium=email&a=1#frag"),
     ).toBe("https://example.com/post?a=1&b=2");
     expect(canonicalSourceUrl("https://amp.example.com/news/item/")).toBe(
       "https://example.com/news/item",
     );
+  });
+
+  it("maps mobile/alias publisher hosts and collapses same-publisher articleshow IDs without cross-publisher collisions", () => {
+    const etDesktop =
+      "https://economictimes.indiatimes.com/industry/tech/acme-breach/articleshow/111357063.cms";
+    const etMobile =
+      "https://m.economictimes.com/tech/technology/different-slug/articleshow/111357063.cms?from=mdr";
+    const etAmp =
+      "https://economictimes.com/news/company/corporate-trends/amp_articleshow/111357063.cms";
+    const toiSameId =
+      "https://timesofindia.indiatimes.com/business/india-business/story/articleshow/111357063.cms";
+
+    expect(canonicalSourceUrl(etMobile)).toBe(canonicalSourceUrl(etDesktop));
+    expect(canonicalSourceUrl(etAmp)).toBe(canonicalSourceUrl(etDesktop));
+    expect(canonicalSourceUrl(toiSameId)).not.toBe(canonicalSourceUrl(etDesktop));
+    expect(dedupeSourceUrls([etMobile, etAmp, etDesktop])).toEqual([etDesktop]);
+
+    expect(canonicalSourceUrl("https://mobile.nytimes.com/2026/10/01/technology/breach.html")).toBe(
+      canonicalSourceUrl("https://www.nytimes.com/2026/10/01/technology/breach.html"),
+    );
+    expect(canonicalSourceUrl("https://m.bbc.co.uk/news/technology-12345")).toBe(
+      canonicalSourceUrl("https://www.bbc.com/news/technology-12345"),
+    );
+    expect(canonicalSourceUrl("https://www.bbc.co.uk/news/technology-12345")).toBe(
+      canonicalSourceUrl("https://www.bbc.com/news/technology-12345"),
+    );
+    expect(canonicalSourceUrl("https://amp.cnn.com/cnn/2026/10/01/tech/story/index.html")).toBe(
+      canonicalSourceUrl("https://edition.cnn.com/cnn/2026/10/01/tech/story/index.html"),
+    );
+    expect(
+      dedupeSourceUrls([
+        "https://amp.cnn.com/cnn/2026/10/01/tech/story/index.html",
+        "https://edition.cnn.com/cnn/2026/10/01/tech/story/index.html",
+        "https://www.cnn.com/cnn/2026/10/01/tech/story/index.html",
+      ]),
+    ).toEqual(["https://www.cnn.com/cnn/2026/10/01/tech/story/index.html"]);
+
+    const sec = scoreSecurity(
+      {
+        breaches: [
+          {
+            date: "2026-08-10",
+            summary: "Acme data breach",
+            source: etMobile,
+          },
+        ],
+      },
+      [
+        {
+          title: "Acme data breach exposes records",
+          url: etDesktop,
+          published_at: "2026-08-10",
+        },
+      ],
+      NOW,
+      [],
+      "Acme",
+    );
+    expect(sec.signals).toHaveLength(1);
+    expect(sec.signals[0]?.sourceUrl).toBe(etDesktop);
+    expect(sec.signals[0]?.moreSources).toBeUndefined();
   });
 
   it("prefers clean canonical URL variants and excludes matches across variants", () => {
