@@ -8,9 +8,9 @@
 
 ## Incident scoring and default checks
 
-The public score and default CI policy use **v10.2-review-pending**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+The public score and default CI policy use **v10.3-vendor-advisories**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
 
-V10.2 adds reviewed incidents, counts overdue/undated CISA KEVs inside Vulnerabilities fixed, and flags **Incident review pending** and **Thin evidence** (<3 scored metrics) alongside [reviewed annual disclosures](src/lib/annual-controls.server.ts) (**Limited evidence**). Existing CI thresholds apply.
+V10.3 adds vendor security-advisory fix dates inside Vulnerabilities fixed and one site-map lookup to find status pages, changelogs, and API/OpenAPI/MCP docs, alongside v10.2 reviewed incidents, overdue/undated CISA KEVs, **Incident review pending**, **Thin evidence** (<3 scored metrics), and [reviewed annual disclosures](src/lib/annual-controls.server.ts) (**Limited evidence**). Existing CI thresholds apply.
 
 ## What it does
 
@@ -27,7 +27,7 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The current method is `v10.2-review-pending`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
+The current method is `v10.3-vendor-advisories`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
 | Metric                | Base weight | What it looks at                                                                                                                                                                                                                                                      |
 | --------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

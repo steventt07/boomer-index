@@ -228,7 +228,7 @@ describe("recordScoreHistory", () => {
         score: 50,
         snapshot_date: "2026-12-06",
         source: "scored",
-        method_version: "v10.2-review-pending",
+        method_version: "v10.3-vendor-advisories",
         restated: false,
         weights: { security: 100 },
       });
@@ -283,12 +283,12 @@ describe("daily history snapshot", () => {
           domain: "c.test",
           score: 40,
           source: "snapshot",
-          method_version: "v10.2-review-pending",
+          method_version: "v10.3-vendor-advisories",
           restated: true,
         }),
         expect.objectContaining({
           domain: "d.test",
-          method_version: "v10.2-review-pending",
+          method_version: "v10.3-vendor-advisories",
           restated: false,
         }),
       ]),
@@ -297,7 +297,9 @@ describe("daily history snapshot", () => {
       options: { onConflict: "key", ignoreDuplicates: true },
     });
     expect(
-      mock.tables["methodology_annotations"]?.some((row) => row["key"] === "v10.2-review-pending"),
+      mock.tables["methodology_annotations"]?.some(
+        (row) => row["key"] === "v10.3-vendor-advisories",
+      ),
     ).toBe(true);
     expect(mock.writes.find((write) => write.table === "score_history")?.options).toEqual({
       onConflict: "domain,snapshot_date",
@@ -377,7 +379,7 @@ describe("daily history snapshot", () => {
   });
   it("persists the current methodology annotation idempotently without overwriting existing rows", async () => {
     const customExisting = {
-      key: "v10.2-review-pending",
+      key: "v10.3-vendor-advisories",
       effective_at: "2026-12-07T00:00:00Z",
       title: "Custom persisted title",
       description: "Keep me",
@@ -526,7 +528,7 @@ describe("history reads", () => {
         result: {
           score: 18,
           incomplete: false,
-          methodVersion: "v10.2-review-pending",
+          methodVersion: "v10.3-vendor-advisories",
           researchedAt: "2026-12-16T17:36:00Z",
         },
       },
@@ -536,7 +538,7 @@ describe("history reads", () => {
     expect(out.points).toEqual([
       { date: "2026-12-14", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
       { date: "2026-12-15", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
-      { date: "2026-12-16", score: 18, methodVersion: "v10.2-review-pending", restated: true },
+      { date: "2026-12-16", score: 18, methodVersion: "v10.3-vendor-advisories", restated: true },
     ]);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -552,20 +554,20 @@ describe("history reads", () => {
         score: 22,
         incomplete: false,
         scored_at: "2026-12-16T08:00:00Z",
-        result: { methodVersion: "v10.2-review-pending" },
+        result: { methodVersion: "v10.3-vendor-advisories" },
       },
       {
         domain: "inc.test",
         score: null,
         incomplete: true,
         scored_at: "2026-12-16T08:00:00Z",
-        result: { methodVersion: "v10.2-review-pending" },
+        result: { methodVersion: "v10.3-vendor-advisories" },
       },
     ];
     const { readCompanyHistory } = await import("@/lib/history.server");
     expect((await readCompanyHistory("new.test")).points).toEqual([
       { date: "2026-12-15", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },
-      { date: "2026-12-16", score: 22, methodVersion: "v10.2-review-pending", restated: true },
+      { date: "2026-12-16", score: 22, methodVersion: "v10.3-vendor-advisories", restated: true },
     ]);
     expect((await readCompanyHistory("inc.test")).points).toEqual([
       { date: "2026-12-15", score: 86, methodVersion: "v9-ecosystem-signals", restated: false },

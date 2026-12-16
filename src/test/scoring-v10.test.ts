@@ -572,3 +572,17 @@ it("stops recording after 30 days, keeps the final comparison, and continues pub
   expect(projected).not.toHaveProperty("_incidentLedger");
   expect(projected).not.toHaveProperty("_trial");
 });
+
+it("preserves already-saved v10.2-review-pending scorecards when presenting cached results", () => {
+  const { current } = fixture();
+  const savedV102 = {
+    ...current,
+    score: 26,
+    incomplete: false,
+    methodVersion: "v10.2-review-pending",
+  };
+  const presented = presentLookup(savedV102, [], now);
+  expect(presented.score).toBe(26);
+  expect(presented.incomplete).toBe(false);
+  expect(presented.methodVersion).toBe("v10.2-review-pending");
+});

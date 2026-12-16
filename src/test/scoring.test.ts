@@ -710,6 +710,30 @@ describe("changelog-measured time to deployment", () => {
     expect(withoutGithub.explanation).toBe("No public release cadence found.");
   });
 
+  it("distinguishes missing source from unmappable cadence in deployment explanation", () => {
+    const unsourced = scoreDeployment(
+      { deployment: { release_cadence: "Monthly", source: null, changelog_url: null } },
+      null,
+      NOW,
+      null,
+    );
+    expect(unsourced.noData).toBe(true);
+    expect(unsourced.explanation).toBe(
+      'Release cadence "Monthly" was reported without a source, so it isn\'t scored.',
+    );
+
+    const unmappable = scoreDeployment(
+      { deployment: { release_cadence: "whenever", source: "https://example.com/about" } },
+      null,
+      NOW,
+      null,
+    );
+    expect(unmappable.noData).toBe(true);
+    expect(unmappable.explanation).toBe(
+      `Release cadence "whenever" couldn't be mapped to a score.`,
+    );
+  });
+
   it("skips changelog footer boilerplate and prefers entry lines over prose", () => {
     const markdown = [
       "## v2.3.0 - 2026-11-20",

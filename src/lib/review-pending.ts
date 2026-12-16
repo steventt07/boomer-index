@@ -300,7 +300,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
             vulnMetric.explanation ?? "",
           );
         const datedCveSignals = vulnSignals.filter((s) =>
-          /^CVE-\d{4}-\d+:\s*fixed in \d+ days/i.test(s.text),
+          /^CVE-\d{4}-\d+(?::\s*fixed in \d+ days|\s+fixed\s+\d{4}-\d{2}-\d{2})/i.test(s.text),
         ).length;
         const knownDated = officialCountMatch ? Number(officialCountMatch[1]) : datedCveSignals;
         if (overdueKev > 0) {

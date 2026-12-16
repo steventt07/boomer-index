@@ -96,7 +96,10 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
     row.published.push(c.published.slice(0, 10));
     if (validDay(c.openOn, now)) row.open.push(c.openOn);
     if (validDay(c.releaseOn, now)) row.releases.push(c.releaseOn);
-    const shipped = c.fixSource === "github-release" || c.fixSource === "csaf-advisory";
+    const shipped =
+      c.fixSource === "github-release" ||
+      c.fixSource === "csaf-advisory" ||
+      c.fixSource === "vendor-advisory";
     if (
       shipped &&
       c.fixSourceUrl &&

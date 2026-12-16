@@ -1,0 +1,398 @@
+// Pure site-map discovery URL regexes and canonical classifiers. Browser-safe, zero network/I/O.
+import { isSafePublicHttpsUrl } from "./status-page";
+
+export const SITE_DISCOVERY_MAX_LINKS = 200;
+
+// RE2-compatible (<= 256 chars) filter for candidate trust, status, release, advisory, API, and MCP pages.
+export const SITE_DISCOVERY_URL_REGEX =
+  "(?i)(?:^https://(?:status|trust|security|psirt|developers?|docs|api)\\.|/(?:status|changelog|release-notes|releases|whats-new|security-advisor|advisories|security-bulletins?|psirt|openapi|swagger|api-reference|mcp))";
+
+// RE2-compatible (<= 256 chars) exclusion for locale duplicates and app/integration directories.
+export const SITE_DISCOVERY_EXCLUDE_URL_REGEX =
+  "(?i)(?:/[a-z]{2}-[a-z]{2}(?:/|$)|/(?:ja|ko|zh|de|fr|es|pt)(?:/|$)|/(?:integrations|apps|marketplace)(?:/|$))";
+
+export type SiteDiscoveryClassification = {
+  statusPageUrl: string | null;
+  changelogUrl: string | null;
+  advisoryPageUrls: string[];
+  openApiUrl: string | null;
+  developerDocsUrl: string | null;
+  mcpUrl: string | null;
+};
+
+export type SiteDiscoverySummary = {
+  mappedAt: string;
+  statusPageUrl: string | null;
+  changelogUrl: string | null;
+  advisoryPageUrl: string | null;
+  openApiUrl: string | null;
+  developerDocsUrl: string | null;
+  mcpUrl: string | null;
+  creditsUsed: number;
+};
+
+const MULTI_LEVEL_TLDS = new Set([
+  "co.uk",
+  "org.uk",
+  "ac.uk",
+  "gov.uk",
+  "com.au",
+  "net.au",
+  "org.au",
+  "co.jp",
+  "ne.jp",
+  "or.jp",
+  "co.nz",
+  "co.za",
+  "com.br",
+  "com.cn",
+  "com.hk",
+  "com.mx",
+  "com.sg",
+  "com.tw",
+  "co.in",
+  "co.kr",
+  "co.il",
+  "com.tr",
+  "com.ar",
+  "com.id",
+]);
+
+const LOCALE_SEGMENT_RE = /(?:^|\/)(?:[a-z]{2}-[a-z]{2}|ja|ko|zh|de|fr|es|pt)(?:\/|$)/i;
+const MARKETPLACE_SEGMENT_RE = /(?:^|\/)(?:integrations|apps|marketplace)(?:\/|$)/i;
+const STATIC_ASSET_RE =
+  /\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|cjs|woff2?|ttf|eot|pdf|zip|gz|xml|txt)$/i;
+const SPEC_OR_ASSET_RE =
+  /\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|cjs|woff2?|ttf|eot|pdf|zip|gz)$/i;
+const EDITORIAL_SEGMENT_RE =
+  /^(?:blog|news|press|careers|jobs|legal|privacy|terms|pricing|events|webinars|podcast|community|forum|cookies?)$/i;
+const ADVISORY_SEGMENT_RE =
+  /^(?:security-advisor(?:y|ies)|advisories|security-bulletins?|bulletins|psirt|product-security-advisories|security-updates|cve-advisories)$/i;
+const CHANGELOG_SEGMENT_RE = /^(?:changelog|release-notes|releases|whats-new)$/i;
+const MCP_SEGMENT_RE = /^(?:mcp|mcp-server|model-context-protocol|modelcontextprotocol)$/i;
+
+type RankedCandidate = {
+  url: string;
+  tier: number;
+  hasQuery: boolean;
+  segments: number;
+};
+
+function cleanHost(host: string): string {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+}
+
+/** Extracts the company's registrable domain, preserving common two-level public suffixes. */
+export function registrableDomain(host: string): string {
+  const cleaned = cleanHost(host);
+  const labels = cleaned.split(".").filter(Boolean);
+  if (labels.length <= 2) return labels.join(".");
+  const tail2 = labels.slice(-2).join(".");
+  if (MULTI_LEVEL_TLDS.has(tail2) && labels.length >= 3) {
+    return labels.slice(-3).join(".");
+  }
+  return tail2;
+}
+
+/** Validates that a candidate URL is public HTTPS on the company's registrable domain or a subdomain. */
+export function isSameSiteHttpsUrl(rawUrl: unknown, companyDomain: string): string | null {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isSafePublicHttpsUrl(trimmed)) return null;
+  const root = registrableDomain(companyDomain);
+  if (!root) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+    if (host !== root && !host.endsWith(`.${root}`)) return null;
+    parsed.hash = "";
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/** Returns true for locale-duplicated paths or integration/marketplace directory URLs. */
+export function isExcludedDiscoveryPath(pathname: string): boolean {
+  return LOCALE_SEGMENT_RE.test(pathname) || MARKETPLACE_SEGMENT_RE.test(pathname);
+}
+
+function hostPrefixFor(parsed: URL, rootDomain: string): string {
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (host === rootDomain) return "";
+  return host.slice(0, -(rootDomain.length + 1));
+}
+
+function pathSegments(parsed: URL): string[] {
+  return parsed.pathname
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => segment.toLowerCase());
+}
+
+function advisoryTier(parsed: URL, rootDomain: string): number | null {
+  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+    return null;
+  }
+  const segments = pathSegments(parsed);
+  if (segments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
+  const last = segments.at(-1) ?? "";
+  const secondLast = segments.at(-2) ?? "";
+  if (segments.length >= 1 && segments.length <= 3 && ADVISORY_SEGMENT_RE.test(last)) {
+    return 0;
+  }
+  const prefix = hostPrefixFor(parsed, rootDomain);
+  if ((prefix === "psirt" || prefix.startsWith("psirt.")) && segments.length <= 2) {
+    return 1;
+  }
+  if (segments.length >= 2 && segments.length <= 4 && ADVISORY_SEGMENT_RE.test(secondLast)) {
+    return 1;
+  }
+  if (
+    segments.length >= 1 &&
+    segments.length <= 3 &&
+    segments.some((segment) => /security-advisor|advisories|security-bulletin|psirt/i.test(segment))
+  ) {
+    return 2;
+  }
+  return null;
+}
+
+/** Returns true only when a same-site HTTPS URL looks like a security-advisory or bulletin page. */
+export function looksLikeAdvisoryPageUrl(rawUrl: unknown, companyDomain: string): boolean {
+  const cleanUrl = isSameSiteHttpsUrl(rawUrl, companyDomain);
+  if (!cleanUrl) return false;
+  const root = registrableDomain(companyDomain);
+  try {
+    return advisoryTier(new URL(cleanUrl), root) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function statusTier(parsed: URL, rootDomain: string): number | null {
+  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+    return null;
+  }
+  const segments = pathSegments(parsed);
+  if (
+    segments.some(
+      (segment) =>
+        EDITORIAL_SEGMENT_RE.test(segment) ||
+        segment === "docs" ||
+        segment === "api" ||
+        segment === "status-codes" ||
+        segment === "http-status",
+    )
+  ) {
+    return null;
+  }
+  const prefix = hostPrefixFor(parsed, rootDomain);
+  if (prefix === "status" || prefix.startsWith("status.")) {
+    if (segments.length === 0) return 0;
+    if (segments.length <= 1) return 1;
+    return null;
+  }
+  const last = segments.at(-1) ?? "";
+  if (
+    segments.length >= 1 &&
+    segments.length <= 2 &&
+    /^(?:status|system-status|service-status)$/i.test(last)
+  ) {
+    return 2;
+  }
+  return null;
+}
+
+function changelogTier(parsed: URL, rootDomain: string): number | null {
+  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+    return null;
+  }
+  if (/\/20\d{2}\/\d{2}\//.test(parsed.pathname)) return null;
+  const segments = pathSegments(parsed);
+  if (segments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
+  const prefix = hostPrefixFor(parsed, rootDomain);
+  if ((prefix === "changelog" || prefix === "releases") && segments.length === 0) {
+    return 0;
+  }
+  const last = segments.at(-1) ?? "";
+  if (segments.length >= 1 && segments.length <= 2 && CHANGELOG_SEGMENT_RE.test(last)) {
+    return 0;
+  }
+  if (
+    segments.length >= 1 &&
+    segments.length <= 3 &&
+    segments.some((segment) => CHANGELOG_SEGMENT_RE.test(segment))
+  ) {
+    return 1;
+  }
+  return null;
+}
+
+function openApiTier(parsed: URL): number | null {
+  if (isExcludedDiscoveryPath(parsed.pathname) || SPEC_OR_ASSET_RE.test(parsed.pathname)) {
+    return null;
+  }
+  const segments = pathSegments(parsed);
+  if (segments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
+  if (/\/(?:openapi|swagger)\.(?:json|ya?ml)$/i.test(parsed.pathname)) {
+    return 0;
+  }
+  if (
+    segments.length >= 1 &&
+    segments.length <= 3 &&
+    segments.some((segment) => /^(?:openapi|swagger|api-spec|openapi-spec)/i.test(segment))
+  ) {
+    return 1;
+  }
+  return null;
+}
+
+function developerDocsTier(parsed: URL, rootDomain: string): number | null {
+  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+    return null;
+  }
+  const segments = pathSegments(parsed);
+  if (
+    segments.some(
+      (segment) =>
+        EDITORIAL_SEGMENT_RE.test(segment) ||
+        CHANGELOG_SEGMENT_RE.test(segment) ||
+        MCP_SEGMENT_RE.test(segment) ||
+        ADVISORY_SEGMENT_RE.test(segment) ||
+        segment === "status",
+    )
+  ) {
+    return null;
+  }
+  const prefix = hostPrefixFor(parsed, rootDomain);
+  const isDevSubdomain = /^(?:developers?|api)(?:\.|$)/.test(prefix);
+  if (isDevSubdomain && segments.length <= 1) return 0;
+  const joined = segments.join("/");
+  if (
+    segments.length >= 1 &&
+    segments.length <= 2 &&
+    /^(?:api-reference|api-docs|developers?|docs\/api)$/i.test(joined)
+  ) {
+    return 0;
+  }
+  if (
+    prefix === "docs" &&
+    segments.length >= 1 &&
+    segments.length <= 2 &&
+    /^(?:api|api-reference|api-docs|developers?|reference)$/i.test(segments[0] ?? "")
+  ) {
+    return 1;
+  }
+  if (isDevSubdomain && segments.length <= 2) return 1;
+  return null;
+}
+
+function mcpTier(parsed: URL, rootDomain: string): number | null {
+  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+    return null;
+  }
+  const segments = pathSegments(parsed);
+  if (segments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
+  const prefix = hostPrefixFor(parsed, rootDomain);
+  if (prefix === "mcp" && segments.length <= 1) return 0;
+  const last = segments.at(-1) ?? "";
+  if (segments.length >= 1 && segments.length <= 4 && MCP_SEGMENT_RE.test(last)) {
+    return 0;
+  }
+  if (
+    segments.length >= 1 &&
+    segments.length <= 4 &&
+    segments.some((segment) => MCP_SEGMENT_RE.test(segment))
+  ) {
+    return 1;
+  }
+  return null;
+}
+
+function rankCandidates(candidates: RankedCandidate[]): string[] {
+  return [...candidates]
+    .sort(
+      (a, b) =>
+        a.tier - b.tier ||
+        Number(a.hasQuery) - Number(b.hasQuery) ||
+        a.segments - b.segments ||
+        a.url.length - b.url.length ||
+        a.url.localeCompare(b.url),
+    )
+    .map((item) => item.url);
+}
+
+/** Classifies site-map URLs into canonical same-site HTTPS leads. Never fabricates a URL. */
+export function classifySiteUrls(
+  urls: readonly string[],
+  companyDomain: string,
+): SiteDiscoveryClassification {
+  const root = registrableDomain(companyDomain);
+  if (!root) {
+    return {
+      statusPageUrl: null,
+      changelogUrl: null,
+      advisoryPageUrls: [],
+      openApiUrl: null,
+      developerDocsUrl: null,
+      mcpUrl: null,
+    };
+  }
+
+  const seen = new Set<string>();
+  const statusCandidates: RankedCandidate[] = [];
+  const changelogCandidates: RankedCandidate[] = [];
+  const advisoryCandidates: RankedCandidate[] = [];
+  const openApiCandidates: RankedCandidate[] = [];
+  const developerDocsCandidates: RankedCandidate[] = [];
+  const mcpCandidates: RankedCandidate[] = [];
+
+  for (const raw of urls) {
+    const cleanUrl = isSameSiteHttpsUrl(raw, root);
+    if (!cleanUrl || seen.has(cleanUrl)) continue;
+    seen.add(cleanUrl);
+    let parsed: URL;
+    try {
+      parsed = new URL(cleanUrl);
+    } catch {
+      continue;
+    }
+    const base = {
+      url: cleanUrl,
+      hasQuery: parsed.search.length > 0,
+      segments: pathSegments(parsed).length,
+    };
+
+    const sTier = statusTier(parsed, root);
+    if (sTier !== null) statusCandidates.push({ ...base, tier: sTier });
+
+    const cTier = changelogTier(parsed, root);
+    if (cTier !== null) changelogCandidates.push({ ...base, tier: cTier });
+
+    const aTier = advisoryTier(parsed, root);
+    if (aTier !== null) advisoryCandidates.push({ ...base, tier: aTier });
+
+    const oTier = openApiTier(parsed);
+    if (oTier !== null) openApiCandidates.push({ ...base, tier: oTier });
+
+    const dTier = developerDocsTier(parsed, root);
+    if (dTier !== null) developerDocsCandidates.push({ ...base, tier: dTier });
+
+    const mTier = mcpTier(parsed, root);
+    if (mTier !== null) mcpCandidates.push({ ...base, tier: mTier });
+  }
+
+  return {
+    statusPageUrl: rankCandidates(statusCandidates)[0] ?? null,
+    changelogUrl: rankCandidates(changelogCandidates)[0] ?? null,
+    advisoryPageUrls: rankCandidates(advisoryCandidates).slice(0, 3),
+    openApiUrl: rankCandidates(openApiCandidates)[0] ?? null,
+    developerDocsUrl: rankCandidates(developerDocsCandidates)[0] ?? null,
+    mcpUrl: rankCandidates(mcpCandidates)[0] ?? null,
+  };
+}

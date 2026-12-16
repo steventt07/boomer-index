@@ -39,6 +39,9 @@ export function signalSourceTag(signal: Signal): SignalTag | null {
   if (/^Vendor CSAF feed\b/.test(text) || evidenceLabel === "vendor CSAF advisory") {
     return { label: "CSAF", official: true };
   }
+  if (evidenceLabel === "Vendor advisory") {
+    return { label: "Vendor advisory", official: true };
+  }
   if (evidenceLabel === "OSV / GitHub fix" || evidenceUrl.includes("osv.dev")) {
     return { label: "OSV", official: true };
   }

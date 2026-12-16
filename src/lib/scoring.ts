@@ -8,7 +8,9 @@ import {
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
+import type { SiteDiscoverySummary } from "./site-discovery";
 import { SUBPROCESSOR_MAX_POINTS, type SubprocessorBreachSignal } from "./subprocessors";
+import type { VendorAdvisorySummary } from "./vendor-advisories";
 export type Signal = {
   text: string;
   sourceUrl: string;
@@ -63,6 +65,8 @@ export type BoomerResult = {
   /** Content revisions are persisted for queue decisions and stripped on public reads. */
   reportRevisions?: string[];
   incidentWatch?: import("./incident-watch").Watch;
+  discovery?: SiteDiscoverySummary;
+  vendorAdvisories?: VendorAdvisorySummary;
 };
 
 type Nullable<T> = T | null | undefined;
@@ -125,6 +129,7 @@ export type CveFixSource =
   | "github-release"
   | "advisory-date"
   | "csaf-advisory"
+  | "vendor-advisory"
   | "osv-fix"
   | "ghsa-advisory";
 export type CveOfficialRecord = {
@@ -182,6 +187,7 @@ export type StatusPageRecords = {
 };
 export type AgenticOfficialRecords = {
   publicApiUrl?: string;
+  publicApiSourceLabel?: string;
   openApiUrl?: string;
   openApiSourceLabel?: string;
   mcpServerUrl?: string;
@@ -211,6 +217,7 @@ export type OfficialRecords = {
   kev?: KevRecords | null;
   cves?: CveOfficialRecord[] | null;
   csaf?: CsafSummary | null;
+  vendorAdvisories?: VendorAdvisorySummary | null;
   statusPage?: StatusPageRecords | null;
   agentic?: AgenticOfficialRecords | null;
   subprocessorBreaches?: SubprocessorBreachSignal[] | null;
@@ -696,6 +703,7 @@ export function scoreVulnerabilities(
     "github-release": "GitHub release",
     "advisory-date": "advisory date",
     "csaf-advisory": "vendor CSAF advisory",
+    "vendor-advisory": "Vendor advisory",
     "osv-fix": "OSV / GitHub fix",
     "ghsa-advisory": "GitHub security advisory",
   };
@@ -705,12 +713,21 @@ export function scoreVulnerabilities(
       typeof cve.epss === "number" && cve.epss >= 0.1
         ? ` · EPSS ${Math.round(cve.epss * 100)}%`
         : "";
-    signals.push({
-      text: `${cve.id}: fixed in ${cve.daysToFix} days (fix date from ${label})${epssNote}`,
-      sourceUrl: cve.sourceUrl,
-      evidenceUrl: cve.fixSourceUrl!,
-      evidenceLabel: label,
-    });
+    if (cve.fixSource === "vendor-advisory") {
+      signals.push({
+        text: `${cve.id} fixed ${cve.fixDate!.slice(0, 10)} (vendor advisory)${epssNote}`,
+        sourceUrl: cve.fixSourceUrl!,
+        evidenceUrl: cve.sourceUrl,
+        evidenceLabel: label,
+      });
+    } else {
+      signals.push({
+        text: `${cve.id}: fixed in ${cve.daysToFix} days (fix date from ${label})${epssNote}`,
+        sourceUrl: cve.sourceUrl,
+        evidenceUrl: cve.fixSourceUrl!,
+        evidenceLabel: label,
+      });
+    }
   }
   for (const cve of officialCves
     .filter((record) => !record.fixDate && !datedIds.has(record.id))
@@ -1079,7 +1096,9 @@ export function scoreDeployment(
       "deployment",
       null,
       cadence
-        ? `Release cadence "${cadence}" couldn't be mapped to a score.`
+        ? src
+          ? `Release cadence "${cadence}" couldn't be mapped to a score.`
+          : `Release cadence "${cadence}" was reported without a source, so it isn't scored.`
         : "No public release cadence found.",
       signals,
     );
@@ -1109,9 +1128,9 @@ export function scoreAgentic(
         officialAgentic?.publicApiUrl && isUrl(officialAgentic.publicApiUrl)
           ? officialAgentic.publicApiUrl
           : null,
-      officialTag: officialAgentic?.openApiUrl
-        ? (officialAgentic.openApiSourceLabel ?? "APIs.guru")
-        : null,
+      officialTag:
+        officialAgentic?.publicApiSourceLabel ??
+        (officialAgentic?.openApiUrl ? (officialAgentic.openApiSourceLabel ?? "APIs.guru") : null),
       keywords: ["api", "developer", "docs", "graphql", "reference", "sdk"],
       penalty: 35,
     },
@@ -1524,6 +1543,7 @@ export function evidenceSummary(r: BoomerResult): {
       if (/^CISA KEV lists\b/.test(s.text)) found.add("CISA KEV");
       if (/^Vendor CSAF feed\b/.test(s.text) || s.evidenceLabel === "vendor CSAF advisory")
         found.add("CSAF");
+      if (s.evidenceLabel === "Vendor advisory") found.add("Vendor advisory");
       if (
         /^GitHub org\b/.test(s.text) ||
         s.evidenceLabel?.startsWith("GitHub") ||
@@ -1564,6 +1584,7 @@ export function evidenceSummary(r: BoomerResult): {
     "EPSS",
     "CISA KEV",
     "CSAF",
+    "Vendor advisory",
     "GitHub",
     "Changelog feed",
     "Status feed",

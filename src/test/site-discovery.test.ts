@@ -1,0 +1,227 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  SITE_DISCOVERY_EXCLUDE_URL_REGEX,
+  SITE_DISCOVERY_MAX_LINKS,
+  SITE_DISCOVERY_URL_REGEX,
+  classifySiteUrls,
+  isSameSiteHttpsUrl,
+  looksLikeAdvisoryPageUrl,
+  registrableDomain,
+} from "@/lib/site-discovery";
+import { fetchSiteDiscovery } from "@/lib/site-discovery.server";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("site-discovery regex constraints", () => {
+  it("keeps RE2 regexes <= 256 chars and free of unsupported lookarounds", () => {
+    expect(SITE_DISCOVERY_MAX_LINKS).toBeLessThanOrEqual(200);
+    expect(SITE_DISCOVERY_URL_REGEX.length).toBeLessThanOrEqual(256);
+    expect(SITE_DISCOVERY_EXCLUDE_URL_REGEX.length).toBeLessThanOrEqual(256);
+    for (const pattern of [SITE_DISCOVERY_URL_REGEX, SITE_DISCOVERY_EXCLUDE_URL_REGEX]) {
+      expect(pattern).not.toMatch(/\(\?(?:=|!|<=|<!)/);
+    }
+  });
+});
+
+describe("registrableDomain and same-site validation", () => {
+  it("handles standard and multi-level public suffixes cleanly", () => {
+    expect(registrableDomain("www.hubspot.com")).toBe("hubspot.com");
+    expect(registrableDomain("status.okta.com")).toBe("okta.com");
+    expect(registrableDomain("trust.vendor.co.uk")).toBe("vendor.co.uk");
+  });
+
+  it("allows only same-site https URLs without credentials or non-443 ports", () => {
+    expect(isSameSiteHttpsUrl("https://status.hubspot.com/#top", "hubspot.com")).toBe(
+      "https://status.hubspot.com/",
+    );
+    expect(isSameSiteHttpsUrl("https://trust.vendor.co.uk/advisories", "vendor.co.uk")).toBe(
+      "https://trust.vendor.co.uk/advisories",
+    );
+    expect(isSameSiteHttpsUrl("http://status.hubspot.com/", "hubspot.com")).toBeNull();
+    expect(isSameSiteHttpsUrl("https://hubspot.com.evil.com/status", "hubspot.com")).toBeNull();
+    expect(isSameSiteHttpsUrl("https://evil-hubspot.com/status", "hubspot.com")).toBeNull();
+    expect(isSameSiteHttpsUrl("https://user:pass@hubspot.com/status", "hubspot.com")).toBeNull();
+    expect(isSameSiteHttpsUrl("https://hubspot.com:8443/status", "hubspot.com")).toBeNull();
+  });
+});
+
+describe("classifySiteUrls", () => {
+  it("classifies HubSpot-style discovery URLs without fabricating or misclassifying trust pages", () => {
+    const out = classifySiteUrls(
+      [
+        "https://status.hubspot.com",
+        "https://trust.hubspot.com",
+        "https://developers.hubspot.com/changelog",
+        "https://developers.hubspot.com/ai-tools/mcp",
+        "https://developers.hubspot.com",
+        "https://developers.hubspot.com/changelog?page=2",
+        "https://status.hubspot.com/history",
+      ],
+      "hubspot.com",
+    );
+
+    expect(out).toEqual({
+      statusPageUrl: "https://status.hubspot.com/",
+      changelogUrl: "https://developers.hubspot.com/changelog",
+      advisoryPageUrls: [],
+      openApiUrl: null,
+      developerDocsUrl: "https://developers.hubspot.com/",
+      mcpUrl: "https://developers.hubspot.com/ai-tools/mcp",
+    });
+    expect(looksLikeAdvisoryPageUrl("https://trust.hubspot.com", "hubspot.com")).toBe(false);
+  });
+
+  it("drops locale duplicates and marketplace listings while capturing Okta-style advisories", () => {
+    const out = classifySiteUrls(
+      [
+        "https://www.okta.com/ja-jp/security-advisories/",
+        "https://www.okta.com/de-de/changelog/",
+        "https://www.okta.com/integrations/slack/",
+        "https://www.okta.com/marketplace/app/",
+        "https://trust.okta.com/security-advisories/cve-2026-1234/",
+        "https://trust.okta.com/security-advisories/",
+        "https://developer.okta.com/docs/reference/openapi-spec/",
+        "https://developer.okta.com/openapi.json",
+        "https://othervendor.com/security-advisories/",
+        "http://trust.okta.com/security-advisories/",
+      ],
+      "okta.com",
+    );
+
+    expect(out.advisoryPageUrls).toEqual([
+      "https://trust.okta.com/security-advisories/",
+      "https://trust.okta.com/security-advisories/cve-2026-1234/",
+    ]);
+    expect(out.changelogUrl).toBeNull();
+    expect(out.openApiUrl).toBe("https://developer.okta.com/openapi.json");
+    expect(
+      looksLikeAdvisoryPageUrl("https://trust.okta.com/security-advisories/", "okta.com"),
+    ).toBe(true);
+  });
+
+  it("caps advisoryPageUrls at 3, prefers canonical shortest paths, and never fabricates on empty input", () => {
+    const empty = classifySiteUrls([], "acme.example");
+    expect(empty).toEqual({
+      statusPageUrl: null,
+      changelogUrl: null,
+      advisoryPageUrls: [],
+      openApiUrl: null,
+      developerDocsUrl: null,
+      mcpUrl: null,
+    });
+
+    const many = classifySiteUrls(
+      [
+        "https://acme.example/security/advisories/2025/item-1",
+        "https://acme.example/security-advisories/",
+        "https://acme.example/advisories",
+        "https://acme.example/psirt",
+        "https://psirt.acme.example/",
+        "https://acme.example/blog/security-advisories-recap",
+      ],
+      "acme.example",
+    );
+    expect(many.advisoryPageUrls).toEqual([
+      "https://acme.example/psirt",
+      "https://acme.example/advisories",
+      "https://acme.example/security-advisories/",
+    ]);
+    expect(many.advisoryPageUrls).not.toContain(
+      "https://acme.example/blog/security-advisories-recap",
+    );
+  });
+});
+
+describe("fetchSiteDiscovery", () => {
+  it("calls GET /web/urls with expected params and returns classified summary", async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const target = new URL(String(url));
+      expect(init?.method).toBe("GET");
+      expect((init?.headers as Record<string, string>)["Authorization"]).toBe("Bearer test-key");
+      expect(target.pathname).toBe("/v1/web/urls");
+      expect(target.searchParams.get("domain")).toBe("hubspot.com");
+      expect(target.searchParams.get("includeSubdomains")).toBe("true");
+      expect(target.searchParams.get("maxLinks")).toBe("200");
+      expect(target.searchParams.get("urlRegex")).toBe(SITE_DISCOVERY_URL_REGEX);
+      expect(target.searchParams.get("excludeUrlRegex")).toBe(SITE_DISCOVERY_EXCLUDE_URL_REGEX);
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          urls: [
+            { url: "https://status.hubspot.com" },
+            { url: "https://developers.hubspot.com/changelog" },
+            { url: "https://developers.hubspot.com/ai-tools/mcp" },
+          ],
+          key_metadata: { credits_consumed: 1 },
+        }),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await fetchSiteDiscovery(
+      "hubspot.com",
+      "test-key",
+      Date.parse("2026-12-16T12:00:00Z"),
+    );
+    expect(res.ok).toBe(true);
+    expect(res.quota).toBe(false);
+    expect(res.summary).toEqual({
+      mappedAt: "2026-12-16T12:00:00.000Z",
+      statusPageUrl: "https://status.hubspot.com/",
+      changelogUrl: "https://developers.hubspot.com/changelog",
+      advisoryPageUrl: null,
+      openApiUrl: null,
+      developerDocsUrl: null,
+      mcpUrl: "https://developers.hubspot.com/ai-tools/mcp",
+      creditsUsed: 1,
+    });
+  });
+
+  it("flags 402/429 as quota and degrades neutrally on errors or non-map payloads", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("rate limit", { status: 429 })),
+    );
+    const quota = await fetchSiteDiscovery("acme.test", "test-key");
+    expect(quota).toEqual({
+      ok: false,
+      quota: true,
+      status: 429,
+      discovery: null,
+      summary: null,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 })),
+    );
+    const malformed = await fetchSiteDiscovery("acme.test", "test-key");
+    expect(malformed).toEqual({
+      ok: false,
+      quota: false,
+      status: 200,
+      discovery: null,
+      summary: null,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network timeout");
+      }),
+    );
+    const failed = await fetchSiteDiscovery("acme.test", "test-key");
+    expect(failed).toEqual({
+      ok: false,
+      quota: false,
+      status: 0,
+      discovery: null,
+      summary: null,
+    });
+  });
+});

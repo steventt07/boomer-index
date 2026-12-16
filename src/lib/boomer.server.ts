@@ -5,6 +5,9 @@ import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
 import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
+import { fetchSiteDiscovery } from "./site-discovery.server";
+import { mergeVendorAdvisoryFixes, selectAdvisoryCandidates } from "./vendor-advisories";
+import { fetchVendorAdvisories } from "./vendor-advisories.server";
 import { fetchGithubRepoAdvisories } from "./vuln-enrichment.server";
 import { industryStorage } from "./industry";
 import {
@@ -438,7 +441,7 @@ export async function runLookup(
     const hygienePromise = fetchHygieneRecords(domain, new Date(now), {
       includeExternalAudits: true,
     }).catch(() => null);
-    const [answers, news] = await Promise.allSettled([
+    const [answers, news, siteDiscovery] = await Promise.allSettled([
       post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post(
         "/news/search",
@@ -450,12 +453,16 @@ export async function runLookup(
         },
         40_000,
       ),
+      fetchSiteDiscovery(domain, key, now),
     ]);
-    const providerQuota = [answers, news].some(
-      (response) =>
-        response.status === "fulfilled" &&
-        (response.value.status === 402 || response.value.status === 429),
-    );
+    const discoveryRes = siteDiscovery.status === "fulfilled" ? siteDiscovery.value : null;
+    const discovery = discoveryRes?.discovery ?? null;
+    const providerQuota =
+      [answers, news].some(
+        (response) =>
+          response.status === "fulfilled" &&
+          (response.value.status === 402 || response.value.status === 429),
+      ) || Boolean(discoveryRes?.quota);
     if (providerQuota)
       return {
         ok: false,
@@ -484,16 +491,18 @@ export async function runLookup(
     }
 
     // Read the changelog page (declared RSS/Atom feed first, falling back to 1 credit scrape) and status feed in parallel.
-    const changelogUrl =
+    const researchChangelogUrl =
       typeof research.deployment?.changelog_url === "string" &&
       /^https?:\/\//i.test(research.deployment.changelog_url)
         ? research.deployment.changelog_url
         : null;
-    const statusPageUrl =
+    const changelogUrl = researchChangelogUrl ?? discovery?.changelogUrl ?? null;
+    const researchStatusPageUrl =
       typeof research.reliability?.status_page_url === "string" &&
       isUrl(research.reliability.status_page_url)
         ? research.reliability.status_page_url
         : null;
+    const statusPageUrl = researchStatusPageUrl ?? discovery?.statusPageUrl ?? null;
     const [
       official,
       changelog,
@@ -540,8 +549,83 @@ export async function runLookup(
       ];
     }
 
+    const datedAfterGh = (official.cves ?? []).filter(
+      (cve) => cve.fixDate && typeof cve.daysToFix === "number",
+    ).length;
+    const advisoryCandidate =
+      selectAdvisoryCandidates(
+        discovery?.advisoryPageUrls,
+        research.security_program?.trust_page_url,
+        domain,
+      )[0] ?? null;
+    const vendorAdv =
+      datedAfterGh < 3 && advisoryCandidate
+        ? await fetchVendorAdvisories(advisoryCandidate, domain, key, now, {
+            existingCves: official.cves ?? [],
+            kev: official.kev ?? null,
+          })
+        : null;
+    if (vendorAdv?.quota) {
+      return {
+        ok: false,
+        code: "provider_quota",
+        message: "Our research provider is at its limit. Please try again tomorrow.",
+      };
+    }
+    if (vendorAdv?.fixes.length) {
+      official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], vendorAdv.fixes);
+    }
+    const vendorAdvisorySummary = vendorAdv?.summary ?? null;
+    if (vendorAdvisorySummary) {
+      official.vendorAdvisories = vendorAdvisorySummary;
+    }
+
+    const agenticSources = (research.agentic?.sources ?? []).filter(isUrl);
+    const hasResearchAgenticUrl = (
+      value: boolean | null | undefined,
+      explicitUrl: string | null | undefined,
+      keywords: string[],
+    ) =>
+      value === true &&
+      (isUrl(explicitUrl) ||
+        agenticSources.some((u) => keywords.some((kw) => u.toLowerCase().includes(kw))));
+    const researchHasPublicApi = hasResearchAgenticUrl(
+      research.agentic?.public_api,
+      research.agentic?.public_api_url,
+      ["api", "developer", "docs", "graphql", "reference", "sdk"],
+    );
+    const researchHasOpenApi = hasResearchAgenticUrl(
+      research.agentic?.openapi_docs,
+      research.agentic?.openapi_url,
+      ["openapi", "swagger", "api-catalog", "spec", "schema"],
+    );
+    const researchHasMcp = hasResearchAgenticUrl(
+      research.agentic?.mcp_server,
+      research.agentic?.mcp_server_url,
+      ["mcp", "modelcontextprotocol", "model-context-protocol"],
+    );
+    const discoveryPublicApiUrl =
+      !agenticOfficial?.publicApiUrl && !researchHasPublicApi
+        ? (discovery?.developerDocsUrl ?? null)
+        : null;
+    const discoveryOpenApiUrl =
+      !agenticOfficial?.openApiUrl && !github?.agentic?.openApiUrl && !researchHasOpenApi
+        ? (discovery?.openApiUrl ?? null)
+        : null;
+    const discoveryMcpUrl =
+      !agenticOfficial?.mcpServerUrl &&
+      !agenticOfficial?.manufactMcp?.serverUrl &&
+      !github?.agentic?.mcpServerUrl &&
+      !researchHasMcp
+        ? (discovery?.mcpUrl ?? null)
+        : null;
+
     const mergedAgentic: AgenticOfficialRecords | null =
-      agenticOfficial || github?.agentic
+      agenticOfficial ||
+      github?.agentic ||
+      discoveryPublicApiUrl ||
+      discoveryOpenApiUrl ||
+      discoveryMcpUrl
         ? {
             ...(agenticOfficial ?? {}),
             ...(github?.agentic?.openApiUrl && !agenticOfficial?.openApiUrl
@@ -549,6 +633,24 @@ export async function runLookup(
               : {}),
             ...(github?.agentic?.mcpServerUrl && !agenticOfficial?.mcpServerUrl
               ? { mcpServerUrl: github.agentic.mcpServerUrl, mcpSourceLabel: "GitHub org" }
+              : {}),
+            ...(discoveryPublicApiUrl
+              ? {
+                  publicApiUrl: discoveryPublicApiUrl,
+                  publicApiSourceLabel: "Site map (context.dev)",
+                }
+              : {}),
+            ...(discoveryOpenApiUrl
+              ? {
+                  openApiUrl: discoveryOpenApiUrl,
+                  openApiSourceLabel: "Site map (context.dev)",
+                }
+              : {}),
+            ...(discoveryMcpUrl
+              ? {
+                  mcpServerUrl: discoveryMcpUrl,
+                  mcpSourceLabel: "Site map (context.dev)",
+                }
               : {}),
           }
         : null;
@@ -620,6 +722,8 @@ export async function runLookup(
       researchedAt: new Date(now).toISOString(),
       cached: false,
       methodVersion: BASELINE_METHOD_VERSION,
+      ...(discoveryRes?.summary ? { discovery: discoveryRes.summary } : {}),
+      ...(vendorAdvisorySummary ? { vendorAdvisories: vendorAdvisorySummary } : {}),
     };
 
     const { data: existingLookup } = await supabaseAdmin

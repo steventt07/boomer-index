@@ -78,7 +78,7 @@ describe("industry lookup persistence", () => {
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
     expect(response.result.score).toBe(27);
-    expect(response.result.methodVersion).toBe("v10.2-review-pending");
+    expect(response.result.methodVersion).toBe("v10.3-vendor-advisories");
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
     expect(response.result).toHaveProperty("incidentWatch");
