@@ -18,6 +18,7 @@ import {
 import {
   clearMonitorCachesForTest,
   handleContextMonitorWebhook,
+  isMonitorsDisabled,
   syncPageMonitors,
 } from "@/lib/monitors.server";
 import { Route as WebhookRoute } from "@/routes/api/public/webhooks/context-monitor";
@@ -283,6 +284,7 @@ function makeLookupRow(
 
 const originalFetch = globalThis.fetch;
 const originalApiKey = process.env["CONTEXT_DEV_API_KEY"];
+const originalEnabled = process.env["CONTEXT_MONITORS_ENABLED"];
 const originalDisabled = process.env["CONTEXT_MONITORS_DISABLED"];
 
 beforeEach(() => {
@@ -297,6 +299,7 @@ beforeEach(() => {
   state.failScoreQueueWrite = false;
   clearMonitorCachesForTest();
   process.env["CONTEXT_DEV_API_KEY"] = "ctx_test_api_key_redacted";
+  delete process.env["CONTEXT_MONITORS_ENABLED"];
   delete process.env["CONTEXT_MONITORS_DISABLED"];
 });
 
@@ -304,6 +307,8 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   if (originalApiKey === undefined) delete process.env["CONTEXT_DEV_API_KEY"];
   else process.env["CONTEXT_DEV_API_KEY"] = originalApiKey;
+  if (originalEnabled === undefined) delete process.env["CONTEXT_MONITORS_ENABLED"];
+  else process.env["CONTEXT_MONITORS_ENABLED"] = originalEnabled;
   if (originalDisabled === undefined) delete process.env["CONTEXT_MONITORS_DISABLED"];
   else process.env["CONTEXT_MONITORS_DISABLED"] = originalDisabled;
   vi.restoreAllMocks();
@@ -890,7 +895,56 @@ describe("context-monitor webhook handler", () => {
 });
 
 describe("syncPageMonitors cron reconciler", () => {
-  it("respects kill switch CONTEXT_MONITORS_DISABLED=1 without touching DB or API", async () => {
+  it("treats monitors as disabled unless CONTEXT_MONITORS_ENABLED is exactly '1' or 'true' and keeps CONTEXT_MONITORS_DISABLED as a hard kill", () => {
+    expect(isMonitorsDisabled({})).toBe(true);
+    for (const val of ["", "0", "false", "yes", "TRUE", " 1 "]) {
+      expect(isMonitorsDisabled({ CONTEXT_MONITORS_ENABLED: val })).toBe(true);
+    }
+    expect(isMonitorsDisabled({ CONTEXT_MONITORS_ENABLED: "1" })).toBe(false);
+    expect(isMonitorsDisabled({ CONTEXT_MONITORS_ENABLED: "true" })).toBe(false);
+    expect(
+      isMonitorsDisabled({ CONTEXT_MONITORS_ENABLED: "1", CONTEXT_MONITORS_DISABLED: "1" }),
+    ).toBe(true);
+    expect(
+      isMonitorsDisabled({ CONTEXT_MONITORS_ENABLED: "true", CONTEXT_MONITORS_DISABLED: "1" }),
+    ).toBe(true);
+    expect(
+      isMonitorsDisabled({ CONTEXT_MONITORS_ENABLED: "1", CONTEXT_MONITORS_DISABLED: "true" }),
+    ).toBe(true);
+    expect(
+      isMonitorsDisabled({ CONTEXT_MONITORS_ENABLED: "1", CONTEXT_MONITORS_DISABLED: "0" }),
+    ).toBe(false);
+  });
+
+  it("is disabled by default without touching DB or context.dev API", async () => {
+    state.lookups = [
+      makeLookupRow("okta.com", {
+        advisoryPageUrl: "https://trust.okta.com/advisories",
+      }),
+    ];
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as typeof fetch;
+
+    const summary = await syncPageMonitors();
+    expect(summary).toEqual({
+      ok: true,
+      reason: "disabled",
+      eligibleCompanies: 0,
+      desiredMonitors: 0,
+      existingBoomerMonitors: 0,
+      ignoredNonBoomer: 0,
+      created: 0,
+      updated: 0,
+      deleted: 0,
+      unchanged: 0,
+      errors: 0,
+    });
+    expect(state.leaseCalls).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("respects kill switch CONTEXT_MONITORS_DISABLED=1 over CONTEXT_MONITORS_ENABLED=1 without touching DB or API", async () => {
+    process.env["CONTEXT_MONITORS_ENABLED"] = "1";
     process.env["CONTEXT_MONITORS_DISABLED"] = "1";
     const fetchSpy = vi.fn();
     globalThis.fetch = fetchSpy as typeof fetch;
@@ -902,6 +956,7 @@ describe("syncPageMonitors cron reconciler", () => {
   });
 
   it("caps eligible companies at 200 and enforces 10-creates and 10-deletes limits, updates URLs, and ignores non-boomer monitors", async () => {
+    process.env["CONTEXT_MONITORS_ENABLED"] = "1";
     const nowMs = Date.UTC(2026, 11, 16, 18, 0, 0);
     // Build 220 complete companies with advisory URLs + 5 companies with neither URL.
     state.lookups = [
@@ -1014,6 +1069,7 @@ describe("syncPageMonitors cron reconciler", () => {
   });
 
   it("skips sync when auto_score_daily is paused and pauses on 402/429", async () => {
+    process.env["CONTEXT_MONITORS_ENABLED"] = "true";
     const nowMs = Date.UTC(2026, 11, 16, 18, 0, 0);
     state.autoScoreDaily = [
       { day: "2026-12-16", stopped_at: "2026-12-16T10:00:00.000Z", stop_reason: "quota" },
@@ -1043,6 +1099,7 @@ describe("syncPageMonitors cron reconciler", () => {
   });
 
   it("includes incomplete 14-day user-looked-up domains and pauses on 402 during create", async () => {
+    process.env["CONTEXT_MONITORS_ENABLED"] = "1";
     const nowMs = Date.UTC(2026, 11, 16, 18, 0, 0);
     state.lookups = [
       makeLookupRow("recent-incomplete.com", {

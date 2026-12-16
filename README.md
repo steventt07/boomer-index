@@ -134,8 +134,9 @@ Environment variable **names** (see [`.env.example`](.env.example)):
 | `FEEDBACK_BOT_TOKEN`                                                             | server only      | for the feedback API          |
 | `LOVABLE_API_KEY`                                                                | server only      | for AI summaries              |
 | `GITHUB_TOKEN`, `NVD_API_KEY`                                                    | server only      | optional (higher rate limits) |
-| `AUTO_SCORE_DAILY_CAP`, `FORTUNE_500_MAX_RANK`                                   | server only      | optional tuning               |
-| `LOVABLE_DB_MIGRATION_URL`                                                       | drizzle-kit only | for migrations                |
+| `AUTO_SCORE_DAILY_CAP`, `FORTUNE_500_MAX_RANK`                                   | server only      | optional tuning                                                        |
+| `CONTEXT_MONITORS_ENABLED`                                                       | server only      | CONTEXT_MONITORS_ENABLED=1 turns on page-monitor sync (off by default) |
+| `LOVABLE_DB_MIGRATION_URL`                                                       | drizzle-kit only | for migrations                                                         |
 
 The committed `.env` contains only Lovable Cloud's publishable Supabase values, which ship in the browser bundle anyway. Put real secrets in `.env.local` (git-ignored) or your host's secret store.
 

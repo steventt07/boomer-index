@@ -83,9 +83,15 @@ export function clearMonitorCachesForTest(): void {
   loggedMissingWebhookSecret = false;
 }
 
-export function isMonitorsDisabled(env: Record<string, string | undefined> = process.env): boolean {
+function isMonitorsKillSwitchSet(env: Record<string, string | undefined> = process.env): boolean {
   const raw = env["CONTEXT_MONITORS_DISABLED"]?.trim().toLowerCase();
   return raw === "1" || raw === "true";
+}
+
+export function isMonitorsDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  if (isMonitorsKillSwitchSet(env)) return true;
+  const enabled = env["CONTEXT_MONITORS_ENABLED"];
+  return enabled !== "1" && enabled !== "true";
 }
 
 function emptySyncSummary(reason: MonitorSyncSummary["reason"], ok = true): MonitorSyncSummary {
@@ -648,7 +654,7 @@ export async function handleContextMonitorWebhook(
   request: Request,
   opts: { nowMs?: number } = {},
 ): Promise<Response> {
-  if (isMonitorsDisabled()) {
+  if (isMonitorsKillSwitchSet()) {
     return Response.json({ ok: true, ignored: true, reason: "disabled" }, { status: 200 });
   }
 
