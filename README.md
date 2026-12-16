@@ -6,9 +6,9 @@
 
 > Public signals only. Not a security audit. We never scan or probe anyone's infrastructure.
 
-## Incident scoring trial
+## Incident scoring and default checks
 
-The [private v10 comparison](SCORING-TRIAL.md) runs on fresh research alongside the public v9 score. Incident status updates are independent of the numeric threshold. The optional GitHub Action input `block-active-critical` requires the corresponding server policy.
+The public score and default CI policy use **v10-incident-response**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
 
 ## What it does
 
@@ -16,7 +16,7 @@ The [private v10 comparison](SCORING-TRIAL.md) runs on fresh research alongside 
 - **Leaderboard.** Saved scores, with industry filters and averages, cohort views (Fortune 500, AI Labs, YC companies), score histograms, and a CSV export.
 - **Daily Hacks Radar.** A feed of recently reported incidents, built from Have I Been Pwned, SEC Form 8-K Item 1.05 filings, and attributed security-press RSS.
 - **Score history.** A daily chart for each company with 1D/1W/1M/All changes, plus an index-wide composite line, 7-day movers, and a changelog of methodology versions so you can tell a method change from a real move.
-- **Sub-processors & N-Hop Blast Radius.** Where a company publishes a sub-processor list, breaches on those vendors add a graduated severity- and recency-weighted Security posture penalty (`0–25` pts). Clean or missing lists stay neutral (`+0` pts). The interactive Supply-Chain Shockwave Map traces direct (Hop 1) and cascading transitive (Hop 2+) vendor blast radii across indexed cohorts.
+- **Sub-processors and supply chains.** Supplier incidents are shown separately. Explore direct and indirect dependencies on the supply chain map. Use the optional critical supplier check for CI.
 - **Open APIs, Live README Badges & MCP Server.** Zero-auth, cached-DB-only endpoints for live README badges (`/api/public/badge`), JSON scorecards (`/api/public/v1/score`), CI/procurement trust verification (`/api/public/v1/verify`), N-hop blast radius queries (`/api/public/v1/blast-radius`), OpenAPI 3.1 (`/openapi.json`), `llms.txt`, and a Stateless Streamable HTTP MCP server (`/api/public/mcp`).
 - **Deep Research & Work Credits.** Spreadjam-style monitoring plans (`0` credits for scheduled tracking and breach alerts) and on-demand Work Credit packs for `context.dev ultra` deep research dossiers, Claim Ledgers, and Fix Playbooks.
 - **Extras.** Compare mode, share cards, interactive Fix Playbook simulator & Markdown export, a command palette, dark mode, and an AI-written summary of sourced security signals across the scored Fortune 500 companies. The summary is cached and regenerated only on click when it goes stale.
@@ -25,13 +25,13 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The scoring logic is pure and deterministic. It lives in [`src/lib/scoring.ts`](src/lib/scoring.ts) and is tested in `src/test/scoring.test.ts`. The current methodology version is `v8-hygiene-kev` (`CURRENT_METHOD_VERSION` in `src/lib/history.ts`).
+The current method is `v10-incident-response`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
 | Metric | Base weight | What it looks at |
 | --- | --- | --- |
-| Security posture | 40% | Disclosed incidents in the last 5 years, weighted by recency (0–65 pts), deduplicated across sources and including SEC 8-K Item 1.05 filings and HIBP breaches. Also a disclosure or bug-bounty program (0–13), SOC 2, ISO 27001 or FedRAMP (0–14), a public trust page (0–8), and sub-processor hack contagion (0–25 pts by severity and recency). |
+| Security posture | 40% | Disclosure programs, certifications and trust transparency contribute up to 35 points. Confirmed direct incidents add 10, 30 or 55 points depending on impact. The contribution halves every 365 days, expires after 1,825 days and is capped at 65 across incidents. |
 | Email & web hygiene | 15% | Passive public DNS-over-HTTPS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt` checks. Lower penalties reflect strict anti-spoofing and active disclosure files. |
-| Vulnerabilities fixed | 15% | Share of recent CVEs (last 3 years) left unpatched, median fix-speed curve, and up to +35 penalty pts for active recent/overdue CISA KEV exploitation (also scores KEV-affected vendors even with fewer than 3 dated fixes). Fix dates come from CVE.org, GitHub, OSV/GHSA and vendor CSAF advisories. |
+| Vulnerabilities fixed | 15% | Verified open share and median fix delay, requiring three distinct dated fixes. CISA KEV reports inform review without adding a score penalty. |
 | Time to deployment | 10% | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher. |
 | Reliability | 10% | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit. |
 | Agentic readiness | 10% | Whether there is a sourced public API, OpenAPI docs and an MCP server, checked against APIs.guru and the MCP Registry. |
@@ -40,7 +40,7 @@ The scoring logic is pure and deterministic. It lives in [`src/lib/scoring.ts`](
 
 **Incomplete.** If Security posture has no data, the company gets no number. It's marked **incomplete**, and any other metrics are still shown.
 
-**Breach floor.** A confirmed breach or hack in the last 5 years puts the company in **Fully cooked**. The overall score is mapped into 81–100, and the other metrics still order companies within that band.
+**Incident policy.** V10 retires the automatic five-year score floor. Set `block-breached: "true"` to also enforce five-year incident flags, including legacy flags. Set `block-active-critical: "false"` to opt out of the independent urgent hold. Domains with no saved record are governed separately by `fail-on-unscored`.
 
 **Methodology changes.** Any change to formulas or signals bumps `CURRENT_METHOD_VERSION` and adds a `methodology_annotations` row, so history charts mark the shift.
 
@@ -76,7 +76,7 @@ All public developer endpoints read **only** from cached database records (`look
 - **Live SVG badge & scorecard image**: `GET /api/public/badge?domain=stripe.com` · `GET /api/public/card?domain=stripe.com&theme=light`
 - **Cached scorecard JSON**: `GET https://boomerindex.com/api/public/v1/score?domain=stripe.com`
 - **Free live passive DNS & `security.txt` audit**: `GET https://boomerindex.com/api/public/v1/hygiene?domain=stripe.com` (zero paid credits, returns exact DNS/`security.txt` remediation snippets)
-- **CI/CD & Procurement Policy Gate**: `GET https://boomerindex.com/api/public/v1/verify?domain=stripe.com&maxScore=60&blockBreached=true`
+- **CI/CD & Procurement Policy Gate**: `GET https://boomerindex.com/api/public/v1/verify?domain=stripe.com&maxScore=60&blockActiveCritical=true`
 - **Batch Stack Auditor**: `GET` / `POST https://boomerindex.com/api/public/v1/audit` (up to 25 vendor domains, shared sub-processor concentration, Markdown & SVG export)
 - **Syndicated Daily Hacks feeds**: `GET /api/public/feed.xml` (RSS 2.0) · `GET /api/public/feed.json` (JSON Feed v1.1)
 - **Research Dataset Export**: `GET https://boomerindex.com/api/public/v1/leaderboard?limit=100`
@@ -93,7 +93,7 @@ All public developer endpoints read **only** from cached database records (`look
     manifest-files: "package.json, .env.example"
     domains: "openai.com, stripe.com, cloudflare.com, supabase.com"
     max-score: "60"
-    block-breached: "true"
+    block-active-critical: "true"
 ```
 
 ## Tech stack
