@@ -278,8 +278,8 @@ describe("public metrics provenance catalog and evidence assessment", () => {
     expect(first.audit.paidCreditsUsed).toBe(0);
     expect(first.audit.hygiene.metric.score).toBe(0);
     expect(first.audit.agentic.metric.noData).toBe(false);
-    // API 25 + OpenAPI 20 + MCP 30 = 75 found -> checklist 25; Is Agentic 80 -> 20 cooked; 25*0.65 + 20*0.35 = 23.25 -> 23
-    expect(first.audit.agentic.metric.score).toBe(23);
+    // API 25 + OpenAPI 15 + MCP 35 = 75 found, llmsTxt 10 not_found, sdkOrCli unknown excluded -> checklist round(100*10/85)=12; Is Agentic 80 -> 20 cooked; round(12*0.65 + 20*0.35) = 15
+    expect(first.audit.agentic.metric.score).toBe(15);
     expect(first.audit.cachedSnapshot.indexed).toBe(false);
     expect(first.audit.liveSignalCount).toBeGreaterThanOrEqual(7);
     expect(first.audit.liveSourcesChecked).toContain("Is Agentic (Vercel/Ora)");

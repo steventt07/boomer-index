@@ -339,9 +339,9 @@ describe("GitHub stale-while-error snapshot reuse", () => {
     expect(liveEmpty.result.evidenceSnapshots?.github?.repos).toEqual([]);
     expect(liveEmpty.result.metrics.find((m) => m.key === "deployment")?.noData).toBe(true);
     const emptyAgentic = liveEmpty.result.metrics.find((m) => m.key === "agentic");
-    // Verified GitHub org returned 0 repos -> SDK/CLI check completed with not_found -> Agentic scores 100.
-    expect(emptyAgentic?.noData).toBe(false);
-    expect(emptyAgentic?.score).toBe(100);
+    // Verified GitHub org returned 0 repos -> only 1 check completed (sdkOrCli: not_found < 2 required) -> No data.
+    expect(emptyAgentic?.noData).toBe(true);
+    expect(emptyAgentic?.score).toBeNull();
     expect(emptyAgentic?.agenticChecks?.sdkOrCli.status).toBe("not_found");
   });
 

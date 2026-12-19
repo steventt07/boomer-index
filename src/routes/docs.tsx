@@ -198,7 +198,7 @@ const METHODOLOGY_ROWS = [
     sources:
       "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
     rules:
-      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight. Without dates, verified patch status can contribute up to 5%.",
+      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight (10/3% per dated fix). Without dates, verified patch status can contribute up to 3.33%.",
   },
   {
     pillar: "Time to deployment",
@@ -220,7 +220,7 @@ const METHODOLOGY_ROWS = [
     sources:
       "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt, verified GitHub repos & official SDKs/CLIs",
     rules:
-      "Higher = more cooked. Checklist starts at 100 minus 25 for Public API, 20 for OpenAPI docs, 30 for an MCP server, 15 for a same-domain llms.txt (apex or developer/docs hosts), and 10 for an official SDK/CLI. Completed checks that find nothing score 100 (unknown/blocked checks are marked not checked). Blends 65/35 with Is Agentic readiness when a Vercel/Ora scan exists (using a developer-host report if better when the apex scan is missing or weak).",
+      "Higher = more cooked. Checklist is scored over completed checks only: 100 × (1 − found / completed) using MCP server 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, and owned-domain llms.txt 10 (apex, developer/docs hosts, or verified alias domains). Requires at least 2 completed checks; otherwise falls back to Is Agentic or No data. Unknown/blocked checks are excluded and listed in the breakdown. Blends 65/35 with Is Agentic readiness when a Vercel/Ora scan exists (using a developer-host report if better when the apex scan is missing or weak).",
   },
 ] as const;
 
@@ -850,10 +850,11 @@ function MethodologySpecSection() {
             </p>
             <p>
               <strong>Limited sample.</strong> One or two verified release dates contribute at most
-              5% or 10% respectively. Without dates we measure the share of verified issues still
-              open, up to 2.5% per issue and 5% total. If fewer than half the sample is usable,
-              multiply that weight by twice the usable fraction. A fixed version confirms patch
-              availability only. Research claims and advisory dates alone cannot establish a fix.
+              3.33% or 6.67% respectively (10/3% per dated fix). Without dates we measure the share
+              of verified issues still open, up to 1.67% per issue and 3.33% total (one third of the
+              10% base weight). If fewer than half the sample is usable, multiply that weight by
+              twice the usable fraction. A fixed version confirms patch availability only. Research
+              claims and advisory dates alone cannot establish a fix.
             </p>
           </section>
 

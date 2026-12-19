@@ -313,28 +313,42 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
 
       {signalsAudit.agentic.metric.breakdown &&
         signalsAudit.agentic.metric.breakdown.length > 0 && (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {signalsAudit.agentic.metric.breakdown.map((item) => (
-              <div
-                key={item.label}
-                className="paper-clipping flex items-center justify-between gap-2 rounded-xs px-3 py-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-foreground">{sanitizeText(item.label, 120)}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">
-                    {sanitizeText(item.summary, 200)}
-                  </p>
+          <>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {signalsAudit.agentic.metric.breakdown.map((item) => (
+                <div
+                  key={item.label}
+                  className="paper-clipping flex items-center justify-between gap-2 rounded-xs px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">{sanitizeText(item.label, 120)}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {sanitizeText(item.summary, 200)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                    {item.status === "unknown"
+                      ? "Not checked"
+                      : item.status === "not_found" && item.maxPoints === 0
+                        ? "Checked, none found"
+                        : `${item.points}/${item.maxPoints} pts`}
+                  </span>
                 </div>
-                <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                  {item.status === "unknown"
-                    ? "Not checked"
-                    : item.status === "not_found" && item.maxPoints === 0
-                      ? "Checked, none found"
-                      : `${item.points}/${item.maxPoints} pts`}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+            {(() => {
+              const excluded = signalsAudit.agentic.metric.breakdown
+                .filter((item) => item.status === "unknown" && item.label !== "Is Agentic")
+                .map((item) => item.label);
+              if (excluded.length === 0) return null;
+              return (
+                <p className="text-[11px] text-muted-foreground">
+                  Excluded (not checked): {excluded.join(", ")}. Checklist is scored over completed
+                  checks only.
+                </p>
+              );
+            })()}
+          </>
         )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[11px] text-muted-foreground">

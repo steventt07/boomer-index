@@ -219,6 +219,9 @@ describe("ResultView", () => {
     );
     expect(card).toHaveTextContent("Checked, none found");
     expect(card).toHaveTextContent("Not checked");
+    expect(card).toHaveTextContent(
+      "Excluded (not checked): SDK/CLI. Checklist is scored over completed checks only.",
+    );
     expect(card).not.toHaveTextContent("0/0 pts");
   });
 
@@ -272,7 +275,7 @@ describe("ResultView", () => {
   });
   it("labels the live v10 method without a preview", () => {
     render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
-    expect(screen.getByRole("link", { name: /^v10\.\d+\s/i }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /^v10\.\d+(?:\.\d+)?\s/i }).getAttribute("href")).toBe(
       "/docs#v10",
     );
     expect(screen.queryByText("v10 preview")).toBeNull();

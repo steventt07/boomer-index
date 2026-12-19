@@ -1,7 +1,14 @@
 // Pure parsers and validators for verified public Agentic registries and files
 // (APIs.guru OpenAPI list, official MCP Registry, Is Agentic, Manufact, llms.txt, official SDK/CLI).
 // Browser-safe: no network, no I/O.
-import { isSameSiteHttpsUrl, registrableDomain } from "./site-discovery";
+import {
+  companyGithubOrgs,
+  companyPackageScopes,
+  getCompanyAlias,
+  isOwnedCompanyHost,
+  ownedRegistrableDomains,
+} from "./company-aliases";
+import { isForumOrCommunityUrl, registrableDomain } from "./site-discovery";
 import { isSafePublicHttpsUrl } from "./status-page";
 
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
@@ -37,6 +44,15 @@ function ownsDomainHost(urlStr: string, cleanDomain: string): boolean {
   try {
     const host = new URL(urlStr).hostname.toLowerCase().replace(/^www\./, "");
     return host === cleanDomain || host.endsWith(`.${cleanDomain}`);
+  } catch {
+    return false;
+  }
+}
+
+function ownsCompanyUrlHost(urlStr: string, cleanDomain: string): boolean {
+  try {
+    const host = new URL(urlStr).hostname.toLowerCase().replace(/^www\./, "");
+    return isOwnedCompanyHost(host, cleanDomain);
   } catch {
     return false;
   }
@@ -133,9 +149,10 @@ export function parseMcpRegistryForDomain(
   const servers = root?.["servers"];
   if (!Array.isArray(servers)) return null;
 
-  const rev = reverseDomainPrefix(cleanDomain);
-  const slashPrefix = `${rev}/`;
-  const dotPrefix = `${rev}.`;
+  const owned = ownedRegistrableDomains(cleanDomain);
+  const reversePrefixes = (owned.length ? owned : [cleanDomain]).map((d) =>
+    reverseDomainPrefix(d),
+  );
 
   for (const rawEntry of servers) {
     const entry = asObj(rawEntry);
@@ -144,8 +161,9 @@ export function parseMcpRegistryForDomain(
 
     const name = typeof server["name"] === "string" ? server["name"].trim() : "";
     const nameLower = name.toLowerCase();
-    const nameMatch =
-      nameLower === rev || nameLower.startsWith(slashPrefix) || nameLower.startsWith(dotPrefix);
+    const nameMatch = reversePrefixes.some(
+      (rev) => nameLower === rev || nameLower.startsWith(`${rev}/`) || nameLower.startsWith(`${rev}.`),
+    );
     if (cleanDomain === "github.com" && !nameMatch) continue;
 
     const websiteUrl = safeHttps(server["websiteUrl"]);
@@ -159,14 +177,14 @@ export function parseMcpRegistryForDomain(
 
     const websiteMatch =
       websiteUrl !== null &&
-      ownsDomainHost(websiteUrl, cleanDomain) &&
+      ownsCompanyUrlHost(websiteUrl, cleanDomain) &&
       (!GENERIC_HOSTS.has(cleanDomain) || nameMatch);
     const repoMatch =
       repoUrl !== null &&
-      ownsDomainHost(repoUrl, cleanDomain) &&
+      ownsCompanyUrlHost(repoUrl, cleanDomain) &&
       (!GENERIC_HOSTS.has(cleanDomain) || nameMatch);
     const remoteMatch = remotes.some(
-      (u) => ownsDomainHost(u, cleanDomain) && (!GENERIC_HOSTS.has(cleanDomain) || nameMatch),
+      (u) => ownsCompanyUrlHost(u, cleanDomain) && (!GENERIC_HOSTS.has(cleanDomain) || nameMatch),
     );
     if (!nameMatch && !websiteMatch && !repoMatch && !remoteMatch) continue;
 
@@ -221,10 +239,7 @@ export function parseIsAgenticReport(json: unknown, domain: string): IsAgenticRe
       }
     })();
 
-  if (
-    !targetDomain ||
-    (targetDomain !== cleanDomain && !targetDomain.endsWith(`.${cleanDomain}`))
-  ) {
+  if (!targetDomain || !isOwnedCompanyHost(targetDomain, cleanDomain)) {
     return null;
   }
 
@@ -277,7 +292,7 @@ export function parseManufactCatalogForDomain(
       continue;
     }
     if (!serverHost || matchesExcludedHost(serverHost, EXCLUDED_MANUFACT_HOSTS)) continue;
-    if (!ownsDomainHost(serverUrl, cleanDomain)) continue;
+    if (!ownsCompanyUrlHost(serverUrl, cleanDomain)) continue;
 
     const rawScore = item["score"];
     const score =
@@ -336,18 +351,19 @@ export function isValidLlmsTxtBody(body: string, contentType?: string | null): b
 }
 
 const NON_DEV_SUBDOMAIN_RE =
-  /^(?:blog|careers|jobs|status|login|auth|accounts?|billing|shop|store|mail|ir|investors?|press|news|community|forum)\./i;
+  /^(?:blog|careers|jobs|status|login|auth|accounts?|billing|shop|store|mail|ir|investors?|press|news|community|discuss|forums?)\./i;
 const DEV_SUBDOMAIN_PREFIX_RE =
   /^(?:developers?|dev|docs?|platform|api|reference|sdk|mcp|ai|code|studio|build|portal)\./i;
 const DEV_LINK_HINT_RE =
   /\b(?:developers?|docs|documentation|api|sdk|reference|platform|llms\.txt)\b/i;
 
-/** Extracts up to 4 same-registrable-domain developer/docs hosts linked from a company homepage. */
+/** Extracts up to 4 owned developer/docs hosts (same registrable domain or verified alias) linked from a company homepage. */
 export function extractHomepageDeveloperHosts(html: string, companyDomain: string): string[] {
   const root = registrableDomain(companyDomain);
   const cleanApex = cleanPublicDomain(companyDomain);
   if (!root || !html) return [];
 
+  const owned = ownedRegistrableDomains(companyDomain);
   const hosts = new Set<string>();
   const anchorRe = /<a\b[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of html.matchAll(anchorRe)) {
@@ -366,11 +382,12 @@ export function extractHomepageDeveloperHosts(html: string, companyDomain: strin
       .replace(/^www\./, "")
       .replace(/\.$/, "");
     if (!host || host === root || host === cleanApex) continue;
-    if (registrableDomain(host) !== root) continue;
-    const prefix = host.slice(0, -(root.length + 1));
-    if (NON_DEV_SUBDOMAIN_RE.test(`${prefix}.`)) continue;
+    const matchedOwned = owned.find((d) => host === d || host.endsWith(`.${d}`));
+    if (!matchedOwned) continue;
+    const prefix = host === matchedOwned ? "" : host.slice(0, -(matchedOwned.length + 1));
+    if (prefix && NON_DEV_SUBDOMAIN_RE.test(`${prefix}.`)) continue;
     if (
-      DEV_SUBDOMAIN_PREFIX_RE.test(`${prefix}.`) ||
+      (prefix && DEV_SUBDOMAIN_PREFIX_RE.test(`${prefix}.`)) ||
       DEV_LINK_HINT_RE.test(anchorText) ||
       DEV_LINK_HINT_RE.test(parsed.pathname)
     ) {
@@ -381,7 +398,7 @@ export function extractHomepageDeveloperHosts(html: string, companyDomain: strin
   return [...hosts];
 }
 
-/** Builds a deduplicated, same-registrable-domain priority list of hosts to check for /llms.txt. */
+/** Builds a deduplicated priority list of owned hosts (primary + verified aliases) to check for /llms.txt. */
 export function buildLlmsTxtCandidateHosts(
   companyDomain: string,
   discoveredHosts: readonly string[] = [],
@@ -395,7 +412,7 @@ export function buildLlmsTxtCandidateHosts(
   const add = (raw: string) => {
     const host = raw.trim().toLowerCase().replace(/\.$/, "");
     if (!host || seen.has(host) || !DOMAIN_RE.test(host)) return;
-    if (registrableDomain(host) !== root) return;
+    if (!isOwnedCompanyHost(host, cleanApex)) return;
     seen.add(host);
     out.push(host);
   };
@@ -408,12 +425,19 @@ export function buildLlmsTxtCandidateHosts(
   add(`platform.${root}`);
   add(`developer.${root}`);
   add(`api.${root}`);
+  for (const alt of getCompanyAlias(cleanApex)?.alternateDomains ?? []) {
+    const altRoot = registrableDomain(alt);
+    if (!altRoot) continue;
+    add(`docs.${altRoot}`);
+    add(`platform.${altRoot}`);
+    add(altRoot);
+  }
   return out;
 }
 
 const UNOFFICIAL_PKG_RE = /(?:^|[-_.])(?:unofficial|community|third[-_]?party)(?:$|[-_.])/i;
 
-/** Accepts only verified official SDK/CLI URLs (company domain, verified GitHub org, or official package pages). */
+/** Accepts only verified official SDK/CLI URLs (company domain or alias, verified GitHub org, or official package pages). */
 export function isOfficialSdkOrCliUrl(
   rawUrl: unknown,
   opts?: { domain?: string | null; githubOrg?: string | null },
@@ -435,14 +459,27 @@ export function isOfficialSdkOrCliUrl(
     .replace(/\.$/, "");
   const verifiedOrg = opts?.githubOrg?.trim().toLowerCase() || "";
   const cleanDomain = opts?.domain ? cleanPublicDomain(opts.domain) : null;
+  if (isForumOrCommunityUrl(parsed, cleanDomain ?? undefined)) return false;
   const domainRoot = cleanDomain ? registrableDomain(cleanDomain) : "";
   const domainStem = domainRoot ? (domainRoot.split(".")[0] ?? "") : "";
+  const owned = cleanDomain ? ownedRegistrableDomains(cleanDomain) : [];
+  const aliasOrgs = cleanDomain ? companyGithubOrgs(cleanDomain).map((o) => o.toLowerCase()) : [];
+  const aliasScopes = cleanDomain ? companyPackageScopes(cleanDomain) : [];
+
+  const allowedOrgs = new Set<string>();
+  if (verifiedOrg) allowedOrgs.add(verifiedOrg);
+  for (const org of aliasOrgs) allowedOrgs.add(org);
 
   if (bareHost === "github.com") {
     const parts = parsed.pathname.split("/").filter(Boolean);
     if (parts.length < 2) return false;
-    return Boolean(verifiedOrg && parts[0]!.toLowerCase() === verifiedOrg);
+    return allowedOrgs.has(parts[0]!.toLowerCase());
   }
+
+  const allowedScopes = new Set<string>();
+  if (domainStem.length >= 3) allowedScopes.add(domainStem);
+  for (const org of allowedOrgs) allowedScopes.add(org);
+  for (const scope of aliasScopes) allowedScopes.add(scope);
 
   const allowedUnscoped = new Set<string>();
   if (domainStem.length >= 3) {
@@ -450,13 +487,14 @@ export function isOfficialSdkOrCliUrl(
     allowedUnscoped.add(`${domainStem}-sdk`);
     allowedUnscoped.add(`${domainStem}-cli`);
   }
-  if (verifiedOrg) allowedUnscoped.add(verifiedOrg);
+  for (const org of allowedOrgs) allowedUnscoped.add(org);
+  for (const scope of aliasScopes) allowedUnscoped.add(scope);
 
   if (bareHost === "pkg.go.dev") {
     const lowerPath = parsed.pathname.toLowerCase();
     return Boolean(
-      (domainRoot && lowerPath.startsWith(`/${domainRoot}/`)) ||
-      (verifiedOrg && lowerPath.startsWith(`/github.com/${verifiedOrg}/`)),
+      owned.some((d) => lowerPath.startsWith(`/${d}/`)) ||
+        [...allowedOrgs].some((org) => lowerPath.startsWith(`/github.com/${org}/`)),
     );
   }
 
@@ -467,9 +505,7 @@ export function isOfficialSdkOrCliUrl(
       const scope = match[1].toLowerCase();
       const pkg = match[2].toLowerCase();
       if (UNOFFICIAL_PKG_RE.test(pkg)) return false;
-      return Boolean(
-        (verifiedOrg && scope === verifiedOrg) || (domainStem.length >= 3 && scope === domainStem),
-      );
+      return allowedScopes.has(scope);
     }
     const pkg = (match[3] ?? "").toLowerCase();
     return allowedUnscoped.has(pkg);
@@ -482,7 +518,7 @@ export function isOfficialSdkOrCliUrl(
     return allowedUnscoped.has(pkg);
   }
 
-  if (cleanDomain && isSameSiteHttpsUrl(trimmed, cleanDomain) !== null) {
+  if (cleanDomain && isOwnedCompanyHost(bareHost, cleanDomain)) {
     return true;
   }
 

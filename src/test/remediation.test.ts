@@ -62,24 +62,25 @@ describe("v10.8 public remediation", () => {
     const two = calculate([dated, record(4, { releaseOn: "2026-11-05" })]);
     expect(one.metric).toMatchObject({
       score: 10,
-      usedWeight: 5,
       noData: false,
       remediation: { mode: "limited-lag", sample: 1, dated: 1, medianDays: 12 },
     });
-    expect(two.metric).toMatchObject({ score: 10, usedWeight: 10, remediation: { medianDays: 8 } });
+    expect(one.metric.usedWeight).toBeCloseTo(10 / 3, 6);
+    expect(two.metric).toMatchObject({ score: 10, remediation: { medianDays: 8 } });
+    expect(two.metric.usedWeight).toBeCloseTo(20 / 3, 6);
     expect(one.saved.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(one.saved._trial?.latest.fixes.score).toBeNull();
     expect(one.saved._trial?.observations[0]?.fixes.score).toBeNull();
     expect(one.saved.missingMetrics).not.toContain(one.metric.name);
     expect(one.saved.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(100);
-    expect(one.saved.metrics.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(19);
+    expect(one.saved.metrics.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(58 / 3, 6);
     expect(assessEvidence(one.saved).metricStates.vulnerabilities).toBe("provisional");
     expect(calculate([dated], research, null, false).metric).toEqual(one.metric);
     expect(calculate([dated], {}).saved).toMatchObject({ score: null, incomplete: true });
   });
   it("deduplicates and downweights sparse evidence in a large sample", () => {
     const { metric } = calculate([dated, ...Array.from({ length: 12 }, (_, i) => record(i + 10))]);
-    expect(metric.usedWeight).toBeCloseTo(10 / 13);
+    expect(metric.usedWeight).toBeCloseTo(20 / 39, 6);
     expect(metric.remediation?.sample).toBe(13);
     expect(metric.signals.filter((s) => s.text.includes(dated.id))).toHaveLength(1);
   });
@@ -87,15 +88,19 @@ describe("v10.8 public remediation", () => {
     const { metric } = calculate([fixed, fixed, open]);
     expect(metric).toMatchObject({
       score: 50,
-      usedWeight: 5,
       remediation: { mode: "status-only", medianDays: null, open: 1, fixedWithoutDate: 1 },
     });
+    expect(metric.usedWeight).toBeCloseTo(10 / 3, 6);
     expect(metric.signals.filter((s) => s.text.includes(fixed.id))).toHaveLength(1);
     expect(metric.signals.find((s) => s.text.includes(fixed.id))?.sourceUrl).toBe(
       fixed.fixedVersionSource,
     );
-    expect(calculate([fixed]).metric).toMatchObject({ score: 0, usedWeight: 2.5 });
-    expect(calculate([open]).metric).toMatchObject({ score: 100, usedWeight: 2.5 });
+    const singleFixed = calculate([fixed]).metric;
+    expect(singleFixed.score).toBe(0);
+    expect(singleFixed.usedWeight).toBeCloseTo(5 / 3, 6);
+    const singleOpen = calculate([open]).metric;
+    expect(singleOpen.score).toBe(100);
+    expect(singleOpen.usedWeight).toBeCloseTo(5 / 3, 6);
     expect(calculate([dated, open]).metric.score).toBe(55);
   });
   it("keeps unknown, stale, conflicting and untrusted evidence unscored", () => {

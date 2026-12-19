@@ -278,6 +278,38 @@ describe("classifySiteUrls", () => {
     expect(out.sdkDocsUrl).toBe("https://docs.openai.com/sdks");
     expect(out.developerHosts).toEqual(["docs.openai.com", "platform.openai.com"]);
   });
+
+  it("rejects community, discuss, forum, and Discourse topic URLs from OpenAPI, MCP, SDK, and developer docs", () => {
+    const hf = classifySiteUrls(
+      [
+        "https://discuss.huggingface.co/t/openapi-key-compromised/55556",
+        "https://huggingface.co/forum/mcp",
+        "https://huggingface.co/discussions/sdks",
+        "https://huggingface.co/t/sdk/99",
+        "https://huggingface.co/openapi.json",
+      ],
+      "huggingface.co",
+    );
+    expect(hf.openApiUrl).toBe("https://huggingface.co/openapi.json");
+    expect(hf.mcpUrl).toBeNull();
+    expect(hf.sdkDocsUrl).toBeNull();
+    expect(hf.developerDocsUrl).toBeNull();
+
+    const openai = classifySiteUrls(
+      [
+        "https://community.openai.com/t/openapi-spec/123",
+        "https://community.openai.com/t/mcp-server/456",
+        "https://forums.openai.com/sdks",
+        "https://community.openai.com/developers",
+        "https://openai.com/docs/openapi-key-compromised",
+      ],
+      "openai.com",
+    );
+    expect(openai.openApiUrl).toBeNull();
+    expect(openai.mcpUrl).toBeNull();
+    expect(openai.sdkDocsUrl).toBeNull();
+    expect(openai.developerDocsUrl).toBeNull();
+  });
 });
 
 describe("fetchSiteDiscovery", () => {

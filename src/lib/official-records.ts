@@ -10,6 +10,7 @@ import {
   type NvdRecords,
   type SecIncidentFiling,
 } from "./scoring";
+import { COMPANY_ALIASES, companyGithubOrgs, ownedRegistrableDomains } from "./company-aliases";
 import { NVD_SOURCES } from "./nvd-sources";
 import { SEC_CIKS } from "./sec-ciks";
 
@@ -613,20 +614,6 @@ export type ParsedGithubRelease = { tag: string; publishedAt: string; url: strin
 
 const MCP_TOPICS = new Set(["mcp", "mcp-server", "model-context-protocol", "modelcontextprotocol"]);
 const OPENAPI_TOPICS = new Set(["openapi", "openapi-specification", "openapi3", "swagger"]);
-const SDK_CLI_TOPICS = new Set([
-  "sdk",
-  "cli",
-  "api-client",
-  "client-library",
-  "official-sdk",
-  "sdk-python",
-  "sdk-js",
-  "sdk-ts",
-  "sdk-go",
-  "sdk-java",
-  "sdk-ruby",
-  "sdk-dotnet",
-]);
 const MCP_NAME_RE = /(?:^|[-_])mcp(?:$|[-_])|model[-_]?context[-_]?protocol/i;
 const OPENAPI_NAME_RE = /(?:^|[-_])(?:openapi|api[-_]?spec|swagger)(?:$|[-_])/i;
 const SDK_CLI_NAME_RE =
@@ -685,12 +672,7 @@ export function extractGithubAgenticSignals(
         !NON_PRODUCT_REPOS.test(repo.name) &&
         typeof repo.description === "string" &&
         SDK_CLI_DESCRIPTION_RE.test(repo.description);
-      if (
-        topics.some((t) => SDK_CLI_TOPICS.has(t)) ||
-        SDK_CLI_NAME_RE.test(repo.name) ||
-        orgLangMatch ||
-        descriptionMatch
-      ) {
+      if (SDK_CLI_NAME_RE.test(repo.name) || orgLangMatch || descriptionMatch) {
         sdkOrCliUrl = verifiedGithubRepoUrl(org, repo);
       }
     }
@@ -704,13 +686,13 @@ export function extractGithubAgenticSignals(
   };
 }
 
-export const GITHUB_ORG_OVERRIDES: Record<string, string> = {
-  "abc.xyz": "google",
-  "datadoghq.com": "DataDog",
-  "thekrogerco.com": "kroger",
-  "delltechnologies.com": "dell",
-  "thewaltdisneycompany.com": "disney",
-};
+export const GITHUB_ORG_OVERRIDES: Record<string, string> = Object.fromEntries(
+  Object.entries(COMPANY_ALIASES)
+    .filter((entry): entry is [string, { githubOrgs: readonly [string, ...string[]] }] =>
+      Boolean(entry[1].githubOrgs?.[0]),
+    )
+    .map(([domain, alias]) => [domain, alias.githubOrgs[0]]),
+);
 
 const NON_PRODUCT_REPOS = /^(?:\.github|docs?|website|blog|brand|community)$/i;
 
@@ -720,11 +702,11 @@ export function githubOrgCandidates(domain: string, name: string): string[] {
     .toLowerCase()
     .replace(/^www\./, "")
     .replace(/\.$/, "");
-  const override = GITHUB_ORG_OVERRIDES[normalized];
+  const overrides = companyGithubOrgs(normalized);
   const firstLabel = normalized.split(".")[0] ?? "";
   const compactName = name.toLowerCase().replace(/[^a-z0-9]/g, "");
   return [
-    ...new Set([override, firstLabel, compactName].filter((v): v is string => Boolean(v))),
+    ...new Set([...overrides, firstLabel, compactName].filter((v): v is string => Boolean(v))),
   ].slice(0, 2);
 }
 
@@ -742,16 +724,16 @@ const blogHost = (blog: unknown): string | null => {
   }
 };
 
-// A recognizable name is not enough: the org must prove its company domain via blog or email.
+// A recognizable name is not enough: the org must prove its company domain (or verified alias) via blog or email.
 export function acceptsGithubOrg(org: GithubOrgJson, domain: string): boolean {
   if (org.type !== "Organization") return false;
-  const companyDomain = normalizedDomain(domain);
+  const owned = ownedRegistrableDomains(domain);
   const host = blogHost(org.blog);
   const blogMatches =
-    host === companyDomain || (host !== null && host.endsWith(`.${companyDomain}`));
+    host !== null && owned.some((d) => host === d || host.endsWith(`.${d}`));
   const emailDomain =
     typeof org.email === "string" ? normalizedDomain(org.email.split("@").pop() ?? "") : "";
-  return blogMatches || (!!emailDomain && emailDomain === companyDomain);
+  return blogMatches || (!!emailDomain && owned.includes(emailDomain));
 }
 
 export function selectGithubRepos(json: GithubRepoJson[], now: number): string[] {

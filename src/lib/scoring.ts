@@ -10,7 +10,7 @@ import { canonicalSourceUrl, dedupeSourceUrls } from "./canonical-url";
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
-import type { SiteDiscoverySummary } from "./site-discovery";
+import { isForumOrCommunityUrl, type SiteDiscoverySummary } from "./site-discovery";
 import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
 import {
   isAcceptedVulnSourceUrl,
@@ -342,11 +342,12 @@ export const WEIGHTS: Record<MetricKey, number> = {
 };
 export const AGENTIC_CHECKLIST_POINTS = {
   publicApi: 25,
-  openApi: 20,
-  mcp: 30,
-  llmsTxt: 15,
-  sdkOrCli: 10,
+  openApi: 15,
+  mcp: 35,
+  llmsTxt: 10,
+  sdkOrCli: 15,
 } as const;
+export const AGENTIC_MIN_COMPLETED_CHECKS = 2;
 const NAMES: Record<MetricKey, string> = {
   security: "Security posture",
   hygiene: "Email & web hygiene",
@@ -1671,15 +1672,19 @@ export function scoreAgentic(
     researchAllowed?: boolean;
   };
 
+  const nonForumUrl = (url: string) => !isForumOrCommunityUrl(url, cleanDomain || undefined);
   const defs: ChecklistDef[] = [
     {
       key: "publicApi",
       label: "Public API",
       shortLabel: "API",
       value: a.public_api ?? null,
-      explicitUrl: isUrl(a.public_api_url) ? a.public_api_url : null,
+      explicitUrl:
+        isUrl(a.public_api_url) && nonForumUrl(a.public_api_url) ? a.public_api_url : null,
       officialUrl:
-        officialAgentic?.publicApiUrl && isUrl(officialAgentic.publicApiUrl)
+        officialAgentic?.publicApiUrl &&
+        isUrl(officialAgentic.publicApiUrl) &&
+        nonForumUrl(officialAgentic.publicApiUrl)
           ? officialAgentic.publicApiUrl
           : null,
       officialTag:
@@ -1687,6 +1692,7 @@ export function scoreAgentic(
         (officialAgentic?.openApiUrl ? (officialAgentic.openApiSourceLabel ?? "APIs.guru") : null),
       keywords: ["api", "developer", "docs", "graphql", "reference", "platform"],
       penalty: AGENTIC_CHECKLIST_POINTS.publicApi,
+      validateUrl: nonForumUrl,
       researchAllowed: true,
     },
     {
@@ -1694,14 +1700,17 @@ export function scoreAgentic(
       label: "OpenAPI docs",
       shortLabel: "OpenAPI",
       value: a.openapi_docs ?? null,
-      explicitUrl: isUrl(a.openapi_url) ? a.openapi_url : null,
+      explicitUrl: isUrl(a.openapi_url) && nonForumUrl(a.openapi_url) ? a.openapi_url : null,
       officialUrl:
-        officialAgentic?.openApiUrl && isUrl(officialAgentic.openApiUrl)
+        officialAgentic?.openApiUrl &&
+        isUrl(officialAgentic.openApiUrl) &&
+        nonForumUrl(officialAgentic.openApiUrl)
           ? officialAgentic.openApiUrl
           : null,
       officialTag: officialAgentic?.openApiSourceLabel ?? "APIs.guru",
       keywords: ["openapi", "swagger", "api-catalog", "spec", "schema"],
       penalty: AGENTIC_CHECKLIST_POINTS.openApi,
+      validateUrl: nonForumUrl,
       researchAllowed: true,
     },
     {
@@ -1709,11 +1718,16 @@ export function scoreAgentic(
       label: "MCP server",
       shortLabel: "MCP",
       value: a.mcp_server ?? null,
-      explicitUrl: isUrl(a.mcp_server_url) ? a.mcp_server_url : null,
-      officialUrl: officialMcpUrl && isUrl(officialMcpUrl) ? officialMcpUrl : null,
+      explicitUrl:
+        isUrl(a.mcp_server_url) && nonForumUrl(a.mcp_server_url) ? a.mcp_server_url : null,
+      officialUrl:
+        officialMcpUrl && isUrl(officialMcpUrl) && nonForumUrl(officialMcpUrl)
+          ? officialMcpUrl
+          : null,
       officialTag: officialMcpTag,
       keywords: ["mcp", "modelcontextprotocol", "model-context-protocol"],
       penalty: AGENTIC_CHECKLIST_POINTS.mcp,
+      validateUrl: nonForumUrl,
       researchAllowed: true,
     },
     {
@@ -1886,9 +1900,11 @@ export function scoreAgentic(
     return {
       label: claim.label,
       points: 0,
-      maxPoints: claim.penalty,
+      maxPoints: 0,
       status: "unknown",
-      summary: claim.note ? `Not checked · ${claim.note}` : "Not checked",
+      summary: claim.note
+        ? `Not checked (excluded from score) · ${claim.note}`
+        : "Not checked (excluded from score)",
     };
   });
 
@@ -1922,20 +1938,13 @@ export function scoreAgentic(
   const sourced = claims.filter((claim) => claim.status === "found");
   const notFound = claims.filter((claim) => claim.status === "not_found");
   const unknown = claims.filter((claim) => claim.status === "unknown");
-  const hasChecklistData = sourced.length > 0 || notFound.length > 0;
-
-  if (!hasChecklistData && !hasIsAgentic) {
-    return metric(
-      "agentic",
-      null,
-      "No completed Agentic checks or Is Agentic report.",
-      [],
-      breakdown,
-      {
-        agenticChecks,
-      },
-    );
-  }
+  const completed = claims.filter(
+    (claim) => claim.status === "found" || claim.status === "not_found",
+  );
+  const completedPoints = completed.reduce((total, claim) => total + claim.penalty, 0);
+  const foundPoints = sourced.reduce((total, claim) => total + claim.penalty, 0);
+  const hasChecklistData =
+    completed.length >= AGENTIC_MIN_COMPLETED_CHECKS && completedPoints > 0;
 
   const signals: Signal[] = sourced.map((claim) => {
     if (claim.key === "llmsTxt") {
@@ -1997,7 +2006,24 @@ export function scoreAgentic(
     });
   }
 
-  const checklistScore = 100 - sourced.reduce((total, claim) => total + claim.penalty, 0);
+  if (!hasChecklistData && !hasIsAgentic) {
+    return metric(
+      "agentic",
+      null,
+      completed.length === 1
+        ? "Only 1 Agentic check completed (at least 2 required to score without an Is Agentic report)."
+        : "No completed Agentic checks or Is Agentic report.",
+      signals,
+      breakdown,
+      {
+        agenticChecks,
+      },
+    );
+  }
+
+  const checklistScore = hasChecklistData
+    ? Math.round(clamp(100 * (1 - foundPoints / completedPoints)))
+    : null;
   const parts: string[] = [];
   if (hasChecklistData) {
     if (sourced.length) {
@@ -2007,9 +2033,7 @@ export function scoreAgentic(
       parts.push(`No ${formatList(notFound.map((c) => c.label))} found in the sources checked.`);
     }
     if (unknown.length) {
-      parts.push(
-        `${formatList(unknown.map((c) => c.label))} status unknown in the sources checked.`,
-      );
+      parts.push(`${formatList(unknown.map((c) => c.label))} not checked (excluded from score).`);
     }
   }
 
@@ -2020,7 +2044,7 @@ export function scoreAgentic(
       sourceUrl: isAgentic!.reportUrl,
       evidenceLabel: "Is Agentic",
     });
-    if (hasChecklistData) {
+    if (hasChecklistData && checklistScore !== null) {
       const finalScore = Math.round(checklistScore * 0.65 + isAgenticCooked * 0.35);
       const summaryParts: string[] = [];
       if (sourced.length) {
@@ -2028,6 +2052,9 @@ export function scoreAgentic(
       }
       if (notFound.length) {
         summaryParts.push(`no ${notFound.map((c) => c.shortLabel).join(", ")} found`);
+      }
+      if (unknown.length) {
+        summaryParts.push(`${unknown.map((c) => c.shortLabel).join(", ")} not checked (excluded)`);
       }
       return metric(
         "agentic",

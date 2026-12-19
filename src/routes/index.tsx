@@ -1746,15 +1746,17 @@ function HowWeScore() {
             status-page feeds, max +60), −15 for a public status page.
           </li>
           <li>
-            <b className="text-foreground">Agentic readiness — 20%.</b> Starts at 100, minus 25 for
-            a public API, 20 for OpenAPI docs (including APIs.guru &amp; verified GitHub org repos),
-            30 for an official MCP server (MCP Registry, Manufact catalog display-only score, &amp;
-            verified GitHub org repos), 15 for a same-domain{" "}
-            <code className="font-mono text-xs">llms.txt</code> (apex or developer/docs subdomains),
-            and 10 for an official SDK or CLI. Completed checks that find nothing score 100 (blocked
-            or failed checks stay not checked). Blends 65/35 with Is Agentic (Vercel/Ora) readiness
-            scans when present, including developer-host reports when stronger than a weak apex
-            scan. Every claim requires a public source URL.
+            <b className="text-foreground">Agentic readiness — 20%.</b> Scored over completed checks
+            only (<code className="font-mono text-xs">100 × (1 − found / completed)</code>): MCP
+            server 35 (MCP Registry, Manufact catalog display-only score, &amp; verified GitHub org
+            repos), public API 25, OpenAPI docs 15 (including APIs.guru &amp; verified GitHub org
+            repos), official SDK or CLI 15, and owned-domain{" "}
+            <code className="font-mono text-xs">llms.txt</code> 10 (apex, developer/docs subdomains,
+            or verified alias domains). Requires at least 2 completed checks (otherwise falls back
+            to Is Agentic or No data); blocked or failed checks stay not checked and are excluded.
+            Blends 65/35 with Is Agentic (Vercel/Ora) readiness scans when present, including
+            developer-host reports when stronger than a weak apex scan. Every claim requires a
+            public source URL.
           </li>
         </ul>
         <p>

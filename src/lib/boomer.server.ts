@@ -41,7 +41,8 @@ import { findHibpBreachesForDomain } from "./daily-hacks.server";
 import { readDomainFeedEvidence } from "./feeds.server";
 import { readSubprocessorBreachesForScoring } from "./subprocessor-breaches.server";
 import { isOfficialSdkOrCliUrl } from "./agentic-registries";
-import { registrableDomain } from "./site-discovery";
+import { isOwnedCompanyHost } from "./company-aliases";
+import { isForumOrCommunityUrl } from "./site-discovery";
 import {
   CHANGELOG_MIN_DATES,
   buildScore,
@@ -693,7 +694,6 @@ export async function runLookup(
         ? research.reliability.status_page_url
         : null;
     const statusPageUrl = researchStatusPageUrl ?? discovery?.statusPageUrl ?? null;
-    const domainRoot = registrableDomain(domain);
     const agenticDevHostSet = new Set<string>(discovery?.developerHosts ?? []);
     for (const candidateUrl of [
       research.agentic?.public_api_url,
@@ -703,6 +703,7 @@ export async function runLookup(
       ...(research.agentic?.sources ?? []),
     ]) {
       if (typeof candidateUrl !== "string" || !isUrl(candidateUrl)) continue;
+      if (isForumOrCommunityUrl(candidateUrl, domain)) continue;
       try {
         const host = new URL(candidateUrl).hostname
           .toLowerCase()
@@ -711,8 +712,7 @@ export async function runLookup(
         if (
           host &&
           host !== domain &&
-          domainRoot &&
-          registrableDomain(host) === domainRoot &&
+          isOwnedCompanyHost(host, domain) &&
           /^(?:developers?|dev|docs?|platform|api|reference|sdk|mcp)\./i.test(host)
         ) {
           agenticDevHostSet.add(host);
@@ -909,14 +909,16 @@ export async function runLookup(
       official.vendorAdvisories = vendorAdvisorySummary;
     }
 
-    const agenticSources = (research.agentic?.sources ?? []).filter(isUrl);
+    const agenticSources = (research.agentic?.sources ?? [])
+      .filter(isUrl)
+      .filter((u) => !isForumOrCommunityUrl(u, domain));
     const hasResearchAgenticUrl = (
       value: boolean | null | undefined,
       explicitUrl: string | null | undefined,
       keywords: string[],
     ) =>
       value === true &&
-      (isUrl(explicitUrl) ||
+      ((isUrl(explicitUrl) && !isForumOrCommunityUrl(explicitUrl, domain)) ||
         agenticSources.some((u) => keywords.some((kw) => u.toLowerCase().includes(kw))));
     const researchHasPublicApi = hasResearchAgenticUrl(
       research.agentic?.public_api,
@@ -984,13 +986,25 @@ export async function runLookup(
       };
     }
     if (
-      agenticOfficial?.checks &&
       discoveryRes?.ok &&
       research.agentic?.public_api === false &&
       !agenticOfficial?.publicApiUrl &&
       !discoveryPublicApiUrl
     ) {
       mergedChecks.publicApi = {
+        status: "not_found",
+        checkedUrl: `https://${domain}`,
+      };
+    }
+    if (
+      discoveryRes?.ok &&
+      research.agentic?.openapi_docs === false &&
+      !agenticOfficial?.openApiUrl &&
+      !github?.agentic?.openApiUrl &&
+      !discoveryOpenApiUrl &&
+      !researchHasOpenApi
+    ) {
+      mergedChecks.openApi = {
         status: "not_found",
         checkedUrl: `https://${domain}`,
       };

@@ -13,6 +13,11 @@ import {
   type IsAgenticReportSummary,
   type ManufactMcpSummary,
 } from "./agentic-registries";
+import {
+  getCompanyAlias,
+  isOwnedCompanyHost,
+  ownedRegistrableDomains,
+} from "./company-aliases";
 import type { AgenticCheckRecord, AgenticOfficialRecords } from "./scoring";
 import { registrableDomain } from "./site-discovery";
 import { isSafePublicHttpsUrl } from "./status-page";
@@ -215,7 +220,7 @@ function selectIsAgenticDevHosts(
   const seen = new Set<string>([cleanDomain, root, `www.${root}`]);
   const add = (raw: string) => {
     const h = raw.trim().toLowerCase().replace(/\.$/, "");
-    if (!h || seen.has(h) || registrableDomain(h) !== root) return;
+    if (!h || seen.has(h) || !isOwnedCompanyHost(h, root)) return;
     seen.add(h);
     out.push(h);
   };
@@ -223,6 +228,12 @@ function selectIsAgenticDevHosts(
   add(`docs.${root}`);
   add(`developers.${root}`);
   add(`platform.${root}`);
+  for (const alt of getCompanyAlias(root)?.alternateDomains ?? []) {
+    const altRoot = registrableDomain(alt);
+    if (!altRoot) continue;
+    add(`platform.${altRoot}`);
+    add(`docs.${altRoot}`);
+  }
   return out.slice(0, MAX_IS_AGENTIC_DEV_HOSTS);
 }
 
@@ -267,6 +278,7 @@ async function readBoundedText(res: Response, maxChars: number): Promise<string>
 type SingleLlmsOutcome =
   | { kind: "found"; url: string; host: string }
   | { kind: "not_found"; externalHost?: string }
+  | { kind: "skipped" }
   | { kind: "blocked"; url: string; note: string }
   | { kind: "network_error"; url: string };
 
@@ -274,7 +286,7 @@ async function fetchSingleLlmsTxt(
   startUrl: string,
   rootDomain: string,
   budget: { used: number },
-  visitedHosts: Set<string>,
+  visitedUrls: Set<string>,
 ): Promise<SingleLlmsOutcome> {
   let currentUrl = startUrl;
   for (let hop = 0; hop <= LLMS_TXT_MAX_REDIRECTS; hop += 1) {
@@ -291,10 +303,14 @@ async function fetchSingleLlmsTxt(
       return { kind: "not_found" };
     }
     const currentHost = parsedCurrent.hostname.toLowerCase().replace(/\.$/, "");
-    visitedHosts.add(currentHost);
-    if (registrableDomain(currentHost) !== rootDomain) {
+    if (!isOwnedCompanyHost(currentHost, rootDomain)) {
       return { kind: "not_found", externalHost: currentHost };
     }
+    const canonicalUrl = `${parsedCurrent.origin}${parsedCurrent.pathname}${parsedCurrent.search}`;
+    if (visitedUrls.has(canonicalUrl)) {
+      return { kind: "skipped" };
+    }
+    visitedUrls.add(canonicalUrl);
 
     budget.used += 1;
     let res: Response;
@@ -329,7 +345,7 @@ async function fetchSingleLlmsTxt(
         return { kind: "not_found" };
       }
       const nextHost = new URL(nextUrl).hostname.toLowerCase().replace(/\.$/, "");
-      if (registrableDomain(nextHost) !== rootDomain) {
+      if (!isOwnedCompanyHost(nextHost, rootDomain)) {
         return { kind: "not_found", externalHost: nextHost };
       }
       currentUrl = nextUrl;
@@ -358,7 +374,7 @@ async function fetchSingleLlmsTxt(
       }
     }
     const finalHost = new URL(finalUrl).hostname.toLowerCase().replace(/\.$/, "");
-    if (registrableDomain(finalHost) !== rootDomain) {
+    if (!isOwnedCompanyHost(finalHost, rootDomain)) {
       await res.body?.cancel();
       return { kind: "not_found", externalHost: finalHost };
     }
@@ -399,13 +415,13 @@ async function discoverHomepageDevHosts(
     }
     const html = await readBoundedText(res, LLMS_TXT_MAX_BODY_CHARS);
     const hosts = extractHomepageDeveloperHosts(html, cleanDomain);
-    return hosts.filter((h) => registrableDomain(h) === rootDomain);
+    return hosts.filter((h) => isOwnedCompanyHost(h, rootDomain));
   } catch {
     return [];
   }
 }
 
-/** Fetches public /llms.txt across apex and company developer hosts (<= 6 requests, same registrable domain only). */
+/** Fetches public /llms.txt across apex and owned developer hosts (<= 6 requests). */
 export async function fetchLlmsTxtForDomain(
   domain: string,
   opts: { developerHosts?: readonly string[]; now?: number } = {},
@@ -420,19 +436,19 @@ export async function fetchLlmsTxtForDomain(
   const now = opts.now ?? Date.now();
   const normalizedDevHosts = (opts.developerHosts ?? [])
     .map((h) => h.trim().toLowerCase().replace(/\.$/, ""))
-    .filter((h) => h && registrableDomain(h) === rootDomain)
+    .filter((h) => h && isOwnedCompanyHost(h, rootDomain))
     .sort();
   const cacheKey = `${cleanDomain}|${normalizedDevHosts.join(",")}`;
   const cached = getCached(llmsTxtCache, cacheKey, now);
   if (cached.hit) return cached.value;
 
   const budget = { used: 0 };
-  const visitedHosts = new Set<string>();
+  const visitedUrls = new Set<string>();
   let externalHost: string | null = null;
   let blocked: { url: string; note: string } | null = null;
   let anyCompleted = false;
 
-  const apexOutcome = await fetchSingleLlmsTxt(apexUrl, rootDomain, budget, visitedHosts);
+  const apexOutcome = await fetchSingleLlmsTxt(apexUrl, rootDomain, budget, visitedUrls);
   if (apexOutcome.kind === "found") {
     const result: LlmsTxtFetchResult = {
       url: apexOutcome.url,
@@ -461,13 +477,9 @@ export async function fetchLlmsTxtForDomain(
   const queue = buildLlmsTxtCandidateHosts(cleanDomain, extraHosts);
   for (const host of queue) {
     if (budget.used >= MAX_LLMS_TXT_REQUESTS) break;
-    if (visitedHosts.has(host)) continue;
-    const outcome = await fetchSingleLlmsTxt(
-      `https://${host}/llms.txt`,
-      rootDomain,
-      budget,
-      visitedHosts,
-    );
+    const candidateUrl = `https://${host}/llms.txt`;
+    if (visitedUrls.has(candidateUrl)) continue;
+    const outcome = await fetchSingleLlmsTxt(candidateUrl, rootDomain, budget, visitedUrls);
     if (outcome.kind === "found") {
       const result: LlmsTxtFetchResult = {
         url: outcome.url,
@@ -571,17 +583,21 @@ export async function fetchAgenticOfficialRecords(
     }),
   );
 
-  const apiEntry = apisGuruRes.map.get(cleanDomain);
+  const ownedDomains = [cleanDomain, ...ownedRegistrableDomains(cleanDomain)];
+  const apiEntry = ownedDomains
+    .map((d) => apisGuruRes.map.get(d))
+    .find((entry): entry is ApiEntry => Boolean(entry));
   const mcp = mcpRes.value;
   const manufactMcp = manufactRes.value;
   const isAgentic = isAgenticRes.value;
 
+  // APIs.guru absence never proves a company lacks a public API; it only marks OpenAPI not_found if no other source found one.
   const checks: NonNullable<AgenticOfficialRecords["checks"]> = {
     publicApi: apiEntry
       ? { status: "found", checkedUrl: apiEntry.apiUrl, sourceLabel: "APIs.guru" }
       : {
-          status: apisGuruRes.ok ? "not_found" : "unknown",
-          checkedUrl: APIS_GURU_URL,
+          status: "unknown",
+          checkedUrl: null,
         },
     openApi: apiEntry
       ? { status: "found", checkedUrl: apiEntry.specUrl, sourceLabel: "APIs.guru" }

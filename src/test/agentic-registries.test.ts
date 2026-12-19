@@ -270,11 +270,13 @@ describe("fetchAgenticOfficialRecords", () => {
     expect(await fetchAgenticOfficialRecords("example.com", NOW + 60_000)).toEqual(hit);
     expect(fetchMock).toHaveBeenCalledTimes(5);
 
-    // Failing MCP/Manufact/llms.txt mark unknown; completed APIs.guru/Is Agentic 404 mark not_found.
+    // Failing MCP/Manufact/llms.txt mark unknown; APIs.guru absence leaves publicApi unknown & openApi not_found; Is Agentic 404 marks not_found.
     const failing = await fetchAgenticOfficialRecords("failing.example", NOW + 60_000);
     expect(failing?.checks?.mcp?.status).toBe("unknown");
     expect(failing?.checks?.llmsTxt?.status).toBe("unknown");
-    expect(failing?.checks?.publicApi?.status).toBe("not_found");
+    expect(failing?.checks?.publicApi?.status).toBe("unknown");
+    expect(failing?.checks?.publicApi?.checkedUrl).toBeNull();
+    expect(failing?.checks?.openApi?.status).toBe("not_found");
     expect(failing?.checks?.isAgentic?.status).toBe("not_found");
   });
 });
@@ -634,5 +636,183 @@ describe("llms.txt, official SDK/CLI validation, and developer-host Is Agentic",
       status: "found",
       note: "Scanned platform.lab.example",
     });
+  });
+
+  it("finds docs.gitlab.com/llms.txt despite developer.gitlab.com redirecting to docs.gitlab.com/api/", async () => {
+    const { clearAgenticCachesForTest, fetchLlmsTxtForDomain } =
+      await import("@/lib/agentic-registries.server");
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target === "https://developer.gitlab.com/llms.txt") {
+          return new Response(null, {
+            status: 301,
+            headers: { location: "https://docs.gitlab.com/api/" },
+          });
+        }
+        if (target === "https://docs.gitlab.com/api/") {
+          return new Response("<!doctype html><html><body>API docs</body></html>", {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          });
+        }
+        if (target === "https://docs.gitlab.com/llms.txt") {
+          return new Response("# GitLab Documentation\n\n- [API](https://docs.gitlab.com/api/)\n", {
+            status: 200,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const res = await fetchLlmsTxtForDomain("gitlab.com", {
+      developerHosts: ["developer.gitlab.com", "docs.gitlab.com"],
+      now: NOW,
+    });
+    expect(res).toEqual({
+      url: "https://docs.gitlab.com/llms.txt",
+      host: "docs.gitlab.com",
+      check: {
+        status: "found",
+        checkedUrl: "https://docs.gitlab.com/llms.txt",
+        sourceLabel: "llms.txt",
+      },
+    });
+  });
+
+  it("resolves verified company aliases for Anthropic and Slack while still blocking cursor -> docs.grok.com", async () => {
+    const { clearAgenticCachesForTest, fetchLlmsTxtForDomain } =
+      await import("@/lib/agentic-registries.server");
+
+    // Anthropic: docs.anthropic.com/llms.txt -> 301 platform.claude.com/docs/llms.txt
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target === "https://docs.anthropic.com/llms.txt") {
+          return new Response(null, {
+            status: 301,
+            headers: { location: "https://platform.claude.com/docs/llms.txt" },
+          });
+        }
+        if (target === "https://platform.claude.com/docs/llms.txt") {
+          return new Response(
+            "# Anthropic Developer Documentation\n\n- [API](https://platform.claude.com/docs)\n",
+            { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    expect(
+      await fetchLlmsTxtForDomain("anthropic.com", {
+        developerHosts: ["docs.anthropic.com"],
+        now: NOW,
+      }),
+    ).toEqual({
+      url: "https://platform.claude.com/docs/llms.txt",
+      host: "platform.claude.com",
+      check: {
+        status: "found",
+        checkedUrl: "https://platform.claude.com/docs/llms.txt",
+        sourceLabel: "llms.txt",
+      },
+    });
+
+    // Anthropic SDK/CLI alias checks
+    expect(
+      isOfficialSdkOrCliUrl("https://github.com/anthropics/anthropic-sdk-typescript", {
+        domain: "anthropic.com",
+      }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://www.npmjs.com/package/@anthropic-ai/sdk", {
+        domain: "anthropic.com",
+      }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://www.npmjs.com/package/@anthropic-ai/unofficial-sdk", {
+        domain: "anthropic.com",
+      }),
+    ).toBe(false);
+    expect(
+      isOfficialSdkOrCliUrl("https://platform.claude.com/docs/en/api/client-sdks", {
+        domain: "anthropic.com",
+      }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://github.com/thirdparty/anthropic-sdk-typescript", {
+        domain: "anthropic.com",
+      }),
+    ).toBe(false);
+
+    // Slack SDK & docs.slack.dev alias checks
+    expect(
+      isOfficialSdkOrCliUrl("https://github.com/slackapi/node-slack-sdk", {
+        domain: "slack.com",
+      }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://docs.slack.dev/tools/node-slack-sdk/", {
+        domain: "slack.com",
+      }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://www.npmjs.com/package/@slack/web-api", {
+        domain: "slack.com",
+      }),
+    ).toBe(true);
+
+    // x.ai owns docs.grok.com; cursor.com does NOT.
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target === "https://docs.x.ai/llms.txt") {
+          return new Response(null, {
+            status: 301,
+            headers: { location: "https://docs.grok.com/llms.txt" },
+          });
+        }
+        if (target === "https://docs.grok.com/llms.txt") {
+          return new Response("# xAI Docs\n\n- [API](https://docs.grok.com)\n", {
+            status: 200,
+            headers: { "content-type": "text/plain" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    expect(
+      await fetchLlmsTxtForDomain("x.ai", { developerHosts: ["docs.x.ai"], now: NOW }),
+    ).toMatchObject({
+      url: "https://docs.grok.com/llms.txt",
+      host: "docs.grok.com",
+      check: { status: "found" },
+    });
+  });
+
+  it("leaves both publicApi and openApi unknown when APIs.guru fetch fails", async () => {
+    const { clearAgenticCachesForTest, fetchAgenticOfficialRecords } =
+      await import("@/lib/agentic-registries.server");
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target.startsWith("https://api.apis.guru/")) {
+          return new Response("Service unavailable", { status: 503 });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    const res = await fetchAgenticOfficialRecords("down.example", NOW);
+    expect(res?.checks?.publicApi?.status).toBe("unknown");
+    expect(res?.checks?.openApi?.status).toBe("unknown");
   });
 });

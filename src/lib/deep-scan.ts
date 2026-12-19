@@ -1,5 +1,11 @@
 import { unscoredLabel } from "./metric-evidence";
-import { applyBreachFloor, isUrl, type BoomerResult, type MetricKey } from "./scoring";
+import {
+  AGENTIC_CHECKLIST_POINTS,
+  applyBreachFloor,
+  isUrl,
+  type BoomerResult,
+  type MetricKey,
+} from "./scoring";
 import { dedupeSourceUrls } from "./canonical-url";
 
 export function isMonetizationEnabled(envValue?: string): boolean {
@@ -297,9 +303,9 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "medium",
-        metricPointsSaved: 30,
+        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.mcp,
         title: "Ship & register an official MCP server",
-        detail: "Registering an MCP endpoint in the official MCP Registry removes 30 Agentic pts.",
+        detail: `Registering an MCP endpoint in the official MCP Registry removes ${AGENTIC_CHECKLIST_POINTS.mcp} Agentic pts.`,
       });
     }
     if (!sigText.includes("public api")) {
@@ -308,9 +314,9 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "strategic",
-        metricPointsSaved: 25,
+        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.publicApi,
         title: "Publish documented public API reference",
-        detail: "Documenting a public developer API removes 25 Agentic pts.",
+        detail: `Documenting a public developer API removes ${AGENTIC_CHECKLIST_POINTS.publicApi} Agentic pts.`,
       });
     }
     if (!sigText.includes("openapi docs")) {
@@ -319,9 +325,9 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "quick_win",
-        metricPointsSaved: 20,
+        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.openApi,
         title: "Publish machine-readable OpenAPI spec (APIs.guru)",
-        detail: "Hosting a public OpenAPI YAML/JSON spec removes 20 Agentic pts.",
+        detail: `Hosting a public OpenAPI YAML/JSON spec removes ${AGENTIC_CHECKLIST_POINTS.openApi} Agentic pts.`,
       });
     }
     if (!sigText.includes("llms.txt")) {
@@ -330,9 +336,9 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "quick_win",
-        metricPointsSaved: 15,
+        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.llmsTxt,
         title: "Publish /llms.txt on apex or developer docs host",
-        detail: "Publishing a valid Markdown llms.txt index removes 15 Agentic pts.",
+        detail: `Publishing a valid Markdown llms.txt index removes ${AGENTIC_CHECKLIST_POINTS.llmsTxt} Agentic pts.`,
       });
     }
     if (!sigText.includes("sdk/cli")) {
@@ -341,9 +347,9 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "medium",
-        metricPointsSaved: 10,
+        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.sdkOrCli,
         title: "Publish an official SDK or CLI",
-        detail: "Shipping an official SDK or CLI repo or package removes 10 Agentic pts.",
+        detail: `Shipping an official SDK or CLI repo or package removes ${AGENTIC_CHECKLIST_POINTS.sdkOrCli} Agentic pts.`,
       });
     }
   }

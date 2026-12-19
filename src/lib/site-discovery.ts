@@ -12,9 +12,9 @@ export const SITE_DISCOVERY_HOST_ROOTS_URL_REGEX =
 export const SITE_DISCOVERY_URL_REGEX =
   "(?i)(?:^https://(?:status|mcp|trust|security|psirt|developers?|docs|platform|api)\\.|/(?:status|changelog|release-notes|releases|whats-new|security-advisor|advisories|security-bulletins?|psirt|openapi|swagger|api-reference|mcp|sdks?|cli|libraries))";
 
-// RE2-compatible (<= 256 chars) exclusion for locale duplicates, noisy API references, blogs/press, and app directories.
+// RE2-compatible (<= 256 chars) exclusion for locale duplicates, noisy API references, blogs/press, forums, and app directories.
 export const SITE_DISCOVERY_EXCLUDE_URL_REGEX =
-  "(?i)(?:/[a-z]{2}-[a-z]{2}(?:/|$)|/(?:ja|ko|zh|de|fr|es|pt)(?:/|$)|/(?:integrations|apps|marketplace|api-reference|reference|press|blog)(?:/|$)|/docs/api(?:/|$))";
+  "(?i)(?:^https://(?:community|discuss|forums?)\\.|/[a-z]{2}-[a-z]{2}(?:/|$)|/(?:ja|ko|zh|de|fr|es|pt)(?:/|$)|/(?:integrations|apps|marketplace|api-reference|reference|press|blog|forums?|discussions?)(?:/|$)|/docs/api(?:/|$))";
 
 export type SiteDiscoveryClassification = {
   statusPageUrl: string | null;
@@ -355,8 +355,58 @@ function changelogTier(parsed: URL, rootDomain: string): number | null {
   return null;
 }
 
-function openApiTier(parsed: URL): number | null {
-  if (isExcludedDiscoveryPath(parsed.pathname) || SPEC_OR_ASSET_RE.test(parsed.pathname)) {
+const FORUM_SUBDOMAIN_LABEL_RE = /^(?:community|discuss|forums?)$/i;
+const FORUM_PATH_SEGMENT_RE =
+  /^(?:community|discuss|discussions?|forums?|threads?|topics?|questions|q-and-a)$/i;
+
+/** Returns true when a URL points to a community/forum/discussion host or thread path. */
+export function isForumOrCommunityUrl(rawOrUrl: URL | string, companyDomain?: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = typeof rawOrUrl === "string" ? new URL(rawOrUrl.trim()) : rawOrUrl;
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+  const root = companyDomain ? registrableDomain(companyDomain) : registrableDomain(host);
+  if (root && host !== root && host.endsWith(`.${root}`)) {
+    const subPrefix = host.slice(0, -(root.length + 1));
+    if (subPrefix.split(".").some((label) => FORUM_SUBDOMAIN_LABEL_RE.test(label))) {
+      return true;
+    }
+  } else {
+    const hostLabels = host.split(".");
+    if (hostLabels.slice(0, -2).some((label) => FORUM_SUBDOMAIN_LABEL_RE.test(label))) {
+      return true;
+    }
+  }
+  const segments = pathSegments(parsed);
+  if (segments.some((segment) => FORUM_PATH_SEGMENT_RE.test(segment))) {
+    return true;
+  }
+  if (segments[0] === "t" && segments.length >= 2) {
+    return true;
+  }
+  for (let i = 0; i < segments.length; i += 1) {
+    if (segments[i] !== "t") continue;
+    const next1 = segments[i + 1] ?? "";
+    const next2 = segments[i + 2] ?? "";
+    if (/^\d+$/.test(next1) || /^\d+$/.test(next2)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function openApiTier(parsed: URL, rootDomain: string): number | null {
+  if (
+    isForumOrCommunityUrl(parsed, rootDomain) ||
+    isExcludedDiscoveryPath(parsed.pathname) ||
+    SPEC_OR_ASSET_RE.test(parsed.pathname)
+  ) {
     return null;
   }
   const segments = pathSegments(parsed);
@@ -367,7 +417,11 @@ function openApiTier(parsed: URL): number | null {
   if (
     segments.length >= 1 &&
     segments.length <= 3 &&
-    segments.some((segment) => /^(?:openapi|swagger|api-spec|openapi-spec)/i.test(segment))
+    segments.some((segment) =>
+      /^(?:openapi|swagger|api-spec|openapi-spec)(?:[-_](?:spec|docs?|schema|reference|v\d+))?$/i.test(
+        segment,
+      ),
+    )
   ) {
     return 1;
   }
@@ -375,7 +429,11 @@ function openApiTier(parsed: URL): number | null {
 }
 
 function developerDocsTier(parsed: URL, rootDomain: string): number | null {
-  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+  if (
+    isForumOrCommunityUrl(parsed, rootDomain) ||
+    isExcludedDiscoveryPath(parsed.pathname) ||
+    STATIC_ASSET_RE.test(parsed.pathname)
+  ) {
     return null;
   }
   const segments = pathSegments(parsed);
@@ -415,7 +473,11 @@ function developerDocsTier(parsed: URL, rootDomain: string): number | null {
 }
 
 function sdkDocsTier(parsed: URL, rootDomain: string): number | null {
-  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+  if (
+    isForumOrCommunityUrl(parsed, rootDomain) ||
+    isExcludedDiscoveryPath(parsed.pathname) ||
+    STATIC_ASSET_RE.test(parsed.pathname)
+  ) {
     return null;
   }
   const segments = pathSegments(parsed);
@@ -431,7 +493,11 @@ function sdkDocsTier(parsed: URL, rootDomain: string): number | null {
 }
 
 function mcpTier(parsed: URL, rootDomain: string): number | null {
-  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+  if (
+    isForumOrCommunityUrl(parsed, rootDomain) ||
+    isExcludedDiscoveryPath(parsed.pathname) ||
+    STATIC_ASSET_RE.test(parsed.pathname)
+  ) {
     return null;
   }
   const segments = pathSegments(parsed);
@@ -561,7 +627,7 @@ export function classifySiteUrls(
     const aTier = advisoryTier(parsed, root);
     if (aTier !== null) advisoryCandidates.push({ ...base, tier: aTier });
 
-    const oTier = openApiTier(parsed);
+    const oTier = openApiTier(parsed, root);
     if (oTier !== null) openApiCandidates.push({ ...base, tier: oTier });
 
     const dTier = developerDocsTier(parsed, root);

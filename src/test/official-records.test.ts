@@ -195,12 +195,18 @@ describe("GitHub organization matching", () => {
   it("builds at most two candidates from overrides, domain, and compact company name", () => {
     expect(githubOrgCandidates("linear.app", "Linear Software")).toEqual(["linear", "linearsoftware"]);
     expect(githubOrgCandidates("abc.xyz", "Alphabet")).toEqual(["google", "abc"]);
+    expect(githubOrgCandidates("anthropic.com", "Anthropic")).toEqual(["anthropics", "anthropic"]);
+    expect(githubOrgCandidates("slack.com", "Slack")).toEqual(["slackapi", "slack"]);
+    expect(githubOrgCandidates("x.ai", "xAI")).toEqual(["xai-org", "x"]);
+    expect(githubOrgCandidates("cohere.com", "Cohere")).toEqual(["cohere-ai", "cohere"]);
+    expect(githubOrgCandidates("deepseek.com", "DeepSeek")).toEqual(["deepseek-ai", "deepseek"]);
     expect(githubOrgCandidates("example.xyz", "Example")).toEqual(["example"]);
   });
 
-  it("accepts an organization whose blog host is the domain or its subdomain", () => {
+  it("accepts an organization whose blog host is the domain or its subdomain or verified alias", () => {
     expect(acceptsGithubOrg({ type: "Organization", blog: "https://www.linear.app/about" }, "linear.app")).toBe(true);
     expect(acceptsGithubOrg({ type: "Organization", blog: "developers.linear.app" }, "linear.app")).toBe(true);
+    expect(acceptsGithubOrg({ type: "Organization", blog: "https://www.deepmind.com/" }, "deepmind.google")).toBe(true);
   });
 
   it("accepts an exact email domain match", () => {

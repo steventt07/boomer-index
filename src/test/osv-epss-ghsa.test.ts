@@ -333,13 +333,38 @@ describe("GitHub agentic scan & declared changelog feeds", () => {
       },
       { domain: "stripe.com", githubOrg: "stripe" },
     );
-    // OpenAPI 20 + MCP 30 + SDK/CLI 10 = 60 found -> 100 - 60 = 40
-    expect(metric.score).toBe(40);
+    // OpenAPI 15 + MCP 35 + SDK/CLI 15 found (publicApi & llmsTxt unknown excluded) -> 0
+    expect(metric.score).toBe(0);
     expect(metric.signals.map((s) => s.text)).toEqual([
       "OpenAPI docs: found (GitHub org)",
       "MCP server: found (GitHub org)",
       "SDK/CLI: found (GitHub)",
     ]);
+
+    // Topic "sdk" alone must not trigger an SDK/CLI match (e.g. siemens/meta-iot2050 BSP).
+    expect(
+      extractGithubAgenticSignals("siemens", [
+        {
+          name: "meta-iot2050",
+          description: "SIMATIC IOT2050 Isar/Debian Board Support Package",
+          topics: ["debian", "iot-gateway", "isar", "sdk"],
+          html_url: "https://github.com/siemens/meta-iot2050",
+        },
+      ]),
+    ).toEqual({});
+
+    expect(
+      extractGithubAgenticSignals("anthropics", [
+        {
+          name: "anthropic-sdk-rust",
+          description: "Anthropic's client library for the Claude API (public beta)",
+          topics: [],
+          html_url: "https://github.com/anthropics/anthropic-sdk-rust",
+        },
+      ]),
+    ).toEqual({
+      sdkOrCliUrl: "https://github.com/anthropics/anthropic-sdk-rust",
+    });
   });
 
   it("parses Atom changelog dates, scores via declared feed, and reports all new labels in evidenceSummary", async () => {

@@ -652,14 +652,14 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.9 methodology annotation", () => {
-  it("identifies the new AI-forward method and explains the weights and Agentic checks", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.9-ai-forward");
+describe("v10.9.1 methodology annotation", () => {
+  it("identifies the v10.9.1 method and explains the checklist split and fixes", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.9.1-ai-forward");
     expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
-    expect(CURRENT_METHOD_ANNOTATION.title).toBe("v10.9 AI-forward weights and Agentic signals");
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(
-      /Agentic readiness weight raised from 10 to 20/i,
+    expect(CURRENT_METHOD_ANNOTATION.title).toBe(
+      "v10.9.1 Agentic checklist split and scoring fixes",
     );
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/llms\.txt/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/MCP 35, API 25, OpenAPI 15/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/unknown checks excluded/i);
   });
 });

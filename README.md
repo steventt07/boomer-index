@@ -8,9 +8,11 @@
 
 ## Incident scoring and default checks
 
-The public score and default CI policy use **v10.9-ai-forward**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+The public score and default CI policy use **v10.9.1-ai-forward**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
 
-V10.9 raises **Agentic readiness** from 10% to 20% and lowers **Email & web hygiene** and **Vulnerabilities fixed** from 15% to 10% (Security stays 40%). Agentic now checks `llms.txt` (on apex and company developer/docs hosts) and official SDKs/CLIs, supports developer-host Is Agentic scans when stronger than a weak apex report, and records per-check status (`found`, `not_found`, `unknown`) so completed checks that find nothing score 100 instead of No data.
+V10.9.1 rebalances the **Agentic readiness** checklist to MCP 35, Public API 25, OpenAPI 15, SDK/CLI 15, and `llms.txt` 10 (keeping base weights 40/20/10/10/10/10), excludes `unknown`/blocked checks from both numerator and denominator (`>=2` completed checks required, else Is Agentic fallback or No data), adds verified company aliases, rejects forum/community false positives and topic-only SDK matches, stops APIs.guru absence from marking Public API absent, fixes `visitedHosts` redirect poisoning, and scales limited-sample remediation caps to the 10% Vulnerabilities weight.
+
+V10.9 raised **Agentic readiness** from 10% to 20% and lowered **Email & web hygiene** and **Vulnerabilities fixed** from 15% to 10% (Security stays 40%). Agentic checks `llms.txt` (on apex, developer/docs hosts, and verified owned alternate domains) and official SDKs/CLIs, and supports developer-host Is Agentic scans when stronger than a weak apex report.
 
 V10.8 added [limited-sample remediation](src/lib/remediation.ts) on top of the paired calculation. Scorecards distinguish **Partial evidence** from **No data**, including saved assessments. The score API exposes `evidence.metricStates` with `scored`, `provisional`, `partial` and `none`. Original scores and version labels remain in place until a fresh assessment.
 
@@ -31,7 +33,7 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The current method is `v10.9-ai-forward`. Higher = more cooked (0 = fresh, 100 = fully cooked). The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
+The current method is `v10.9.1-ai-forward`. Higher = more cooked (0 = fresh, 100 = fully cooked). The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
 | Metric                | Base weight | What it looks at                                                                                                                                                                                                                                                      |
 | --------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,9 +42,9 @@ The current method is `v10.9-ai-forward`. Higher = more cooked (0 = fresh, 100 =
 | Vulnerabilities fixed | 10%         | Verified open share and median fix delay across dated releases (`>=3` dated fixes, blended with `25 + kevPenalty` when >50% unknown). Overdue or undated CISA KEVs with `<3` dated fixes score `clamp(25 + kevPenalty)` before any limited-sample fallback. |
 | Time to deployment    | 10%         | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher.                                                                                                                                            |
 | Reliability           | 10%         | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit.                                                                                                         |
-| Agentic readiness     | 20%         | Checklist (100 minus Public API 25, OpenAPI docs 20, MCP server 30, same-domain `llms.txt` 15, official SDK/CLI 10) blended 65/35 with Is Agentic (apex or stronger developer-host report). Completed checks finding nothing score 100; failed/blocked stay unknown. |
+| Agentic readiness     | 20%         | Checklist over completed checks only (`100 × (1 − found / completed)`; MCP 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, `llms.txt` 10; `>=2` completed required) blended 65/35 with Is Agentic (apex or stronger developer-host report). Failed/blocked checks stay unknown and excluded. |
 
-**Limited samples.** One or two dated fixes can contribute up to 5% or 10% of the total. Without dates, a verified open share contributes up to 2.5% per verified status and 5% overall. When less than half the sample is usable, multiply the cap by twice the usable fraction. The other metrics share the remaining weight.
+**Limited samples.** One or two dated fixes can contribute up to 3.33% or 6.67% of the total (10/3% per dated fix). Without dates, a verified open share contributes up to 1.67% per verified status and 3.33% overall (1/3 of the 10% base weight). When less than half the sample is usable, multiply the cap by twice the usable fraction. The other metrics share the remaining weight.
 
 **Missing data & 2× cap.** Unscored metrics show **Partial evidence** when they have citations and **No data** when empty. Both have zero weight. Remaining metrics scale up proportionally to sum to 100%, capped at **2×** each non-security metric's base weight (overflow flows back to Security posture). Every card shows the weight it actually used.
 

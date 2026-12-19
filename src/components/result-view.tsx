@@ -967,6 +967,19 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
           </div>
         );
       })}
+      {m.key === "agentic" &&
+        (() => {
+          const excluded = m.breakdown
+            .filter((item) => item.status === "unknown" && item.label !== "Is Agentic")
+            .map((item) => item.label);
+          if (excluded.length === 0) return null;
+          return (
+            <p className="col-span-full border-t border-border/60 pt-2 text-xs text-muted-foreground">
+              Excluded (not checked): {excluded.join(", ")}. Checklist is scored over completed
+              checks only.
+            </p>
+          );
+        })()}
       {m.breachFloor && typeof m.rawScore === "number" && (
         <p className="col-span-full border-t border-border/60 pt-2 text-xs text-muted-foreground">
           Sub-pillar subtotal:{" "}
