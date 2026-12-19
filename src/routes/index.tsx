@@ -1709,7 +1709,7 @@ function HowWeScore() {
         </div>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <b className="text-foreground">Security posture — 40%.</b> Public disclosure programs,
+            <b className="text-foreground">Security posture — 45%.</b> Public disclosure programs,
             certifications and trust transparency contribute up to 35 points. Confirmed direct
             incidents contribute 10, 30 or 55 points by impact, halving each year and expiring after
             1,825 days. Incident points are capped at 65. Unverified reports stay visible for
@@ -1746,7 +1746,7 @@ function HowWeScore() {
             status-page feeds, max +60), −15 for a public status page.
           </li>
           <li>
-            <b className="text-foreground">Agentic readiness — 20%.</b> Scored over completed checks
+            <b className="text-foreground">Agentic readiness — 15%.</b> Scored over completed checks
             only (<code className="font-mono text-xs">100 × (1 − found / completed)</code>): MCP
             server 35 (MCP Registry, Manufact catalog display-only score, &amp; verified GitHub org
             repos), public API 25, OpenAPI docs 15 (including APIs.guru &amp; verified GitHub org
@@ -1760,7 +1760,7 @@ function HowWeScore() {
           </li>
         </ul>
         <p>
-          Weights are fixed (40% / 10% / 10% / 10% / 10% / 20%). If any non-security metric has no
+          Weights are fixed (45% / 10% / 10% / 10% / 10% / 15%). If any non-security metric has no
           public data, remaining available weights scale up proportionally — capped at 2× any
           non-security metric&apos;s base weight, with any overflow routed to Security posture. No
           security data means no score at all.

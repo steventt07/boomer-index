@@ -333,12 +333,12 @@ export type NewsArticle = {
 };
 
 export const WEIGHTS: Record<MetricKey, number> = {
-  security: 40,
+  security: 45,
   hygiene: 10,
   vulnerabilities: 10,
   deployment: 10,
   reliability: 10,
-  agentic: 20,
+  agentic: 15,
 };
 export const AGENTIC_CHECKLIST_POINTS = {
   publicApi: 25,

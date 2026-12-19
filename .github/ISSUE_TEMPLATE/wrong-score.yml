@@ -16,12 +16,12 @@ body:
       label: Affected Metric
       options:
         - Overall score
-        - Security posture (40%)
-        - Email & web hygiene (15%)
-        - Vulnerabilities fixed (15%)
+        - Security posture (45%)
+        - Email & web hygiene (10%)
+        - Vulnerabilities fixed (10%)
         - Time to deployment (10%)
         - Reliability (10%)
-        - Agentic readiness (10%)
+        - Agentic readiness (15%)
         - Sub-processor list / Blast radius
     validations:
       required: true

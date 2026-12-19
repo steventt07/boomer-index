@@ -179,7 +179,7 @@ const ENDPOINTS: readonly EndpointSpec[] = [
 const METHODOLOGY_ROWS = [
   {
     pillar: "Security posture",
-    weight: "40%",
+    weight: "45%",
     sources: "HIBP, SEC EDGAR 8-K Item 1.05, Disclose.io, FedRAMP, Security press, Sub-processors",
     rules:
       "Controls contribute up to 35 points. Confirmed direct incidents contribute up to 65 points. Unverified claims and supplier-only incidents carry no direct history points.",
@@ -216,7 +216,7 @@ const METHODOLOGY_ROWS = [
   },
   {
     pillar: "Agentic readiness",
-    weight: "20%",
+    weight: "15%",
     sources:
       "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt, verified GitHub repos & official SDKs/CLIs",
     rules:
@@ -883,13 +883,13 @@ function MethodologySpecSection() {
 
           <p className="mt-4 text-xs text-muted-foreground">
             <strong className="text-foreground">Missing metrics and the 2× cap.</strong> Weights are
-            fixed (<span className="font-mono">40% / 10% / 10% / 10% / 10% / 20%</span>). Unscored
+            fixed (<span className="font-mono">45% / 10% / 10% / 10% / 10% / 15%</span>). Unscored
             metrics with sources show <code className="font-mono">Partial evidence</code>. Those
             without evidence show <code className="font-mono">No data</code>. Neither contributes
             points. After reserving any limited sample weight, available weights scale
             proportionally up to <strong className="text-foreground">2× base weight</strong> per
             non-security pillar (Agentic readiness caps at{" "}
-            <strong className="text-foreground">40%</strong>), and any overflow routes back to
+            <strong className="text-foreground">30%</strong>), and any overflow routes back to
             Security posture. Missing Security posture makes the report{" "}
             <strong className="text-foreground">Incomplete</strong>.
           </p>

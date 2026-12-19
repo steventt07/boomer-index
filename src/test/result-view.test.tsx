@@ -374,7 +374,7 @@ describe("ResultView", () => {
     ).toBeInTheDocument();
 
     // Overview metric links jump straight to each metric card
-    const securityLink = screen.getByRole("link", { name: /Security/i });
+    const securityLink = screen.getByRole("link", { name: /^Security\b/i });
     expect(securityLink).toHaveAttribute("href", "#metric-security");
     expect(screen.getByRole("link", { name: /Vulns/i })).toHaveAttribute(
       "href",

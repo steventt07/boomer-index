@@ -78,20 +78,20 @@ describe("industry lookup persistence", () => {
     expect(response.ok).toBe(true);
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
-    // Stubbed 200 { data: [] } completes Agentic checks with nothing found (100): (40/60)*27 + (20/60)*100 = 51.
-    expect(response.result.score).toBe(51);
+    // Stubbed 200 { data: [] } completes Agentic checks with nothing found (100): (45/60)*27 + (15/60)*100 = 45.
+    expect(response.result.score).toBe(45);
     expect(response.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
     expect(response.result).toHaveProperty("incidentWatch");
-    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 51);
-    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 51);
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 45);
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 45);
     expect(upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({
         industry: expected,
         industry_raw: raw,
         industry_checked_at: expect.any(String),
-        result: expect.objectContaining({ industry: expected, score: 51 }),
+        result: expect.objectContaining({ industry: expected, score: 45 }),
       }),
     );
     const row: unknown = upsert.mock.calls.at(-1)?.[0];

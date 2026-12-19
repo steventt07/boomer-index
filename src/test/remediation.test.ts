@@ -73,7 +73,10 @@ describe("v10.8 public remediation", () => {
     expect(one.saved._trial?.observations[0]?.fixes.score).toBeNull();
     expect(one.saved.missingMetrics).not.toContain(one.metric.name);
     expect(one.saved.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(100);
-    expect(one.saved.metrics.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(58 / 3, 6);
+    expect(one.saved.metrics.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(
+      580 / 33,
+      6,
+    );
     expect(assessEvidence(one.saved).metricStates.vulnerabilities).toBe("provisional");
     expect(calculate([dated], research, null, false).metric).toEqual(one.metric);
     expect(calculate([dated], {}).saved).toMatchObject({ score: null, incomplete: true });

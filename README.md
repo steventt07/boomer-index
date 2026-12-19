@@ -8,7 +8,9 @@
 
 ## Incident scoring and default checks
 
-The public score and default CI policy use **v10.9.1-ai-forward**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+The public score and default CI policy use **v10.9.2-weights**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+
+V10.9.2 rebalances base weights to **Security posture 45%**, **Agentic readiness 15%**, and 10% each for Hygiene, Vulnerabilities, Deployment, and Reliability (Agentic caps at 30% under the 2× missing-metric cap), keeping all v10.9.1 Agentic checklist splits and scoring fixes.
 
 V10.9.1 rebalances the **Agentic readiness** checklist to MCP 35, Public API 25, OpenAPI 15, SDK/CLI 15, and `llms.txt` 10 (keeping base weights 40/20/10/10/10/10), excludes `unknown`/blocked checks from both numerator and denominator (`>=2` completed checks required, else Is Agentic fallback or No data), adds verified company aliases, rejects forum/community false positives and topic-only SDK matches, stops APIs.guru absence from marking Public API absent, fixes `visitedHosts` redirect poisoning, and scales limited-sample remediation caps to the 10% Vulnerabilities weight.
 
@@ -33,16 +35,16 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The current method is `v10.9.1-ai-forward`. Higher = more cooked (0 = fresh, 100 = fully cooked). The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
+The current method is `v10.9.2-weights`. Higher = more cooked (0 = fresh, 100 = fully cooked). The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
 | Metric                | Base weight | What it looks at                                                                                                                                                                                                                                                      |
 | --------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Security posture      | 40%         | Disclosure programs, certifications and trust transparency contribute up to 35 points. Confirmed direct incidents add 10, 30 or 55 points depending on impact. The contribution halves every 365 days, expires after 1,825 days and is capped at 65 across incidents. |
+| Security posture      | 45%         | Disclosure programs, certifications and trust transparency contribute up to 35 points. Confirmed direct incidents add 10, 30 or 55 points depending on impact. The contribution halves every 365 days, expires after 1,825 days and is capped at 65 across incidents. |
 | Email & web hygiene   | 10%         | Passive public DNS-over-HTTPS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt` checks. Lower penalties reflect strict anti-spoofing and active disclosure files.                                                                     |
 | Vulnerabilities fixed | 10%         | Verified open share and median fix delay across dated releases (`>=3` dated fixes, blended with `25 + kevPenalty` when >50% unknown). Overdue or undated CISA KEVs with `<3` dated fixes score `clamp(25 + kevPenalty)` before any limited-sample fallback. |
 | Time to deployment    | 10%         | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher.                                                                                                                                            |
 | Reliability           | 10%         | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit.                                                                                                         |
-| Agentic readiness     | 20%         | Checklist over completed checks only (`100 × (1 − found / completed)`; MCP 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, `llms.txt` 10; `>=2` completed required) blended 65/35 with Is Agentic (apex or stronger developer-host report). Failed/blocked checks stay unknown and excluded. |
+| Agentic readiness     | 15%         | Checklist over completed checks only (`100 × (1 − found / completed)`; MCP 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, `llms.txt` 10; `>=2` completed required) blended 65/35 with Is Agentic (apex or stronger developer-host report). Failed/blocked checks stay unknown and excluded. |
 
 **Limited samples.** One or two dated fixes can contribute up to 3.33% or 6.67% of the total (10/3% per dated fix). Without dates, a verified open share contributes up to 1.67% per verified status and 3.33% overall (1/3 of the 10% base weight). When less than half the sample is usable, multiply the cap by twice the usable fraction. The other metrics share the remaining weight.
 

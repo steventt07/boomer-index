@@ -652,14 +652,14 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.9.1 methodology annotation", () => {
-  it("identifies the v10.9.1 method and explains the checklist split and fixes", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.9.1-ai-forward");
+describe("v10.9.2 methodology annotation", () => {
+  it("identifies the v10.9.2 method and states the Security 45 / Agentic 15 weights", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.9.2-weights");
     expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
     expect(CURRENT_METHOD_ANNOTATION.title).toBe(
-      "v10.9.1 Agentic checklist split and scoring fixes",
+      "v10.9.2 Metric weights (Security 45 / Agentic 15)",
     );
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/MCP 35, API 25, OpenAPI 15/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/unknown checks excluded/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Security 45%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Agentic 15%/i);
   });
 });

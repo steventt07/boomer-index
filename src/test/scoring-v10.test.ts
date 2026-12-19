@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildScore,
   filterNews,
+  WEIGHTS,
   type BoomerResult,
   type OfficialRecords,
   type Research,
@@ -111,8 +112,8 @@ describe("paired scoring", () => {
     const stored = attachTrial(current, { domain, now, news, research: r, official }, null);
     expect(stored._trial?.latest).toMatchObject({
       baseline: 87,
-      withoutFloor: 32,
-      score: 23,
+      withoutFloor: 31,
+      score: 21,
       alert: "review",
       confirmed: 0,
       changed: true,
@@ -121,7 +122,7 @@ describe("paired scoring", () => {
     expect(current).toEqual(before);
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
-    expect(out.score).toBe(23);
+    expect(out.score).toBe(21);
     expect(out.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(out.legacyIncidentFlag).toBe(true);
     expect(out.autoCookedReason).toBeUndefined();
@@ -171,21 +172,21 @@ describe("paired scoring", () => {
     ).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
-    expect(compare([notice])).toMatchObject({ score: 45, alert: "urgent", newBlock: true });
+    expect(compare([notice])).toMatchObject({ score: 46, alert: "urgent", newBlock: true });
     expect(compare([{ ...notice, role: "supplier" }])).toMatchObject({
-      score: 23,
+      score: 21,
       alert: "review",
     });
     expect(compare([{ ...notice, impact: "limited", status: "resolved" }])).toMatchObject({
-      score: 27,
+      score: 26,
       alert: "none",
     });
     expect(compare([{ ...notice, occurredOn: date(365), status: "resolved" }]).history.points).toBe(
       27.5,
     );
-    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(24);
+    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(23);
     expect(compare([{ ...notice, occurredOn: date(1826) }])).toMatchObject({
-      score: 23,
+      score: 21,
       alert: "urgent",
     });
     expect(compare([notice, notice]).history.items).toHaveLength(1);
@@ -509,7 +510,7 @@ describe("release evidence", () => {
     );
     expect(noKevPair.metrics.find((m) => m.key === "vulnerabilities")?.score).toBeNull();
     for (const m of noKevPair.metrics) {
-      const base = m.key === "security" ? 40 : m.key === "agentic" ? 20 : 10;
+      const base = WEIGHTS[m.key];
       if (m.key !== "security") expect(m.weight).toBeLessThanOrEqual(base * 2);
     }
     expect(Math.round(noKevPair.metrics.reduce((s, m) => s + m.weight, 0))).toBe(100);
@@ -768,6 +769,17 @@ it("preserves already-saved v10.2-review-pending and v10.3-vendor-advisories sco
   expect(presented109.score).toBe(16);
   expect(presented109.incomplete).toBe(false);
   expect(presented109.methodVersion).toBe("v10.9-ai-forward");
+
+  const savedV1091 = {
+    ...current,
+    score: 15,
+    incomplete: false,
+    methodVersion: "v10.9.1-ai-forward",
+  };
+  const presented1091 = presentLookup(savedV1091, [], now);
+  expect(presented1091.score).toBe(15);
+  expect(presented1091.incomplete).toBe(false);
+  expect(presented1091.methodVersion).toBe("v10.9.1-ai-forward");
 });
 
 it("ignores advisory-date records in v10 remediationStats", () => {
