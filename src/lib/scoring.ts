@@ -34,7 +34,13 @@ export type Signal = {
   moreSources?: string[];
 };
 export type MetricKey =
-  "security" | "hygiene" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
+  | "toolTiers"
+  | "security"
+  | "hygiene"
+  | "agentic"
+  | "deployment"
+  | "vulnerabilities"
+  | "reliability";
 export type AgenticCheckKey =
   "publicApi" | "openApi" | "mcp" | "llmsTxt" | "sdkOrCli" | "isAgentic";
 export type AgenticCheckStatus = "found" | "not_found" | "unknown";
@@ -333,12 +339,13 @@ export type NewsArticle = {
 };
 
 export const WEIGHTS: Record<MetricKey, number> = {
-  security: 45,
-  hygiene: 10,
-  vulnerabilities: 10,
-  deployment: 10,
-  reliability: 10,
-  agentic: 15,
+  toolTiers: 30,
+  security: 30,
+  agentic: 10,
+  hygiene: 8,
+  deployment: 8,
+  vulnerabilities: 7,
+  reliability: 7,
 };
 export const AGENTIC_CHECKLIST_POINTS = {
   publicApi: 25,
@@ -348,7 +355,10 @@ export const AGENTIC_CHECKLIST_POINTS = {
   sdkOrCli: 15,
 } as const;
 export const AGENTIC_MIN_COMPLETED_CHECKS = 2;
+export const TOOL_TIERS_NO_DATA_NOTE =
+  "No data. No within-category benchmark source is connected yet, so Tool tiers is excluded and the score is reweighted across the available metrics.";
 const NAMES: Record<MetricKey, string> = {
+  toolTiers: "Tool tiers",
   security: "Security posture",
   hygiene: "Email & web hygiene",
   agentic: "Agentic readiness",
@@ -2316,6 +2326,10 @@ export function combine(metrics: Metric[]): {
   return { score: Math.round(clamp(total)), incomplete: false, missingMetrics };
 }
 
+export function scoreToolTiers(): Metric {
+  return metric("toolTiers", null, TOOL_TIERS_NO_DATA_NOTE, []);
+}
+
 export function buildScore(
   r: Research,
   news: NewsArticle[],
@@ -2352,6 +2366,7 @@ export function buildScore(
       domain,
       githubOrg: official.github?.org ?? null,
     }),
+    scoreToolTiers(),
   ];
   return { metrics, ...combine(metrics) };
 }

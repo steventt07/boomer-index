@@ -381,7 +381,7 @@ export function CompareView({
 
       <div className="mt-6 space-y-3">
         <h3 className="font-display text-base font-bold tracking-[-0.01em]">
-          6-pillar breakdown (lower = fresher)
+          7-metric breakdown (lower = fresher)
         </h3>
         <CompareMetricsGrid primary={primary} secondary={secondary} />
       </div>

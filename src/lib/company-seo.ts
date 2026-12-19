@@ -5,7 +5,7 @@ import {
   REVIEW_PENDING_BADGE,
   THIN_EVIDENCE_TAG,
 } from "./review-pending";
-import type { BoomerResult } from "./scoring";
+import { WEIGHTS, type BoomerResult } from "./scoring";
 import { canonicalCompanyPath, normalizePublicDomain } from "./trust-policy";
 
 function cleanCompanyDomain(rawDomain: string): string {
@@ -67,7 +67,7 @@ export function buildCompanyPageHead(
     result && level ? assessReviewPending(result) : { pending: false, reasons: [], details: [] };
   const thin = result
     ? assessThinEvidence(result)
-    : { thin: false, scoredMetrics: 0, totalMetrics: 6, message: null };
+    : { thin: false, scoredMetrics: 0, totalMetrics: Object.keys(WEIGHTS).length, message: null };
   const methodLabel = result?.methodVersion ?? "legacy";
   const verdictLabel = level ? (review.pending ? REVIEW_PENDING_BADGE : level.name) : null;
   const tagSuffix = thin.thin ? ` · ${THIN_EVIDENCE_TAG}` : "";

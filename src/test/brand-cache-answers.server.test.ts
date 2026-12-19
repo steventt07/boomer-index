@@ -652,14 +652,19 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.9.2 methodology annotation", () => {
-  it("identifies the v10.9.2 method and states the Security 45 / Agentic 15 weights", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.9.2-weights");
+describe("v10.9.3 methodology annotation", () => {
+  it("identifies the v10.9.3 method and states Tool tiers 30 / Security 30 / Agentic 10 / Hygiene 8 / Deployment 8 / Vulnerabilities 7 / Reliability 7", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.9.3-tool-tiers");
     expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
     expect(CURRENT_METHOD_ANNOTATION.title).toBe(
-      "v10.9.2 Metric weights (Security 45 / Agentic 15)",
+      "v10.9.3 Tool tiers metric (Tool tiers 30 / Security 30)",
     );
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Security 45%/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Agentic 15%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Tool tiers at 30%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Security 30%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Agentic 10%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Hygiene 8%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Deployment 8%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Vulnerabilities 7%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Reliability 7%/i);
   });
 });

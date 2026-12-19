@@ -12,6 +12,7 @@ import type { BoomerResult, MetricKey } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
 
 const MINI_LABELS: Record<MetricKey, string> = {
+  toolTiers: "Tools",
   security: "Sec",
   hygiene: "Hyg",
   vulnerabilities: "Vulns",

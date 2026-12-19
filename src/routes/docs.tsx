@@ -60,7 +60,7 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     path: "/api/public/v1/score",
     tag: "DB-only",
     format: "json",
-    summary: `Read the cached ${CURRENT_METHOD_SHORT} score, incident watch, six metrics and cited evidence.`,
+    summary: `Read the cached ${CURRENT_METHOD_SHORT} score, incident watch, seven metrics and cited evidence.`,
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
   },
   {
@@ -178,15 +178,22 @@ const ENDPOINTS: readonly EndpointSpec[] = [
 
 const METHODOLOGY_ROWS = [
   {
+    pillar: "Tool tiers",
+    weight: "30%",
+    sources: "None connected yet",
+    rules:
+      "Currently No data (used weight 0%) pending a within-category benchmark source. Excluded from scoring and reweighted across the available metrics with the 2× cap.",
+  },
+  {
     pillar: "Security posture",
-    weight: "45%",
+    weight: "30%",
     sources: "HIBP, SEC EDGAR 8-K Item 1.05, Disclose.io, FedRAMP, Security press, Sub-processors",
     rules:
       "Controls contribute up to 35 points. Confirmed direct incidents contribute up to 65 points. Unverified claims and supplier-only incidents carry no direct history points.",
   },
   {
     pillar: "Email & web hygiene",
-    weight: "10%",
+    weight: "8%",
     sources:
       "Cloudflare & Google DoH DNS, RFC 9116 /.well-known/security.txt, optional Cloudflare Radar PQC & mobile PageSpeed",
     rules:
@@ -194,29 +201,29 @@ const METHODOLOGY_ROWS = [
   },
   {
     pillar: "Vulnerabilities fixed",
-    weight: "10%",
+    weight: "7%",
     sources:
       "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
     rules:
-      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight (10/3% per dated fix). Without dates, verified patch status can contribute up to 3.33%.",
+      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight (7/3% per dated fix). Without dates, verified patch status can contribute up to 2.33%.",
   },
   {
     pillar: "Time to deployment",
-    weight: "10%",
+    weight: "8%",
     sources: "GitHub org Atom/REST releases, declared changelog feeds/pages",
     rules:
       "Measured median release gap in last 180d (>=3 releases): <=3d 10, <=10d 20, <=21d 30, <=45d 40, <=120d 65, slower 85.",
   },
   {
     pillar: "Reliability",
-    weight: "10%",
+    weight: "7%",
     sources: "Declared status-page feeds, availability outage reports",
     rules:
       "Starts at 30. +15 per deduplicated 2y outage (max +60), −15 credit for operating a public status page.",
   },
   {
     pillar: "Agentic readiness",
-    weight: "15%",
+    weight: "10%",
     sources:
       "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt, verified GitHub repos & official SDKs/CLIs",
     rules:
@@ -850,9 +857,9 @@ function MethodologySpecSection() {
             </p>
             <p>
               <strong>Limited sample.</strong> One or two verified release dates contribute at most
-              3.33% or 6.67% respectively (10/3% per dated fix). Without dates we measure the share
-              of verified issues still open, up to 1.67% per issue and 3.33% total (one third of the
-              10% base weight). If fewer than half the sample is usable, multiply that weight by
+              2.33% or 4.67% respectively (7/3% per dated fix). Without dates we measure the share
+              of verified issues still open, up to 1.17% per issue and 2.33% total (one third of the
+              7% base weight). If fewer than half the sample is usable, multiply that weight by
               twice the usable fraction. A fixed version confirms patch availability only. Research
               claims and advisory dates alone cannot establish a fix.
             </p>
@@ -883,14 +890,15 @@ function MethodologySpecSection() {
 
           <p className="mt-4 text-xs text-muted-foreground">
             <strong className="text-foreground">Missing metrics and the 2× cap.</strong> Weights are
-            fixed (<span className="font-mono">45% / 10% / 10% / 10% / 10% / 15%</span>). Unscored
-            metrics with sources show <code className="font-mono">Partial evidence</code>. Those
-            without evidence show <code className="font-mono">No data</code>. Neither contributes
-            points. After reserving any limited sample weight, available weights scale
-            proportionally up to <strong className="text-foreground">2× base weight</strong> per
-            non-security pillar (Agentic readiness caps at{" "}
-            <strong className="text-foreground">30%</strong>), and any overflow routes back to
-            Security posture. Missing Security posture makes the report{" "}
+            fixed (<span className="font-mono">30% / 30% / 10% / 8% / 8% / 7% / 7%</span>). Tool
+            tiers is 30% base weight but currently <code className="font-mono">No data</code> pending
+            a within-category benchmark source. Unscored metrics with sources show{" "}
+            <code className="font-mono">Partial evidence</code>. Those without evidence show{" "}
+            <code className="font-mono">No data</code>. Neither contributes points. After
+            reserving any limited sample weight, available weights scale proportionally up to{" "}
+            <strong className="text-foreground">2× base weight</strong> per non-security pillar
+            (Agentic readiness caps at <strong className="text-foreground">20%</strong>), and any
+            overflow routes back to Security posture. Missing Security posture makes the report{" "}
             <strong className="text-foreground">Incomplete</strong>.
           </p>
         </FramePanel>

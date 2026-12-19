@@ -70,6 +70,7 @@ import {
 const INITIAL_SIGNALS = 5;
 
 const SHORT_METRIC_LABELS: Record<MetricKey, string> = {
+  toolTiers: "Tool tiers",
   security: "Security",
   hygiene: "Hygiene",
   agentic: "Agentic",
@@ -428,7 +429,7 @@ function ResultHeroScore({
 
 function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
   return (
-    <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
       {metrics.map((m) => (
         <a
           key={m.key}
@@ -887,7 +888,7 @@ export function ResultView({
             m={m}
             checkedAt={r.researchedAt}
             companyDomain={r.company.domain}
-            wide={m.key === "security" || m.key === "hygiene"}
+            wide={m.key === "security" || m.key === "hygiene" || m.key === "toolTiers"}
           />
         ))}
       </div>

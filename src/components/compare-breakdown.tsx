@@ -10,6 +10,7 @@ const METRIC_ORDER: readonly MetricKey[] = [
   "deployment",
   "reliability",
   "agentic",
+  "toolTiers",
 ];
 
 function formatDeltaText(delta: number, leftName: string, rightName: string): string {

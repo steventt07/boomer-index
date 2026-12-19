@@ -563,15 +563,15 @@ describe("Fix 4: assessThinEvidence", () => {
     expect(assessThinEvidence(twoMetrics)).toEqual({
       thin: true,
       scoredMetrics: 2,
-      totalMetrics: 6,
+      totalMetrics: 7,
       message:
-        "Thin evidence: only 2 of 6 metrics had public data. Take this one with a grain of salt.",
+        "Thin evidence: only 2 of 7 metrics had public data. Take this one with a grain of salt.",
     });
     expect(assessEvidence(twoMetrics).thinEvidence).toBe(true);
-    expect(buildSharePostText(twoMetrics)).toContain(`${THIN_EVIDENCE_TAG}: 2/6 metrics`);
+    expect(buildSharePostText(twoMetrics)).toContain(`${THIN_EVIDENCE_TAG}: 2/7 metrics`);
     expect(buildScoreBadgeSvg(twoMetrics)).toContain(THIN_EVIDENCE_TAG);
     expect(buildMarkdownSummary(twoMetrics)).toContain(
-      "Thin evidence: only 2 of 6 metrics had public data. Take this one with a grain of salt.",
+      "Thin evidence: only 2 of 7 metrics had public data. Take this one with a grain of salt.",
     );
 
     const threeMetrics = makeResult({
@@ -580,7 +580,7 @@ describe("Fix 4: assessThinEvidence", () => {
     expect(assessThinEvidence(threeMetrics)).toEqual({
       thin: false,
       scoredMetrics: 3,
-      totalMetrics: 6,
+      totalMetrics: 7,
       message: null,
     });
     expect(assessEvidence(threeMetrics).thinEvidence).toBe(false);

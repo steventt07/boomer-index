@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.9.2-weights";
+export const CURRENT_METHOD_VERSION = "v10.9.3-tool-tiers";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
@@ -12,17 +12,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Only fresh v10.9.2 results use the updated weights (Security 45 / Agentic 15).
+// Only fresh v10.9.3 results include Tool tiers (30, currently No data) and updated weights.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-19T16:00:00Z",
-  title: "v10.9.2 Metric weights (Security 45 / Agentic 15)",
+  effectiveAt: "2026-12-19T16:35:00Z",
+  title: "v10.9.3 Tool tiers metric (Tool tiers 30 / Security 30)",
   description:
-    "Rebalances base weights to Security 45%, Agentic 15%, Hygiene 10%, Vulnerabilities 10%, Deployment 10%, Reliability 10% (Agentic caps at 30% under the 2x missing-metric cap).",
+    "Adds Tool tiers at 30% (currently No data pending a within-category benchmark source) and rebalances base weights to Security 30%, Agentic 10%, Hygiene 8%, Deployment 8%, Vulnerabilities 7%, Reliability 7% (Agentic caps at 20% under the 2x missing-metric cap).",
   impacts: [],
 };
 export function snapshotMethod(
@@ -44,6 +44,7 @@ export type HistoryRow = {
   snapshotDate: string;
   score: number | null;
   incomplete: boolean;
+  toolTiers: number | null;
   security: number | null;
   hygiene: number | null;
   agentic: number | null;
@@ -85,6 +86,7 @@ export function historyRowFromResult(
   opts: { methodVersion?: string; restated?: boolean } = {},
 ): HistoryRow {
   const scores: Record<MetricKey, number | null> = {
+    toolTiers: null,
     security: null,
     hygiene: null,
     agentic: null,
@@ -93,6 +95,7 @@ export function historyRowFromResult(
     reliability: null,
   };
   const weights: Record<MetricKey, number> = {
+    toolTiers: 0,
     security: 0,
     hygiene: 0,
     agentic: 0,

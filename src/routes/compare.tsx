@@ -146,9 +146,9 @@ function ComparePickerHero({
         Compare Two Companies Side by Side
       </h1>
       <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-        Compare verified Security posture, Email &amp; web hygiene, CVE fix turnaround, Deployment
-        cadence, Reliability, and Agentic readiness using cached database reports (zero paid credits
-        spent).
+        Compare Tool tiers, verified Security posture, Email &amp; web hygiene, CVE fix turnaround,
+        Deployment cadence, Reliability, and Agentic readiness using cached database reports (zero
+        paid credits spent).
       </p>
 
       <div className="mt-4 flex flex-wrap gap-1.5">
@@ -388,7 +388,7 @@ function CompareVerifiedSection({
 
       <div className="space-y-3">
         <h2 className="font-display text-lg font-bold tracking-[-0.015em]">
-          6-pillar breakdown (lower = fresher)
+          7-metric breakdown (lower = fresher)
         </h2>
         <CompareMetricsGrid primary={resultA} secondary={resultB} />
       </div>

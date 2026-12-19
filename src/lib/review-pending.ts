@@ -3,7 +3,7 @@ import { canonicalSourceUrl, dedupeSourceUrls } from "./canonical-url";
 import { classifyIncident, isIncidentSubject } from "./incidents";
 import type { Episode } from "./incident-watch";
 import { cookedLevel, type CookedLevel } from "./levels";
-import type { BoomerResult } from "./scoring";
+import { WEIGHTS, type BoomerResult } from "./scoring";
 import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
 
 const DAY_MS = 86_400_000;
@@ -404,7 +404,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
 export function assessThinEvidence(result: Pick<BoomerResult, "metrics">): ThinEvidenceAssessment {
   const metrics = result.metrics ?? [];
   const scoredMetrics = metrics.filter((m) => !m.noData && m.score !== null).length;
-  const totalMetrics = Math.max(6, metrics.length);
+  const totalMetrics = Math.max(Object.keys(WEIGHTS).length, metrics.length);
   const thin = scoredMetrics < THIN_EVIDENCE_MIN_METRICS;
   return {
     thin,

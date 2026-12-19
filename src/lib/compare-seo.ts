@@ -77,7 +77,7 @@ export function buildComparePageHead(
 
   let title = "Head-to-Head Software Risk Comparison — Boomer Index";
   let description =
-    "Compare two SaaS, AI lab, or cloud vendors side by side across Security posture, Email & web hygiene, CVE fix speed, Deployment cadence, Reliability, and Agentic readiness.";
+    "Compare two SaaS, AI lab, or cloud vendors side by side across Tool tiers, Security posture, Email & web hygiene, CVE fix speed, Deployment cadence, Reliability, and Agentic readiness.";
 
   if (hasPair && primary && secondary && scoredA && scoredB) {
     const levelA = cookedLevel(primary.score!);

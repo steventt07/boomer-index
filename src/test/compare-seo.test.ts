@@ -96,6 +96,13 @@ describe("compare SEO and VS SVG card helpers", () => {
     expect(svg).toContain("Beta Cloud");
     expect(svg).toContain("VS");
     expect(svg).toContain("Security posture");
+    expect(svg).toContain("Tool tiers");
+    expect(svg).toContain("No data");
+    const ys = [...svg.matchAll(/<g transform="translate\((?:88|624), (\d+)\)">/g)]
+      .map((m) => Number(m[1]))
+      .filter((y) => y >= 200);
+    expect(ys).toHaveLength(7);
+    expect(Math.max(...ys) + 34).toBeLessThan(528);
 
     const fallback = buildUnscoredCompareCardSvg("acme<1>.test", "beta.test");
     expect(fallback).toContain("Awaiting cached scores");

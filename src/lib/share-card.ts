@@ -17,6 +17,7 @@ import type { BoomerResult, MetricKey } from "./scoring";
 import type { StackAuditResult } from "./stack-audit";
 
 const METRIC_LABELS: Record<MetricKey, string> = {
+  toolTiers: "Tool tiers",
   security: "Security posture",
   hygiene: "Email & web hygiene",
   vulnerabilities: "Vulnerabilities fixed",
@@ -145,9 +146,12 @@ export function buildScoreCardSvg(
     }
   `;
 
+  const compact = r.metrics.length > 6;
+  const startY = compact ? 188 : 196;
+  const stepY = compact ? 48 : 54;
   const barsSvg = r.metrics
     .map((m, idx) => {
-      const y = 196 + idx * 54;
+      const y = startY + idx * stepY;
       const barWidth = 420;
       const fillWidth =
         !m.noData && m.score !== null ? Math.max(8, Math.round((m.score / 100) * barWidth)) : 0;
@@ -455,6 +459,7 @@ const COMPARE_METRIC_KEYS: readonly MetricKey[] = [
   "deployment",
   "reliability",
   "agentic",
+  "toolTiers",
 ];
 
 export function buildCompareCardSvg(
@@ -531,7 +536,7 @@ export function buildCompareCardSvg(
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const x = col === 0 ? 88 : 624;
-    const y = 250 + row * 86;
+    const y = 244 + row * 70;
     const mA = primary.metrics.find((m) => m.key === key);
     const mB = secondary.metrics.find((m) => m.key === key);
     const valA = mA && !mA.noData && mA.score !== null ? mA.score : null;
@@ -555,10 +560,10 @@ export function buildCompareCardSvg(
       <g transform="translate(${x}, ${y})">
         <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="700" fill="${palette.fg}">${label}</text>
         <text x="${barW}" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" font-weight="700" fill="${colorA}">${escapeXml(txtA)} <tspan fill="${palette.muted}" font-weight="400">vs</tspan> <tspan fill="${colorB}">${escapeXml(txtB)}</tspan></text>
-        <rect x="0" y="14" width="${barW}" height="10" rx="5" fill="${palette.track}" />
-        ${fillA > 0 ? `<rect x="0" y="14" width="${fillA}" height="10" rx="5" fill="${colorA}" />` : ""}
-        <rect x="0" y="32" width="${barW}" height="10" rx="5" fill="${palette.track}" />
-        ${fillB > 0 ? `<rect x="0" y="32" width="${fillB}" height="10" rx="5" fill="${colorB}" />` : ""}
+        <rect x="0" y="12" width="${barW}" height="8" rx="4" fill="${palette.track}" />
+        ${fillA > 0 ? `<rect x="0" y="12" width="${fillA}" height="8" rx="4" fill="${colorA}" />` : ""}
+        <rect x="0" y="26" width="${barW}" height="8" rx="4" fill="${palette.track}" />
+        ${fillB > 0 ? `<rect x="0" y="26" width="${fillB}" height="8" rx="4" fill="${colorB}" />` : ""}
       </g>
     `;
   }).join("");

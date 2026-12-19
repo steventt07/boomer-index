@@ -15,7 +15,7 @@ const RESEARCH_STAGES = [
   "Resolving company identity & brand domain",
   "Checking HIBP, SEC 8-K, CISA KEV, NVD, Disclose.io & FedRAMP",
   "Reading public status pages, GitHub releases & MCP/API registries",
-  "Scoring 5 pillars & verifying every public source URL",
+  "Scoring 7 metrics & verifying every public source URL",
 ] as const;
 
 function FreshLookupProgress({ label }: { label?: string | undefined }) {

@@ -90,7 +90,8 @@ export function presentLookup(
     result.methodVersion === "v10.7-verified-vuln-sources" ||
     result.methodVersion === "v10.8-partial-evidence" ||
     result.methodVersion === "v10.9-ai-forward" ||
-    result.methodVersion === "v10.9.1-ai-forward";
+    result.methodVersion === "v10.9.1-ai-forward" ||
+    result.methodVersion === "v10.9.2-weights";
   const migrated =
     !isStoredV10 && Array.isArray(result.metrics) ? fromBaseline(result, _trial?.latest) : result;
   const published = withReviewedControls(

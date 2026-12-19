@@ -235,8 +235,10 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
     });
     const listRes = await handleMcpJsonRpc({ jsonrpc: "2.0", id: 3, method: "tools/list" }, deps);
     expect(listRes?.result).toEqual({ tools: MCP_TOOLS });
-    expect(MCP_TOOLS[0].description).toContain("Security 45%");
-    expect(MCP_TOOLS[0].description).toContain("Agentic 15%");
+    expect(MCP_TOOLS[0].description).toContain("Tool tiers 30%");
+    expect(MCP_TOOLS[0].description).toContain("Security 30%");
+    expect(MCP_TOOLS[0].description).toContain("Agentic 10%");
+    expect(MCP_TOOLS[0].description).toContain("7-metric");
     expect(MCP_TOOLS.map((t) => t.name)).toEqual([
       "lookup_company_score",
       "verify_domain_trust",

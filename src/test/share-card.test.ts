@@ -250,6 +250,44 @@ describe("share card & badge generation", () => {
     expect(unscoredCard).toContain("Unscored");
     expect(unscoredCard).not.toContain("<test>");
   });
+
+  it("renders all 7 metrics including Tool tiers above the footer divider in buildScoreCardSvg", () => {
+    const sevenMetrics: BoomerResult = {
+      ...sampleResult,
+      missingMetrics: ["Tool tiers"],
+      metrics: [
+        ...sampleResult.metrics,
+        {
+          key: "hygiene",
+          name: "Email & web hygiene",
+          baseWeight: 8,
+          usedWeight: 11.4,
+          score: 10,
+          noData: false,
+          explanation: "DMARC reject",
+          signals: [],
+        },
+        {
+          key: "toolTiers",
+          name: "Tool tiers",
+          baseWeight: 30,
+          usedWeight: 0,
+          score: null,
+          noData: true,
+          explanation: "No data.",
+          signals: [],
+        },
+      ],
+    };
+    const svg = buildScoreCardSvg(sevenMetrics, { theme: "light" });
+    expect(svg).toContain("Tool tiers");
+    expect(svg).toContain("No data");
+    const ys = [...svg.matchAll(/<g transform="translate\(650, (\d+)\)">/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(ys).toHaveLength(7);
+    expect(Math.max(...ys) + 22).toBeLessThan(528);
+  });
 });
 
 describe("CSV serialization & formula neutralization", () => {

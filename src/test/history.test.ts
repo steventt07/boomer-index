@@ -66,6 +66,7 @@ describe("snapshotMethod", () => {
 
 describe("historyRowFromResult", () => {
   const keys: MetricKey[] = [
+    "toolTiers",
     "security",
     "hygiene",
     "agentic",
@@ -78,16 +79,16 @@ describe("historyRowFromResult", () => {
     industry: null,
     score: 42,
     incomplete: false,
-    missingMetrics: [],
+    missingMetrics: ["toolTiers"],
     researchedAt: "2026-12-05T00:00:00Z",
     cached: true,
     metrics: keys.map((key, index) => ({
       key,
       name: key,
-      baseWeight: index === 0 ? 50 : 10,
-      usedWeight: index === 0 ? 60 : index === 3 ? 0 : 10,
-      score: index * 10,
-      noData: index === 3,
+      baseWeight: key === "toolTiers" ? 30 : key === "security" ? 30 : 10,
+      usedWeight: key === "toolTiers" ? 0 : key === "security" ? 60 : key === "deployment" ? 0 : 10,
+      score: key === "toolTiers" ? null : (index - 1) * 10,
+      noData: key === "toolTiers" || key === "deployment",
       explanation: "",
       signals: [],
     })),
@@ -100,6 +101,7 @@ describe("historyRowFromResult", () => {
       snapshotDate: "2026-12-05",
       score: 42,
       incomplete: false,
+      toolTiers: null,
       security: 0,
       hygiene: 10,
       agentic: 20,
@@ -107,6 +109,7 @@ describe("historyRowFromResult", () => {
       vulnerabilities: 40,
       reliability: 50,
       weights: {
+        toolTiers: 0,
         security: 60,
         hygiene: 10,
         agentic: 10,
@@ -119,6 +122,12 @@ describe("historyRowFromResult", () => {
       restated: false,
     });
     expect(result).toEqual(before);
+
+    // Legacy 6-metric cached results default toolTiers to null and weight 0.
+    const legacy = { ...result, metrics: result.metrics.filter((m) => m.key !== "toolTiers") };
+    const legacyRow = historyRowFromResult(legacy, "snapshot", "2026-12-05T00:00:00Z");
+    expect(legacyRow.toolTiers).toBeNull();
+    expect(legacyRow.weights.toolTiers).toBe(0);
   });
   it("forces incomplete overall scores to null", () => {
     expect(

@@ -1709,7 +1709,13 @@ function HowWeScore() {
         </div>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <b className="text-foreground">Security posture — 45%.</b> Public disclosure programs,
+            <b className="text-foreground">Tool tiers — 30%.</b> Currently reports{" "}
+            <b className="text-foreground">No data</b> (0% effective weight) because no
+            within-category benchmark source is connected yet. Available metrics reweight
+            proportionally with the 2× cap.
+          </li>
+          <li>
+            <b className="text-foreground">Security posture — 30%.</b> Public disclosure programs,
             certifications and trust transparency contribute up to 35 points. Confirmed direct
             incidents contribute 10, 30 or 55 points by impact, halving each year and expiring after
             1,825 days. Incident points are capped at 65. Unverified reports stay visible for
@@ -1717,7 +1723,7 @@ function HowWeScore() {
             of score.
           </li>
           <li>
-            <b className="text-foreground">Email &amp; web hygiene — 10%.</b> Passive public DNS
+            <b className="text-foreground">Email &amp; web hygiene — 8%.</b> Passive public DNS
             (via DNS-over-HTTPS) and RFC 9116{" "}
             <code className="font-mono text-xs">/.well-known/security.txt</code> checks normalized
             across observed checks: DMARC policy (35 pts: reject 0, quarantine 10, none 25, missing
@@ -1729,24 +1735,24 @@ function HowWeScore() {
             Google PageSpeed mobile performance (10 pts; strictly neutral when unavailable).
           </li>
           <li>
-            <b className="text-foreground">Vulnerabilities fixed — 10%.</b> The score combines the
+            <b className="text-foreground">Vulnerabilities fixed — 7%.</b> The score combines the
             verified open share with median time to fix. We require at least three distinct dated
             fixes. Exploitation reports inform review and add no automatic penalty.
           </li>
           <li>
-            <b className="text-foreground">Time to deployment — 10%.</b> Release cadence: daily 10,
+            <b className="text-foreground">Time to deployment — 8%.</b> Release cadence: daily 10,
             weekly 20, biweekly 30, monthly 40, quarterly 65, annual 85. Measured first per active
             public GitHub repo, declared changelog Atom/RSS feed, or public changelog page
             (excluding boilerplate dates; median gap in the last 180 days, at least 3 releases
             needed) — up to 3 days 10, 10 days 20, 21 days 30, 45 days 40, 120 days 65, longer 85.
           </li>
           <li>
-            <b className="text-foreground">Reliability — 10%.</b> Starts at 30. +15 per deduplicated
+            <b className="text-foreground">Reliability — 7%.</b> Starts at 30. +15 per deduplicated
             notable outage in 2 years (combining research, availability reports, and declared public
             status-page feeds, max +60), −15 for a public status page.
           </li>
           <li>
-            <b className="text-foreground">Agentic readiness — 15%.</b> Scored over completed checks
+            <b className="text-foreground">Agentic readiness — 10%.</b> Scored over completed checks
             only (<code className="font-mono text-xs">100 × (1 − found / completed)</code>): MCP
             server 35 (MCP Registry, Manufact catalog display-only score, &amp; verified GitHub org
             repos), public API 25, OpenAPI docs 15 (including APIs.guru &amp; verified GitHub org
@@ -1760,10 +1766,11 @@ function HowWeScore() {
           </li>
         </ul>
         <p>
-          Weights are fixed (45% / 10% / 10% / 10% / 10% / 15%). If any non-security metric has no
-          public data, remaining available weights scale up proportionally — capped at 2× any
-          non-security metric&apos;s base weight, with any overflow routed to Security posture. No
-          security data means no score at all.
+          Weights are fixed (30% / 30% / 10% / 8% / 8% / 7% / 7%). Tool tiers is currently{" "}
+          <b className="text-foreground">No data</b> pending a benchmark source. If any non-security
+          metric has no public data, remaining available weights scale up proportionally — capped at
+          2× any non-security metric&apos;s base weight, with any overflow routed to Security
+          posture. No security data means no score at all.
         </p>
         <p>
           <b className="text-foreground">Daily hacks radar &amp; automatic rescoring.</b> Every feed

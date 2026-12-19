@@ -79,6 +79,7 @@ const DOSSIER_SCHEMA = {
           category: {
             type: "string",
             enum: [
+              "toolTiers",
               "security",
               "hygiene",
               "subprocessors",

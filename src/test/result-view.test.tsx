@@ -2,13 +2,14 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompareMetricsGrid } from "@/components/compare-breakdown";
 import { buildMarkdownSummary } from "@/lib/share-card";
+import { LookupProgress } from "@/components/lookup-progress";
 import { ResultView } from "@/components/result-view";
 import {
   CURRENT_METHOD_ANNOTATION,
   CURRENT_METHOD_SHORT,
   CURRENT_METHOD_VERSION,
 } from "@/lib/history";
-import type { BoomerResult } from "@/lib/scoring";
+import { TOOL_TIERS_NO_DATA_NOTE, type BoomerResult } from "@/lib/scoring";
 
 vi.mock("@/components/score-history", () => ({
   ScoreHistory: ({
@@ -339,7 +340,7 @@ describe("ResultView", () => {
     expect(screen.getByText("Thin evidence")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Thin evidence: only 2 of 6 metrics had public data. Take this one with a grain of salt.",
+        "Thin evidence: only 2 of 7 metrics had public data. Take this one with a grain of salt.",
       ),
     ).toBeInTheDocument();
   });
@@ -733,6 +734,53 @@ describe("ResultView", () => {
       ),
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/v10\.[345]\b/i);
+  });
+
+  it("renders Tool tiers as No data with weight 0% (base 30%), lists it in the missing-data note, shows Refresh to v10.9.3 for older cached methods, and updates progress copy to 7 metrics", () => {
+    const withToolTiers: BoomerResult = {
+      ...baseResult,
+      missingMetrics: ["Reliability", "Tool tiers"],
+      metrics: [
+        ...baseResult.metrics,
+        {
+          key: "toolTiers",
+          name: "Tool tiers",
+          baseWeight: 30,
+          usedWeight: 0,
+          score: null,
+          noData: true,
+          explanation: TOOL_TIERS_NO_DATA_NOTE,
+          signals: [],
+        },
+      ],
+    };
+
+    const onRefreshStale = vi.fn();
+    render(
+      <ResultView
+        r={{ ...withToolTiers, methodVersion: "v10.9.2-weights" }}
+        onSelect={vi.fn()}
+        loading={false}
+        onRefreshStale={onRefreshStale}
+      />,
+    );
+
+    const ttLink = screen.getByRole("link", { name: /^Tool tiers\b/i });
+    expect(ttLink).toHaveAttribute("href", "#metric-toolTiers");
+    const ttCard = document.getElementById("metric-toolTiers");
+    expect(ttCard).toBeInTheDocument();
+    expect(ttCard).toHaveTextContent("weight 0% (base 30%)");
+    expect(ttCard).toHaveTextContent("No data");
+    expect(ttCard).toHaveTextContent(TOOL_TIERS_NO_DATA_NOTE);
+    expect(screen.getByText(/No data for .*Tool tiers/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.9.3" }));
+    expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
+
+    cleanup();
+    render(<LookupProgress mode="fresh" label="Acme Cloud" />);
+    expect(
+      screen.getByText("Scoring 7 metrics & verifying every public source URL"),
+    ).toBeInTheDocument();
   });
 
   it("labels trust.okta.com links as Vendor advisory and cve.org links as CVE record", () => {

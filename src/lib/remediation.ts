@@ -76,9 +76,9 @@ export function withRemediation(
     score = Math.round(100 * shareOpen + (1 - shareOpen) * timingPenalty);
     evidence.mode = timed ? "limited-lag" : "status-only";
     const vulnBase = WEIGHTS.vulnerabilities;
-    // Full base weight (10%) is earned at three dated fixes (10/3% per dated fix).
-    // Status alone can contribute at most 1/3 of base weight (10/3% ≈ 3.33%),
-    // at 1/6 of base weight per verified issue (10/6% ≈ 1.67%).
+    // Full base weight (7%) is earned at three dated fixes (7/3% ≈ 2.33% per dated fix).
+    // Status alone can contribute at most 1/3 of base weight (7/3% ≈ 2.33%),
+    // at 1/6 of base weight per verified issue (7/6% ≈ 1.17%).
     // Further discount majority-unknown samples.
     const perDatedCap = vulnBase / 3;
     const maxStatusCap = vulnBase / 3;

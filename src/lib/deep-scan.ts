@@ -1,4 +1,5 @@
 import { unscoredLabel } from "./metric-evidence";
+import { CURRENT_METHOD_VERSION } from "./history";
 import {
   AGENTIC_CHECKLIST_POINTS,
   applyBreachFloor,
@@ -488,6 +489,7 @@ export function computeFixPlaybook(
 export type ClaimLedgerItem = {
   claim: string;
   category:
+    | "toolTiers"
     | "security"
     | "hygiene"
     | "subprocessors"
@@ -533,6 +535,7 @@ export type DeepScanReport = {
 };
 
 const CATEGORIES = new Set([
+  "toolTiers",
   "security",
   "hygiene",
   "subprocessors",
@@ -729,7 +732,7 @@ export function buildPreviewDossier(
     domain: result.company.domain,
     companyName: result.company.name,
     score: result.score,
-    methodVersion: result.methodVersion ?? "v7-subprocessor-hacks",
+    methodVersion: result.methodVersion ?? CURRENT_METHOD_VERSION,
     researchedAt: result.researchedAt,
     peerAverage,
     industry: result.industry,
