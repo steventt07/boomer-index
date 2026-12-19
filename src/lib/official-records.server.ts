@@ -24,7 +24,12 @@ import {
   type OfficialCveCandidate,
   type GithubRepoJson,
 } from "./official-records";
-import { isDatedFixRecord, type CveOfficialRecord, type GithubReleaseRecords, type OfficialRecords } from "./scoring";
+import {
+  isDatedFixRecord,
+  type CveOfficialRecord,
+  type GithubReleaseRecords,
+  type OfficialRecords,
+} from "./scoring";
 import type { GithubFetchOutcome } from "./evidence-snapshots";
 import { loadCisaCatalog } from "./cisa.server";
 import { fetchCsaf } from "./csaf.server";
@@ -32,7 +37,8 @@ import { fetchEpssScores, fetchOsvFixReferences } from "./vuln-enrichment.server
 
 const SEC_UA = "BoomerIndex admin@boomer-index.lovable.app";
 const SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json";
-const MITRE_CNAS_URL = "https://raw.githubusercontent.com/CVEProject/cve-website/main/src/assets/data/CNAsList.json";
+const MITRE_CNAS_URL =
+  "https://raw.githubusercontent.com/CVEProject/cve-website/main/src/assets/data/CNAsList.json";
 const PUBLIC_DIRECTORY_CACHE_MS = 24 * 60 * 60 * 1000;
 const GITHUB_CACHE_MS = 6 * 60 * 60 * 1000;
 const MAX_GITHUB_CACHE_ENTRIES = 500;
@@ -44,9 +50,15 @@ let secTickersCache: { at: number; map: Map<string, number> } | null = null;
 let secTickersInFlight: Promise<Map<string, number> | null> | null = null;
 let mitreCnasCache: { at: number; map: Map<string, string[]> } | null = null;
 let mitreCnasInFlight: Promise<Map<string, string[]> | null> | null = null;
-const cacheFresh = (cachedAt: number, now: number) => now >= cachedAt && now - cachedAt < GITHUB_CACHE_MS;
+const cacheFresh = (cachedAt: number, now: number) =>
+  now >= cachedAt && now - cachedAt < GITHUB_CACHE_MS;
 
-function setBoundedCache<T extends { cachedAt: number }>(map: Map<string, T>, key: string, entry: T, now: number) {
+function setBoundedCache<T extends { cachedAt: number }>(
+  map: Map<string, T>,
+  key: string,
+  entry: T,
+  now: number,
+) {
   for (const [existingKey, value] of map) {
     if (!cacheFresh(value.cachedAt, now)) map.delete(existingKey);
   }
@@ -57,7 +69,11 @@ function setBoundedCache<T extends { cachedAt: number }>(map: Map<string, T>, ke
   map.set(key, entry);
 }
 
-async function getJson(url: string, headers: Record<string, string>, ms = 15_000): Promise<unknown | null> {
+async function getJson(
+  url: string,
+  headers: Record<string, string>,
+  ms = 15_000,
+): Promise<unknown | null> {
   try {
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(ms) });
     if (!res.ok) {
@@ -73,7 +89,8 @@ async function getJson(url: string, headers: Record<string, string>, ms = 15_000
 }
 
 async function loadSecTickers(): Promise<Map<string, number> | null> {
-  if (secTickersCache && Date.now() - secTickersCache.at < PUBLIC_DIRECTORY_CACHE_MS) return secTickersCache.map;
+  if (secTickersCache && Date.now() - secTickersCache.at < PUBLIC_DIRECTORY_CACHE_MS)
+    return secTickersCache.map;
   if (secTickersInFlight) return secTickersInFlight;
   secTickersInFlight = (async () => {
     try {
@@ -92,7 +109,8 @@ async function loadSecTickers(): Promise<Map<string, number> | null> {
 }
 
 async function loadMitreCnas(): Promise<Map<string, string[]> | null> {
-  if (mitreCnasCache && Date.now() - mitreCnasCache.at < PUBLIC_DIRECTORY_CACHE_MS) return mitreCnasCache.map;
+  if (mitreCnasCache && Date.now() - mitreCnasCache.at < PUBLIC_DIRECTORY_CACHE_MS)
+    return mitreCnasCache.map;
   if (mitreCnasInFlight) return mitreCnasInFlight;
   mitreCnasInFlight = (async () => {
     try {
@@ -110,8 +128,17 @@ async function loadMitreCnas(): Promise<Map<string, string[]> | null> {
   return mitreCnasInFlight;
 }
 
-async function fetchNvdWindow(source: string, startMs: number, endMs: number, headers: Record<string, string>) {
-  const iso = (t: number) => new Date(t).toISOString().replace("Z", "+00:00").replace(/\.\d{3}/, ".000");
+async function fetchNvdWindow(
+  source: string,
+  startMs: number,
+  endMs: number,
+  headers: Record<string, string>,
+) {
+  const iso = (t: number) =>
+    new Date(t)
+      .toISOString()
+      .replace("Z", "+00:00")
+      .replace(/\.\d{3}/, ".000");
   const base = `https://services.nvd.nist.gov/rest/json/cves/2.0?sourceIdentifier=${encodeURIComponent(source)}&pubStartDate=${encodeURIComponent(iso(startMs))}&pubEndDate=${encodeURIComponent(iso(endMs))}`;
   // Oldest CVEs in the window first: NVD has usually finished tagging their references by then.
   const page = await getJson(`${base}&resultsPerPage=${NVD_SAMPLE}&startIndex=0`, headers, 20_000);
@@ -138,9 +165,17 @@ async function fetchCveOfficialRecord(
   githubHeaders: Record<string, string>,
   githubBudget: { calls: number },
 ): Promise<CveOfficialRecord | null> {
-  const json = await getJson(`https://cveawg.mitre.org/api/cve/${encodeURIComponent(candidate.id)}`, {}, 6_000);
+  const json = await getJson(
+    `https://cveawg.mitre.org/api/cve/${encodeURIComponent(candidate.id)}`,
+    {},
+    6_000,
+  );
   if (!json) return null;
-  const parsed = parseCveOrg(json as Parameters<typeof parseCveOrg>[0], candidate.id, candidate.published);
+  const parsed = parseCveOrg(
+    json as Parameters<typeof parseCveOrg>[0],
+    candidate.id,
+    candidate.published,
+  );
   if (!parsed) return null;
   let fix = parsed.timelineFix;
   if (!fix) {
@@ -177,7 +212,10 @@ export async function fetchOfficialRecords(
   now: number,
   options: { ticker?: string | null } = {},
 ): Promise<OfficialRecords> {
-  const cleanDomain = domain.trim().toLowerCase().replace(/^www\./, "");
+  const cleanDomain = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
   const csafPromise = fetchCsaf(domain, now).catch(() => null);
   const staticSources = nvdSources(cleanDomain);
   const staticCik = secCik(cleanDomain);
@@ -197,20 +235,31 @@ export async function fetchOfficialRecords(
     ).then(async (resolvedCik) => ({
       cik: resolvedCik,
       json: resolvedCik
-        ? await getJson(`https://data.sec.gov/submissions/CIK${String(resolvedCik).padStart(10, "0")}.json`, { "User-Agent": SEC_UA })
+        ? await getJson(
+            `https://data.sec.gov/submissions/CIK${String(resolvedCik).padStart(10, "0")}.json`,
+            { "User-Agent": SEC_UA },
+          )
         : null,
     })),
     loadCisaCatalog(),
   ]);
   const ok = nvdResult.parts.filter((p): p is NonNullable<typeof p> => p !== null);
-  const nvd = nvdResult.sources.length && ok.length === nvdResult.sources.length ? mergeNvd(ok) : null;
+  const nvd =
+    nvdResult.sources.length && ok.length === nvdResult.sources.length ? mergeNvd(ok) : null;
   if (nvd && ok.length > 0) {
     nvd.windowDays = Math.max(...ok.map((p) => p.windowDays));
   }
   const kev = cisaItems ? parseKevForDomain(cisaItems, domain, now) : null;
-  const epssPool = [...new Set([...(kev?.cves ?? []).map((c) => c.id), ...(nvd?.cves ?? []).map((c) => c.id)])].slice(0, 50);
-  const epssMap = epssPool.length ? await fetchEpssScores(epssPool).catch(() => new Map<string, number>()) : new Map<string, number>();
-  const candidates = epssMap.size > 0 ? selectOfficialCveCandidates(kev, nvd, epssMap) : selectOfficialCveCandidates(kev, nvd);
+  const epssPool = [
+    ...new Set([...(kev?.cves ?? []).map((c) => c.id), ...(nvd?.cves ?? []).map((c) => c.id)]),
+  ].slice(0, 50);
+  const epssMap = epssPool.length
+    ? await fetchEpssScores(epssPool).catch(() => new Map<string, number>())
+    : new Map<string, number>();
+  const candidates =
+    epssMap.size > 0
+      ? selectOfficialCveCandidates(kev, nvd, epssMap)
+      : selectOfficialCveCandidates(kev, nvd);
   const token = process.env["GITHUB_TOKEN"];
   const githubHeaders: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -222,7 +271,9 @@ export async function fetchOfficialRecords(
   const cves: CveOfficialRecord[] = [];
   for (let start = 0; start < candidates.length; start += 4) {
     const records = await Promise.all(
-      candidates.slice(start, start + 4).map((candidate) => fetchCveOfficialRecord(candidate, githubHeaders, githubBudget)),
+      candidates
+        .slice(start, start + 4)
+        .map((candidate) => fetchCveOfficialRecord(candidate, githubHeaders, githubBudget)),
     );
     for (const record of records) if (record) cves.push(record);
   }
@@ -237,7 +288,14 @@ export async function fetchOfficialRecords(
   }
   return {
     nvd,
-    sec: secResult.cik && secResult.json ? parseSecIncidents(secResult.json as Parameters<typeof parseSecIncidents>[0], secResult.cik, now) : null,
+    sec:
+      secResult.cik && secResult.json
+        ? parseSecIncidents(
+            secResult.json as Parameters<typeof parseSecIncidents>[0],
+            secResult.cik,
+            now,
+          )
+        : null,
     kev,
     cves,
     ...(csaf ? { csaf: csaf.summary } : {}),
@@ -284,8 +342,13 @@ function warnGithubNull(
   details: { status?: number; rateLimitRemaining?: string | null; errorName?: string } = {},
 ): void {
   const parts = [`[github] ${domain} returned null (${path})`];
-  if (typeof details.status === "number" && details.status > 0) parts.push(`status=${details.status}`);
-  if (details.rateLimitRemaining !== null && details.rateLimitRemaining !== undefined && details.rateLimitRemaining !== "") {
+  if (typeof details.status === "number" && details.status > 0)
+    parts.push(`status=${details.status}`);
+  if (
+    details.rateLimitRemaining !== null &&
+    details.rateLimitRemaining !== undefined &&
+    details.rateLimitRemaining !== ""
+  ) {
     parts.push(`x-ratelimit-remaining=${details.rateLimitRemaining}`);
   }
   if (details.errorName) parts.push(`error=${details.errorName}`);
@@ -313,7 +376,12 @@ async function fetchGithubJsonOnce(
       return { kind: "non_200", status: response.status, rateLimitRemaining: remaining };
     }
     try {
-      return { kind: "ok", status: response.status, json: await response.json(), rateLimitRemaining: remaining };
+      return {
+        kind: "ok",
+        status: response.status,
+        json: await response.json(),
+        rateLimitRemaining: remaining,
+      };
     } catch (err) {
       if (isAbortOrTimeoutError(err)) return { kind: "timeout", rateLimitRemaining: remaining };
       return { kind: "non_200", status: response.status, rateLimitRemaining: remaining };
@@ -342,13 +410,20 @@ async function fetchGithubJsonWithRetry(
   return fetchGithubJsonOnce(url, headers);
 }
 
-async function getGithubAtom(org: string, repo: string, signal: AbortSignal): Promise<string | null> {
+async function getGithubAtom(
+  org: string,
+  repo: string,
+  signal: AbortSignal,
+): Promise<string | null> {
   try {
-    const response = await fetch(`https://github.com/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases.atom`, {
-      headers: { Accept: "application/atom+xml", "User-Agent": SEC_UA },
-      signal,
-      redirect: "manual",
-    });
+    const response = await fetch(
+      `https://github.com/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/releases.atom`,
+      {
+        headers: { Accept: "application/atom+xml", "User-Agent": SEC_UA },
+        signal,
+        redirect: "manual",
+      },
+    );
     if (response.status !== 200) {
       await response.body?.cancel();
       return null;
@@ -403,7 +478,8 @@ export async function fetchGithubReleases(
   };
 
   try {
-    let org = cachedAcceptance && cacheFresh(cachedAcceptance.cachedAt, now) ? cachedAcceptance.org : null;
+    let org =
+      cachedAcceptance && cacheFresh(cachedAcceptance.cachedAt, now) ? cachedAcceptance.org : null;
     let lastRateLimitRemaining: string | null = null;
     if (!org) {
       for (const slug of githubOrgCandidates(domain, name)) {
@@ -492,7 +568,7 @@ export async function fetchGithubReleases(
     const result: GithubReleaseRecords = {
       ...emptyGithubRecords(org),
       ...(repoNames.length ? { activeRepos: repoNames } : {}),
-      ...(agentic.mcpServerUrl || agentic.openApiUrl ? { agentic } : {}),
+      ...(agentic.mcpServerUrl || agentic.openApiUrl || agentic.sdkOrCliUrl ? { agentic } : {}),
     };
 
     // Atom is a web endpoint, not part of GitHub's REST allowance. Read five repos, three at a time.

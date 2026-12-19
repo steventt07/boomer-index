@@ -234,6 +234,9 @@ export async function executeDeepResearchScan(
           ...(github?.agentic?.mcpServerUrl && !agenticOfficial?.mcpServerUrl
             ? { mcpServerUrl: github.agentic.mcpServerUrl, mcpSourceLabel: "GitHub org" }
             : {}),
+          ...(github?.agentic?.sdkOrCliUrl && !agenticOfficial?.sdkOrCliUrl
+            ? { sdkOrCliUrl: github.agentic.sdkOrCliUrl, sdkOrCliSourceLabel: "GitHub" }
+            : {}),
         }
       : null;
 

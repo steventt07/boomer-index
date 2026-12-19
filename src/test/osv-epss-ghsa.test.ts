@@ -315,20 +315,30 @@ describe("GitHub agentic scan & declared changelog feeds", () => {
       { name: "forked-mcp", fork: true, topics: ["mcp"] },
       { name: "ai", topics: ["llm", "mcp"], html_url: "https://github.com/stripe/ai" },
       { name: "stripe-openapi", topics: [], html_url: "https://github.com/stripe/stripe-openapi" },
+      { name: "stripe-node", topics: [], html_url: "https://github.com/stripe/stripe-node" },
     ]);
     expect(detected).toEqual({
       mcpServerUrl: "https://github.com/stripe/ai",
       openApiUrl: "https://github.com/stripe/stripe-openapi",
+      sdkOrCliUrl: "https://github.com/stripe/stripe-node",
     });
 
     const metric = scoreAgentic(
       {},
-      { ...detected, openApiSourceLabel: "GitHub org", mcpSourceLabel: "GitHub org" },
+      {
+        ...detected,
+        openApiSourceLabel: "GitHub org",
+        mcpSourceLabel: "GitHub org",
+        sdkOrCliSourceLabel: "GitHub",
+      },
+      { domain: "stripe.com", githubOrg: "stripe" },
     );
-    expect(metric.score).toBe(35);
+    // OpenAPI 20 + MCP 30 + SDK/CLI 10 = 60 found -> 100 - 60 = 40
+    expect(metric.score).toBe(40);
     expect(metric.signals.map((s) => s.text)).toEqual([
       "OpenAPI docs: found (GitHub org)",
       "MCP server: found (GitHub org)",
+      "SDK/CLI: found (GitHub)",
     ]);
   });
 

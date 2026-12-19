@@ -311,6 +311,32 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
         </ul>
       )}
 
+      {signalsAudit.agentic.metric.breakdown &&
+        signalsAudit.agentic.metric.breakdown.length > 0 && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {signalsAudit.agentic.metric.breakdown.map((item) => (
+              <div
+                key={item.label}
+                className="paper-clipping flex items-center justify-between gap-2 rounded-xs px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium text-foreground">{sanitizeText(item.label, 120)}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {sanitizeText(item.summary, 200)}
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                  {item.status === "unknown"
+                    ? "Not checked"
+                    : item.status === "not_found" && item.maxPoints === 0
+                      ? "Checked, none found"
+                      : `${item.points}/${item.maxPoints} pts`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[11px] text-muted-foreground">
         <span>
           Checked {signalsAudit.liveSourcesChecked.length} live sources:{" "}
@@ -385,8 +411,8 @@ function UnscoredDomainView({
           </Link>
         </div>
         <p className="mt-2.5 font-mono text-[11px] text-muted-foreground">
-          0 paid credits · live DoH DNS, security.txt, Is Agentic, Manufact, MCP Registry &amp;
-          OpenAPI
+          0 paid credits · live DoH DNS, security.txt, llms.txt, Is Agentic, Manufact, MCP Registry
+          &amp; OpenAPI
         </p>
 
         {signalsError && (

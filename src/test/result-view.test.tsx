@@ -169,6 +169,59 @@ describe("ResultView", () => {
     expect(comparison.container).toHaveTextContent("Partial evidence");
   });
 
+  it("renders Agentic breakdown check statuses (found, checked none found, and not checked)", () => {
+    const result: BoomerResult = {
+      ...baseResult,
+      metrics: baseResult.metrics.map((m) =>
+        m.key === "agentic"
+          ? {
+              ...m,
+              breakdown: [
+                {
+                  label: "Public API",
+                  points: 0,
+                  maxPoints: 25,
+                  status: "found",
+                  sourceUrl: "https://acme.test/api",
+                  summary: "Found (APIs.guru)",
+                },
+                {
+                  label: "llms.txt",
+                  points: 15,
+                  maxPoints: 15,
+                  status: "not_found",
+                  summary: "Checked, none found",
+                },
+                {
+                  label: "SDK/CLI",
+                  points: 0,
+                  maxPoints: 10,
+                  status: "unknown",
+                  summary: "Not checked",
+                },
+                {
+                  label: "Is Agentic",
+                  points: 0,
+                  maxPoints: 0,
+                  status: "not_found",
+                  summary: "Checked, none found",
+                },
+              ],
+            }
+          : m,
+      ),
+    };
+    render(<ResultView r={result} onSelect={vi.fn()} loading={false} />);
+    const card = document.getElementById("metric-agentic")!;
+    expect(within(card).getByRole("link", { name: "Public API" })).toHaveAttribute(
+      "href",
+      "https://acme.test/api",
+    );
+    expect(card).toHaveTextContent("Checked, none found");
+    expect(card).toHaveTextContent("Not checked");
+    expect(card).not.toHaveTextContent("0/0 pts");
+  });
+
   it("labels a scored small sample and keeps its number visible", () => {
     const result: BoomerResult = {
       ...baseResult,

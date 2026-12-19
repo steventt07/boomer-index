@@ -6,11 +6,11 @@ export const SITE_DISCOVERY_MAX_LINKS = 100;
 
 // RE2-compatible (<= 256 chars) filter capturing subdomain roots before high-volume API docs saturate path links.
 export const SITE_DISCOVERY_HOST_ROOTS_URL_REGEX =
-  "(?i)^https://(status|mcp|trust|security|psirt|developers?|docs|api|help|support)\\.[^/]+/?$";
+  "(?i)^https://(status|mcp|trust|security|psirt|developers?|docs|platform|api|help|support)\\.[^/]+/?$";
 
-// RE2-compatible (<= 256 chars) filter for candidate trust, status, release, advisory, API, and MCP pages.
+// RE2-compatible (<= 256 chars) filter for candidate trust, status, release, advisory, API, SDK, and MCP pages.
 export const SITE_DISCOVERY_URL_REGEX =
-  "(?i)(?:^https://(?:status|mcp|trust|security|psirt|developers?|docs|api)\\.|/(?:status|changelog|release-notes|releases|whats-new|security-advisor|advisories|security-bulletins?|psirt|openapi|swagger|api-reference|mcp))";
+  "(?i)(?:^https://(?:status|mcp|trust|security|psirt|developers?|docs|platform|api)\\.|/(?:status|changelog|release-notes|releases|whats-new|security-advisor|advisories|security-bulletins?|psirt|openapi|swagger|api-reference|mcp|sdks?|cli|libraries))";
 
 // RE2-compatible (<= 256 chars) exclusion for locale duplicates, noisy API references, blogs/press, and app directories.
 export const SITE_DISCOVERY_EXCLUDE_URL_REGEX =
@@ -23,6 +23,8 @@ export type SiteDiscoveryClassification = {
   openApiUrl: string | null;
   developerDocsUrl: string | null;
   mcpUrl: string | null;
+  sdkDocsUrl: string | null;
+  developerHosts: string[];
 };
 
 export type SiteDiscoverySummary = {
@@ -78,6 +80,8 @@ const SECONDARY_CHANGELOG_SEGMENT_RE = /^(?:releases|whats-new)$/i;
 const CHANGELOG_SEGMENT_RE = /^(?:changelogs?|release[-_]?notes?|releases|whats-new)$/i;
 const DOCS_OR_DEV_HOST_RE = /^(?:docs|developers?)(?:\.|$)/;
 const MCP_SEGMENT_RE = /^(?:mcp|mcp-server|model-context-protocol|modelcontextprotocol)$/i;
+const SDK_DOCS_SEGMENT_RE = /^(?:sdks?|cli|libraries|client-libraries|developer-tools)$/i;
+const DEV_SUBDOMAIN_HOST_RE = /^(?:developers?|docs?|platform|api|dev|mcp)(?:\.|$)/;
 
 type RankedCandidate = {
   url: string;
@@ -191,7 +195,9 @@ function advisoryTier(parsed: URL, rootDomain: string): number | null {
     if (
       segments.length >= 1 &&
       segments.length <= 3 &&
-      segments.some((segment) => /security-advisor|advisories|security-bulletin|psirt/i.test(segment))
+      segments.some((segment) =>
+        /security-advisor|advisories|security-bulletin|psirt/i.test(segment),
+      )
     ) {
       return 1;
     }
@@ -209,7 +215,9 @@ function advisoryTier(parsed: URL, rootDomain: string): number | null {
   if (
     segments.length <= 5 &&
     (ADVISORY_SEGMENT_RE.test(secondLast) ||
-      segments.some((segment) => /security-advisor|advisories|security-bulletin|psirt/i.test(segment)))
+      segments.some((segment) =>
+        /security-advisor|advisories|security-bulletin|psirt/i.test(segment),
+      ))
   ) {
     return 3;
   }
@@ -384,7 +392,7 @@ function developerDocsTier(parsed: URL, rootDomain: string): number | null {
     return null;
   }
   const prefix = hostPrefixFor(parsed, rootDomain);
-  const isDevSubdomain = /^(?:developers?|api)(?:\.|$)/.test(prefix);
+  const isDevSubdomain = /^(?:developers?|api|platform)(?:\.|$)/.test(prefix);
   if (isDevSubdomain && segments.length <= 1) return 0;
   const joined = segments.join("/");
   if (
@@ -403,6 +411,22 @@ function developerDocsTier(parsed: URL, rootDomain: string): number | null {
     return 1;
   }
   if (isDevSubdomain && segments.length <= 2) return 1;
+  return null;
+}
+
+function sdkDocsTier(parsed: URL, rootDomain: string): number | null {
+  if (isExcludedDiscoveryPath(parsed.pathname) || STATIC_ASSET_RE.test(parsed.pathname)) {
+    return null;
+  }
+  const segments = pathSegments(parsed);
+  if (segments.some((segment) => EDITORIAL_SEGMENT_RE.test(segment))) return null;
+  if (segments.length < 1 || segments.length > 3) return null;
+  const last = segments.at(-1) ?? "";
+  const prefix = hostPrefixFor(parsed, rootDomain);
+  const isDevHost = /^(?:developers?|docs?|platform|api)(?:\.|$)/.test(prefix);
+  if (isDevHost && SDK_DOCS_SEGMENT_RE.test(last)) return 0;
+  if (SDK_DOCS_SEGMENT_RE.test(last)) return 1;
+  if (segments.some((segment) => SDK_DOCS_SEGMENT_RE.test(segment))) return 2;
   return null;
 }
 
@@ -488,6 +512,8 @@ export function classifySiteUrls(
       openApiUrl: null,
       developerDocsUrl: null,
       mcpUrl: null,
+      sdkDocsUrl: null,
+      developerHosts: [],
     };
   }
 
@@ -498,6 +524,8 @@ export function classifySiteUrls(
   const openApiCandidates: RankedCandidate[] = [];
   const developerDocsCandidates: RankedCandidate[] = [];
   const mcpCandidates: RankedCandidate[] = [];
+  const sdkDocsCandidates: RankedCandidate[] = [];
+  const developerHostSet = new Set<string>();
 
   for (const raw of urls) {
     const cleanUrl = isSameSiteHttpsUrl(raw, root);
@@ -514,6 +542,15 @@ export function classifySiteUrls(
       hasQuery: parsed.search.length > 0,
       segments: pathSegments(parsed).length,
     };
+
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/\.$/, "");
+    const prefix = hostPrefixFor(parsed, root);
+    if (host !== root && DEV_SUBDOMAIN_HOST_RE.test(prefix)) {
+      developerHostSet.add(host);
+    }
 
     const sTier = statusTier(parsed, root);
     if (sTier !== null) statusCandidates.push({ ...base, tier: sTier });
@@ -532,6 +569,9 @@ export function classifySiteUrls(
 
     const mTier = mcpTier(parsed, root);
     if (mTier !== null) mcpCandidates.push({ ...base, tier: mTier });
+
+    const sdkTier = sdkDocsTier(parsed, root);
+    if (sdkTier !== null) sdkDocsCandidates.push({ ...base, tier: sdkTier });
   }
 
   // Never surface a standalone advisory leaf URL as the sole candidate when no index exists.
@@ -544,5 +584,7 @@ export function classifySiteUrls(
     openApiUrl: rankCandidates(openApiCandidates)[0] ?? null,
     developerDocsUrl: rankCandidates(developerDocsCandidates)[0] ?? null,
     mcpUrl: rankCandidates(mcpCandidates)[0] ?? null,
+    sdkDocsUrl: rankCandidates(sdkDocsCandidates)[0] ?? null,
+    developerHosts: [...developerHostSet].sort(),
   };
 }

@@ -1,5 +1,8 @@
-// Pure parsers for verified public Agentic registries (APIs.guru OpenAPI list and official MCP Registry).
+// Pure parsers and validators for verified public Agentic registries and files
+// (APIs.guru OpenAPI list, official MCP Registry, Is Agentic, Manufact, llms.txt, official SDK/CLI).
 // Browser-safe: no network, no I/O.
+import { isSameSiteHttpsUrl, registrableDomain } from "./site-discovery";
+import { isSafePublicHttpsUrl } from "./status-page";
 
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 const GENERIC_HOSTS = new Set(["github.com", "gitlab.com", "npmjs.com", "pypi.org", "docker.com"]);
@@ -100,7 +103,7 @@ export function parseApisGuru(json: unknown): Map<string, { apiUrl: string; spec
       specUrl;
 
     if (!map.has(provider)) map.set(provider, { apiUrl, specUrl });
-    const stripped = provider.replace(/^(?:api|developer|developers|docs)\./, "");
+    const stripped = provider.replace(/^(?:api|developer|developers|docs|platform)\./, "");
     if (stripped !== provider && DOMAIN_RE.test(stripped) && !map.has(stripped)) {
       map.set(stripped, { apiUrl, specUrl });
     }
@@ -182,6 +185,7 @@ export type IsAgenticReportSummary = {
   scoreLabel: string;
   reportUrl: string;
   scannedAt: string | null;
+  scannedHost?: string;
 };
 
 /** Parses read-only completed report payloads from Is Agentic (Vercel / Ora). */
@@ -231,6 +235,7 @@ export function parseIsAgenticReport(json: unknown, domain: string): IsAgenticRe
     scoreLabel: rawLabel || "Completed scan",
     reportUrl,
     scannedAt: rawScannedAt || null,
+    scannedHost: targetDomain,
   };
 }
 
@@ -298,4 +303,188 @@ export function parseManufactCatalogForDomain(
     return a.slug.length - b.slug.length || a.slug.localeCompare(b.slug);
   });
   return candidates[0] ?? null;
+}
+
+const DISALLOWED_LLMS_CONTENT_TYPE_RE =
+  /(?:text\/html|application\/xhtml|application\/json|application\/xml|text\/xml|image\/|application\/pdf|application\/octet-stream)/i;
+const HTML_OR_XML_PREFIX_RE = /^<(?:!doctype\s+html|html\b|head\b|body\b|\?xml\b)/i;
+const HTML_TAG_PAIR_RE = /<(?:html|body|title)\b[^>]*>[\s\S]*<\//i;
+const MD_H1_LINE_RE = /^#\s+\S/;
+const MD_ERROR_H1_RE = /^#\s*(?:404|not found|page not found|error|access denied|forbidden)\b/i;
+const MD_LINK_RE = /\[[^\]\n]{1,120}\]\((?:https?:\/\/|\/)[^\s)]+\)/;
+
+/** Returns true only when a fetched body looks like a text/markdown llms.txt file rather than an HTML/error page. */
+export function isValidLlmsTxtBody(body: string, contentType?: string | null): boolean {
+  if (typeof contentType === "string" && DISALLOWED_LLMS_CONTENT_TYPE_RE.test(contentType)) {
+    return false;
+  }
+  const trimmed = body.replace(/^\uFEFF/, "").trim();
+  if (trimmed.length < 10) return false;
+  if (
+    HTML_OR_XML_PREFIX_RE.test(trimmed) ||
+    HTML_TAG_PAIR_RE.test(trimmed) ||
+    trimmed.startsWith("{") ||
+    trimmed.startsWith("[")
+  ) {
+    return false;
+  }
+  const hasH1 = MD_H1_LINE_RE.test(trimmed);
+  const hasLink = MD_LINK_RE.test(trimmed);
+  if (!hasH1 && !hasLink) return false;
+  if (hasH1 && !hasLink && MD_ERROR_H1_RE.test(trimmed)) return false;
+  return true;
+}
+
+const NON_DEV_SUBDOMAIN_RE =
+  /^(?:blog|careers|jobs|status|login|auth|accounts?|billing|shop|store|mail|ir|investors?|press|news|community|forum)\./i;
+const DEV_SUBDOMAIN_PREFIX_RE =
+  /^(?:developers?|dev|docs?|platform|api|reference|sdk|mcp|ai|code|studio|build|portal)\./i;
+const DEV_LINK_HINT_RE =
+  /\b(?:developers?|docs|documentation|api|sdk|reference|platform|llms\.txt)\b/i;
+
+/** Extracts up to 4 same-registrable-domain developer/docs hosts linked from a company homepage. */
+export function extractHomepageDeveloperHosts(html: string, companyDomain: string): string[] {
+  const root = registrableDomain(companyDomain);
+  const cleanApex = cleanPublicDomain(companyDomain);
+  if (!root || !html) return [];
+
+  const hosts = new Set<string>();
+  const anchorRe = /<a\b[^>]*href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
+  for (const match of html.matchAll(anchorRe)) {
+    const rawHref = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+    const anchorText = (match[4] ?? "").replace(/<[^>]+>/g, " ").trim();
+    if (!rawHref || /^(?:mailto:|tel:|javascript:|#)/i.test(rawHref)) continue;
+    let parsed: URL;
+    try {
+      parsed = new URL(rawHref, `https://${cleanApex ?? root}/`);
+    } catch {
+      continue;
+    }
+    if (parsed.protocol !== "https:") continue;
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/\.$/, "");
+    if (!host || host === root || host === cleanApex) continue;
+    if (registrableDomain(host) !== root) continue;
+    const prefix = host.slice(0, -(root.length + 1));
+    if (NON_DEV_SUBDOMAIN_RE.test(`${prefix}.`)) continue;
+    if (
+      DEV_SUBDOMAIN_PREFIX_RE.test(`${prefix}.`) ||
+      DEV_LINK_HINT_RE.test(anchorText) ||
+      DEV_LINK_HINT_RE.test(parsed.pathname)
+    ) {
+      hosts.add(host);
+      if (hosts.size >= 4) break;
+    }
+  }
+  return [...hosts];
+}
+
+/** Builds a deduplicated, same-registrable-domain priority list of hosts to check for /llms.txt. */
+export function buildLlmsTxtCandidateHosts(
+  companyDomain: string,
+  discoveredHosts: readonly string[] = [],
+): string[] {
+  const cleanApex = cleanPublicDomain(companyDomain);
+  const root = cleanApex ? registrableDomain(cleanApex) : "";
+  if (!cleanApex || !root) return [];
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: string) => {
+    const host = raw.trim().toLowerCase().replace(/\.$/, "");
+    if (!host || seen.has(host) || !DOMAIN_RE.test(host)) return;
+    if (registrableDomain(host) !== root) return;
+    seen.add(host);
+    out.push(host);
+  };
+
+  add(cleanApex);
+  for (const h of discoveredHosts) add(h);
+  add(`docs.${root}`);
+  add(`developers.${root}`);
+  add(`www.${root}`);
+  add(`platform.${root}`);
+  add(`developer.${root}`);
+  add(`api.${root}`);
+  return out;
+}
+
+const UNOFFICIAL_PKG_RE = /(?:^|[-_.])(?:unofficial|community|third[-_]?party)(?:$|[-_.])/i;
+
+/** Accepts only verified official SDK/CLI URLs (company domain, verified GitHub org, or official package pages). */
+export function isOfficialSdkOrCliUrl(
+  rawUrl: unknown,
+  opts?: { domain?: string | null; githubOrg?: string | null },
+): boolean {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isSafePublicHttpsUrl(trimmed)) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  const bareHost = parsed.hostname
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+  const verifiedOrg = opts?.githubOrg?.trim().toLowerCase() || "";
+  const cleanDomain = opts?.domain ? cleanPublicDomain(opts.domain) : null;
+  const domainRoot = cleanDomain ? registrableDomain(cleanDomain) : "";
+  const domainStem = domainRoot ? (domainRoot.split(".")[0] ?? "") : "";
+
+  if (bareHost === "github.com") {
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    if (parts.length < 2) return false;
+    return Boolean(verifiedOrg && parts[0]!.toLowerCase() === verifiedOrg);
+  }
+
+  const allowedUnscoped = new Set<string>();
+  if (domainStem.length >= 3) {
+    allowedUnscoped.add(domainStem);
+    allowedUnscoped.add(`${domainStem}-sdk`);
+    allowedUnscoped.add(`${domainStem}-cli`);
+  }
+  if (verifiedOrg) allowedUnscoped.add(verifiedOrg);
+
+  if (bareHost === "pkg.go.dev") {
+    const lowerPath = parsed.pathname.toLowerCase();
+    return Boolean(
+      (domainRoot && lowerPath.startsWith(`/${domainRoot}/`)) ||
+      (verifiedOrg && lowerPath.startsWith(`/github.com/${verifiedOrg}/`)),
+    );
+  }
+
+  if (bareHost === "npmjs.com") {
+    const match = /^\/package\/(?:@([^/]+)\/([^/]+)|([^/]+))(?:\/|$)/i.exec(parsed.pathname);
+    if (!match) return false;
+    if (match[1] && match[2]) {
+      const scope = match[1].toLowerCase();
+      const pkg = match[2].toLowerCase();
+      if (UNOFFICIAL_PKG_RE.test(pkg)) return false;
+      return Boolean(
+        (verifiedOrg && scope === verifiedOrg) || (domainStem.length >= 3 && scope === domainStem),
+      );
+    }
+    const pkg = (match[3] ?? "").toLowerCase();
+    return allowedUnscoped.has(pkg);
+  }
+
+  if (bareHost === "pypi.org") {
+    const match = /^\/project\/([^/]+)(?:\/|$)/i.exec(parsed.pathname);
+    if (!match) return false;
+    const pkg = (match[1] ?? "").toLowerCase();
+    return allowedUnscoped.has(pkg);
+  }
+
+  if (cleanDomain && isSameSiteHttpsUrl(trimmed, cleanDomain) !== null) {
+    return true;
+  }
+
+  return false;
 }

@@ -8,9 +8,11 @@
 
 ## Incident scoring and default checks
 
-The public score and default CI policy use **v10.8-partial-evidence**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+The public score and default CI policy use **v10.9-ai-forward**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
 
-V10.8 adds [limited-sample remediation](src/lib/remediation.ts) on top of the paired calculation. Scorecards distinguish **Partial evidence** from **No data**, including saved assessments. The score API exposes `evidence.metricStates` with `scored`, `provisional`, `partial` and `none`. Original scores and version labels remain in place until a fresh assessment.
+V10.9 raises **Agentic readiness** from 10% to 20% and lowers **Email & web hygiene** and **Vulnerabilities fixed** from 15% to 10% (Security stays 40%). Agentic now checks `llms.txt` (on apex and company developer/docs hosts) and official SDKs/CLIs, supports developer-host Is Agentic scans when stronger than a weak apex report, and records per-check status (`found`, `not_found`, `unknown`) so completed checks that find nothing score 100 instead of No data.
+
+V10.8 added [limited-sample remediation](src/lib/remediation.ts) on top of the paired calculation. Scorecards distinguish **Partial evidence** from **No data**, including saved assessments. The score API exposes `evidence.metricStates` with `scored`, `provisional`, `partial` and `none`. Original scores and version labels remain in place until a fresh assessment.
 
 V10.3 added vendor security-advisory fix dates inside Vulnerabilities fixed and one site-map lookup to find status pages, changelogs, and API/OpenAPI/MCP docs, alongside v10.2 reviewed incidents, overdue/undated CISA KEVs, **Incident review pending**, **Thin evidence** (<3 scored metrics), and [reviewed annual disclosures](src/lib/annual-controls.server.ts) (**Limited evidence**). Existing CI thresholds apply.
 
@@ -29,16 +31,16 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The current method is `v10.8-partial-evidence`. The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
+The current method is `v10.9-ai-forward`. Higher = more cooked (0 = fresh, 100 = fully cooked). The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
 | Metric                | Base weight | What it looks at                                                                                                                                                                                                                                                      |
 | --------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Security posture      | 40%         | Disclosure programs, certifications and trust transparency contribute up to 35 points. Confirmed direct incidents add 10, 30 or 55 points depending on impact. The contribution halves every 365 days, expires after 1,825 days and is capped at 65 across incidents. |
-| Email & web hygiene   | 15%         | Passive public DNS-over-HTTPS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt` checks. Lower penalties reflect strict anti-spoofing and active disclosure files.                                                                     |
-| Vulnerabilities fixed | 15%         | Verified open share and median fix delay across dated releases (`>=3` dated fixes, blended with `25 + kevPenalty` when >50% unknown). Overdue or undated CISA KEVs with `<3` dated fixes score `clamp(25 + kevPenalty)` before any limited-sample fallback. |
+| Email & web hygiene   | 10%         | Passive public DNS-over-HTTPS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit) and RFC 9116 `/.well-known/security.txt` checks. Lower penalties reflect strict anti-spoofing and active disclosure files.                                                                     |
+| Vulnerabilities fixed | 10%         | Verified open share and median fix delay across dated releases (`>=3` dated fixes, blended with `25 + kevPenalty` when >50% unknown). Overdue or undated CISA KEVs with `<3` dated fixes score `clamp(25 + kevPenalty)` before any limited-sample fallback. |
 | Time to deployment    | 10%         | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher.                                                                                                                                            |
 | Reliability           | 10%         | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit.                                                                                                         |
-| Agentic readiness     | 10%         | Whether there is a sourced public API, OpenAPI docs and an MCP server, checked against APIs.guru and the MCP Registry.                                                                                                                                                |
+| Agentic readiness     | 20%         | Checklist (100 minus Public API 25, OpenAPI docs 20, MCP server 30, same-domain `llms.txt` 15, official SDK/CLI 10) blended 65/35 with Is Agentic (apex or stronger developer-host report). Completed checks finding nothing score 100; failed/blocked stay unknown. |
 
 **Limited samples.** One or two dated fixes can contribute up to 5% or 10% of the total. Without dates, a verified open share contributes up to 2.5% per verified status and 5% overall. When less than half the sample is usable, multiply the cap by twice the usable fraction. The other metrics share the remaining weight.
 
@@ -70,7 +72,7 @@ All reads are public. Server-side code calls them; the browser never does.
 
 ### Public signals only, no scanning or probing
 
-The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known paths it checks are RFC 9116 `/.well-known/security.txt` and CSAF `/.well-known/csaf/provider-metadata.json`. Sub-processor pages come only from URLs found by search, and each is fetched once. A failed or missing source counts as no data, never as a penalty. It doesn't name and shame either: scores are evidence, not insults.
+The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known/root files it checks are RFC 9116 `/.well-known/security.txt`, CSAF `/.well-known/csaf/provider-metadata.json`, and `/llms.txt` on the company's own apex or developer/docs subdomains. Sub-processor pages come only from URLs found by search, and each is fetched once. A failed or missing source counts as no data, never as a penalty. It doesn't name and shame either: scores are evidence, not insults.
 
 ## Developer API & MCP Server
 

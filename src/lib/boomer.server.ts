@@ -40,6 +40,8 @@ import { extractHibpBreachDate, formatHibpHeadline } from "./daily-hacks";
 import { findHibpBreachesForDomain } from "./daily-hacks.server";
 import { readDomainFeedEvidence } from "./feeds.server";
 import { readSubprocessorBreachesForScoring } from "./subprocessor-breaches.server";
+import { isOfficialSdkOrCliUrl } from "./agentic-registries";
+import { registrableDomain } from "./site-discovery";
 import {
   CHANGELOG_MIN_DATES,
   buildScore,
@@ -104,6 +106,8 @@ const JSON_FORMAT = {
     openapi_url: "",
     mcp_server: true,
     mcp_server_url: "",
+    sdk_or_cli: true,
+    sdk_or_cli_url: "",
     notes: "",
     sources: [""],
   },
@@ -210,7 +214,7 @@ export function readFreshBrandSnapshot(
 }
 
 export const researchTask = (title: string, domain: string) =>
-  `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness: public API, OpenAPI docs, MCP server, with specific URLs (public_api_url, openapi_url, mcp_server_url) when found. Use null when unknown. Every signal must cite a source URL.`;
+  `Using only public sources about the company ${title} (${domain}), report factual public signals. Only include items about products/services made by THIS company; exclude similarly named companies. (1) publicly disclosed security breaches/incidents in the last 5 years with dates; (2) whether it has a vulnerability disclosure or bug bounty program, a trust/security page, and certifications like SOC 2 / ISO 27001; (3) public CVEs in its own products from the last 3 years and whether they were patched, with days to fix if known; (4) whether it has a public status page and notable outages in the last 2 years; (5) public engineering release cadence (changelog/release notes frequency); (6) agentic readiness (including developer/docs subdomains such as developers., docs., platform., api.): public API, OpenAPI docs, MCP server, and official SDKs or CLIs published by the company, with specific URLs (public_api_url, openapi_url, mcp_server_url, sdk_or_cli_url) when found. Use null when unknown. Every signal must cite a source URL.`;
 
 export const answersBody = (task: string) => ({
   mode: "fast",
@@ -617,7 +621,6 @@ export async function runLookup(
         githubOutcome = outcome;
       },
     });
-    const agenticPromise = fetchAgenticOfficialRecords(domain, now).catch(() => null);
     const securityOfficialPromise = fetchSecurityOfficialRecords(domain, now).catch(() => null);
     const hibpPromise = findHibpBreachesForDomain(domain, now).catch(() => []);
     const feedHacksPromise = readDomainFeedEvidence(domain, now).catch(() => null);
@@ -690,6 +693,40 @@ export async function runLookup(
         ? research.reliability.status_page_url
         : null;
     const statusPageUrl = researchStatusPageUrl ?? discovery?.statusPageUrl ?? null;
+    const domainRoot = registrableDomain(domain);
+    const agenticDevHostSet = new Set<string>(discovery?.developerHosts ?? []);
+    for (const candidateUrl of [
+      research.agentic?.public_api_url,
+      research.agentic?.openapi_url,
+      research.agentic?.mcp_server_url,
+      research.agentic?.sdk_or_cli_url,
+      ...(research.agentic?.sources ?? []),
+    ]) {
+      if (typeof candidateUrl !== "string" || !isUrl(candidateUrl)) continue;
+      try {
+        const host = new URL(candidateUrl).hostname
+          .toLowerCase()
+          .replace(/^www\./, "")
+          .replace(/\.$/, "");
+        if (
+          host &&
+          host !== domain &&
+          domainRoot &&
+          registrableDomain(host) === domainRoot &&
+          /^(?:developers?|dev|docs?|platform|api|reference|sdk|mcp)\./i.test(host)
+        ) {
+          agenticDevHostSet.add(host);
+        }
+      } catch {
+        /* ignore invalid URL */
+      }
+    }
+    const agenticDeveloperHosts = [...agenticDevHostSet];
+    const agenticPromise = (
+      agenticDeveloperHosts.length > 0
+        ? fetchAgenticOfficialRecords(domain, now, { developerHosts: agenticDeveloperHosts })
+        : fetchAgenticOfficialRecords(domain, now)
+    ).catch(() => null);
     const [
       official,
       changelog,
@@ -738,7 +775,10 @@ export async function runLookup(
       );
       if (altChangelogUrl) {
         const fallbackChangelog = await resolveChangelog(altChangelogUrl, key, now);
-        if (hasMeasuredChangelog(fallbackChangelog, now) || (!finalChangelog && fallbackChangelog)) {
+        if (
+          hasMeasuredChangelog(fallbackChangelog, now) ||
+          (!finalChangelog && fallbackChangelog)
+        ) {
           finalChangelog = fallbackChangelog;
         }
       }
@@ -881,7 +921,7 @@ export async function runLookup(
     const researchHasPublicApi = hasResearchAgenticUrl(
       research.agentic?.public_api,
       research.agentic?.public_api_url,
-      ["api", "developer", "docs", "graphql", "reference", "sdk"],
+      ["api", "developer", "docs", "graphql", "reference", "platform"],
     );
     const researchHasOpenApi = hasResearchAgenticUrl(
       research.agentic?.openapi_docs,
@@ -893,6 +933,17 @@ export async function runLookup(
       research.agentic?.mcp_server_url,
       ["mcp", "modelcontextprotocol", "model-context-protocol"],
     );
+    const sdkValidationOpts = { domain, githubOrg: github?.org ?? null };
+    const researchHasSdkOrCli =
+      research.agentic?.sdk_or_cli === true &&
+      ((isUrl(research.agentic?.sdk_or_cli_url) &&
+        isOfficialSdkOrCliUrl(research.agentic.sdk_or_cli_url, sdkValidationOpts)) ||
+        agenticSources.some(
+          (u) =>
+            ["sdk", "cli", "client", "pypi.org", "npmjs.com", "pkg.go.dev"].some((kw) =>
+              u.toLowerCase().includes(kw),
+            ) && isOfficialSdkOrCliUrl(u, sdkValidationOpts),
+        ));
     const discoveryPublicApiUrl =
       !agenticOfficial?.publicApiUrl && !researchHasPublicApi
         ? (discovery?.developerDocsUrl ?? null)
@@ -908,14 +959,51 @@ export async function runLookup(
       !researchHasMcp
         ? (discovery?.mcpUrl ?? null)
         : null;
+    const discoverySdkDocsUrl =
+      !agenticOfficial?.sdkOrCliUrl && !github?.agentic?.sdkOrCliUrl && !researchHasSdkOrCli
+        ? (discovery?.sdkDocsUrl ?? null)
+        : null;
 
     const githubAgenticLabel = github?.asOfDate ? `GitHub, as of ${github.asOfDate}` : "GitHub org";
+    const githubSdkLabel = github?.asOfDate ? `GitHub, as of ${github.asOfDate}` : "GitHub";
+    const hasCompletedSdkCheck =
+      github !== null || (githubOutcome as GithubFetchOutcome | null) === "no_org_accepted";
+    const mergedChecks: NonNullable<AgenticOfficialRecords["checks"]> = {
+      ...(agenticOfficial?.checks ?? {}),
+    };
+    if (
+      hasCompletedSdkCheck &&
+      !agenticOfficial?.sdkOrCliUrl &&
+      !github?.agentic?.sdkOrCliUrl &&
+      !discoverySdkDocsUrl &&
+      !researchHasSdkOrCli
+    ) {
+      mergedChecks.sdkOrCli = {
+        status: "not_found",
+        checkedUrl: github?.orgUrl ?? "https://github.com",
+      };
+    }
+    if (
+      agenticOfficial?.checks &&
+      discoveryRes?.ok &&
+      research.agentic?.public_api === false &&
+      !agenticOfficial?.publicApiUrl &&
+      !discoveryPublicApiUrl
+    ) {
+      mergedChecks.publicApi = {
+        status: "not_found",
+        checkedUrl: `https://${domain}`,
+      };
+    }
+    const hasMergedChecks = Object.keys(mergedChecks).length > 0;
     const mergedAgentic: AgenticOfficialRecords | null =
       agenticOfficial ||
       github?.agentic ||
       discoveryPublicApiUrl ||
       discoveryOpenApiUrl ||
-      discoveryMcpUrl
+      discoveryMcpUrl ||
+      discoverySdkDocsUrl ||
+      hasMergedChecks
         ? {
             ...(agenticOfficial ?? {}),
             ...(github?.agentic?.openApiUrl && !agenticOfficial?.openApiUrl
@@ -923,6 +1011,9 @@ export async function runLookup(
               : {}),
             ...(github?.agentic?.mcpServerUrl && !agenticOfficial?.mcpServerUrl
               ? { mcpServerUrl: github.agentic.mcpServerUrl, mcpSourceLabel: githubAgenticLabel }
+              : {}),
+            ...(github?.agentic?.sdkOrCliUrl && !agenticOfficial?.sdkOrCliUrl
+              ? { sdkOrCliUrl: github.agentic.sdkOrCliUrl, sdkOrCliSourceLabel: githubSdkLabel }
               : {}),
             ...(discoveryPublicApiUrl
               ? {
@@ -942,6 +1033,13 @@ export async function runLookup(
                   mcpSourceLabel: "Site map (context.dev)",
                 }
               : {}),
+            ...(discoverySdkDocsUrl
+              ? {
+                  sdkOrCliUrl: discoverySdkDocsUrl,
+                  sdkOrCliSourceLabel: "SDK/CLI",
+                }
+              : {}),
+            ...(hasMergedChecks ? { checks: mergedChecks } : {}),
           }
         : null;
 
@@ -1058,14 +1156,7 @@ export async function runLookup(
       outages: mergedOutages,
     };
 
-    const scored = buildScore(
-      researchForScoring,
-      articlesForScoring,
-      now,
-      official,
-      title,
-      domain,
-    );
+    const scored = buildScore(researchForScoring, articlesForScoring, now, official, title, domain);
     const baseline: BoomerResult = {
       company: { name: title, domain, logo, brandSnapshot },
       industry,

@@ -1,4 +1,5 @@
 // Deterministic Boomer Index scoring. Pure: no network, no I/O.
+import { isOfficialSdkOrCliUrl } from "./agentic-registries";
 import {
   classifyIncident,
   groupIncidents,
@@ -34,11 +35,23 @@ export type Signal = {
 };
 export type MetricKey =
   "security" | "hygiene" | "agentic" | "deployment" | "vulnerabilities" | "reliability";
+export type AgenticCheckKey =
+  "publicApi" | "openApi" | "mcp" | "llmsTxt" | "sdkOrCli" | "isAgentic";
+export type AgenticCheckStatus = "found" | "not_found" | "unknown";
+export type AgenticCheckRecord = {
+  status: AgenticCheckStatus;
+  checkedUrl: string | null;
+  sourceLabel?: string;
+  note?: string;
+};
+export type AgenticChecks = Record<AgenticCheckKey, AgenticCheckRecord>;
 export type MetricBreakdownItem = {
   label: string;
   points: number;
   maxPoints: number;
   summary: string;
+  status?: AgenticCheckStatus;
+  sourceUrl?: string;
 };
 export type KevSummary = {
   total: number;
@@ -75,6 +88,7 @@ export type Metric = {
   rawScore?: number;
   kevSummary?: KevSummary;
   remediation?: RemediationEvidence;
+  agenticChecks?: AgenticChecks;
 };
 export type BrandSnapshotJson =
   | string
@@ -96,7 +110,7 @@ export type GithubEvidenceSnapshot = {
   activeRepos: string[];
   repos: GithubReleaseRepo[];
   dates: string[];
-  agentic?: { openApiUrl?: string; mcpServerUrl?: string };
+  agentic?: { openApiUrl?: string; mcpServerUrl?: string; sdkOrCliUrl?: string };
   fetchedAt: string;
   reused?: boolean;
 };
@@ -183,6 +197,8 @@ export type Research = {
     openapi_url?: Nullable<string>;
     mcp_server?: Nullable<boolean>;
     mcp_server_url?: Nullable<string>;
+    sdk_or_cli?: Nullable<boolean>;
+    sdk_or_cli_url?: Nullable<string>;
     notes?: Nullable<string>;
     sources?: Nullable<Array<Nullable<string>>>;
   }>;
@@ -251,7 +267,7 @@ export type GithubReleaseRecords = {
   dates: string[];
   windowDays: number;
   activeRepos?: string[];
-  agentic?: { mcpServerUrl?: string; openApiUrl?: string };
+  agentic?: { mcpServerUrl?: string; openApiUrl?: string; sdkOrCliUrl?: string };
   asOfDate?: string;
 };
 export type StatusPageOutage = {
@@ -273,11 +289,16 @@ export type AgenticOfficialRecords = {
   mcpServerUrl?: string;
   mcpServerName?: string;
   mcpSourceLabel?: string;
+  llmsTxtUrl?: string;
+  llmsTxtSourceLabel?: string;
+  sdkOrCliUrl?: string;
+  sdkOrCliSourceLabel?: string;
   isAgentic?: {
     score: number;
     scoreLabel: string;
     reportUrl: string;
     scannedAt: string | null;
+    scannedHost?: string;
   };
   manufactMcp?: {
     name: string;
@@ -287,6 +308,7 @@ export type AgenticOfficialRecords = {
     score: number | null;
     curated: boolean;
   };
+  checks?: Partial<AgenticChecks>;
 };
 export type OfficialRecords = {
   nvd?: NvdRecords | null;
@@ -312,12 +334,19 @@ export type NewsArticle = {
 
 export const WEIGHTS: Record<MetricKey, number> = {
   security: 40,
-  hygiene: 15,
-  vulnerabilities: 15,
+  hygiene: 10,
+  vulnerabilities: 10,
   deployment: 10,
   reliability: 10,
-  agentic: 10,
+  agentic: 20,
 };
+export const AGENTIC_CHECKLIST_POINTS = {
+  publicApi: 25,
+  openApi: 20,
+  mcp: 30,
+  llmsTxt: 15,
+  sdkOrCli: 10,
+} as const;
 const NAMES: Record<MetricKey, string> = {
   security: "Security posture",
   hygiene: "Email & web hygiene",
@@ -406,7 +435,12 @@ function metric(
   explanation: string,
   signals: Signal[],
   breakdown?: MetricBreakdownItem[],
-  extras?: { breachFloor?: boolean; rawScore?: number; kevSummary?: KevSummary },
+  extras?: {
+    breachFloor?: boolean;
+    rawScore?: number;
+    kevSummary?: KevSummary;
+    agenticChecks?: AgenticChecks;
+  },
 ): Metric {
   return {
     key,
@@ -423,6 +457,7 @@ function metric(
       ? { rawScore: Math.round(clamp(extras.rawScore)) }
       : {}),
     ...(extras?.kevSummary ? { kevSummary: extras.kevSummary } : {}),
+    ...(extras?.agenticChecks ? { agenticChecks: extras.agenticChecks } : {}),
   };
 }
 
@@ -1563,18 +1598,84 @@ export function scoreDeployment(
   );
 }
 
+function formatList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+function safeHostOf(url: string): string | null {
+  try {
+    return (
+      new URL(url).hostname
+        .toLowerCase()
+        .replace(/^www\./, "")
+        .replace(/\.$/, "") || null
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function scoreAgentic(
   r: Research,
   officialAgentic: AgenticOfficialRecords | null = null,
+  opts: { domain?: string; githubOrg?: string | null } = {},
 ): Metric {
   const a = r.agentic ?? {};
+  const cleanDomain = (opts.domain ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+  const sdkOpts = { domain: cleanDomain || null, githubOrg: opts.githubOrg ?? null };
   const sources = (a.sources ?? []).filter(isUrl);
+  const hasResearchSources =
+    sources.length > 0 ||
+    isUrl(a.public_api_url) ||
+    isUrl(a.openapi_url) ||
+    isUrl(a.mcp_server_url) ||
+    isUrl(a.sdk_or_cli_url);
+
   const officialMcpUrl = officialAgentic?.mcpServerUrl ?? officialAgentic?.manufactMcp?.serverUrl;
   const officialMcpTag =
     officialAgentic?.mcpSourceLabel ?? (officialAgentic?.manufactMcp ? "Manufact" : "MCP Registry");
-  const claims = [
+  const officialLlmsUrl =
+    officialAgentic?.llmsTxtUrl && isUrl(officialAgentic.llmsTxtUrl)
+      ? officialAgentic.llmsTxtUrl
+      : null;
+  const rawOfficialSdkUrl =
+    officialAgentic?.sdkOrCliUrl && isUrl(officialAgentic.sdkOrCliUrl)
+      ? officialAgentic.sdkOrCliUrl
+      : null;
+  const officialSdkUrl =
+    rawOfficialSdkUrl && isOfficialSdkOrCliUrl(rawOfficialSdkUrl, sdkOpts)
+      ? rawOfficialSdkUrl
+      : null;
+  const explicitSdkUrl =
+    isUrl(a.sdk_or_cli_url) && isOfficialSdkOrCliUrl(a.sdk_or_cli_url, sdkOpts)
+      ? a.sdk_or_cli_url
+      : null;
+
+  type ChecklistDef = {
+    key: Exclude<AgenticCheckKey, "isAgentic">;
+    label: string;
+    shortLabel: string;
+    value: boolean | null;
+    explicitUrl: string | null;
+    officialUrl: string | null;
+    officialTag: string | null;
+    keywords: string[];
+    penalty: number;
+    validateUrl?: (url: string) => boolean;
+    researchAllowed?: boolean;
+  };
+
+  const defs: ChecklistDef[] = [
     {
+      key: "publicApi",
       label: "Public API",
+      shortLabel: "API",
       value: a.public_api ?? null,
       explicitUrl: isUrl(a.public_api_url) ? a.public_api_url : null,
       officialUrl:
@@ -1584,11 +1685,14 @@ export function scoreAgentic(
       officialTag:
         officialAgentic?.publicApiSourceLabel ??
         (officialAgentic?.openApiUrl ? (officialAgentic.openApiSourceLabel ?? "APIs.guru") : null),
-      keywords: ["api", "developer", "docs", "graphql", "reference", "sdk"],
-      penalty: 35,
+      keywords: ["api", "developer", "docs", "graphql", "reference", "platform"],
+      penalty: AGENTIC_CHECKLIST_POINTS.publicApi,
+      researchAllowed: true,
     },
     {
+      key: "openApi",
       label: "OpenAPI docs",
+      shortLabel: "OpenAPI",
       value: a.openapi_docs ?? null,
       explicitUrl: isUrl(a.openapi_url) ? a.openapi_url : null,
       officialUrl:
@@ -1597,47 +1701,289 @@ export function scoreAgentic(
           : null,
       officialTag: officialAgentic?.openApiSourceLabel ?? "APIs.guru",
       keywords: ["openapi", "swagger", "api-catalog", "spec", "schema"],
-      penalty: 25,
+      penalty: AGENTIC_CHECKLIST_POINTS.openApi,
+      researchAllowed: true,
     },
     {
+      key: "mcp",
       label: "MCP server",
+      shortLabel: "MCP",
       value: a.mcp_server ?? null,
       explicitUrl: isUrl(a.mcp_server_url) ? a.mcp_server_url : null,
       officialUrl: officialMcpUrl && isUrl(officialMcpUrl) ? officialMcpUrl : null,
       officialTag: officialMcpTag,
       keywords: ["mcp", "modelcontextprotocol", "model-context-protocol"],
-      penalty: 40,
+      penalty: AGENTIC_CHECKLIST_POINTS.mcp,
+      researchAllowed: true,
     },
-  ].map((claim) => {
+    {
+      key: "llmsTxt",
+      label: "llms.txt",
+      shortLabel: "llms.txt",
+      value: null,
+      explicitUrl: null,
+      officialUrl: officialLlmsUrl,
+      officialTag: officialAgentic?.llmsTxtSourceLabel ?? "llms.txt",
+      keywords: [],
+      penalty: AGENTIC_CHECKLIST_POINTS.llmsTxt,
+      researchAllowed: false,
+    },
+    {
+      key: "sdkOrCli",
+      label: "SDK/CLI",
+      shortLabel: "SDK/CLI",
+      value: a.sdk_or_cli ?? null,
+      explicitUrl: explicitSdkUrl,
+      officialUrl: officialSdkUrl,
+      officialTag:
+        officialAgentic?.sdkOrCliSourceLabel ??
+        (officialSdkUrl && safeHostOf(officialSdkUrl) === "github.com" ? "GitHub" : "SDK/CLI"),
+      keywords: ["sdk", "cli", "client", "pypi.org", "npmjs.com", "pkg.go.dev"],
+      penalty: AGENTIC_CHECKLIST_POINTS.sdkOrCli,
+      validateUrl: (url) => isOfficialSdkOrCliUrl(url, sdkOpts),
+      researchAllowed: true,
+    },
+  ];
+
+  const claims = defs.map((def) => {
+    const officialCheck = officialAgentic?.checks?.[def.key];
     const fallback =
-      claim.value === true
-        ? (sources.find((url) =>
-            claim.keywords.some((keyword) => url.toLowerCase().includes(keyword)),
+      def.researchAllowed && def.value === true
+        ? (sources.find(
+            (url) =>
+              def.keywords.some((keyword) => url.toLowerCase().includes(keyword)) &&
+              (!def.validateUrl || def.validateUrl(url)),
           ) ?? null)
         : null;
-    const source =
-      claim.officialUrl ?? (claim.value === true ? (claim.explicitUrl ?? fallback) : null);
-    const fromOfficial = claim.officialUrl !== null;
-    return { ...claim, source, fromOfficial, found: source !== null };
+    const rawSource =
+      def.officialUrl ??
+      (def.researchAllowed && def.value === true ? (def.explicitUrl ?? fallback) : null);
+    const source = rawSource && isUrl(rawSource) ? rawSource : null;
+    const fromOfficial = def.officialUrl !== null && source === def.officialUrl;
+
+    let status: AgenticCheckStatus;
+    let checkedUrl: string | null;
+    if (source !== null) {
+      status = "found";
+      checkedUrl = source;
+    } else if (officialCheck?.status === "not_found") {
+      status = "not_found";
+      checkedUrl = officialCheck.checkedUrl ?? null;
+    } else if (def.researchAllowed && def.value === false && hasResearchSources) {
+      status = "not_found";
+      checkedUrl = officialCheck?.checkedUrl ?? sources[0] ?? def.explicitUrl ?? null;
+    } else {
+      status = "unknown";
+      checkedUrl = officialCheck?.checkedUrl ?? null;
+    }
+
+    const note = officialCheck?.note;
+    const sourceLabel =
+      status === "found"
+        ? fromOfficial
+          ? (def.officialTag ?? undefined)
+          : def.key === "sdkOrCli" && source && safeHostOf(source) === "github.com"
+            ? "GitHub"
+            : def.key === "sdkOrCli"
+              ? "SDK/CLI"
+              : undefined
+        : undefined;
+
+    return {
+      ...def,
+      source,
+      fromOfficial,
+      found: status === "found",
+      status,
+      checkedUrl,
+      note,
+      sourceLabel,
+    };
   });
 
-  const sourced = claims.filter((claim) => claim.found);
-  const explicitlyFalse = claims.filter((claim) => !claim.found && claim.value === false);
-  const hasResearchSources = sources.length > 0 || claims.some((c) => c.explicitUrl !== null);
-  const hasChecklistData = sourced.length > 0 || (explicitlyFalse.length > 0 && hasResearchSources);
   const isAgentic = officialAgentic?.isAgentic ?? null;
+  const hasIsAgentic = Boolean(isAgentic && isUrl(isAgentic.reportUrl));
+  const readinessScore = hasIsAgentic ? Math.round(clamp(isAgentic!.score)) : null;
+  const isAgenticCooked = readinessScore !== null ? clamp(100 - readinessScore) : null;
+  const officialIsAgenticCheck = officialAgentic?.checks?.isAgentic;
+  const isAgenticHostNote =
+    hasIsAgentic && isAgentic!.scannedHost && isAgentic!.scannedHost !== cleanDomain
+      ? `Scanned ${isAgentic!.scannedHost}`
+      : officialIsAgenticCheck?.note;
+  const isAgenticCheck: AgenticCheckRecord = hasIsAgentic
+    ? {
+        status: "found",
+        checkedUrl: isAgentic!.reportUrl,
+        sourceLabel: "Is Agentic",
+        ...(isAgenticHostNote ? { note: isAgenticHostNote } : {}),
+      }
+    : officialIsAgenticCheck?.status === "not_found"
+      ? {
+          status: "not_found",
+          checkedUrl: officialIsAgenticCheck.checkedUrl ?? null,
+          ...(officialIsAgenticCheck.note ? { note: officialIsAgenticCheck.note } : {}),
+        }
+      : {
+          status: "unknown",
+          checkedUrl: officialIsAgenticCheck?.checkedUrl ?? null,
+          ...(officialIsAgenticCheck?.note ? { note: officialIsAgenticCheck.note } : {}),
+        };
 
-  if (!hasChecklistData && !isAgentic) {
-    return metric("agentic", null, "No sourced public info on APIs or MCP.", []);
+  const agenticChecks: AgenticChecks = {
+    publicApi: {
+      status: claims[0]!.status,
+      checkedUrl: claims[0]!.checkedUrl,
+      ...(claims[0]!.sourceLabel ? { sourceLabel: claims[0]!.sourceLabel } : {}),
+      ...(claims[0]!.note ? { note: claims[0]!.note } : {}),
+    },
+    openApi: {
+      status: claims[1]!.status,
+      checkedUrl: claims[1]!.checkedUrl,
+      ...(claims[1]!.sourceLabel ? { sourceLabel: claims[1]!.sourceLabel } : {}),
+      ...(claims[1]!.note ? { note: claims[1]!.note } : {}),
+    },
+    mcp: {
+      status: claims[2]!.status,
+      checkedUrl: claims[2]!.checkedUrl,
+      ...(claims[2]!.sourceLabel ? { sourceLabel: claims[2]!.sourceLabel } : {}),
+      ...(claims[2]!.note ? { note: claims[2]!.note } : {}),
+    },
+    llmsTxt: {
+      status: claims[3]!.status,
+      checkedUrl: claims[3]!.checkedUrl,
+      ...(claims[3]!.sourceLabel ? { sourceLabel: claims[3]!.sourceLabel } : {}),
+      ...(claims[3]!.note ? { note: claims[3]!.note } : {}),
+    },
+    sdkOrCli: {
+      status: claims[4]!.status,
+      checkedUrl: claims[4]!.checkedUrl,
+      ...(claims[4]!.sourceLabel ? { sourceLabel: claims[4]!.sourceLabel } : {}),
+      ...(claims[4]!.note ? { note: claims[4]!.note } : {}),
+    },
+    isAgentic: isAgenticCheck,
+  };
+
+  const breakdown: MetricBreakdownItem[] = claims.map((claim) => {
+    if (claim.status === "found") {
+      return {
+        label: claim.label,
+        points: 0,
+        maxPoints: claim.penalty,
+        status: "found",
+        sourceUrl: claim.source!,
+        summary: claim.sourceLabel ? `Found (${claim.sourceLabel})` : "Found",
+      };
+    }
+    if (claim.status === "not_found") {
+      return {
+        label: claim.label,
+        points: claim.penalty,
+        maxPoints: claim.penalty,
+        status: "not_found",
+        summary: claim.note ? `Checked, none found · ${claim.note}` : "Checked, none found",
+      };
+    }
+    return {
+      label: claim.label,
+      points: 0,
+      maxPoints: claim.penalty,
+      status: "unknown",
+      summary: claim.note ? `Not checked · ${claim.note}` : "Not checked",
+    };
+  });
+
+  breakdown.push(
+    hasIsAgentic && readinessScore !== null && isAgenticCooked !== null
+      ? {
+          label: "Is Agentic",
+          points: isAgenticCooked,
+          maxPoints: 100,
+          status: "found",
+          sourceUrl: isAgentic!.reportUrl,
+          summary: `Readiness ${readinessScore}/100${isAgentic!.scannedHost ? ` (${isAgentic!.scannedHost})` : ""} · 35% blend`,
+        }
+      : isAgenticCheck.status === "not_found"
+        ? {
+            label: "Is Agentic",
+            points: 0,
+            maxPoints: 0,
+            status: "not_found",
+            summary: "Checked, none found",
+          }
+        : {
+            label: "Is Agentic",
+            points: 0,
+            maxPoints: 0,
+            status: "unknown",
+            summary: isAgenticCheck.note ? `Not checked · ${isAgenticCheck.note}` : "Not checked",
+          },
+  );
+
+  const sourced = claims.filter((claim) => claim.status === "found");
+  const notFound = claims.filter((claim) => claim.status === "not_found");
+  const unknown = claims.filter((claim) => claim.status === "unknown");
+  const hasChecklistData = sourced.length > 0 || notFound.length > 0;
+
+  if (!hasChecklistData && !hasIsAgentic) {
+    return metric(
+      "agentic",
+      null,
+      "No completed Agentic checks or Is Agentic report.",
+      [],
+      breakdown,
+      {
+        agenticChecks,
+      },
+    );
   }
 
-  const signals: Signal[] = sourced.map((claim) => ({
-    text:
-      claim.fromOfficial && claim.officialTag
-        ? `${claim.label}: found (${claim.officialTag})`
-        : `${claim.label}: found`,
-    sourceUrl: claim.source!,
-  }));
+  const signals: Signal[] = sourced.map((claim) => {
+    if (claim.key === "llmsTxt") {
+      const llmsHost = safeHostOf(claim.source!);
+      return {
+        text:
+          llmsHost && cleanDomain && llmsHost !== cleanDomain
+            ? `llms.txt: found (${llmsHost})`
+            : "llms.txt: found",
+        sourceUrl: claim.source!,
+        sourceLabel: "llms.txt",
+        evidenceLabel: "llms.txt",
+      };
+    }
+    if (claim.key === "sdkOrCli") {
+      const isGh =
+        safeHostOf(claim.source!) === "github.com" ||
+        Boolean(claim.officialTag?.startsWith("GitHub"));
+      if (isGh) {
+        const ghLabel =
+          claim.officialTag && claim.officialTag.startsWith("GitHub")
+            ? claim.officialTag
+            : "GitHub";
+        return {
+          text: `SDK/CLI: found (${ghLabel})`,
+          sourceUrl: claim.source!,
+          sourceLabel: "GitHub",
+          evidenceLabel: "GitHub",
+        };
+      }
+      return {
+        text:
+          claim.officialTag && claim.officialTag !== "SDK/CLI"
+            ? `SDK/CLI: found (${claim.officialTag})`
+            : "SDK/CLI: found",
+        sourceUrl: claim.source!,
+        sourceLabel: "SDK/CLI",
+        evidenceLabel: "SDK/CLI",
+      };
+    }
+    return {
+      text:
+        claim.fromOfficial && claim.officialTag
+          ? `${claim.label}: found (${claim.officialTag})`
+          : `${claim.label}: found`,
+      sourceUrl: claim.source!,
+    };
+  });
 
   if (
     officialAgentic?.manufactMcp &&
@@ -1651,68 +1997,59 @@ export function scoreAgentic(
     });
   }
 
-  const shortAgenticLabel = (label: string): string => {
-    if (label === "Public API") return "API";
-    if (label.startsWith("OpenAPI")) return "OpenAPI";
-    if (label === "MCP server") return "MCP";
-    return label;
-  };
   const checklistScore = 100 - sourced.reduce((total, claim) => total + claim.penalty, 0);
   const parts: string[] = [];
   if (hasChecklistData) {
-    if (sourced.length)
+    if (sourced.length) {
+      parts.push(`${formatList(sourced.map((c) => c.label))} found in the sources checked.`);
+    }
+    if (notFound.length) {
+      parts.push(`No ${formatList(notFound.map((c) => c.label))} found in the sources checked.`);
+    }
+    if (unknown.length) {
       parts.push(
-        `${sourced.map((claim) => claim.label).join(" and ")} found in the sources checked.`,
+        `${formatList(unknown.map((c) => c.label))} status unknown in the sources checked.`,
       );
-    if (explicitlyFalse.length && hasResearchSources)
-      parts.push(
-        `No ${explicitlyFalse.map((claim) => claim.label).join(" or ")} found in the sources checked.`,
-      );
-    const unknown = claims.filter(
-      (claim) => !claim.found && (claim.value === null || claim.value === true),
-    );
-    if (unknown.length)
-      parts.push(
-        `${unknown.map((claim) => claim.label).join(" and ")} status unknown in the sources checked.`,
-      );
+    }
   }
 
-  if (isAgentic && isUrl(isAgentic.reportUrl)) {
-    const readinessScore = Math.round(clamp(isAgentic.score));
-    const isAgenticCooked = clamp(100 - readinessScore);
+  if (hasIsAgentic && readinessScore !== null && isAgenticCooked !== null) {
+    const hostSuffix = isAgentic!.scannedHost ? ` · ${isAgentic!.scannedHost}` : "";
     signals.push({
-      text: `Is Agentic (Vercel/Ora): ${readinessScore}/100 (${isAgentic.scoreLabel})`,
-      sourceUrl: isAgentic.reportUrl,
+      text: `Is Agentic (Vercel/Ora${hostSuffix}): ${readinessScore}/100 (${isAgentic!.scoreLabel})`,
+      sourceUrl: isAgentic!.reportUrl,
       evidenceLabel: "Is Agentic",
     });
     if (hasChecklistData) {
       const finalScore = Math.round(checklistScore * 0.65 + isAgenticCooked * 0.35);
       const summaryParts: string[] = [];
       if (sourced.length) {
-        summaryParts.push(`${sourced.map((c) => shortAgenticLabel(c.label)).join(", ")} found`);
+        summaryParts.push(`${sourced.map((c) => c.shortLabel).join(", ")} found`);
       }
-      if (explicitlyFalse.length && hasResearchSources) {
-        summaryParts.push(
-          `no ${explicitlyFalse.map((c) => shortAgenticLabel(c.label)).join(", ")} found`,
-        );
+      if (notFound.length) {
+        summaryParts.push(`no ${notFound.map((c) => c.shortLabel).join(", ")} found`);
       }
       return metric(
         "agentic",
         finalScore,
-        `Readiness ${readinessScore}/100 from Is Agentic; ${summaryParts.length ? `${summaryParts.join("; ")}; ` : ""}cooked score ${finalScore} (lower = more ready).`,
+        `Readiness ${readinessScore}/100 from Is Agentic${isAgentic!.scannedHost ? ` (${isAgentic!.scannedHost})` : ""}; ${summaryParts.length ? `${summaryParts.join("; ")}; ` : ""}cooked score ${finalScore} (lower = more ready).`,
         signals,
+        breakdown,
+        { agenticChecks },
       );
     }
     return metric(
       "agentic",
       isAgenticCooked,
-      `Readiness ${readinessScore}/100 from Is Agentic (${isAgentic.scoreLabel}); cooked score ${isAgenticCooked} (lower = more ready).`,
+      `Readiness ${readinessScore}/100 from Is Agentic${isAgentic!.scannedHost ? ` (${isAgentic!.scannedHost})` : ""} (${isAgentic!.scoreLabel}); cooked score ${isAgenticCooked} (lower = more ready).`,
       signals,
+      breakdown,
+      { agenticChecks },
     );
   }
 
   parts.push(`Cooked score ${checklistScore}/100 (lower = more ready).`);
-  return metric("agentic", checklistScore, parts.join(" "), signals);
+  return metric("agentic", checklistScore, parts.join(" "), signals, breakdown, { agenticChecks });
 }
 
 /** Applies fixed weights + all-metric proportional reweighting rule. Mutates usedWeight. */
@@ -1984,7 +2321,10 @@ export function buildScore(
     ),
     scoreDeployment(r, official.changelog ?? null, now, official.github ?? null),
     scoreReliability(r, now, official.statusPage ?? null, companyName),
-    scoreAgentic(r, official.agentic ?? null),
+    scoreAgentic(r, official.agentic ?? null, {
+      domain,
+      githubOrg: official.github?.org ?? null,
+    }),
   ];
   return { metrics, ...combine(metrics) };
 }
@@ -2043,6 +2383,7 @@ export function evidenceSummary(r: BoomerResult): {
       if (
         /^GitHub org\b/.test(s.text) ||
         s.evidenceLabel?.startsWith("GitHub") ||
+        s.text.includes("(GitHub)") ||
         s.text.includes("(GitHub org)") ||
         s.text.includes("(GitHub, as of ")
       )
@@ -2051,6 +2392,8 @@ export function evidenceSummary(r: BoomerResult): {
       if (s.text.includes("(official feed checked)")) found.add("Status feed");
       if (s.text.includes("(APIs.guru)")) found.add("APIs.guru");
       if (s.text.includes("(MCP Registry)")) found.add("MCP Registry");
+      if (s.evidenceLabel === "llms.txt" || s.sourceLabel === "llms.txt") found.add("llms.txt");
+      if (s.evidenceLabel === "SDK/CLI" || s.sourceLabel === "SDK/CLI") found.add("SDK/CLI");
       if (
         s.evidenceLabel === "Manufact" ||
         s.text.includes("(Manufact)") ||
@@ -2087,6 +2430,8 @@ export function evidenceSummary(r: BoomerResult): {
     "Status feed",
     "APIs.guru",
     "MCP Registry",
+    "llms.txt",
+    "SDK/CLI",
     "Manufact",
     "Is Agentic",
   ];

@@ -18,36 +18,48 @@ const summary: CsafSummary = {
   publisher: "Vendor PSIRT",
   advisoriesRead: 3,
   datedFixes: 3,
-  advisoryUrls: records.flatMap((record) => record.fixSourceUrl ? [record.fixSourceUrl] : []),
+  advisoryUrls: records.flatMap((record) => (record.fixSourceUrl ? [record.fixSourceUrl] : [])),
 };
 
 describe("CSAF vulnerability scoring hook", () => {
   it("scores three dated fixes but keeps two incomplete while showing sourced evidence for both", () => {
-    const complete = buildScore({}, [], NOW, { cves: records, csaf: summary }).metrics.find((metric) => metric.key === "vulnerabilities");
+    const complete = buildScore({}, [], NOW, { cves: records, csaf: summary }).metrics.find(
+      (metric) => metric.key === "vulnerabilities",
+    );
     expect(complete?.noData).toBe(false);
     expect(complete?.score).toBe(10);
-    expect(complete?.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed ("))).toMatchObject({
+    expect(
+      complete?.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed (")),
+    ).toMatchObject({
       sourceUrl: summary.providerUrl,
       moreSources: summary.advisoryUrls,
     });
     const fewer = records.slice(0, 2);
-    const incomplete = scoreVulnerabilities({}, NOW, null, fewer, null, { ...summary, datedFixes: 2 });
+    const incomplete = scoreVulnerabilities({}, NOW, null, fewer, null, {
+      ...summary,
+      datedFixes: 2,
+    });
     expect(incomplete.noData).toBe(true);
     expect(incomplete.score).toBeNull();
-    expect(incomplete.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed ("))?.sourceUrl).toBe(summary.providerUrl);
+    expect(
+      incomplete.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed ("))?.sourceUrl,
+    ).toBe(summary.providerUrl);
     expect(WEIGHTS).toEqual({
       security: 40,
-      hygiene: 15,
-      agentic: 10,
+      hygiene: 10,
+      agentic: 20,
       deployment: 10,
-      vulnerabilities: 15,
+      vulnerabilities: 10,
       reliability: 10,
     });
   });
 
   it("omits the summary without CSAF records and omits empty additional source lists", () => {
     expect(scoreVulnerabilities({}, NOW, null, [], null, summary).signals).toEqual([]);
-    const metric = scoreVulnerabilities({}, NOW, null, records, null, { ...summary, advisoryUrls: [] });
+    const metric = scoreVulnerabilities({}, NOW, null, records, null, {
+      ...summary,
+      advisoryUrls: [],
+    });
     const signal = metric.signals.find((item) => item.sourceUrl === summary.providerUrl);
     expect(signal).toBeDefined();
     expect(signal).not.toHaveProperty("moreSources");
@@ -65,7 +77,11 @@ describe("CSAF vulnerability scoring hook", () => {
       summary.providerUrl,
       records[0]?.sourceUrl,
     ]);
-    expect(withCsaf.metrics.filter((item) => item.key !== "vulnerabilities")).toEqual(withoutCsaf.metrics.filter((item) => item.key !== "vulnerabilities"));
-    expect(metric?.score).toBe(withoutCsaf.metrics.find((item) => item.key === "vulnerabilities")?.score);
+    expect(withCsaf.metrics.filter((item) => item.key !== "vulnerabilities")).toEqual(
+      withoutCsaf.metrics.filter((item) => item.key !== "vulnerabilities"),
+    );
+    expect(metric?.score).toBe(
+      withoutCsaf.metrics.find((item) => item.key === "vulnerabilities")?.score,
+    );
   });
 });

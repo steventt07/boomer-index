@@ -3,7 +3,7 @@
   "info": {
     "title": "Boomer Index Public Read API",
     "version": "1.0.0",
-    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v10.8-partial-evidence scorecards with evidence.metricStates (scored, provisional, partial, none), deterministic evidence confidence, reviewPending/reviewPendingReasons & thinEvidence flags, primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research."
+    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v10.9-ai-forward scorecards (higher = more cooked; base weights: Security 40%, Agentic 20%, Hygiene 10%, Vulnerabilities 10%, Deployment 10%, Reliability 10%) with evidence.metricStates (scored, provisional, partial, none), deterministic evidence confidence, reviewPending/reviewPendingReasons & thinEvidence flags, primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research."
   },
   "servers": [{ "url": "https://boomerindex.com", "description": "Production" }],
   "paths": {

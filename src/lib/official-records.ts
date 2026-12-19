@@ -607,13 +607,34 @@ export type GithubRepoJson = {
   pushed_at?: string;
   topics?: string[];
   html_url?: string;
+  description?: string | null;
 };
 export type ParsedGithubRelease = { tag: string; publishedAt: string; url: string };
 
 const MCP_TOPICS = new Set(["mcp", "mcp-server", "model-context-protocol", "modelcontextprotocol"]);
 const OPENAPI_TOPICS = new Set(["openapi", "openapi-specification", "openapi3", "swagger"]);
+const SDK_CLI_TOPICS = new Set([
+  "sdk",
+  "cli",
+  "api-client",
+  "client-library",
+  "official-sdk",
+  "sdk-python",
+  "sdk-js",
+  "sdk-ts",
+  "sdk-go",
+  "sdk-java",
+  "sdk-ruby",
+  "sdk-dotnet",
+]);
 const MCP_NAME_RE = /(?:^|[-_])mcp(?:$|[-_])|model[-_]?context[-_]?protocol/i;
 const OPENAPI_NAME_RE = /(?:^|[-_])(?:openapi|api[-_]?spec|swagger)(?:$|[-_])/i;
+const SDK_CLI_NAME_RE =
+  /(?:^|[-_.])(?:sdk|cli|api[-_]?client|client[-_]?(?:sdk|lib|library|python|node|js|ts|typescript|go|golang|java|ruby|php|rust|dotnet|csharp|swift|kotlin|dart|elixir)|(?:python|node|nodejs|js|ts|typescript|go|golang|java|ruby|php|rust|dotnet|csharp|swift|kotlin|dart|elixir)[-_](?:sdk|cli|client|api))(?=$|[-_.])/i;
+const SDK_LANG_SUFFIX_RE =
+  /^[-_](?:python|py|node|nodejs|js|ts|typescript|go|golang|java|ruby|rb|php|rust|rs|dotnet|csharp|swift|kotlin|dart|elixir)$/i;
+const SDK_CLI_DESCRIPTION_RE =
+  /\b(?:official\s+)?(?:sdk|cli|command[- ]line|api\s+client|client\s+library)\b/i;
 
 function verifiedGithubRepoUrl(org: string, repo: GithubRepoJson): string {
   if (typeof repo.html_url === "string") {
@@ -635,9 +656,11 @@ function verifiedGithubRepoUrl(org: string, repo: GithubRepoJson): string {
 export function extractGithubAgenticSignals(
   org: string,
   repos: GithubRepoJson[],
-): { mcpServerUrl?: string; openApiUrl?: string } {
+): { mcpServerUrl?: string; openApiUrl?: string; sdkOrCliUrl?: string } {
   let mcpServerUrl: string | undefined;
   let openApiUrl: string | undefined;
+  let sdkOrCliUrl: string | undefined;
+  const orgLower = org.trim().toLowerCase();
 
   for (const repo of repos) {
     if (!repo.name || repo.fork || repo.archived) continue;
@@ -651,12 +674,33 @@ export function extractGithubAgenticSignals(
     ) {
       openApiUrl = verifiedGithubRepoUrl(org, repo);
     }
-    if (mcpServerUrl && openApiUrl) break;
+    if (!sdkOrCliUrl) {
+      const nameLower = repo.name.trim().toLowerCase();
+      const orgLangMatch =
+        orgLower.length >= 2 &&
+        nameLower.startsWith(orgLower) &&
+        SDK_LANG_SUFFIX_RE.test(nameLower.slice(orgLower.length)) &&
+        /^[a-z0-9-]+$/.test(nameLower);
+      const descriptionMatch =
+        !NON_PRODUCT_REPOS.test(repo.name) &&
+        typeof repo.description === "string" &&
+        SDK_CLI_DESCRIPTION_RE.test(repo.description);
+      if (
+        topics.some((t) => SDK_CLI_TOPICS.has(t)) ||
+        SDK_CLI_NAME_RE.test(repo.name) ||
+        orgLangMatch ||
+        descriptionMatch
+      ) {
+        sdkOrCliUrl = verifiedGithubRepoUrl(org, repo);
+      }
+    }
+    if (mcpServerUrl && openApiUrl && sdkOrCliUrl) break;
   }
 
   return {
     ...(mcpServerUrl ? { mcpServerUrl } : {}),
     ...(openApiUrl ? { openApiUrl } : {}),
+    ...(sdkOrCliUrl ? { sdkOrCliUrl } : {}),
   };
 }
 

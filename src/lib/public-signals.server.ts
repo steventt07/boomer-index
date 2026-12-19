@@ -122,7 +122,7 @@ export async function runLivePublicSignalsCheck(
     }
 
     const hygiene = hygieneRes.audit;
-    const agenticMetric = scoreAgentic({}, agenticRecords);
+    const agenticMetric = scoreAgentic({}, agenticRecords, { domain });
 
     const cachedSnapshot: CachedScorecardSnapshot =
       lookup && lookup.ok
@@ -167,6 +167,7 @@ export async function runLivePublicSignalsCheck(
       "Manufact MCP Catalog",
       "Official MCP Registry",
       "APIs.guru",
+      "llms.txt",
     ];
 
     const audit: LivePublicSignalsAudit = {
@@ -185,7 +186,7 @@ export async function runLivePublicSignalsCheck(
       liveSignalCount: hygiene.metric.signals.length + agenticMetric.signals.length,
     };
 
-    if (!hygiene.metric.noData || agenticRecords !== null || cachedSnapshot.indexed) {
+    if (!hygiene.metric.noData || !agenticMetric.noData || cachedSnapshot.indexed) {
       setCachedSignals(domain, audit, nowMs);
     }
 

@@ -208,6 +208,12 @@ function installFetch(opts: {
               topics: ["openapi"],
               html_url: "https://github.com/okta/okta-openapi-spec",
             },
+            {
+              name: "okta-sdk-js",
+              pushed_at: pushedAt,
+              topics: ["sdk"],
+              html_url: "https://github.com/okta/okta-sdk-js",
+            },
           ]),
           { status: 200 },
         );
@@ -256,10 +262,11 @@ describe("GitHub stale-while-error snapshot reuse", () => {
     expect(live.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(live.result.evidenceSnapshots?.github).toMatchObject({
       org: "okta",
-      activeRepos: ["okta-mcp-server", "okta-openapi-spec"],
+      activeRepos: ["okta-mcp-server", "okta-openapi-spec", "okta-sdk-js"],
       agentic: {
         mcpServerUrl: "https://github.com/okta/okta-mcp-server",
         openApiUrl: "https://github.com/okta/okta-openapi-spec",
+        sdkOrCliUrl: "https://github.com/okta/okta-sdk-js",
       },
       fetchedAt: "2026-12-16T21:00:00.000Z",
     });
@@ -308,6 +315,13 @@ describe("GitHub stale-while-error snapshot reuse", () => {
           s.sourceUrl === "https://github.com/okta/okta-mcp-server",
       ),
     ).toBe(true);
+    expect(
+      reusedAgentic?.signals.some(
+        (s) =>
+          s.text === "SDK/CLI: found (GitHub, as of 2026-12-16)" &&
+          s.sourceUrl === "https://github.com/okta/okta-sdk-js",
+      ),
+    ).toBe(true);
 
     // 3. Live read succeeds with an empty result -> overrides snapshot and does NOT reuse
     const twelveDaysLater = BASE_NOW + 12 * 86_400_000;
@@ -324,7 +338,11 @@ describe("GitHub stale-while-error snapshot reuse", () => {
     expect(liveEmpty.result.evidenceSnapshots?.github?.reused).toBeUndefined();
     expect(liveEmpty.result.evidenceSnapshots?.github?.repos).toEqual([]);
     expect(liveEmpty.result.metrics.find((m) => m.key === "deployment")?.noData).toBe(true);
-    expect(liveEmpty.result.metrics.find((m) => m.key === "agentic")?.noData).toBe(true);
+    const emptyAgentic = liveEmpty.result.metrics.find((m) => m.key === "agentic");
+    // Verified GitHub org returned 0 repos -> SDK/CLI check completed with not_found -> Agentic scores 100.
+    expect(emptyAgentic?.noData).toBe(false);
+    expect(emptyAgentic?.score).toBe(100);
+    expect(emptyAgentic?.agenticChecks?.sdkOrCli.status).toBe("not_found");
   });
 
   it("never reuses snapshots >= 30 days old, mismatched orgs, or when live org check rejected", async () => {

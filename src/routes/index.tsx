@@ -1717,7 +1717,7 @@ function HowWeScore() {
             of score.
           </li>
           <li>
-            <b className="text-foreground">Email &amp; web hygiene — 15%.</b> Passive public DNS
+            <b className="text-foreground">Email &amp; web hygiene — 10%.</b> Passive public DNS
             (via DNS-over-HTTPS) and RFC 9116{" "}
             <code className="font-mono text-xs">/.well-known/security.txt</code> checks normalized
             across observed checks: DMARC policy (35 pts: reject 0, quarantine 10, none 25, missing
@@ -1729,7 +1729,7 @@ function HowWeScore() {
             Google PageSpeed mobile performance (10 pts; strictly neutral when unavailable).
           </li>
           <li>
-            <b className="text-foreground">Vulnerabilities fixed — 15%.</b> The score combines the
+            <b className="text-foreground">Vulnerabilities fixed — 10%.</b> The score combines the
             verified open share with median time to fix. We require at least three distinct dated
             fixes. Exploitation reports inform review and add no automatic penalty.
           </li>
@@ -1746,15 +1746,19 @@ function HowWeScore() {
             status-page feeds, max +60), −15 for a public status page.
           </li>
           <li>
-            <b className="text-foreground">Agentic readiness — 10%.</b> Starts at 100, minus 35 for
-            a public API, 25 for OpenAPI docs (including APIs.guru &amp; verified GitHub org repos),
-            40 for an official MCP server (MCP Registry, Manufact catalog, &amp; verified GitHub org
-            repos), and blends 65/35 with Is Agentic (Vercel/Ora) readiness scans when present.
-            Claims require public source URLs.
+            <b className="text-foreground">Agentic readiness — 20%.</b> Starts at 100, minus 25 for
+            a public API, 20 for OpenAPI docs (including APIs.guru &amp; verified GitHub org repos),
+            30 for an official MCP server (MCP Registry, Manufact catalog display-only score, &amp;
+            verified GitHub org repos), 15 for a same-domain{" "}
+            <code className="font-mono text-xs">llms.txt</code> (apex or developer/docs subdomains),
+            and 10 for an official SDK or CLI. Completed checks that find nothing score 100 (blocked
+            or failed checks stay not checked). Blends 65/35 with Is Agentic (Vercel/Ora) readiness
+            scans when present, including developer-host reports when stronger than a weak apex
+            scan. Every claim requires a public source URL.
           </li>
         </ul>
         <p>
-          Weights are fixed (40% / 15% / 15% / 10% / 10% / 10%). If any non-security metric has no
+          Weights are fixed (40% / 10% / 10% / 10% / 10% / 20%). If any non-security metric has no
           public data, remaining available weights scale up proportionally — capped at 2× any
           non-security metric&apos;s base weight, with any overflow routed to Security posture. No
           security data means no score at all.

@@ -24,7 +24,10 @@ function cleanHost(rawUrl: string | null | undefined): string | null {
   try {
     const parsed = new URL(rawUrl.trim());
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    return parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+    return parsed.hostname
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/\.$/, "");
   } catch {
     return null;
   }
@@ -258,11 +261,18 @@ export function signalSourceTag(signal: Signal, companyDomain?: string | null): 
   if (
     /^GitHub org\b/.test(text) ||
     evidenceLabel.startsWith("GitHub") ||
+    text.includes("(GitHub)") ||
     text.includes("(GitHub org)") ||
     text.includes("(GitHub, as of ") ||
     url.includes("github.com")
   ) {
     return { label: "GitHub", official: true };
+  }
+  if (evidenceLabel === "llms.txt" || signal.sourceLabel === "llms.txt") {
+    return { label: "llms.txt", official: true };
+  }
+  if (evidenceLabel === "SDK/CLI" || signal.sourceLabel === "SDK/CLI") {
+    return { label: "SDK/CLI", official: true };
   }
   if (text.includes("(official feed checked)") || /^Status page:/i.test(text)) {
     return { label: "Status", official: true };

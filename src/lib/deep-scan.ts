@@ -297,9 +297,9 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "medium",
-        metricPointsSaved: 40,
+        metricPointsSaved: 30,
         title: "Ship & register an official MCP server",
-        detail: "Registering an MCP endpoint in the official MCP Registry removes 40 Agentic pts.",
+        detail: "Registering an MCP endpoint in the official MCP Registry removes 30 Agentic pts.",
       });
     }
     if (!sigText.includes("public api")) {
@@ -308,9 +308,9 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "strategic",
-        metricPointsSaved: 35,
+        metricPointsSaved: 25,
         title: "Publish documented public API reference",
-        detail: "Documenting a public developer API removes 35 Agentic pts.",
+        detail: "Documenting a public developer API removes 25 Agentic pts.",
       });
     }
     if (!sigText.includes("openapi docs")) {
@@ -319,9 +319,31 @@ export function computeFixPlaybook(
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "quick_win",
-        metricPointsSaved: 25,
+        metricPointsSaved: 20,
         title: "Publish machine-readable OpenAPI spec (APIs.guru)",
-        detail: "Hosting a public OpenAPI YAML/JSON spec removes 25 Agentic pts.",
+        detail: "Hosting a public OpenAPI YAML/JSON spec removes 20 Agentic pts.",
+      });
+    }
+    if (!sigText.includes("llms.txt")) {
+      candidates.push({
+        id: "agentic-llms-txt",
+        metricKey: "agentic",
+        category: "Agentic readiness",
+        effort: "quick_win",
+        metricPointsSaved: 15,
+        title: "Publish /llms.txt on apex or developer docs host",
+        detail: "Publishing a valid Markdown llms.txt index removes 15 Agentic pts.",
+      });
+    }
+    if (!sigText.includes("sdk/cli")) {
+      candidates.push({
+        id: "agentic-sdk-cli",
+        metricKey: "agentic",
+        category: "Agentic readiness",
+        effort: "medium",
+        metricPointsSaved: 10,
+        title: "Publish an official SDK or CLI",
+        detail: "Shipping an official SDK or CLI repo or package removes 10 Agentic pts.",
       });
     }
   }

@@ -85,6 +85,8 @@ describe("classifySiteUrls", () => {
       openApiUrl: null,
       developerDocsUrl: "https://developers.hubspot.com/",
       mcpUrl: "https://developers.hubspot.com/ai-tools/mcp",
+      sdkDocsUrl: null,
+      developerHosts: ["developers.hubspot.com"],
     });
     expect(looksLikeAdvisoryPageUrl("https://trust.hubspot.com", "hubspot.com")).toBe(false);
   });
@@ -126,6 +128,8 @@ describe("classifySiteUrls", () => {
       openApiUrl: null,
       developerDocsUrl: null,
       mcpUrl: null,
+      sdkDocsUrl: null,
+      developerHosts: [],
     });
 
     const many = classifySiteUrls(
@@ -196,7 +200,11 @@ describe("classifySiteUrls", () => {
       ],
       "atlassian.com",
     );
-    expect(isAdvisoryLeafUrl("https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets")).toBe(true);
+    expect(
+      isAdvisoryLeafUrl(
+        "https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets",
+      ),
+    ).toBe(true);
     expect(leafOnly.advisoryPageUrls).toEqual([]);
 
     const mixed = classifySiteUrls(
@@ -212,9 +220,16 @@ describe("classifySiteUrls", () => {
       "https://www.atlassian.com/trust/security",
       "https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets",
     ]);
-    expect(advisoryIndexTier("https://www.atlassian.com/trust/security/advisories", "atlassian.com")).toBe(0);
+    expect(
+      advisoryIndexTier("https://www.atlassian.com/trust/security/advisories", "atlassian.com"),
+    ).toBe(0);
     expect(advisoryIndexTier("https://www.atlassian.com/trust/security", "atlassian.com")).toBe(2);
-    expect(advisoryIndexTier("https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets", "atlassian.com")).toBeNull();
+    expect(
+      advisoryIndexTier(
+        "https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets",
+        "atlassian.com",
+      ),
+    ).toBeNull();
   });
 
   it("ranks Slack /release-notes/* ahead of /whats-new while excluding dated article slugs from primary index rank", () => {
@@ -248,6 +263,21 @@ describe("classifySiteUrls", () => {
       "https://slack.com/release-notes/mac",
     ]);
   });
+
+  it("captures platform.* developer hosts and SDK/CLI documentation pages", () => {
+    const out = classifySiteUrls(
+      [
+        "https://platform.openai.com/",
+        "https://platform.openai.com/docs/libraries",
+        "https://docs.openai.com/sdks",
+        "https://openai.com/blog/new-sdk",
+      ],
+      "openai.com",
+    );
+    expect(out.developerDocsUrl).toBe("https://platform.openai.com/");
+    expect(out.sdkDocsUrl).toBe("https://docs.openai.com/sdks");
+    expect(out.developerHosts).toEqual(["docs.openai.com", "platform.openai.com"]);
+  });
 });
 
 describe("fetchSiteDiscovery", () => {
@@ -256,7 +286,11 @@ describe("fetchSiteDiscovery", () => {
   });
 
   it("runs two parallel GET /web/urls calls (host roots + filtered paths) and merges classified leads", async () => {
-    const seenCalls: Array<{ urlRegex: string | null; excludeUrlRegex: string | null; maxLinks: string | null }> = [];
+    const seenCalls: Array<{
+      urlRegex: string | null;
+      excludeUrlRegex: string | null;
+      maxLinks: string | null;
+    }> = [];
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const target = new URL(String(url));
       expect(init?.method).toBe("GET");

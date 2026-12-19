@@ -406,6 +406,16 @@ export const PUBLIC_SIGNAL_SOURCES: readonly PublicSignalSourceSpec[] = [
     liveFreeCheck: true,
     description: "Public catalog of machine-readable OpenAPI / Swagger specifications.",
   },
+  {
+    id: "llms-txt",
+    name: "llms.txt Index",
+    category: "ecosystem",
+    pillar: "agentic",
+    url: "https://llmstxt.org",
+    zeroProbing: true,
+    liveFreeCheck: true,
+    description: "Published /llms.txt Markdown files on apex and same-domain developer hosts.",
+  },
 ] as const;
 
 export const PUBLIC_SOURCE_COUNT = PUBLIC_SIGNAL_SOURCES.length;

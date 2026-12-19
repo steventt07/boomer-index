@@ -73,10 +73,11 @@ export function buildGithubEvidenceSnapshot(
     ...(Array.isArray(repo.dates) ? { dates: [...repo.dates] } : {}),
   }));
   const agentic =
-    records.agentic?.openApiUrl || records.agentic?.mcpServerUrl
+    records.agentic?.openApiUrl || records.agentic?.mcpServerUrl || records.agentic?.sdkOrCliUrl
       ? {
           ...(records.agentic.openApiUrl ? { openApiUrl: records.agentic.openApiUrl } : {}),
           ...(records.agentic.mcpServerUrl ? { mcpServerUrl: records.agentic.mcpServerUrl } : {}),
+          ...(records.agentic.sdkOrCliUrl ? { sdkOrCliUrl: records.agentic.sdkOrCliUrl } : {}),
         }
       : undefined;
 
@@ -186,11 +187,16 @@ export function readReusableGithubSnapshot(
     rawAgentic && isUrl(rawAgentic["openApiUrl"]) ? rawAgentic["openApiUrl"].trim() : undefined;
   const mcpServerUrl =
     rawAgentic && isUrl(rawAgentic["mcpServerUrl"]) ? rawAgentic["mcpServerUrl"].trim() : undefined;
+  const sdkOrCliUrl =
+    rawAgentic && isGithubUrl(rawAgentic["sdkOrCliUrl"])
+      ? rawAgentic["sdkOrCliUrl"].trim()
+      : undefined;
   const agentic =
-    openApiUrl || mcpServerUrl
+    openApiUrl || mcpServerUrl || sdkOrCliUrl
       ? {
           ...(openApiUrl ? { openApiUrl } : {}),
           ...(mcpServerUrl ? { mcpServerUrl } : {}),
+          ...(sdkOrCliUrl ? { sdkOrCliUrl } : {}),
         }
       : undefined;
 

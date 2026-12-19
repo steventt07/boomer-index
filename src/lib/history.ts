@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.8-partial-evidence";
+export const CURRENT_METHOD_VERSION = "v10.9-ai-forward";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
@@ -12,17 +12,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Only fresh v10.8 results can carry reduced-weight remediation scores.
+// Only fresh v10.9 results use the AI-forward weights and Agentic checks.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-16T22:34:00Z",
-  title: "v10.8 partial evidence and remediation",
+  effectiveAt: "2026-12-19T14:42:00Z",
+  title: "v10.9 AI-forward weights and Agentic signals",
   description:
-    "Verified small samples receive reduced remediation weight. Confirmed patch status can be measured separately from speed. Unscored citations appear as partial evidence.",
+    "Agentic readiness weight raised from 10 to 20; Email & web hygiene and Vulnerabilities fixed lowered from 15 to 10. Agentic now also checks llms.txt and official SDKs/CLIs, looks on developer domains, and scores a completed check that found nothing as 100 instead of no data. Security stays 40.",
   impacts: [],
 };
 export function snapshotMethod(

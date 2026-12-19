@@ -108,8 +108,9 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    // Clean company: 0 (incidents) + 13 (no bounty) + 14 (no certs) + 0 (trust) = 27; (45/55)*27 = 22.09 -> 22
-    expect(clean.score).toBe(22);
+    // Clean company: Security 27 (weight 40), Agentic 25 (API 25 + OpenAPI 20 + MCP 30 found, weight 20)
+    // Weighted: (40/60)*27 + (20/60)*25 = 18 + 8.33 = 26.33 -> 26
+    expect(clean.score).toBe(26);
     expect(clean.autoCookedReason).toBeUndefined();
 
     const r = buildScore(
@@ -127,9 +128,10 @@ describe("Boomer Index scoring", () => {
     );
     const sec = r.metrics.find((m) => m.key === "security")!;
     const ag = r.metrics.find((m) => m.key === "agentic")!;
-    expect(sec.usedWeight).toBe(80);
-    expect(ag.usedWeight).toBe(20);
-    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; raw weighted = (40/50) * 43 = 34.4 -> 81 + round(0.344*19) = 88
+    expect(sec.usedWeight).toBeCloseTo((100 * 40) / 60, 6);
+    expect(ag.usedWeight).toBeCloseTo((100 * 20) / 60, 6);
+    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; Agentic = 25
+    // Raw weighted = (40/60)*43 + (20/60)*25 = 37 -> 81 + round(0.37*19) = 88
     expect(r.score).toBe(88);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -151,15 +153,15 @@ describe("Boomer Index scoring", () => {
       "example.com",
     );
     expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(
-      (100 * 40) / 65,
+      (100 * 40) / 70,
       6,
     );
     expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
-      (100 * 15) / 65,
+      (100 * 10) / 70,
       6,
     );
     expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(
-      (100 * 10) / 65,
+      (100 * 20) / 70,
       6,
     );
   });
@@ -234,9 +236,9 @@ describe("Boomer Index scoring", () => {
       "Example",
       "example.com",
     );
-    // rawSec = 8 (old breach) + 0 (bounty) + 5 (14 - 9 certs) + 0 (trust) = 13; deploy = 20 (weekly); avail weight = 85
-    // rawTotal = (45/85)*13 + (15/85)*20 = 10.41 -> 81 + round(0.1041 * 19) = 83
-    expect(oldWithStrongControls.score).toBe(83);
+    // rawSec = 8 (old breach) + 0 (bounty) + 5 (14 - 9 certs) + 0 (trust) = 13; deploy = 20 (weekly); avail weight = 50 (40 + 10)
+    // rawTotal = (40/50)*13 + (10/50)*20 = 14.4 -> 81 + round(0.144 * 19) = 84
+    expect(oldWithStrongControls.score).toBe(84);
     expect(cookedLevel(oldWithStrongControls.score!).name).toBe("Fully cooked");
     expect(oldWithStrongControls.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -620,37 +622,50 @@ describe("Boomer Index scoring", () => {
   });
 
   it("agentic formula counts only true claims with a matching source or explicit URL", () => {
-    const m = scoreAgentic({
-      agentic: {
-        public_api: true,
-        openapi_docs: true,
-        mcp_server: true,
-        sources: [
-          "https://example.com/developers/api",
-          "https://example.com/openapi.json",
-          "https://example.com/mcp",
-        ],
+    const m = scoreAgentic(
+      {
+        agentic: {
+          public_api: true,
+          openapi_docs: true,
+          mcp_server: true,
+          sdk_or_cli: true,
+          sources: [
+            "https://example.com/developers/api",
+            "https://example.com/openapi.json",
+            "https://example.com/mcp",
+            "https://docs.example.com/sdks",
+          ],
+        },
       },
-    });
+      { llmsTxtUrl: "https://example.com/llms.txt" },
+      { domain: "example.com" },
+    );
     expect(m.score).toBe(0);
     expect(m.signals.map((s) => s.sourceUrl)).toEqual([
       "https://example.com/developers/api",
       "https://example.com/openapi.json",
       "https://example.com/mcp",
+      "https://example.com/llms.txt",
+      "https://docs.example.com/sdks",
     ]);
 
-    const explicit = scoreAgentic({
-      agentic: {
-        public_api: true,
-        public_api_url: "https://dev.example.com/reference",
-        openapi_docs: true,
-        openapi_url: "https://dev.example.com/schema.yaml",
-        mcp_server: true,
-        mcp_server_url: "https://example.com/connect",
-        sources: [],
+    const explicit = scoreAgentic(
+      {
+        agentic: {
+          public_api: true,
+          public_api_url: "https://dev.example.com/reference",
+          openapi_docs: true,
+          openapi_url: "https://dev.example.com/schema.yaml",
+          mcp_server: true,
+          mcp_server_url: "https://example.com/connect",
+          sources: [],
+        },
       },
-    });
-    expect(explicit.score).toBe(0);
+      null,
+      { domain: "example.com" },
+    );
+    // API 25 + OpenAPI 20 + MCP 30 = 75 found -> 25
+    expect(explicit.score).toBe(25);
     expect(explicit.signals).toHaveLength(3);
   });
 
@@ -664,7 +679,8 @@ describe("Boomer Index scoring", () => {
       },
     );
     expect(m.noData).toBe(false);
-    expect(m.score).toBe(0);
+    // API 25 + OpenAPI 20 + MCP 30 = 75 found -> 25
+    expect(m.score).toBe(25);
     expect(m.signals.map((s) => s.text)).toEqual([
       "Public API: found (APIs.guru)",
       "OpenAPI docs: found (APIs.guru)",
@@ -684,7 +700,7 @@ describe("Boomer Index scoring", () => {
     expect(m.score).toBe(100);
     expect(m.signals).toEqual([]);
     expect(m.explanation).toContain("No OpenAPI docs found");
-    expect(m.explanation).toContain("Public API and MCP server status unknown");
+    expect(m.explanation).toContain("Public API, MCP server, llms.txt, and SDK/CLI status unknown");
     expect(m.explanation).not.toContain("Public API and MCP server not found");
   });
 
@@ -715,8 +731,8 @@ describe("Boomer Index scoring", () => {
     });
     expect(m.score).toBe(100);
     expect(m.signals).toEqual([]);
-    expect(m.explanation).toContain("No Public API or OpenAPI docs found");
-    expect(m.explanation).toContain("MCP server status unknown");
+    expect(m.explanation).toContain("No Public API and OpenAPI docs found");
+    expect(m.explanation).toContain("MCP server, llms.txt, and SDK/CLI status unknown");
   });
 
   it("cadence mapping", () => {
@@ -1312,7 +1328,7 @@ describe("evidenceSummary", () => {
     expect(standalone.score).toBe(29);
     expect(standalone.signals[0]?.sourceUrl).toBe("https://is-agentic.com/scan/stripe.com");
 
-    // Checklist all 3 present (0 cooked) + Manufact MCP score + Is Agentic 80 (20 cooked) -> Math.round(0 * 0.65 + 20 * 0.35) = 7
+    // Checklist: API 25 + OpenAPI 20 + MCP 30 = 75 found -> 25 cooked; Is Agentic 80 (20 cooked) -> Math.round(25 * 0.65 + 20 * 0.35) = 23
     const blended = scoreAgentic(
       {},
       {
@@ -1334,7 +1350,7 @@ describe("evidenceSummary", () => {
         },
       },
     );
-    expect(blended.score).toBe(7);
+    expect(blended.score).toBe(23);
 
     const full = buildScore(
       {
@@ -1403,10 +1419,230 @@ describe("evidenceSummary", () => {
       },
     );
 
-    expect(atlassian.score).toBe(8);
+    // Checklist API 25 + OpenAPI 20 + MCP 30 = 75 found -> 25 cooked; Is Agentic 76 -> 24 cooked; Math.round(25*0.65 + 24*0.35) = 25
+    expect(atlassian.score).toBe(25);
     expect(atlassian.explanation).toBe(
-      "Readiness 76/100 from Is Agentic; API, OpenAPI, MCP found; cooked score 8 (lower = more ready).",
+      "Readiness 76/100 from Is Agentic; API, OpenAPI, MCP found; cooked score 25 (lower = more ready).",
     );
+  });
+
+  it("validates v10.9 weights (40/10/10/10/10/20), Agentic-missing 2x cap, and Agentic-present 40% cap", () => {
+    expect(WEIGHTS).toEqual({
+      security: 40,
+      hygiene: 10,
+      vulnerabilities: 10,
+      deployment: 10,
+      reliability: 10,
+      agentic: 20,
+    });
+    expect(Object.values(WEIGHTS).reduce((sum, w) => sum + w, 0)).toBe(100);
+
+    // Agentic missing + only Security (40) & Hygiene (10) available -> Hygiene caps at 20 (2x base), overflow goes to Security (80)
+    const missingAgentic: Metric[] = [
+      {
+        key: "security",
+        name: "Security posture",
+        baseWeight: 40,
+        usedWeight: 0,
+        score: 20,
+        noData: false,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "hygiene",
+        name: "Email & web hygiene",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: 50,
+        noData: false,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "vulnerabilities",
+        name: "Vulnerabilities fixed",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "deployment",
+        name: "Time to deployment",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "reliability",
+        name: "Reliability",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "agentic",
+        name: "Agentic readiness",
+        baseWeight: 20,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+    ];
+    combine(missingAgentic);
+    expect(missingAgentic.find((m) => m.key === "agentic")?.usedWeight).toBe(0);
+    expect(missingAgentic.find((m) => m.key === "hygiene")?.usedWeight).toBe(20);
+    expect(missingAgentic.find((m) => m.key === "security")?.usedWeight).toBe(80);
+
+    // Agentic present (20) + Security (40) -> 20*100/60 = 33.33 <= 40 cap; Security = 66.67.
+    const withAgenticOnly: Metric[] = [
+      {
+        key: "security",
+        name: "Security posture",
+        baseWeight: 40,
+        usedWeight: 0,
+        score: 20,
+        noData: false,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "hygiene",
+        name: "Email & web hygiene",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "vulnerabilities",
+        name: "Vulnerabilities fixed",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "deployment",
+        name: "Time to deployment",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "reliability",
+        name: "Reliability",
+        baseWeight: 10,
+        usedWeight: 0,
+        score: null,
+        noData: true,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "agentic",
+        name: "Agentic readiness",
+        baseWeight: 20,
+        usedWeight: 0,
+        score: 40,
+        noData: false,
+        explanation: "",
+        signals: [],
+      },
+    ];
+    combine(withAgenticOnly);
+    expect(withAgenticOnly.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(100 / 3, 6);
+    expect(withAgenticOnly.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(200 / 3, 6);
+  });
+
+  it("scores completed-nothing-found Agentic checks as 100, all-unknown as No data, and drops third-party SDK URLs", () => {
+    const completedNone = scoreAgentic(
+      {},
+      {
+        checks: {
+          publicApi: { status: "not_found", checkedUrl: "https://api.apis.guru/v2/list.json" },
+          openApi: { status: "not_found", checkedUrl: "https://api.apis.guru/v2/list.json" },
+          mcp: {
+            status: "not_found",
+            checkedUrl: "https://registry.modelcontextprotocol.io/v0/servers",
+          },
+          llmsTxt: { status: "not_found", checkedUrl: "https://acme.example/llms.txt" },
+          sdkOrCli: { status: "not_found", checkedUrl: "https://github.com/acme" },
+          isAgentic: { status: "not_found", checkedUrl: "https://is-agentic.com/api/v1/report" },
+        },
+      },
+      { domain: "acme.example" },
+    );
+    expect(completedNone.noData).toBe(false);
+    expect(completedNone.score).toBe(100);
+    expect(completedNone.breakdown?.every((b) => b.status === "not_found")).toBe(true);
+
+    const allUnknown = scoreAgentic(
+      {},
+      {
+        checks: {
+          publicApi: { status: "unknown", checkedUrl: "https://api.apis.guru/v2/list.json" },
+          openApi: { status: "unknown", checkedUrl: "https://api.apis.guru/v2/list.json" },
+          mcp: {
+            status: "unknown",
+            checkedUrl: "https://registry.modelcontextprotocol.io/v0/servers",
+          },
+          llmsTxt: {
+            status: "unknown",
+            checkedUrl: "https://acme.example/llms.txt",
+            note: "HTTP 403",
+          },
+          sdkOrCli: { status: "unknown", checkedUrl: null },
+          isAgentic: { status: "unknown", checkedUrl: "https://is-agentic.com/api/v1/report" },
+        },
+      },
+      { domain: "acme.example" },
+    );
+    expect(allUnknown.noData).toBe(true);
+    expect(allUnknown.score).toBeNull();
+    expect(allUnknown.breakdown?.find((b) => b.label === "llms.txt")).toMatchObject({
+      status: "unknown",
+      summary: "Not checked · HTTP 403",
+    });
+
+    const verifiedSdk = scoreAgentic(
+      { agentic: { sdk_or_cli: true, sdk_or_cli_url: "https://github.com/acme/acme-sdk" } },
+      { llmsTxtUrl: "https://docs.acme.example/llms.txt" },
+      { domain: "acme.example", githubOrg: "acme" },
+    );
+    // SDK/CLI 10 + llms.txt 15 = 25 found -> 75
+    expect(verifiedSdk.score).toBe(75);
+    expect(verifiedSdk.signals.map((s) => s.text)).toEqual([
+      "llms.txt: found (docs.acme.example)",
+      "SDK/CLI: found (GitHub)",
+    ]);
+
+    const thirdPartySdk = scoreAgentic(
+      { agentic: { sdk_or_cli: true, sdk_or_cli_url: "https://github.com/randomuser/acme-sdk" } },
+      null,
+      { domain: "acme.example", githubOrg: "acme" },
+    );
+    expect(thirdPartySdk.noData).toBe(true);
+    expect(thirdPartySdk.score).toBeNull();
+    expect(thirdPartySdk.signals).toEqual([]);
   });
 
   it("drops unnamed placeholder subprocessor breaches in scoreSecurity while keeping real vendors", () => {
@@ -1490,21 +1726,35 @@ describe("evidenceSummary", () => {
       official: true,
     });
 
-    expect(resolveSignalLinkLabel(oktaFixUrl, "Vendor advisory", "okta.com")).toBe("Vendor advisory");
+    expect(resolveSignalLinkLabel(oktaFixUrl, "Vendor advisory", "okta.com")).toBe(
+      "Vendor advisory",
+    );
     expect(resolveSignalLinkLabel(cveOrgUrl, "Vendor advisory", "okta.com")).toBe("CVE record");
     expect(
-      resolveSignalLinkLabel("https://cveawg.mitre.org/api/cve/CVE-2024-0980", "Vendor advisory", "okta.com"),
+      resolveSignalLinkLabel(
+        "https://cveawg.mitre.org/api/cve/CVE-2024-0980",
+        "Vendor advisory",
+        "okta.com",
+      ),
     ).toBe("CVE record");
     expect(
-      resolveSignalLinkLabel("https://nvd.nist.gov/vuln/detail/CVE-2024-0980", "Vendor advisory", "okta.com"),
+      resolveSignalLinkLabel(
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-0980",
+        "Vendor advisory",
+        "okta.com",
+      ),
     ).toBe("CVE record");
     expect(isCveRegistryUrl("https://www.cve.org/CVERecord?id=CVE-2024-0980")).toBe(true);
     expect(isVendorAdvisoryHost(oktaFixUrl, "okta.com")).toBe(true);
     expect(isVendorAdvisoryHost("https://security.emc.com/advisories/1", "dell.com")).toBe(true);
     expect(isVendorAdvisoryHost("https://bleepingcomputer.com/news/okta", "okta.com")).toBe(false);
-    expect(resolveSignalLinkLabel("https://bleepingcomputer.com/news/okta", "Vendor advisory", "okta.com")).toBe(
-      "bleepingcomputer.com",
-    );
+    expect(
+      resolveSignalLinkLabel(
+        "https://bleepingcomputer.com/news/okta",
+        "Vendor advisory",
+        "okta.com",
+      ),
+    ).toBe("bleepingcomputer.com");
     expect(
       signalSourceTag(
         {

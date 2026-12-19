@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  buildLlmsTxtCandidateHosts,
+  extractHomepageDeveloperHosts,
+  isOfficialSdkOrCliUrl,
+  isValidLlmsTxtBody,
   parseApisGuru,
   parseIsAgenticReport,
   parseManufactCatalogForDomain,
@@ -182,6 +186,25 @@ describe("fetchAgenticOfficialRecords", () => {
         }
         return new Response("upstream down", { status: 503 });
       }
+      if (target.startsWith("https://example.com/llms.txt")) {
+        return new Response("# Example\n\n- [API Docs](https://docs.example.com/api)\n", {
+          status: 200,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
+      if (target.startsWith("https://failing.example/llms.txt")) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      if (
+        target.startsWith("https://docs.failing.example/llms.txt") ||
+        target.startsWith("https://developers.failing.example/llms.txt") ||
+        target.startsWith("https://www.failing.example/llms.txt") ||
+        target.startsWith("https://platform.failing.example/llms.txt") ||
+        target.startsWith("https://developer.failing.example/llms.txt") ||
+        target.startsWith("https://api.failing.example/llms.txt")
+      ) {
+        return new Response("Forbidden", { status: 403 });
+      }
       if (target.includes("search=failing.example")) {
         return new Response("upstream down", { status: 503 });
       }
@@ -196,11 +219,14 @@ describe("fetchAgenticOfficialRecords", () => {
       openApiUrl: "https://api.apis.guru/v2/specs/example.com/1.0/openapi.json",
       mcpServerUrl: "https://mcp.example.com/",
       mcpServerName: "com.example/mcp",
+      llmsTxtUrl: "https://example.com/llms.txt",
+      llmsTxtSourceLabel: "llms.txt",
       isAgentic: {
         score: 78,
         scoreLabel: "Mostly ready",
         reportUrl: "https://is-agentic.com/scan/example.com",
         scannedAt: "2026-12-09T20:00:00Z",
+        scannedHost: "example.com",
       },
       manufactMcp: {
         name: "Example MCP",
@@ -210,15 +236,46 @@ describe("fetchAgenticOfficialRecords", () => {
         score: 84,
         curated: true,
       },
+      checks: {
+        publicApi: {
+          status: "found",
+          checkedUrl: "https://developer.example.com/",
+          sourceLabel: "APIs.guru",
+        },
+        openApi: {
+          status: "found",
+          checkedUrl: "https://api.apis.guru/v2/specs/example.com/1.0/openapi.json",
+          sourceLabel: "APIs.guru",
+        },
+        mcp: {
+          status: "found",
+          checkedUrl: "https://mcp.example.com/",
+          sourceLabel: "MCP Registry",
+        },
+        llmsTxt: {
+          status: "found",
+          checkedUrl: "https://example.com/llms.txt",
+          sourceLabel: "llms.txt",
+        },
+        isAgentic: {
+          status: "found",
+          checkedUrl: "https://is-agentic.com/scan/example.com",
+          sourceLabel: "Is Agentic",
+        },
+      },
     });
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
 
-    // Within 6h MCP/Is Agentic/Manufact & 24h APIs.guru windows -> served completely from caches.
+    // Within 6h MCP/Is Agentic/Manufact/llms.txt & 24h APIs.guru windows -> served completely from caches.
     expect(await fetchAgenticOfficialRecords("example.com", NOW + 60_000)).toEqual(hit);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
 
-    // Unknown domain with failing MCP/Manufact/Is Agentic returns null cleanly without throwing.
-    expect(await fetchAgenticOfficialRecords("failing.example", NOW + 60_000)).toBeNull();
+    // Failing MCP/Manufact/llms.txt mark unknown; completed APIs.guru/Is Agentic 404 mark not_found.
+    const failing = await fetchAgenticOfficialRecords("failing.example", NOW + 60_000);
+    expect(failing?.checks?.mcp?.status).toBe("unknown");
+    expect(failing?.checks?.llmsTxt?.status).toBe("unknown");
+    expect(failing?.checks?.publicApi?.status).toBe("not_found");
+    expect(failing?.checks?.isAgentic?.status).toBe("not_found");
   });
 });
 
@@ -255,6 +312,7 @@ describe("parseIsAgenticReport and parseManufactCatalogForDomain", () => {
       scoreLabel: "Ready with a few material gaps",
       reportUrl: "https://is-agentic.com/scan/stripe.com",
       scannedAt: "2026-12-09T22:35:37.428Z",
+      scannedHost: "stripe.com",
     });
   });
 
@@ -359,6 +417,222 @@ describe("parseIsAgenticReport and parseManufactCatalogForDomain", () => {
     expect(hit).toMatchObject({
       mcpServerUrl: "https://mcp.hubspot.com/",
       mcpServerName: "com.hubspot/mcp",
+    });
+  });
+});
+
+describe("llms.txt, official SDK/CLI validation, and developer-host Is Agentic", () => {
+  it("validates llms.txt bodies, extracts homepage dev hosts, and restricts official SDK/CLI URLs", () => {
+    expect(isValidLlmsTxtBody("# Acme\n\n- [Docs](https://docs.acme.com)", "text/plain")).toBe(
+      true,
+    );
+    expect(isValidLlmsTxtBody("- [API](https://acme.com/api)", "text/markdown")).toBe(true);
+    expect(
+      isValidLlmsTxtBody("<!doctype html><html><body>Not found</body></html>", "text/html"),
+    ).toBe(false);
+    expect(isValidLlmsTxtBody("# 404 Not Found\n", "text/plain")).toBe(false);
+    expect(isValidLlmsTxtBody('{"error":"missing"}', "application/json")).toBe(false);
+
+    const hosts = extractHomepageDeveloperHosts(
+      '<a href="https://docs.acme.com/">Docs</a><a href="https://blog.acme.com/">Blog</a><a href="https://platform.acme.com/api">Platform</a><a href="https://docs.other.com/">Other</a>',
+      "acme.com",
+    );
+    expect(hosts).toEqual(["docs.acme.com", "platform.acme.com"]);
+    expect(buildLlmsTxtCandidateHosts("acme.com", hosts).slice(0, 4)).toEqual([
+      "acme.com",
+      "docs.acme.com",
+      "platform.acme.com",
+      "developers.acme.com",
+    ]);
+
+    expect(
+      isOfficialSdkOrCliUrl("https://github.com/acme/acme-sdk", {
+        domain: "acme.com",
+        githubOrg: "acme",
+      }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://github.com/thirdparty/acme-sdk", {
+        domain: "acme.com",
+        githubOrg: "acme",
+      }),
+    ).toBe(false);
+    expect(isOfficialSdkOrCliUrl("https://docs.acme.com/sdks", { domain: "acme.com" })).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://www.npmjs.com/package/@acme/sdk", { domain: "acme.com" }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://www.npmjs.com/package/@acme/unofficial-sdk", {
+        domain: "acme.com",
+      }),
+    ).toBe(false);
+    expect(
+      isOfficialSdkOrCliUrl("https://pypi.org/project/acme-sdk/", { domain: "acme.com" }),
+    ).toBe(true);
+    expect(
+      isOfficialSdkOrCliUrl("https://pypi.org/project/random-wrapper/", { domain: "acme.com" }),
+    ).toBe(false);
+  });
+
+  it("handles apex hit, docs.<domain> hit, foreign redirect rejection (cursor -> docs.grok.com), HTML body, 403 unknown, and 6-request cap", async () => {
+    const { clearAgenticCachesForTest, fetchLlmsTxtForDomain, MAX_LLMS_TXT_REQUESTS } =
+      await import("@/lib/agentic-registries.server");
+
+    // 1. Apex hit
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        if (String(url) === "https://alpha.example/llms.txt") {
+          return new Response("# Alpha\n> Summary\n- [Docs](https://alpha.example/docs)\n", {
+            status: 200,
+            headers: { "content-type": "text/plain" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    expect(await fetchLlmsTxtForDomain("alpha.example", { now: NOW })).toEqual({
+      url: "https://alpha.example/llms.txt",
+      host: "alpha.example",
+      check: {
+        status: "found",
+        checkedUrl: "https://alpha.example/llms.txt",
+        sourceLabel: "llms.txt",
+      },
+    });
+
+    // 2. Found only on docs.<domain>
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target === "https://docs.beta.example/llms.txt") {
+          return new Response("# Beta Docs\n- [API](https://docs.beta.example/api)\n", {
+            status: 200,
+            headers: { "content-type": "text/markdown" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    expect(
+      await fetchLlmsTxtForDomain("beta.example", {
+        developerHosts: ["docs.beta.example"],
+        now: NOW,
+      }),
+    ).toEqual({
+      url: "https://docs.beta.example/llms.txt",
+      host: "docs.beta.example",
+      check: {
+        status: "found",
+        checkedUrl: "https://docs.beta.example/llms.txt",
+        sourceLabel: "llms.txt",
+      },
+    });
+
+    // 3. Foreign redirect (cursor.com -> docs.grok.com) is rejected and noted, never fetched
+    clearAgenticCachesForTest();
+    const cursorFetch = vi.fn(async (url: string | URL | Request) => {
+      const target = String(url);
+      if (target === "https://cursor.com/llms.txt") {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://docs.grok.com/llms.txt" },
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", cursorFetch);
+    const cursorRes = await fetchLlmsTxtForDomain("cursor.com", { now: NOW });
+    expect(cursorRes).toEqual({
+      url: null,
+      host: null,
+      check: {
+        status: "not_found",
+        checkedUrl: "https://cursor.com/llms.txt",
+        note: "Redirected to external host docs.grok.com (not counted)",
+      },
+    });
+    expect(cursorFetch.mock.calls.length).toBeLessThanOrEqual(MAX_LLMS_TXT_REQUESTS);
+    expect(cursorFetch.mock.calls.some(([u]) => String(u).includes("docs.grok.com"))).toBe(false);
+
+    // 4. HTML error page returned with HTTP 200 => not_found
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("<!doctype html><html><title>Oops</title><body>404</body></html>", {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          }),
+      ),
+    );
+    expect((await fetchLlmsTxtForDomain("html.example", { now: NOW })).check.status).toBe(
+      "not_found",
+    );
+
+    // 5. HTTP 403 => unknown (never not_found)
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Blocked", { status: 403 })),
+    );
+    expect(await fetchLlmsTxtForDomain("blocked.example", { now: NOW })).toMatchObject({
+      url: null,
+      check: { status: "unknown", note: "HTTP 403" },
+    });
+  });
+
+  it("picks a better developer-host Is Agentic report when the apex scan is weak (<70) and labels scannedHost", async () => {
+    const { clearAgenticCachesForTest, fetchAgenticOfficialRecords } =
+      await import("@/lib/agentic-registries.server");
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target.includes("is-agentic.com") && target.includes("platform.lab.example")) {
+          return new Response(
+            JSON.stringify({
+              display_target: "platform.lab.example",
+              report_url: "https://is-agentic.com/scan/platform.lab.example",
+              score: 82,
+              score_label: "Strong",
+              scanned_at: "2026-12-18T00:00:00Z",
+            }),
+            { status: 200 },
+          );
+        }
+        if (target.includes("is-agentic.com") && target.includes("lab.example")) {
+          return new Response(
+            JSON.stringify({
+              display_target: "lab.example",
+              report_url: "https://is-agentic.com/scan/lab.example",
+              score: 48,
+              score_label: "Weak",
+              scanned_at: "2026-12-18T00:00:00Z",
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const records = await fetchAgenticOfficialRecords("lab.example", NOW, {
+      developerHosts: ["platform.lab.example"],
+    });
+    expect(records?.isAgentic).toMatchObject({
+      score: 82,
+      scannedHost: "platform.lab.example",
+      reportUrl: "https://is-agentic.com/scan/platform.lab.example",
+    });
+    expect(records?.checks?.isAgentic).toMatchObject({
+      status: "found",
+      note: "Scanned platform.lab.example",
     });
   });
 });

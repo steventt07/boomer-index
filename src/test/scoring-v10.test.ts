@@ -110,9 +110,9 @@ describe("paired scoring", () => {
     const before = structuredClone(current);
     const stored = attachTrial(current, { domain, now, news, research: r, official }, null);
     expect(stored._trial?.latest).toMatchObject({
-      baseline: 86,
-      withoutFloor: 28,
-      score: 19,
+      baseline: 87,
+      withoutFloor: 33,
+      score: 25,
       alert: "review",
       confirmed: 0,
       changed: true,
@@ -121,7 +121,7 @@ describe("paired scoring", () => {
     expect(current).toEqual(before);
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
-    expect(out.score).toBe(19);
+    expect(out.score).toBe(25);
     expect(out.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(out.legacyIncidentFlag).toBe(true);
     expect(out.autoCookedReason).toBeUndefined();
@@ -171,21 +171,21 @@ describe("paired scoring", () => {
     ).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
-    expect(compare([notice])).toMatchObject({ score: 41, alert: "urgent", newBlock: true });
+    expect(compare([notice])).toMatchObject({ score: 47, alert: "urgent", newBlock: true });
     expect(compare([{ ...notice, role: "supplier" }])).toMatchObject({
-      score: 19,
+      score: 25,
       alert: "review",
     });
     expect(compare([{ ...notice, impact: "limited", status: "resolved" }])).toMatchObject({
-      score: 23,
+      score: 29,
       alert: "none",
     });
     expect(compare([{ ...notice, occurredOn: date(365), status: "resolved" }]).history.points).toBe(
       27.5,
     );
-    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(20);
+    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(26);
     expect(compare([{ ...notice, occurredOn: date(1826) }])).toMatchObject({
-      score: 19,
+      score: 25,
       alert: "urgent",
     });
     expect(compare([notice, notice]).history.items).toHaveLength(1);
@@ -509,8 +509,7 @@ describe("release evidence", () => {
     );
     expect(noKevPair.metrics.find((m) => m.key === "vulnerabilities")?.score).toBeNull();
     for (const m of noKevPair.metrics) {
-      const base =
-        m.key === "security" ? 40 : m.key === "hygiene" || m.key === "vulnerabilities" ? 15 : 10;
+      const base = m.key === "security" ? 40 : m.key === "agentic" ? 20 : 10;
       if (m.key !== "security") expect(m.weight).toBeLessThanOrEqual(base * 2);
     }
     expect(Math.round(noKevPair.metrics.reduce((s, m) => s + m.weight, 0))).toBe(100);
@@ -747,6 +746,17 @@ it("preserves already-saved v10.2-review-pending and v10.3-vendor-advisories sco
   expect(presented106.score).toBe(18);
   expect(presented106.incomplete).toBe(false);
   expect(presented106.methodVersion).toBe("v10.6-stable-evidence");
+
+  const savedV108 = {
+    ...current,
+    score: 17,
+    incomplete: false,
+    methodVersion: "v10.8-partial-evidence",
+  };
+  const presented108 = presentLookup(savedV108, [], now);
+  expect(presented108.score).toBe(17);
+  expect(presented108.incomplete).toBe(false);
+  expect(presented108.methodVersion).toBe("v10.8-partial-evidence");
 });
 
 it("ignores advisory-date records in v10 remediationStats", () => {

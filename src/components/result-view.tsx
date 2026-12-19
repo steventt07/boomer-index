@@ -910,9 +910,18 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
   return (
     <div className="paper-well mt-3 grid gap-2.5 rounded-xs p-3 sm:grid-cols-2">
       {m.breakdown.map((item) => {
-        const pct = item.maxPoints > 0 ? Math.round((item.points / item.maxPoints) * 100) : 0;
-        const tone = heat(pct);
+        const isUnknown = item.status === "unknown";
+        const isStatusOnlyNotFound = item.status === "not_found" && item.maxPoints === 0;
+        const pct =
+          isUnknown || isStatusOnlyNotFound || item.maxPoints <= 0
+            ? 0
+            : Math.round((item.points / item.maxPoints) * 100);
+        const tone = isUnknown || isStatusOnlyNotFound ? undefined : heat(pct);
         const isSubHack = item.label === "Sub-processor hacks";
+        const safeHref =
+          item.status === "found" && item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl.trim())
+            ? item.sourceUrl.trim()
+            : null;
         return (
           <div
             key={item.label}
@@ -921,15 +930,37 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
             }`}
           >
             <div className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="font-medium text-foreground">{sanitizeText(item.label, 120)}</span>
-              <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
-                {item.points}/{item.maxPoints} pts
+              <span className="font-medium text-foreground">
+                {safeHref ? (
+                  <a
+                    href={safeHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 underline-offset-2 hover:text-ember hover:underline"
+                  >
+                    {sanitizeText(item.label, 120)}
+                    <ExternalLink className="size-2.5 opacity-70" aria-hidden="true" />
+                  </a>
+                ) : (
+                  sanitizeText(item.label, 120)
+                )}
               </span>
+              {isUnknown ? (
+                <span className="font-mono font-medium text-muted-foreground">Not checked</span>
+              ) : isStatusOnlyNotFound ? (
+                <span className="font-mono font-medium text-muted-foreground">
+                  Checked, none found
+                </span>
+              ) : (
+                <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
+                  {item.points}/{item.maxPoints} pts
+                </span>
+              )}
             </div>
             <div className="paper-meter-track h-2 overflow-hidden rounded-xs">
               <div
                 className="h-full rounded-xs"
-                style={{ width: `${pct}%`, backgroundColor: tone }}
+                style={{ width: `${pct}%`, ...(tone ? { backgroundColor: tone } : {}) }}
               />
             </div>
             <p className="text-xs text-muted-foreground">{sanitizeText(item.summary, 400)}</p>

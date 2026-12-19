@@ -278,11 +278,13 @@ describe("public metrics provenance catalog and evidence assessment", () => {
     expect(first.audit.paidCreditsUsed).toBe(0);
     expect(first.audit.hygiene.metric.score).toBe(0);
     expect(first.audit.agentic.metric.noData).toBe(false);
-    expect(first.audit.agentic.metric.score).toBe(7); // 0 checklist * 0.65 + (100 - 80) * 0.35 = 7
+    // API 25 + OpenAPI 20 + MCP 30 = 75 found -> checklist 25; Is Agentic 80 -> 20 cooked; 25*0.65 + 20*0.35 = 23.25 -> 23
+    expect(first.audit.agentic.metric.score).toBe(23);
     expect(first.audit.cachedSnapshot.indexed).toBe(false);
     expect(first.audit.liveSignalCount).toBeGreaterThanOrEqual(7);
     expect(first.audit.liveSourcesChecked).toContain("Is Agentic (Vercel/Ora)");
     expect(first.audit.liveSourcesChecked).toContain("Manufact MCP Catalog");
+    expect(first.audit.liveSourcesChecked).toContain("llms.txt");
 
     // Second call within 10m returns cached result cleanly
     const second = await runLivePublicSignalsCheck("example.com", new Date(now.getTime() + 60_000));

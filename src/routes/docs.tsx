@@ -186,7 +186,7 @@ const METHODOLOGY_ROWS = [
   },
   {
     pillar: "Email & web hygiene",
-    weight: "15%",
+    weight: "10%",
     sources:
       "Cloudflare & Google DoH DNS, RFC 9116 /.well-known/security.txt, optional Cloudflare Radar PQC & mobile PageSpeed",
     rules:
@@ -194,7 +194,7 @@ const METHODOLOGY_ROWS = [
   },
   {
     pillar: "Vulnerabilities fixed",
-    weight: "15%",
+    weight: "10%",
     sources:
       "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
     rules:
@@ -216,11 +216,11 @@ const METHODOLOGY_ROWS = [
   },
   {
     pillar: "Agentic readiness",
-    weight: "10%",
+    weight: "20%",
     sources:
-      "APIs.guru, official MCP Registry, Manufact catalog, Is Agentic (Vercel/Ora), verified GitHub repos",
+      "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt, verified GitHub repos & official SDKs/CLIs",
     rules:
-      "Checklist starts at 100 minus 35 for Public API, 25 for OpenAPI docs, and 40 for an MCP server; blends 65/35 with Is Agentic readiness when a stored Vercel/Ora scan exists.",
+      "Higher = more cooked. Checklist starts at 100 minus 25 for Public API, 20 for OpenAPI docs, 30 for an MCP server, 15 for a same-domain llms.txt (apex or developer/docs hosts), and 10 for an official SDK/CLI. Completed checks that find nothing score 100 (unknown/blocked checks are marked not checked). Blends 65/35 with Is Agentic readiness when a Vercel/Ora scan exists (using a developer-host report if better when the apex scan is missing or weak).",
   },
 ] as const;
 
@@ -813,7 +813,8 @@ function MethodologySpecSection() {
               {CURRENT_METHOD_ANNOTATION.title}
             </h3>
             <p>
-              Company reports, rankings and default automated checks use {CURRENT_METHOD_SHORT} (
+              <strong>Higher = more cooked (0 = fresh, 100 = fully cooked).</strong> Company
+              reports, rankings and default automated checks use {CURRENT_METHOD_SHORT} (
               <code>{CURRENT_METHOD_VERSION}</code>). {CURRENT_METHOD_ANNOTATION.description} The v9
               automatic incident minimum has been retired. Confirmed direct incidents add 10, 30 or
               55 security points depending on impact. Each contribution halves every 365 days and
@@ -880,13 +881,16 @@ function MethodologySpecSection() {
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
-            <strong className="text-foreground">Missing metrics and the 2× cap.</strong> Unscored
+            <strong className="text-foreground">Missing metrics and the 2× cap.</strong> Weights are
+            fixed (<span className="font-mono">40% / 10% / 10% / 10% / 10% / 20%</span>). Unscored
             metrics with sources show <code className="font-mono">Partial evidence</code>. Those
             without evidence show <code className="font-mono">No data</code>. Neither contributes
             points. After reserving any limited sample weight, available weights scale
             proportionally up to <strong className="text-foreground">2× base weight</strong> per
-            non-security pillar, and any overflow routes back to Security posture. Missing Security
-            posture makes the report <strong className="text-foreground">Incomplete</strong>.
+            non-security pillar (Agentic readiness caps at{" "}
+            <strong className="text-foreground">40%</strong>), and any overflow routes back to
+            Security posture. Missing Security posture makes the report{" "}
+            <strong className="text-foreground">Incomplete</strong>.
           </p>
         </FramePanel>
       </Frame>
