@@ -28,6 +28,7 @@ vi.mock("@/lib/official-records.server", () => ({
 }));
 vi.mock("@/lib/agentic-registries.server", () => ({
   fetchAgenticOfficialRecords: vi.fn(async () => null),
+  probeSdkDocsForDomain: vi.fn(async () => null),
 }));
 vi.mock("@/lib/security-registries.server", () => ({
   fetchSecurityOfficialRecords: vi.fn(async () => null),
@@ -652,19 +653,21 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.9.3 methodology annotation", () => {
-  it("identifies the v10.9.3 method and states Tool tiers 30 / Security 30 / Agentic 10 / Hygiene 8 / Deployment 8 / Vulnerabilities 7 / Reliability 7", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.9.3-tool-tiers");
+describe("v10.9.4 methodology annotation", () => {
+  it("identifies the v10.9.4 method and notes unknown Agentic checks, SDK/CLI docs check, and unchanged weights", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v10.9.4-unknown-hurts");
     expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
     expect(CURRENT_METHOD_ANNOTATION.title).toBe(
-      "v10.9.3 Tool tiers metric (Tool tiers 30 / Security 30)",
+      "v10.9.4 Unknown Agentic checks count & SDK/CLI docs check",
     );
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Tool tiers at 30%/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Security 30%/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Agentic 10%/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Hygiene 8%/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Deployment 8%/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Vulnerabilities 7%/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Reliability 7%/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/unknown Agentic checklist checks/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/SDK\/CLI/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Tool tiers 30/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Security 30/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Agentic 10/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Hygiene 8/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Deployment 8/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Vulnerabilities 7/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Reliability 7/i);
   });
 });

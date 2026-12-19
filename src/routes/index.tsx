@@ -1752,17 +1752,20 @@ function HowWeScore() {
             status-page feeds, max +60), −15 for a public status page.
           </li>
           <li>
-            <b className="text-foreground">Agentic readiness — 10%.</b> Scored over completed checks
-            only (<code className="font-mono text-xs">100 × (1 − found / completed)</code>): MCP
-            server 35 (MCP Registry, Manufact catalog display-only score, &amp; verified GitHub org
-            repos), public API 25, OpenAPI docs 15 (including APIs.guru &amp; verified GitHub org
-            repos), official SDK or CLI 15, and owned-domain{" "}
+            <b className="text-foreground">Agentic readiness — 10%.</b> Scored over all five
+            checklist checks totaling 100 (
+            <code className="font-mono text-xs">100 × (1 − found / 100)</code>): MCP server 35 (MCP
+            Registry, Manufact catalog display-only score, &amp; verified GitHub org repos), public
+            API 25, OpenAPI docs 15 (including APIs.guru &amp; verified GitHub org repos), official
+            SDK or CLI 15 (including verified GitHub org repos, company developer/docs hosts, &amp;{" "}
+            <code className="font-mono text-xs">llms.txt</code> links), and owned-domain{" "}
             <code className="font-mono text-xs">llms.txt</code> 10 (apex, developer/docs subdomains,
-            or verified alias domains). Requires at least 2 completed checks (otherwise falls back
-            to Is Agentic or No data); blocked or failed checks stay not checked and are excluded.
-            Blends 65/35 with Is Agentic (Vercel/Ora) readiness scans when present, including
-            developer-host reports when stronger than a weak apex scan. Every claim requires a
-            public source URL.
+            or verified alias domains). Unchecked or unknown items stay labeled{" "}
+            <code className="font-mono text-xs">unknown</code> and carry their full penalty (count
+            against the score). No data applies only when there are no checklist checks and no Is
+            Agentic report. Blends 65/35 with Is Agentic (Vercel/Ora) readiness scans when present,
+            including developer-host reports when stronger than a weak apex scan; missing Is Agentic
+            reports are not blended. Every claim requires a public source URL.
           </li>
         </ul>
         <p>

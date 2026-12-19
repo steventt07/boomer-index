@@ -35,7 +35,7 @@ export type McpServerDependencies = {
 export const MCP_TOOLS = [
   {
     name: "lookup_company_score",
-    description: `Read cached ${CURRENT_METHOD_VERSION} Boomer Index 0-100 software risk scorecard (higher = more cooked; base weights: Tool tiers 30% (currently No data pending benchmark source), Security 30%, Agentic 10%, Hygiene 8%, Deployment 8%, Vulnerabilities 7%, Reliability 7%; missing metrics reweighted with 2x cap), 7-metric breakdown, deterministic evidence confidence, review-pending & thin-evidence flags, primary-source provenance, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).`,
+    description: `Read cached ${CURRENT_METHOD_VERSION} Boomer Index 0-100 software risk scorecard (higher = more cooked; base weights: Tool tiers 30% (currently No data pending benchmark source), Security 30%, Agentic 10%, Hygiene 8%, Deployment 8%, Vulnerabilities 7%, Reliability 7%; missing metrics reweighted with 2x cap; unknown Agentic checklist checks carry full penalty), 7-metric breakdown, deterministic evidence confidence, review-pending & thin-evidence flags, primary-source provenance, and sub-processor summary for a company domain. Read-only (cached database only; zero paid credits).`,
     inputSchema: {
       type: "object",
       additionalProperties: false,

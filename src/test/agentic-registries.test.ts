@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  SDK_DOCS_PROBE_PATHS,
   buildLlmsTxtCandidateHosts,
+  buildSdkDocsCandidateHosts,
   extractHomepageDeveloperHosts,
+  extractLlmsTxtSdkOrCliUrl,
+  isAcceptableSdkDocsFinalUrl,
   isOfficialSdkOrCliUrl,
   isValidLlmsTxtBody,
+  isValidSdkDocsPage,
   parseApisGuru,
   parseIsAgenticReport,
   parseManufactCatalogForDomain,
@@ -814,5 +819,237 @@ describe("llms.txt, official SDK/CLI validation, and developer-host Is Agentic",
     const res = await fetchAgenticOfficialRecords("down.example", NOW);
     expect(res?.checks?.publicApi?.status).toBe("unknown");
     expect(res?.checks?.openApi?.status).toBe("unknown");
+  });
+});
+
+describe("SDK/CLI docs-site probe and llms.txt SDK extraction", () => {
+  it("extracts owned-host SDK/CLI links from llms.txt and ignores external/forum/blog links", async () => {
+    expect(
+      extractLlmsTxtSdkOrCliUrl(
+        `# GitLab Docs\n- [CLI](https://docs.gitlab.com/cli/)\n- [Blog](https://gitlab.com/blog/cli-release)\n- [Forum](https://forum.gitlab.com/t/cli/123)\n- [External](https://other.example/sdk)\n`,
+        "gitlab.com",
+        "https://docs.gitlab.com/llms.txt",
+      ),
+    ).toBe("https://docs.gitlab.com/cli/");
+
+    expect(
+      extractLlmsTxtSdkOrCliUrl(
+        `# Acme\n- [Official SDKs](/sdks/)\n- [Pricing](/pricing)\n`,
+        "acme.example",
+        "https://docs.acme.example/llms.txt",
+      ),
+    ).toBe("https://docs.acme.example/sdks/");
+
+    expect(
+      extractLlmsTxtSdkOrCliUrl(
+        `# Acme\n- [Blog](https://acme.example/blog/new-sdk)\n- [Forum](https://community.acme.example/sdk)\n- [External](https://thirdparty.example/sdk)\n`,
+        "acme.example",
+        "https://acme.example/llms.txt",
+      ),
+    ).toBeNull();
+
+    const { clearAgenticCachesForTest, fetchLlmsTxtForDomain, fetchAgenticOfficialRecords } =
+      await import("@/lib/agentic-registries.server");
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target === "https://docs.gitlab.com/llms.txt") {
+          return new Response(
+            "# GitLab Docs\n- [API](https://docs.gitlab.com/api/)\n- [GitLab CLI](https://docs.gitlab.com/cli/)\n",
+            { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const llms = await fetchLlmsTxtForDomain("gitlab.com", {
+      developerHosts: ["docs.gitlab.com"],
+      now: NOW,
+    });
+    expect(llms.sdkOrCliUrl).toBe("https://docs.gitlab.com/cli/");
+
+    const records = await fetchAgenticOfficialRecords("gitlab.com", NOW, {
+      developerHosts: ["docs.gitlab.com"],
+    });
+    expect(records?.sdkOrCliUrl).toBe("https://docs.gitlab.com/cli/");
+    expect(records?.sdkOrCliSourceLabel).toBe("llms.txt");
+    expect(records?.checks?.sdkOrCli).toEqual({
+      status: "found",
+      checkedUrl: "https://docs.gitlab.com/cli/",
+      sourceLabel: "llms.txt",
+    });
+  });
+
+  it("prioritizes owned docs/developer hosts, validates final URLs and page bodies, and rejects soft-404s", () => {
+    expect(SDK_DOCS_PROBE_PATHS).toEqual([
+      "/cli/",
+      "/sdk/",
+      "/sdks/",
+      "/libraries/",
+      "/docs/cli/",
+      "/docs/sdks/",
+    ]);
+    expect(
+      buildSdkDocsCandidateHosts("gitlab.com", [
+        "developer.gitlab.com",
+        "docs.gitlab.com",
+        "blog.gitlab.com",
+        "forum.gitlab.com",
+        "docs.other.example",
+      ]).slice(0, 3),
+    ).toEqual(["docs.gitlab.com", "developer.gitlab.com", "developers.gitlab.com"]);
+
+    expect(isAcceptableSdkDocsFinalUrl("https://docs.gitlab.com/cli/", "gitlab.com")).toBe(true);
+    expect(
+      isAcceptableSdkDocsFinalUrl(
+        "https://docs.gitlab.com/ee/editor_extensions/gitlab_cli/",
+        "gitlab.com",
+      ),
+    ).toBe(true);
+    expect(isAcceptableSdkDocsFinalUrl("https://docs.gitlab.com/", "gitlab.com")).toBe(false);
+    expect(isAcceptableSdkDocsFinalUrl("https://docs.gitlab.com/docs/", "gitlab.com")).toBe(false);
+    expect(isAcceptableSdkDocsFinalUrl("https://docs.gitlab.com/en/", "gitlab.com")).toBe(false);
+    expect(isAcceptableSdkDocsFinalUrl("https://docs.gitlab.com/login", "gitlab.com")).toBe(false);
+    expect(
+      isAcceptableSdkDocsFinalUrl("https://docs.gitlab.com/getting-started/", "gitlab.com"),
+    ).toBe(false);
+    expect(isAcceptableSdkDocsFinalUrl("https://other.example/cli/", "gitlab.com")).toBe(false);
+
+    // Valid SDK/CLI page
+    expect(
+      isValidSdkDocsPage(
+        "<html><head><title>GitLab CLI (glab) | GitLab Docs</title></head><body><h1>GitLab CLI</h1><p>Install the official command-line tool with brew install glab to work with issues and merge requests.</p></body></html>",
+        "text/html; charset=utf-8",
+      ),
+    ).toBe(true);
+
+    // Soft-404 even when nav bar mentions CLI/SDK
+    expect(
+      isValidSdkDocsPage(
+        "<html><head><title>Page Not Found | GitLab Docs</title></head><body><nav><a href='/cli/'>CLI</a><a href='/sdk/'>SDK</a></nav><main><h1>404</h1><p>Sorry, we couldn't find that page.</p></main></body></html>",
+        "text/html",
+      ),
+    ).toBe(false);
+
+    // Unrelated page where only nav mentions SDK/CLI
+    expect(
+      isValidSdkDocsPage(
+        "<html><head><title>Billing FAQ</title></head><body><nav><a href='/cli/'>CLI</a><a href='/sdk/'>SDK</a></nav><main><h1>Billing FAQ</h1><p>Learn how invoices, seats, renewal terms, and tax exemptions work on your account.</p></main></body></html>",
+        "text/html",
+      ),
+    ).toBe(false);
+  });
+
+  it("probes owned docs sites within the 12-request cap and distinguishes found, not_found, and unknown", async () => {
+    const { clearAgenticCachesForTest, probeSdkDocsForDomain, MAX_SDK_DOCS_REQUESTS } =
+      await import("@/lib/agentic-registries.server");
+    expect(MAX_SDK_DOCS_REQUESTS).toBe(12);
+
+    // 1. Direct hit on docs.gitlab.com/cli/
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        if (String(url) === "https://docs.gitlab.com/cli/") {
+          return new Response(
+            "<html><head><title>GitLab CLI</title></head><body><h1>GitLab CLI</h1><p>The GitLab CLI brings GitLab to your command-line interface with brew install glab.</p></body></html>",
+            { status: 200, headers: { "content-type": "text/html" } },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    expect(
+      await probeSdkDocsForDomain("gitlab.com", {
+        developerHosts: ["docs.gitlab.com"],
+        now: NOW,
+      }),
+    ).toEqual({
+      url: "https://docs.gitlab.com/cli/",
+      check: {
+        status: "found",
+        checkedUrl: "https://docs.gitlab.com/cli/",
+        sourceLabel: "Docs site",
+      },
+    });
+
+    // 2. Redirect to owned CLI page records final URL
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = String(url);
+        if (target === "https://docs.gitlab.com/cli/") {
+          return new Response(null, {
+            status: 301,
+            headers: { location: "https://docs.gitlab.com/ee/editor_extensions/gitlab_cli/" },
+          });
+        }
+        if (target === "https://docs.gitlab.com/ee/editor_extensions/gitlab_cli/") {
+          return new Response(
+            "<html><head><title>GitLab CLI</title></head><body><h1>GitLab CLI</h1><p>Official command-line client for GitLab projects, pipelines, and merge requests.</p></body></html>",
+            { status: 200, headers: { "content-type": "text/html" } },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+    expect(
+      await probeSdkDocsForDomain("gitlab.com", { developerHosts: ["docs.gitlab.com"], now: NOW }),
+    ).toEqual({
+      url: "https://docs.gitlab.com/ee/editor_extensions/gitlab_cli/",
+      check: {
+        status: "found",
+        checkedUrl: "https://docs.gitlab.com/ee/editor_extensions/gitlab_cli/",
+        sourceLabel: "Docs site",
+      },
+    });
+
+    // 3. Redirect to root / docs root / login is rejected and yields not_found (bounded <= 12)
+    clearAgenticCachesForTest();
+    const redirectFetch = vi.fn(async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: "https://docs.gitlab.com/" },
+      }),
+    );
+    vi.stubGlobal("fetch", redirectFetch);
+    const rootRedirectRes = await probeSdkDocsForDomain("gitlab.com", {
+      developerHosts: ["docs.gitlab.com", "developer.gitlab.com", "developers.gitlab.com"],
+      now: NOW,
+    });
+    expect(rootRedirectRes.url).toBeNull();
+    expect(rootRedirectRes.check.status).toBe("not_found");
+    expect(redirectFetch.mock.calls.length).toBeLessThanOrEqual(MAX_SDK_DOCS_REQUESTS);
+
+    // 4. All hosts blocked (403) => unknown (NOT not_found), aborts each host after first block
+    clearAgenticCachesForTest();
+    const blockedFetch = vi.fn(async () => new Response("Forbidden", { status: 403 }));
+    vi.stubGlobal("fetch", blockedFetch);
+    const blockedRes = await probeSdkDocsForDomain("blocked.example", {
+      developerHosts: ["docs.blocked.example"],
+      now: NOW,
+    });
+    expect(blockedRes).toMatchObject({
+      url: null,
+      check: { status: "unknown", note: "HTTP 403" },
+    });
+    expect(blockedFetch.mock.calls.length).toBeLessThanOrEqual(3);
+
+    // 5. All hosts fail network => unknown (NOT not_found)
+    clearAgenticCachesForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    expect(await probeSdkDocsForDomain("down.example", { now: NOW })).toMatchObject({
+      url: null,
+      check: { status: "unknown", note: "Docs host unreachable" },
+    });
   });
 });

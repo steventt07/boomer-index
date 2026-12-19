@@ -1,10 +1,15 @@
 // Server fetchers for verified public Agentic registries and files (APIs.guru OpenAPI directory,
-// official MCP Registry, Is Agentic by Vercel/Ora, Manufact public MCP catalog, and llms.txt).
-// Zero paid credits; failed/blocked checks report "unknown", never penalized as "not_found".
+// official MCP Registry, Is Agentic by Vercel/Ora, Manufact public MCP catalog, llms.txt, and owned SDK/CLI docs).
+// Zero paid credits; failed/blocked checks report "unknown" (distinguishable from "not_found"), which counts against the checklist score.
 import {
+  SDK_DOCS_PROBE_PATHS,
   buildLlmsTxtCandidateHosts,
+  buildSdkDocsCandidateHosts,
   extractHomepageDeveloperHosts,
+  extractLlmsTxtSdkOrCliUrl,
+  isAcceptableSdkDocsFinalUrl,
   isValidLlmsTxtBody,
+  isValidSdkDocsPage,
   parseApisGuru,
   parseIsAgenticReport,
   parseManufactCatalogForDomain,
@@ -19,7 +24,7 @@ import {
   ownedRegistrableDomains,
 } from "./company-aliases";
 import type { AgenticCheckRecord, AgenticOfficialRecords } from "./scoring";
-import { registrableDomain } from "./site-discovery";
+import { isForumOrCommunityUrl, registrableDomain } from "./site-discovery";
 import { isSafePublicHttpsUrl } from "./status-page";
 
 const UA = "BoomerIndex admin@boomer-index.lovable.app";
@@ -34,6 +39,10 @@ export const MAX_LLMS_TXT_REQUESTS = 6;
 const LLMS_TXT_TIMEOUT_MS = 3_500;
 const LLMS_TXT_MAX_REDIRECTS = 4;
 const LLMS_TXT_MAX_BODY_CHARS = 256 * 1024;
+export const MAX_SDK_DOCS_REQUESTS = 12;
+const SDK_DOCS_TIMEOUT_MS = 3_500;
+const SDK_DOCS_MAX_REDIRECTS = 4;
+const SDK_DOCS_MAX_BODY_CHARS = 256 * 1024;
 const IS_AGENTIC_WEAK_SCORE_THRESHOLD = 70;
 const MAX_IS_AGENTIC_DEV_HOSTS = 3;
 
@@ -48,6 +57,12 @@ type ManufactEntry = ManufactMcpSummary | null;
 export type LlmsTxtFetchResult = {
   url: string | null;
   host: string | null;
+  sdkOrCliUrl?: string;
+  check: AgenticCheckRecord;
+};
+
+export type SdkDocsProbeResult = {
+  url: string | null;
   check: AgenticCheckRecord;
 };
 
@@ -55,6 +70,7 @@ const mcpCache = new Map<string, { at: number; value: McpEntry }>();
 const isAgenticCache = new Map<string, { at: number; value: IsAgenticEntry }>();
 const manufactCache = new Map<string, { at: number; value: ManufactEntry }>();
 const llmsTxtCache = new Map<string, { at: number; value: LlmsTxtFetchResult }>();
+const sdkDocsCache = new Map<string, { at: number; value: SdkDocsProbeResult }>();
 
 export function clearAgenticCachesForTest(): void {
   apisGuruCache = null;
@@ -63,6 +79,7 @@ export function clearAgenticCachesForTest(): void {
   isAgenticCache.clear();
   manufactCache.clear();
   llmsTxtCache.clear();
+  sdkDocsCache.clear();
 }
 
 function normalizeHost(raw: string): string {
@@ -276,7 +293,7 @@ async function readBoundedText(res: Response, maxChars: number): Promise<string>
 }
 
 type SingleLlmsOutcome =
-  | { kind: "found"; url: string; host: string }
+  | { kind: "found"; url: string; host: string; sdkOrCliUrl: string | null }
   | { kind: "not_found"; externalHost?: string }
   | { kind: "skipped" }
   | { kind: "blocked"; url: string; note: string }
@@ -382,7 +399,8 @@ async function fetchSingleLlmsTxt(
     const contentType = res.headers.get("content-type");
     const body = await readBoundedText(res, LLMS_TXT_MAX_BODY_CHARS);
     if (isValidLlmsTxtBody(body, contentType)) {
-      return { kind: "found", url: finalUrl, host: finalHost };
+      const sdkOrCliUrl = extractLlmsTxtSdkOrCliUrl(body, rootDomain, finalUrl);
+      return { kind: "found", url: finalUrl, host: finalHost, sdkOrCliUrl };
     }
     return { kind: "not_found" };
   }
@@ -453,6 +471,7 @@ export async function fetchLlmsTxtForDomain(
     const result: LlmsTxtFetchResult = {
       url: apexOutcome.url,
       host: apexOutcome.host,
+      ...(apexOutcome.sdkOrCliUrl ? { sdkOrCliUrl: apexOutcome.sdkOrCliUrl } : {}),
       check: { status: "found", checkedUrl: apexOutcome.url, sourceLabel: "llms.txt" },
     };
     setCached(llmsTxtCache, cacheKey, result, now);
@@ -484,6 +503,7 @@ export async function fetchLlmsTxtForDomain(
       const result: LlmsTxtFetchResult = {
         url: outcome.url,
         host: outcome.host,
+        ...(outcome.sdkOrCliUrl ? { sdkOrCliUrl: outcome.sdkOrCliUrl } : {}),
         check: {
           status: "found",
           checkedUrl: outcome.url,
@@ -540,6 +560,215 @@ export async function fetchLlmsTxtForDomain(
     },
   };
   setCached(llmsTxtCache, cacheKey, notFoundResult, now);
+  return notFoundResult;
+}
+
+type SingleSdkDocsOutcome =
+  | { kind: "found"; url: string }
+  | { kind: "not_found"; checkedUrl: string }
+  | { kind: "skipped" }
+  | { kind: "blocked"; url: string; note: string }
+  | { kind: "network_error"; url: string };
+
+async function fetchSingleSdkDocsPage(
+  startUrl: string,
+  rootDomain: string,
+  budget: { used: number },
+  visitedUrls: Set<string>,
+): Promise<SingleSdkDocsOutcome> {
+  let currentUrl = startUrl;
+  for (let hop = 0; hop <= SDK_DOCS_MAX_REDIRECTS; hop += 1) {
+    if (budget.used >= MAX_SDK_DOCS_REQUESTS) {
+      return { kind: "skipped" };
+    }
+    if (!isSafePublicHttpsUrl(currentUrl)) {
+      return { kind: "not_found", checkedUrl: startUrl };
+    }
+    let parsedCurrent: URL;
+    try {
+      parsedCurrent = new URL(currentUrl);
+    } catch {
+      return { kind: "not_found", checkedUrl: startUrl };
+    }
+    const currentHost = parsedCurrent.hostname
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/\.$/, "");
+    if (!isOwnedCompanyHost(currentHost, rootDomain) || isForumOrCommunityUrl(parsedCurrent, rootDomain)) {
+      return { kind: "not_found", checkedUrl: startUrl };
+    }
+    const canonicalUrl = `${parsedCurrent.origin}${parsedCurrent.pathname}${parsedCurrent.search}`;
+    if (visitedUrls.has(canonicalUrl)) {
+      return { kind: "skipped" };
+    }
+    visitedUrls.add(canonicalUrl);
+
+    budget.used += 1;
+    let res: Response;
+    try {
+      res = await fetch(currentUrl, {
+        method: "GET",
+        headers: {
+          "User-Agent": UA,
+          Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1",
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(SDK_DOCS_TIMEOUT_MS),
+      });
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "TimeoutError" || name === "AbortError") {
+        return { kind: "blocked", url: currentUrl, note: "Request timed out" };
+      }
+      return { kind: "network_error", url: currentUrl };
+    }
+
+    if (isRedirectStatus(res.status)) {
+      const location = res.headers.get("location");
+      await res.body?.cancel();
+      if (!location || hop === SDK_DOCS_MAX_REDIRECTS) {
+        return { kind: "not_found", checkedUrl: startUrl };
+      }
+      let nextUrl: string;
+      try {
+        nextUrl = new URL(location, currentUrl).href;
+      } catch {
+        return { kind: "not_found", checkedUrl: startUrl };
+      }
+      if (!isAcceptableSdkDocsFinalUrl(nextUrl, rootDomain)) {
+        return { kind: "not_found", checkedUrl: startUrl };
+      }
+      currentUrl = nextUrl;
+      continue;
+    }
+
+    if (res.status === 403 || res.status === 429 || res.status >= 500) {
+      await res.body?.cancel();
+      return { kind: "blocked", url: currentUrl, note: `HTTP ${res.status}` };
+    }
+
+    if (res.status !== 200) {
+      await res.body?.cancel();
+      return { kind: "not_found", checkedUrl: startUrl };
+    }
+
+    let finalUrl = currentUrl;
+    if (res.url) {
+      try {
+        const parsedFinal = new URL(res.url);
+        if (parsedFinal.protocol === "https:" || parsedFinal.protocol === "http:") {
+          finalUrl = parsedFinal.href;
+        }
+      } catch {
+        /* keep currentUrl */
+      }
+    }
+    if (!isAcceptableSdkDocsFinalUrl(finalUrl, rootDomain)) {
+      await res.body?.cancel();
+      return { kind: "not_found", checkedUrl: startUrl };
+    }
+
+    const contentType = res.headers.get("content-type");
+    const body = await readBoundedText(res, SDK_DOCS_MAX_BODY_CHARS);
+    if (isValidSdkDocsPage(body, contentType)) {
+      return { kind: "found", url: finalUrl };
+    }
+    return { kind: "not_found", checkedUrl: startUrl };
+  }
+
+  return { kind: "not_found", checkedUrl: startUrl };
+}
+
+/** Probes owned company developer/docs hosts for official SDK/CLI documentation pages (<= 12 requests). */
+export async function probeSdkDocsForDomain(
+  domain: string,
+  opts: { developerHosts?: readonly string[]; now?: number } = {},
+): Promise<SdkDocsProbeResult> {
+  const cleanDomain = normalizeHost(domain);
+  const rootDomain = registrableDomain(cleanDomain);
+  if (!cleanDomain || !rootDomain) {
+    return { url: null, check: { status: "unknown", checkedUrl: null } };
+  }
+
+  const now = opts.now ?? Date.now();
+  const normalizedDevHosts = (opts.developerHosts ?? [])
+    .map((h) => h.trim().toLowerCase().replace(/\.$/, ""))
+    .filter((h) => h && isOwnedCompanyHost(h, rootDomain))
+    .sort();
+  const cacheKey = `${cleanDomain}|${normalizedDevHosts.join(",")}`;
+  const cached = getCached(sdkDocsCache, cacheKey, now);
+  if (cached.hit) return cached.value;
+
+  const hosts = buildSdkDocsCandidateHosts(cleanDomain, normalizedDevHosts);
+  if (hosts.length === 0) {
+    return { url: null, check: { status: "unknown", checkedUrl: null } };
+  }
+
+  const budget = { used: 0 };
+  const visitedUrls = new Set<string>();
+  let firstAttemptedUrl: string | null = null;
+  let firstCompletedUrl: string | null = null;
+  let anyCompleted = false;
+  let blocked: { url: string; note: string } | null = null;
+
+  for (const host of hosts) {
+    if (budget.used >= MAX_SDK_DOCS_REQUESTS) break;
+    let hostAborted = false;
+    for (const path of SDK_DOCS_PROBE_PATHS) {
+      if (budget.used >= MAX_SDK_DOCS_REQUESTS || hostAborted) break;
+      const candidateUrl = `https://${host}${path}`;
+      if (!firstAttemptedUrl) firstAttemptedUrl = candidateUrl;
+      const outcome = await fetchSingleSdkDocsPage(candidateUrl, rootDomain, budget, visitedUrls);
+      if (outcome.kind === "found") {
+        const result: SdkDocsProbeResult = {
+          url: outcome.url,
+          check: { status: "found", checkedUrl: outcome.url, sourceLabel: "Docs site" },
+        };
+        setCached(sdkDocsCache, cacheKey, result, now);
+        return result;
+      }
+      if (outcome.kind === "not_found") {
+        anyCompleted = true;
+        if (!firstCompletedUrl) firstCompletedUrl = outcome.checkedUrl;
+      } else if (outcome.kind === "blocked") {
+        if (!blocked) blocked = { url: outcome.url, note: outcome.note };
+        hostAborted = true;
+      } else if (outcome.kind === "network_error") {
+        hostAborted = true;
+      }
+    }
+  }
+
+  if (blocked) {
+    return {
+      url: null,
+      check: {
+        status: "unknown",
+        checkedUrl: blocked.url,
+        note: blocked.note,
+      },
+    };
+  }
+
+  if (!anyCompleted) {
+    return {
+      url: null,
+      check: {
+        status: "unknown",
+        checkedUrl: firstAttemptedUrl,
+        note: "Docs host unreachable",
+      },
+    };
+  }
+
+  const notFoundResult: SdkDocsProbeResult = {
+    url: null,
+    check: {
+      status: "not_found",
+      checkedUrl: firstCompletedUrl ?? firstAttemptedUrl,
+    },
+  };
+  setCached(sdkDocsCache, cacheKey, notFoundResult, now);
   return notFoundResult;
 }
 
@@ -614,6 +843,15 @@ export async function fetchAgenticOfficialRecords(
             checkedUrl: mcpRes.checkedUrl || manufactRes.checkedUrl || null,
           },
     llmsTxt: llmsTxtRes.check,
+    ...(llmsTxtRes.sdkOrCliUrl
+      ? {
+          sdkOrCli: {
+            status: "found" as const,
+            checkedUrl: llmsTxtRes.sdkOrCliUrl,
+            sourceLabel: "llms.txt",
+          },
+        }
+      : {}),
     isAgentic: isAgentic
       ? {
           status: "found",
@@ -629,7 +867,9 @@ export async function fetchAgenticOfficialRecords(
         },
   };
 
-  const hasAnyData = Boolean(apiEntry || mcp || manufactMcp || isAgentic || llmsTxtRes.url);
+  const hasAnyData = Boolean(
+    apiEntry || mcp || manufactMcp || isAgentic || llmsTxtRes.url || llmsTxtRes.sdkOrCliUrl,
+  );
   const hasAnyCompleted = Object.values(checks).some(
     (entry) => entry && (entry.status === "found" || entry.status === "not_found"),
   );
@@ -649,6 +889,9 @@ export async function fetchAgenticOfficialRecords(
     ...(apiEntry ? { publicApiUrl: apiEntry.apiUrl, openApiUrl: apiEntry.specUrl } : {}),
     ...mcpFields,
     ...(llmsTxtRes.url ? { llmsTxtUrl: llmsTxtRes.url, llmsTxtSourceLabel: "llms.txt" } : {}),
+    ...(llmsTxtRes.sdkOrCliUrl
+      ? { sdkOrCliUrl: llmsTxtRes.sdkOrCliUrl, sdkOrCliSourceLabel: "llms.txt" }
+      : {}),
     ...(isAgentic ? { isAgentic } : {}),
     ...(manufactMcp ? { manufactMcp } : {}),
     checks,

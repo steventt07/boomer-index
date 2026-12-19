@@ -8,7 +8,9 @@
 
 ## Incident scoring and default checks
 
-The public score and default CI policy use **v10.9.3-tool-tiers**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+The public score and default CI policy use **v10.9.4-unknown-hurts**. The default gate holds incomplete scorecards, scores above 60 and reviewed active critical incidents. It keeps the urgent hold independent of the number. The [30-day comparison](SCORING-TRIAL.md) continues privately against v9.
+
+V10.9.4 counts `unknown` **Agentic readiness** checklist checks with their full penalty (same as `not_found`, over all five checks totaling 100; `unknown` remains distinct in data and APIs, and `No data` applies only when there are no checklist checks and no Is Agentic report), scans fetched `llms.txt` files for company-owned SDK/CLI links, and probes company developer/docs hosts (`/cli/`, `/sdk/`, `/sdks/`, `/libraries/`, `/docs/cli/`, `/docs/sdks/`) before recording SDK/CLI `not_found` or `unknown` (storing `sdkDocsUrl` in discovery summaries). Weights stay unchanged (30/30/10/8/8/7/7).
 
 V10.9.3 adds the **Tool tiers** metric at **30%** (currently **No data**, 0% used weight, pending a within-category benchmark source) and rebalances base weights to **Security posture 30%**, **Agentic readiness 10%**, **Email & web hygiene 8%**, **Time to deployment 8%**, **Vulnerabilities fixed 7%**, and **Reliability 7%** (Agentic caps at 20% under the 2× missing-metric cap; limited-sample remediation caps scale to the 7% Vulnerabilities weight).
 
@@ -37,7 +39,7 @@ Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Med
 
 ## How the score works
 
-The current method is `v10.9.3-tool-tiers`. Higher = more cooked (0 = fresh, 100 = fully cooked). The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
+The current method is `v10.9.4-unknown-hurts`. Higher = more cooked (0 = fresh, 100 = fully cooked). The [v10 calculation](src/lib/scoring-v10.ts) uses the [shared metric and weighting logic](src/lib/scoring.ts). See the [paired scoring tests](src/test/scoring-v10.test.ts) for examples.
 
 | Metric                | Base weight | What it looks at                                                                                                                                                                                                                                                      |
 | --------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,7 +49,7 @@ The current method is `v10.9.3-tool-tiers`. Higher = more cooked (0 = fresh, 100
 | Vulnerabilities fixed | 7%          | Verified open share and median fix delay across dated releases (`>=3` dated fixes, blended with `25 + kevPenalty` when >50% unknown). Overdue or undated CISA KEVs with `<3` dated fixes score `clamp(25 + kevPenalty)` before any limited-sample fallback. |
 | Time to deployment    | 8%          | Measured release cadence from dated changelog entries and verified GitHub org releases. Shipping faster counts as fresher.                                                                                                                                            |
 | Reliability           | 7%          | Sourced notable outages in the last 2 years, from web research, news, and the feed a company's status page declares. Publishing a status page earns a credit.                                                                                                         |
-| Agentic readiness     | 10%         | Checklist over completed checks only (`100 × (1 − found / completed)`; MCP 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, `llms.txt` 10; `>=2` completed required) blended 65/35 with Is Agentic (apex or stronger developer-host report). Failed/blocked checks stay unknown and excluded. |
+| Agentic readiness     | 10%         | Checklist over all five checks (`100 × (1 − found / 100)`; MCP 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15 including docs-host & `llms.txt` checks, `llms.txt` 10) blended 65/35 with Is Agentic (apex or stronger developer-host report; missing report not blended). Unknown items stay labeled `unknown` and count against the score. |
 
 **Limited samples.** One or two dated fixes can contribute up to 2.33% or 4.67% of the total (7/3% per dated fix). Without dates, a verified open share contributes up to 1.17% per verified status and 2.33% overall (1/3 of the 7% base weight). When less than half the sample is usable, multiply the cap by twice the usable fraction. The other metrics share the remaining weight.
 
@@ -79,7 +81,7 @@ All reads are public. Server-side code calls them; the browser never does.
 
 ### Public signals only, no scanning or probing
 
-The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known/root files it checks are RFC 9116 `/.well-known/security.txt`, CSAF `/.well-known/csaf/provider-metadata.json`, and `/llms.txt` on the company's own apex or developer/docs subdomains. Sub-processor pages come only from URLs found by search, and each is fetched once. A failed or missing source counts as no data, never as a penalty. It doesn't name and shame either: scores are evidence, not insults.
+The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known/root files it checks are RFC 9116 `/.well-known/security.txt`, CSAF `/.well-known/csaf/provider-metadata.json`, `/llms.txt`, and standard public SDK/CLI docs paths (`/cli/`, `/sdk/`, `/sdks/`, `/libraries/`, `/docs/cli/`, `/docs/sdks/`) on the company's own apex or developer/docs subdomains. Sub-processor pages come only from URLs found by search, and each is fetched once. A failed or missing whole metric counts as no data, never as a penalty; within the Agentic checklist, `unknown` items remain labeled `unknown` and count against the checklist score. It doesn't name and shame either: scores are evidence, not insults.
 
 ## Developer API & MCP Server
 

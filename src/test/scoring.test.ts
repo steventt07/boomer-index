@@ -112,10 +112,10 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    // Clean company: Security 27 (weight 30), Agentic 0 (API 25 + OpenAPI 15 + MCP 35 found; llms.txt & SDK/CLI unknown excluded, weight 10)
+    // Clean company: Security 27 (weight 30), Agentic 25 (API 25 + OpenAPI 15 + MCP 35 found; llms.txt 10 & SDK/CLI 15 unknown count against score, weight 10)
     // Reweighted across Security (30) + Agentic (10) = 40: raw Agentic 25% caps at 20%, overflow 5% routes to Security (80%).
-    // Weighted: 0.80 * 27 + 0.20 * 0 = 21.6 -> 22
-    expect(clean.score).toBe(22);
+    // Weighted: 0.80 * 27 + 0.20 * 25 = 26.6 -> 27
+    expect(clean.score).toBe(27);
     expect(clean.autoCookedReason).toBeUndefined();
 
     const r = buildScore(
@@ -135,8 +135,8 @@ describe("Boomer Index scoring", () => {
     const ag = r.metrics.find((m) => m.key === "agentic")!;
     expect(sec.usedWeight).toBeCloseTo(80, 6);
     expect(ag.usedWeight).toBeCloseTo(20, 6);
-    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; Agentic = 0
-    // Raw weighted = 0.80 * 43 + 0.20 * 0 = 34.4 -> 81 + round(0.344*19) = 88
+    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; Agentic = 25
+    // Raw weighted = 0.80 * 43 + 0.20 * 25 = 39.4 -> 81 + round(0.394*19) = 88
     expect(r.score).toBe(88);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -237,9 +237,9 @@ describe("Boomer Index scoring", () => {
       "Example",
       "example.com",
     );
-    // rawSec = 13 (w=30), vulns = 0 (w=7), deploy = 20 (w=8), agentic = 0 (w=10); availWeight = 55
-    // Raw deploy = 800/55 = 14.545 <= 16 cap; rawTotal = (30/55)*13 + (8/55)*20 = 10 -> 81 + round(0.10 * 19) = 83
-    expect(oldWithStrongControls.score).toBe(83);
+    // rawSec = 13 (w=30), vulns = 0 (w=7), deploy = 20 (w=8), agentic = 25 (w=10); availWeight = 55
+    // Raw deploy = 800/55 = 14.545 <= 16 cap; rawTotal = (30/55)*13 + (8/55)*20 + (10/55)*25 = 14.545 -> 81 + round(0.14545 * 19) = 84
+    expect(oldWithStrongControls.score).toBe(84);
     expect(cookedLevel(oldWithStrongControls.score!).name).toBe("Fully cooked");
     expect(oldWithStrongControls.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -665,8 +665,8 @@ describe("Boomer Index scoring", () => {
       null,
       { domain: "example.com" },
     );
-    // API 25 + OpenAPI 15 + MCP 35 found; llms.txt & SDK/CLI unknown excluded -> 0
-    expect(explicit.score).toBe(0);
+    // API 25 + OpenAPI 15 + MCP 35 found; llms.txt 10 & SDK/CLI 15 unknown count against score -> 25
+    expect(explicit.score).toBe(25);
     expect(explicit.signals).toHaveLength(3);
   });
 
@@ -680,8 +680,8 @@ describe("Boomer Index scoring", () => {
       },
     );
     expect(m.noData).toBe(false);
-    // API 25 + OpenAPI 15 + MCP 35 found; llms.txt & SDK/CLI unknown excluded -> 0
-    expect(m.score).toBe(0);
+    // API 25 + OpenAPI 15 + MCP 35 found; llms.txt 10 & SDK/CLI 15 unknown count against score -> 25
+    expect(m.score).toBe(25);
     expect(m.signals.map((s) => s.text)).toEqual([
       "Public API: found (APIs.guru)",
       "OpenAPI docs: found (APIs.guru)",
@@ -689,7 +689,7 @@ describe("Boomer Index scoring", () => {
     ]);
   });
 
-  it("drops agentic claims supported only by an unrelated security page and requires >=2 completed checks", () => {
+  it("drops agentic claims supported only by an unrelated security page and counts unknown checks against score", () => {
     const m = scoreAgentic({
       agentic: {
         public_api: true,
@@ -698,12 +698,15 @@ describe("Boomer Index scoring", () => {
         sources: ["https://linear.app/security/vulnerability"],
       },
     });
-    expect(m.noData).toBe(true);
-    expect(m.score).toBeNull();
+    expect(m.noData).toBe(false);
+    expect(m.score).toBe(100);
     expect(m.signals).toEqual([]);
-    expect(m.explanation).toContain("Only 1 Agentic check completed");
     expect(m.breakdown?.find((b) => b.label === "OpenAPI docs")?.status).toBe("not_found");
-    expect(m.breakdown?.find((b) => b.label === "Public API")?.status).toBe("unknown");
+    expect(m.breakdown?.find((b) => b.label === "Public API")).toMatchObject({
+      status: "unknown",
+      points: 25,
+      maxPoints: 25,
+    });
   });
 
   it("returns no agentic data when true claims are unsourced or negatives lack any sources", () => {
@@ -735,7 +738,7 @@ describe("Boomer Index scoring", () => {
     expect(m.signals).toEqual([]);
     expect(m.explanation).toContain("No Public API and OpenAPI docs found");
     expect(m.explanation).toContain(
-      "MCP server, llms.txt, and SDK/CLI not checked (excluded from score)",
+      "MCP server, llms.txt, and SDK/CLI not checked (counts against score)",
     );
   });
 
@@ -1333,7 +1336,7 @@ describe("evidenceSummary", () => {
     expect(standalone.score).toBe(29);
     expect(standalone.signals[0]?.sourceUrl).toBe("https://is-agentic.com/scan/stripe.com");
 
-    // Checklist: API 25 + OpenAPI 15 + MCP 35 found (llms.txt & SDK/CLI unknown excluded) -> 0 cooked; Is Agentic 80 (20 cooked) -> Math.round(0 * 0.65 + 20 * 0.35) = 7
+    // Checklist: API 25 + OpenAPI 15 + MCP 35 found (llms.txt 10 & SDK/CLI 15 unknown count against score) -> 25 cooked; Is Agentic 80 (20 cooked) -> Math.round(25 * 0.65 + 20 * 0.35) = 23
     const blended = scoreAgentic(
       {},
       {
@@ -1355,7 +1358,7 @@ describe("evidenceSummary", () => {
         },
       },
     );
-    expect(blended.score).toBe(7);
+    expect(blended.score).toBe(23);
 
     const full = buildScore(
       {
@@ -1400,7 +1403,7 @@ describe("evidenceSummary", () => {
     expect(ev.officialSources).toContain("Is Agentic");
   });
 
-  it("explains Atlassian-style cooked agentic score 8 with direction and inputs (Readiness 76/100 + API/OpenAPI/MCP)", () => {
+  it("explains Atlassian-style cooked agentic score 25 with direction and inputs (Readiness 76/100 + API/OpenAPI/MCP + unknown penalty)", () => {
     const atlassian = scoreAgentic(
       {
         agentic: {
@@ -1424,10 +1427,10 @@ describe("evidenceSummary", () => {
       },
     );
 
-    // Checklist API 25 + OpenAPI 15 + MCP 35 found (llms.txt & SDK/CLI unknown excluded) -> 0 cooked; Is Agentic 76 -> 24 cooked; Math.round(0*0.65 + 24*0.35) = 8
-    expect(atlassian.score).toBe(8);
+    // Checklist API 25 + OpenAPI 15 + MCP 35 found (llms.txt 10 & SDK/CLI 15 unknown count against score) -> 25 cooked; Is Agentic 76 -> 24 cooked; Math.round(25*0.65 + 24*0.35) = 25
+    expect(atlassian.score).toBe(25);
     expect(atlassian.explanation).toBe(
-      "Readiness 76/100 from Is Agentic; API, OpenAPI, MCP found; llms.txt, SDK/CLI not checked (excluded); cooked score 8 (lower = more ready).",
+      "Readiness 76/100 from Is Agentic; API, OpenAPI, MCP found; llms.txt, SDK/CLI not checked (counts against score); cooked score 25 (lower = more ready).",
     );
   });
 
@@ -1775,7 +1778,7 @@ describe("evidenceSummary", () => {
     expect(missingCombined.incomplete).toBe(true);
   });
 
-  it("scores completed-nothing-found Agentic checks as 100, all-unknown as No data, and drops third-party SDK URLs", () => {
+  it("scores unknown Agentic checks with full penalty (all-unknown => 100), preserves unknown status, and drops third-party SDK URLs", () => {
     const completedNone = scoreAgentic(
       {},
       {
@@ -1797,6 +1800,7 @@ describe("evidenceSummary", () => {
     expect(completedNone.score).toBe(100);
     expect(completedNone.breakdown?.every((b) => b.status === "not_found")).toBe(true);
 
+    // All five unknown => Agentic checklist scores 100 (not No data) and keeps status "unknown".
     const allUnknown = scoreAgentic(
       {},
       {
@@ -1818,16 +1822,17 @@ describe("evidenceSummary", () => {
       },
       { domain: "acme.example" },
     );
-    expect(allUnknown.noData).toBe(true);
-    expect(allUnknown.score).toBeNull();
+    expect(allUnknown.noData).toBe(false);
+    expect(allUnknown.score).toBe(100);
     expect(allUnknown.breakdown?.find((b) => b.label === "llms.txt")).toMatchObject({
       status: "unknown",
-      maxPoints: 0,
-      summary: "Not checked (excluded from score) · HTTP 403",
+      points: 10,
+      maxPoints: 10,
+      summary: "Not checked (counts against score) · HTTP 403",
     });
 
-    // Unknown check (llms.txt HTTP 403) is excluded from BOTH numerator and denominator.
-    const unknownExcluded = scoreAgentic(
+    // Unknown check (llms.txt HTTP 403) carries its full penalty in the 100-point denominator, same as not_found.
+    const unknownPenalized = scoreAgentic(
       {},
       {
         publicApiUrl: "https://acme.example/api",
@@ -1847,17 +1852,56 @@ describe("evidenceSummary", () => {
       },
       { domain: "acme.example" },
     );
-    // Found: API 25 + OpenAPI 15 = 40. Completed: API 25 + OpenAPI 15 + MCP 35 + SDK/CLI 15 = 90.
-    // Cooked = round(100 * (1 - 40 / 90)) = 56.
-    expect(unknownExcluded.score).toBe(56);
-    expect(unknownExcluded.breakdown?.find((b) => b.label === "llms.txt")).toMatchObject({
+    // Found: API 25 + OpenAPI 15 = 40. Denominator: all five checks = 100.
+    // Cooked = round(100 * (1 - 40 / 100)) = 60.
+    expect(unknownPenalized.score).toBe(60);
+    expect(unknownPenalized.breakdown?.find((b) => b.label === "llms.txt")).toMatchObject({
       status: "unknown",
-      points: 0,
-      maxPoints: 0,
-      summary: "Not checked (excluded from score) · HTTP 403",
+      points: 10,
+      maxPoints: 10,
+      summary: "Not checked (counts against score) · HTTP 403",
     });
 
-    // Fewer than 2 completed checks falls back to Is Agentic alone if present, otherwise No data.
+    // Found MCP (35) and unknown SDK/CLI (15), others not_found => denominator 100, foundPoints 35, score 65.
+    const mcpFoundSdkUnknown = scoreAgentic(
+      {},
+      {
+        mcpServerUrl: "https://mcp.acme.example/",
+        checks: {
+          publicApi: { status: "not_found", checkedUrl: "https://acme.example/" },
+          openApi: { status: "not_found", checkedUrl: "https://api.apis.guru/v2/list.json" },
+          llmsTxt: { status: "not_found", checkedUrl: "https://acme.example/llms.txt" },
+          sdkOrCli: { status: "unknown", checkedUrl: null },
+        },
+      },
+      { domain: "acme.example" },
+    );
+    expect(mcpFoundSdkUnknown.noData).toBe(false);
+    expect(mcpFoundSdkUnknown.score).toBe(65);
+    expect(mcpFoundSdkUnknown.agenticChecks?.sdkOrCli.status).toBe("unknown");
+    expect(mcpFoundSdkUnknown.breakdown?.find((b) => b.label === "SDK/CLI")).toMatchObject({
+      status: "unknown",
+      points: 15,
+      maxPoints: 15,
+      summary: "Not checked (counts against score)",
+    });
+    expect(
+      mcpFoundSdkUnknown.breakdown
+        ?.filter((b) => b.label !== "Is Agentic")
+        .reduce((sum, b) => sum + b.maxPoints, 0),
+    ).toBe(100);
+    expect(
+      mcpFoundSdkUnknown.breakdown
+        ?.filter((b) => b.status === "found")
+        .reduce((sum, b) => sum + b.maxPoints, 0),
+    ).toBe(35);
+
+    // No checks at all and no Is Agentic report => still No data.
+    const emptyNoReport = scoreAgentic({}, null, { domain: "acme.example" });
+    expect(emptyNoReport.noData).toBe(true);
+    expect(emptyNoReport.score).toBeNull();
+
+    // Unknown checks now count toward minimum checklist threshold, so checklist (100) blends 65/35 with Is Agentic (20 cooked) => 72.
     const oneCompletedWithIsAgentic = scoreAgentic(
       {},
       {
@@ -1878,7 +1922,7 @@ describe("evidenceSummary", () => {
       { domain: "acme.example" },
     );
     expect(oneCompletedWithIsAgentic.noData).toBe(false);
-    expect(oneCompletedWithIsAgentic.score).toBe(20);
+    expect(oneCompletedWithIsAgentic.score).toBe(72);
 
     const oneCompletedOnly = scoreAgentic(
       {},
@@ -1893,8 +1937,8 @@ describe("evidenceSummary", () => {
       },
       { domain: "acme.example" },
     );
-    expect(oneCompletedOnly.noData).toBe(true);
-    expect(oneCompletedOnly.score).toBeNull();
+    expect(oneCompletedOnly.noData).toBe(false);
+    expect(oneCompletedOnly.score).toBe(100);
 
     // Forum URLs must be rejected from OpenAPI / MCP claims.
     const forumRejected = scoreAgentic(
@@ -1922,8 +1966,8 @@ describe("evidenceSummary", () => {
       { llmsTxtUrl: "https://docs.acme.example/llms.txt" },
       { domain: "acme.example", githubOrg: "acme" },
     );
-    // SDK/CLI 15 + llms.txt 10 found (remaining 3 unknown excluded) -> 0
-    expect(verifiedSdk.score).toBe(0);
+    // SDK/CLI 15 + llms.txt 10 = 25 found; remaining 3 unknown (75) count against score -> 75.
+    expect(verifiedSdk.score).toBe(75);
     expect(verifiedSdk.signals.map((s) => s.text)).toEqual([
       "llms.txt: found (docs.acme.example)",
       "SDK/CLI: found (GitHub)",

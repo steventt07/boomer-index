@@ -2,7 +2,7 @@ import { attachTrial, presentLookup, TRIAL_STATE_ID, trialIsActive } from "./sco
 import { canonicalSourceUrl } from "./canonical-url";
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
 import { extractStockTicker } from "./official-records";
-import { fetchAgenticOfficialRecords } from "./agentic-registries.server";
+import { fetchAgenticOfficialRecords, probeSdkDocsForDomain } from "./agentic-registries.server";
 import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
@@ -968,22 +968,50 @@ export async function runLookup(
 
     const githubAgenticLabel = github?.asOfDate ? `GitHub, as of ${github.asOfDate}` : "GitHub org";
     const githubSdkLabel = github?.asOfDate ? `GitHub, as of ${github.asOfDate}` : "GitHub";
-    const hasCompletedSdkCheck =
-      github !== null || (githubOutcome as GithubFetchOutcome | null) === "no_org_accepted";
+    const hasKnownSdkOrCli = Boolean(
+      agenticOfficial?.sdkOrCliUrl ||
+        github?.agentic?.sdkOrCliUrl ||
+        discoverySdkDocsUrl ||
+        researchHasSdkOrCli,
+    );
+    const sdkDocsProbeHostsSet = new Set<string>(agenticDeveloperHosts);
+    if (agenticOfficial?.llmsTxtUrl && isUrl(agenticOfficial.llmsTxtUrl)) {
+      try {
+        const llmsHost = new URL(agenticOfficial.llmsTxtUrl).hostname
+          .toLowerCase()
+          .replace(/^www\./, "")
+          .replace(/\.$/, "");
+        if (llmsHost && llmsHost !== domain && isOwnedCompanyHost(llmsHost, domain)) {
+          sdkDocsProbeHostsSet.add(llmsHost);
+        }
+      } catch {
+        /* ignore invalid URL */
+      }
+    }
+    const sdkDocsProbe = !hasKnownSdkOrCli
+      ? await probeSdkDocsForDomain(domain, {
+          developerHosts: [...sdkDocsProbeHostsSet],
+          now,
+        }).catch(() => null)
+      : null;
+    const probedSdkDocsUrl = !hasKnownSdkOrCli ? (sdkDocsProbe?.url ?? null) : null;
     const mergedChecks: NonNullable<AgenticOfficialRecords["checks"]> = {
       ...(agenticOfficial?.checks ?? {}),
     };
-    if (
-      hasCompletedSdkCheck &&
-      !agenticOfficial?.sdkOrCliUrl &&
-      !github?.agentic?.sdkOrCliUrl &&
-      !discoverySdkDocsUrl &&
-      !researchHasSdkOrCli
-    ) {
-      mergedChecks.sdkOrCli = {
-        status: "not_found",
-        checkedUrl: github?.orgUrl ?? "https://github.com",
-      };
+    if (probedSdkDocsUrl && sdkDocsProbe) {
+      mergedChecks.sdkOrCli = sdkDocsProbe.check;
+    } else if (!hasKnownSdkOrCli) {
+      if (github !== null || sdkDocsProbe?.check.status === "not_found") {
+        mergedChecks.sdkOrCli = {
+          status: "not_found",
+          checkedUrl: github?.orgUrl ?? sdkDocsProbe?.check.checkedUrl ?? null,
+        };
+      } else {
+        mergedChecks.sdkOrCli = sdkDocsProbe?.check ?? {
+          status: "unknown",
+          checkedUrl: null,
+        };
+      }
     }
     if (
       discoveryRes?.ok &&
@@ -1017,6 +1045,7 @@ export async function runLookup(
       discoveryOpenApiUrl ||
       discoveryMcpUrl ||
       discoverySdkDocsUrl ||
+      probedSdkDocsUrl ||
       hasMergedChecks
         ? {
             ...(agenticOfficial ?? {}),
@@ -1051,6 +1080,12 @@ export async function runLookup(
               ? {
                   sdkOrCliUrl: discoverySdkDocsUrl,
                   sdkOrCliSourceLabel: "SDK/CLI",
+                }
+              : {}),
+            ...(probedSdkDocsUrl
+              ? {
+                  sdkOrCliUrl: probedSdkDocsUrl,
+                  sdkOrCliSourceLabel: "Docs site",
                 }
               : {}),
             ...(hasMergedChecks ? { checks: mergedChecks } : {}),

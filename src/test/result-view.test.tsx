@@ -195,10 +195,10 @@ describe("ResultView", () => {
                 },
                 {
                   label: "SDK/CLI",
-                  points: 0,
-                  maxPoints: 10,
+                  points: 15,
+                  maxPoints: 15,
                   status: "unknown",
-                  summary: "Not checked",
+                  summary: "Not checked (counts against score)",
                 },
                 {
                   label: "Is Agentic",
@@ -219,9 +219,10 @@ describe("ResultView", () => {
       "https://acme.test/api",
     );
     expect(card).toHaveTextContent("Checked, none found");
-    expect(card).toHaveTextContent("Not checked");
+    expect(card).toHaveTextContent("15/15 pts");
+    expect(card).toHaveTextContent("Not checked (counts against score)");
     expect(card).toHaveTextContent(
-      "Excluded (not checked): SDK/CLI. Checklist is scored over completed checks only.",
+      "Not checked (counts against score): SDK/CLI. Unchecked checklist items carry their full penalty.",
     );
     expect(card).not.toHaveTextContent("0/0 pts");
   });
@@ -736,7 +737,7 @@ describe("ResultView", () => {
     expect(document.body.textContent).not.toMatch(/v10\.[345]\b/i);
   });
 
-  it("renders Tool tiers as No data with weight 0% (base 30%), lists it in the missing-data note, shows Refresh to v10.9.3 for older cached methods, and updates progress copy to 7 metrics", () => {
+  it("renders Tool tiers as No data with weight 0% (base 30%), lists it in the missing-data note, shows Refresh to v10.9.4 for older cached methods, and updates progress copy to 7 metrics", () => {
     const withToolTiers: BoomerResult = {
       ...baseResult,
       missingMetrics: ["Reliability", "Tool tiers"],
@@ -758,7 +759,7 @@ describe("ResultView", () => {
     const onRefreshStale = vi.fn();
     render(
       <ResultView
-        r={{ ...withToolTiers, methodVersion: "v10.9.2-weights" }}
+        r={{ ...withToolTiers, methodVersion: "v10.9.3-tool-tiers" }}
         onSelect={vi.fn()}
         loading={false}
         onRefreshStale={onRefreshStale}
@@ -773,8 +774,19 @@ describe("ResultView", () => {
     expect(ttCard).toHaveTextContent("No data");
     expect(ttCard).toHaveTextContent(TOOL_TIERS_NO_DATA_NOTE);
     expect(screen.getByText(/No data for .*Tool tiers/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.9.3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.9.4" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
+
+    cleanup();
+    render(
+      <ResultView
+        r={{ ...withToolTiers, methodVersion: "v10.9.2-weights" }}
+        onSelect={vi.fn()}
+        loading={false}
+        onRefreshStale={onRefreshStale}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Refresh to v10.9.4" })).toBeInTheDocument();
 
     cleanup();
     render(<LookupProgress mode="fresh" label="Acme Cloud" />);

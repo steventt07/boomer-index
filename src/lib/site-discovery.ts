@@ -35,6 +35,7 @@ export type SiteDiscoverySummary = {
   openApiUrl: string | null;
   developerDocsUrl: string | null;
   mcpUrl: string | null;
+  sdkDocsUrl?: string | null;
   creditsUsed: number;
 };
 

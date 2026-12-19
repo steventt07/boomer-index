@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.9.3-tool-tiers";
+export const CURRENT_METHOD_VERSION = "v10.9.4-unknown-hurts";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
@@ -12,17 +12,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Only fresh v10.9.3 results include Tool tiers (30, currently No data) and updated weights.
+// Only fresh v10.9.4 results count unknown Agentic checks and probe docs sites for SDK/CLI.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-19T16:35:00Z",
-  title: "v10.9.3 Tool tiers metric (Tool tiers 30 / Security 30)",
+  effectiveAt: "2026-12-19T17:25:00Z",
+  title: "v10.9.4 Unknown Agentic checks count & SDK/CLI docs check",
   description:
-    "Adds Tool tiers at 30% (currently No data pending a within-category benchmark source) and rebalances base weights to Security 30%, Agentic 10%, Hygiene 8%, Deployment 8%, Vulnerabilities 7%, Reliability 7% (Agentic caps at 20% under the 2x missing-metric cap).",
+    "Counts unknown Agentic checklist checks with their full penalty (same as not found; denominator is always all five checks totaling 100) and probes company developer/docs hosts and llms.txt links for official SDK/CLI documentation before marking SDK/CLI not found or unknown. Base weights stay unchanged (Tool tiers 30 / Security 30 / Agentic 10 / Hygiene 8 / Deployment 8 / Vulnerabilities 7 / Reliability 7).",
   impacts: [],
 };
 export function snapshotMethod(

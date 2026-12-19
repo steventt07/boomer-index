@@ -1887,6 +1887,20 @@ export function scoreAgentic(
     isAgentic: isAgenticCheck,
   };
 
+  const sourced = claims.filter((claim) => claim.status === "found");
+  const notFound = claims.filter((claim) => claim.status === "not_found");
+  const unknown = claims.filter((claim) => claim.status === "unknown");
+  const hasExplicitChecklistChecks = claims.some(
+    (claim) => officialAgentic?.checks?.[claim.key] !== undefined,
+  );
+  const hasAnyChecklistCheck =
+    sourced.length > 0 || notFound.length > 0 || hasExplicitChecklistChecks;
+  const totalChecklistPoints = claims.reduce((total, claim) => total + claim.penalty, 0);
+  const scoredChecks = hasAnyChecklistCheck ? claims : [];
+  const foundPoints = sourced.reduce((total, claim) => total + claim.penalty, 0);
+  const hasChecklistData =
+    scoredChecks.length >= AGENTIC_MIN_COMPLETED_CHECKS && totalChecklistPoints > 0;
+
   const breakdown: MetricBreakdownItem[] = claims.map((claim) => {
     if (claim.status === "found") {
       return {
@@ -1907,14 +1921,23 @@ export function scoreAgentic(
         summary: claim.note ? `Checked, none found · ${claim.note}` : "Checked, none found",
       };
     }
+    if (hasChecklistData) {
+      return {
+        label: claim.label,
+        points: claim.penalty,
+        maxPoints: claim.penalty,
+        status: "unknown",
+        summary: claim.note
+          ? `Not checked (counts against score) · ${claim.note}`
+          : "Not checked (counts against score)",
+      };
+    }
     return {
       label: claim.label,
       points: 0,
       maxPoints: 0,
       status: "unknown",
-      summary: claim.note
-        ? `Not checked (excluded from score) · ${claim.note}`
-        : "Not checked (excluded from score)",
+      summary: claim.note ? `Not checked · ${claim.note}` : "Not checked",
     };
   });
 
@@ -1944,17 +1967,6 @@ export function scoreAgentic(
             summary: isAgenticCheck.note ? `Not checked · ${isAgenticCheck.note}` : "Not checked",
           },
   );
-
-  const sourced = claims.filter((claim) => claim.status === "found");
-  const notFound = claims.filter((claim) => claim.status === "not_found");
-  const unknown = claims.filter((claim) => claim.status === "unknown");
-  const completed = claims.filter(
-    (claim) => claim.status === "found" || claim.status === "not_found",
-  );
-  const completedPoints = completed.reduce((total, claim) => total + claim.penalty, 0);
-  const foundPoints = sourced.reduce((total, claim) => total + claim.penalty, 0);
-  const hasChecklistData =
-    completed.length >= AGENTIC_MIN_COMPLETED_CHECKS && completedPoints > 0;
 
   const signals: Signal[] = sourced.map((claim) => {
     if (claim.key === "llmsTxt") {
@@ -2020,9 +2032,7 @@ export function scoreAgentic(
     return metric(
       "agentic",
       null,
-      completed.length === 1
-        ? "Only 1 Agentic check completed (at least 2 required to score without an Is Agentic report)."
-        : "No completed Agentic checks or Is Agentic report.",
+      "No Agentic checks or Is Agentic report.",
       signals,
       breakdown,
       {
@@ -2032,7 +2042,7 @@ export function scoreAgentic(
   }
 
   const checklistScore = hasChecklistData
-    ? Math.round(clamp(100 * (1 - foundPoints / completedPoints)))
+    ? Math.round(clamp(100 * (1 - foundPoints / totalChecklistPoints)))
     : null;
   const parts: string[] = [];
   if (hasChecklistData) {
@@ -2043,7 +2053,9 @@ export function scoreAgentic(
       parts.push(`No ${formatList(notFound.map((c) => c.label))} found in the sources checked.`);
     }
     if (unknown.length) {
-      parts.push(`${formatList(unknown.map((c) => c.label))} not checked (excluded from score).`);
+      parts.push(
+        `${formatList(unknown.map((c) => c.label))} not checked (counts against score).`,
+      );
     }
   }
 
@@ -2064,7 +2076,9 @@ export function scoreAgentic(
         summaryParts.push(`no ${notFound.map((c) => c.shortLabel).join(", ")} found`);
       }
       if (unknown.length) {
-        summaryParts.push(`${unknown.map((c) => c.shortLabel).join(", ")} not checked (excluded)`);
+        summaryParts.push(
+          `${unknown.map((c) => c.shortLabel).join(", ")} not checked (counts against score)`,
+        );
       }
       return metric(
         "agentic",

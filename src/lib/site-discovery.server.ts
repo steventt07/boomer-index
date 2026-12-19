@@ -203,6 +203,7 @@ export async function fetchSiteDiscovery(
     openApiUrl: discovery.openApiUrl,
     developerDocsUrl: discovery.developerDocsUrl,
     mcpUrl: discovery.mcpUrl,
+    sdkDocsUrl: discovery.sdkDocsUrl,
     creditsUsed,
   };
 

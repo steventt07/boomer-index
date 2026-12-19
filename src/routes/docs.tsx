@@ -225,9 +225,9 @@ const METHODOLOGY_ROWS = [
     pillar: "Agentic readiness",
     weight: "10%",
     sources:
-      "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt, verified GitHub repos & official SDKs/CLIs",
+      "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt (including SDK/CLI links), verified GitHub repos & company developer/docs hosts",
     rules:
-      "Higher = more cooked. Checklist is scored over completed checks only: 100 × (1 − found / completed) using MCP server 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, and owned-domain llms.txt 10 (apex, developer/docs hosts, or verified alias domains). Requires at least 2 completed checks; otherwise falls back to Is Agentic or No data. Unknown/blocked checks are excluded and listed in the breakdown. Blends 65/35 with Is Agentic readiness when a Vercel/Ora scan exists (using a developer-host report if better when the apex scan is missing or weak).",
+      "Higher = more cooked. Checklist is scored over all five checks totaling 100: 100 × (1 − found / 100) using MCP server 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, and owned-domain llms.txt 10 (apex, developer/docs hosts, or verified alias domains). Unchecked/unknown items remain labeled unknown and carry their full penalty (counts against score). No data applies only when there are no checklist checks at all and no Is Agentic report. Blends 65/35 with Is Agentic readiness when a Vercel/Ora scan exists (using a developer-host report if better when the apex scan is missing or weak); when missing, no Is Agentic score is invented or blended.",
   },
 ] as const;
 

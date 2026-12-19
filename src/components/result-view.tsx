@@ -911,13 +911,14 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
   return (
     <div className="paper-well mt-3 grid gap-2.5 rounded-xs p-3 sm:grid-cols-2">
       {m.breakdown.map((item) => {
-        const isUnknown = item.status === "unknown";
+        const isStatusOnlyUnknown =
+          item.status === "unknown" && (item.maxPoints <= 0 || item.points === 0);
         const isStatusOnlyNotFound = item.status === "not_found" && item.maxPoints === 0;
         const pct =
-          isUnknown || isStatusOnlyNotFound || item.maxPoints <= 0
+          isStatusOnlyUnknown || isStatusOnlyNotFound || item.maxPoints <= 0
             ? 0
             : Math.round((item.points / item.maxPoints) * 100);
-        const tone = isUnknown || isStatusOnlyNotFound ? undefined : heat(pct);
+        const tone = isStatusOnlyUnknown || isStatusOnlyNotFound ? undefined : heat(pct);
         const isSubHack = item.label === "Sub-processor hacks";
         const safeHref =
           item.status === "found" && item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl.trim())
@@ -946,7 +947,7 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
                   sanitizeText(item.label, 120)
                 )}
               </span>
-              {isUnknown ? (
+              {isStatusOnlyUnknown ? (
                 <span className="font-mono font-medium text-muted-foreground">Not checked</span>
               ) : isStatusOnlyNotFound ? (
                 <span className="font-mono font-medium text-muted-foreground">
@@ -970,14 +971,16 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
       })}
       {m.key === "agentic" &&
         (() => {
-          const excluded = m.breakdown
-            .filter((item) => item.status === "unknown" && item.label !== "Is Agentic")
+          const unchecked = m.breakdown
+            .filter(
+              (item) => item.status === "unknown" && item.label !== "Is Agentic" && item.points > 0,
+            )
             .map((item) => item.label);
-          if (excluded.length === 0) return null;
+          if (unchecked.length === 0) return null;
           return (
             <p className="col-span-full border-t border-border/60 pt-2 text-xs text-muted-foreground">
-              Excluded (not checked): {excluded.join(", ")}. Checklist is scored over completed
-              checks only.
+              Not checked (counts against score): {unchecked.join(", ")}. Unchecked checklist items
+              carry their full penalty.
             </p>
           );
         })()}

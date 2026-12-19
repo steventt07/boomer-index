@@ -383,9 +383,40 @@ describe("fetchSiteDiscovery", () => {
       openApiUrl: null,
       developerDocsUrl: "https://developers.hubspot.com/",
       mcpUrl: "https://mcp.hubspot.com/",
+      sdkDocsUrl: null,
       creditsUsed: 2,
     });
     expect(res.changelogUrls).toEqual(["https://developers.hubspot.com/changelog"]);
+
+    // Also verifies non-null sdkDocsUrl is stored in the discovery summary.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL | Request) => {
+        const target = new URL(String(url));
+        if (target.searchParams.get("urlRegex") === SITE_DISCOVERY_HOST_ROOTS_URL_REGEX) {
+          return new Response(
+            JSON.stringify({
+              urls: [{ url: "https://docs.example.com/" }],
+              key_metadata: { credits_consumed: 1 },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            urls: [{ url: "https://docs.example.com/sdks/" }],
+            key_metadata: { credits_consumed: 1 },
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+    const withSdk = await fetchSiteDiscovery(
+      "example.com",
+      "test-key",
+      Date.parse("2026-12-16T12:00:00Z"),
+    );
+    expect(withSdk.summary?.sdkDocsUrl).toBe("https://docs.example.com/sdks/");
   });
 
   it("flags 402/429 as quota and degrades neutrally on errors/timeouts without logging the API key", async () => {

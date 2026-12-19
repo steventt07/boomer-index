@@ -524,3 +524,296 @@ export function isOfficialSdkOrCliUrl(
 
   return false;
 }
+
+export const SDK_DOCS_PROBE_PATHS = [
+  "/cli/",
+  "/sdk/",
+  "/sdks/",
+  "/libraries/",
+  "/docs/cli/",
+  "/docs/sdks/",
+] as const;
+
+const SDK_DOCS_PATH_RE =
+  /(?:^|\/|-|_)(?:sdks?|cli|libraries|client-?libraries|command-?line|developer-?tools|api-?clients?)(?:$|\/|-|_)/i;
+const SDK_DOCS_EXCLUDED_SEGMENTS_RE =
+  /^(?:404|not-found|error|login|signin|sign-in|auth|oauth|search|home|pricing|blog|news|press|careers|jobs|legal|privacy|terms)$/i;
+const SDK_DOCS_LOCALE_SEGMENT_RE = /^(?:[a-z]{2}|[a-z]{2}-[a-z]{2})$/i;
+const SDK_DOCS_DISALLOWED_CONTENT_TYPE_RE =
+  /(?:application\/json|application\/xml|text\/xml|image\/|application\/pdf|application\/octet-stream)/i;
+const SDK_DOCS_ALLOWED_CONTENT_TYPE_RE =
+  /(?:text\/html|application\/xhtml|text\/plain|text\/markdown)/i;
+const SDK_DOCS_ERROR_TITLE_H1_RE =
+  /\b(?:404|page not found|not found|doesn'?t exist|does not exist|couldn'?t find|could not find|no such page|error 404|access denied|forbidden|sign in|log in|just a moment|attention required|verify you are human)\b/i;
+const SDK_DOCS_SOFT_404_BODY_RE =
+  /\b(?:404\s*(?:error|not found|page not found)|page\s+(?:not\s+found|could\s+not\s+be\s+found|doesn'?t\s+exist|does\s+not\s+exist)|the\s+page\s+you(?:'re|\s+are|\s+were)\s+looking\s+for\s+(?:cannot|could\s+not|doesn'?t|does\s+not|was\s+not)|sorry,?\s+we\s+couldn'?t\s+find\s+that\s+page|nothing\s+was\s+found\s+at\s+this\s+location|enable javascript and cookies to continue)\b/i;
+const SDK_DOCS_POSITIVE_KEYWORD_RE =
+  /\b(?:sdks?|software development kits?|cli|command[- ]line(?:\s+(?:interface|tool|client))?|client librar(?:y|ies)|official librar(?:y|ies)|api clients?|language bindings?|npm install|pip install|brew install|go get|cargo add|gem install)\b/i;
+const SDK_DOCS_LAST_SEGMENT_RE =
+  /^(?:sdks?|cli|libraries|client[-_]?libraries|command[-_]?line|developer[-_]?tools)$/i;
+const LLMS_TXT_SDK_ANCHOR_RE =
+  /\b(?:sdks?|software development kits?|cli|command[- ]line|client librar(?:y|ies)|official librar(?:y|ies))\b/i;
+const LLMS_TXT_SDK_ANCHOR_EXCLUDE_RE = /\b(?:blog|changelog|release notes|pricing|security|status)\b/i;
+const LLMS_TXT_STATIC_ASSET_RE =
+  /\.(?:png|jpe?g|gif|svg|ico|webp|css|js|mjs|cjs|woff2?|ttf|eot|pdf|zip|gz|json|xml|txt)$/i;
+
+function decodeMinimalHtmlEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
+function stripTagsToText(html: string): string {
+  return decodeMinimalHtmlEntities(html.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizedSdkPathSegments(pathname: string): string[] {
+  const parts = pathname
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => segment.toLowerCase().replace(/\.(?:html?|md)$/i, ""));
+  if (parts.length > 0 && parts[parts.length - 1] === "index") {
+    return parts.slice(0, -1);
+  }
+  return parts;
+}
+
+/** Builds a deduplicated priority list of owned developer/docs hosts to probe for SDK/CLI docs pages. */
+export function buildSdkDocsCandidateHosts(
+  companyDomain: string,
+  developerHosts: readonly string[] = [],
+): string[] {
+  const cleanApex = cleanPublicDomain(companyDomain);
+  const root = cleanApex ? registrableDomain(cleanApex) : "";
+  if (!cleanApex || !root) return [];
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: string) => {
+    const host = raw
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/\.$/, "");
+    if (!host || seen.has(host) || !DOMAIN_RE.test(host)) return;
+    if (host === root || host === cleanApex || host === `www.${root}`) return;
+    if (!isOwnedCompanyHost(host, cleanApex)) return;
+    if (NON_DEV_SUBDOMAIN_RE.test(`${host}.`) || isForumOrCommunityUrl(`https://${host}/`, cleanApex)) {
+      return;
+    }
+    const owned = ownedRegistrableDomains(cleanApex);
+    const matchedRoot = owned.find((d) => host.endsWith(`.${d}`));
+    if (matchedRoot) {
+      const prefix = host.slice(0, -(matchedRoot.length + 1));
+      if (prefix && NON_DEV_SUBDOMAIN_RE.test(`${prefix}.`)) return;
+    }
+    seen.add(host);
+    out.push(host);
+  };
+
+  const validDevHosts = developerHosts
+    .map((h) => h.trim().toLowerCase().replace(/\.$/, ""))
+    .filter(Boolean);
+
+  for (const h of validDevHosts) {
+    if (/^docs?\./i.test(h)) add(h);
+  }
+  for (const h of validDevHosts) {
+    if (/^developers?\./i.test(h)) add(h);
+  }
+  for (const h of validDevHosts) {
+    if (/^(?:platform|dev)\./i.test(h)) add(h);
+  }
+  add(`docs.${root}`);
+  add(`developer.${root}`);
+  add(`developers.${root}`);
+  for (const h of validDevHosts) add(h);
+  for (const alt of getCompanyAlias(cleanApex)?.alternateDomains ?? []) {
+    const altRoot = registrableDomain(alt);
+    if (!altRoot) continue;
+    add(`docs.${altRoot}`);
+    add(`platform.${altRoot}`);
+  }
+  return out;
+}
+
+/** Validates that a final SDK/CLI docs URL stays on an owned company host and looks like an SDK/CLI page, not root or login. */
+export function isAcceptableSdkDocsFinalUrl(rawUrl: unknown, companyDomain: string): boolean {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  const cleanDomain = cleanPublicDomain(companyDomain);
+  if (!trimmed || !cleanDomain || !isSafePublicHttpsUrl(trimmed)) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  const host = parsed.hostname
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+  if (!host || !isOwnedCompanyHost(host, cleanDomain)) return false;
+  if (isForumOrCommunityUrl(parsed, cleanDomain)) return false;
+
+  const segments = normalizedSdkPathSegments(parsed.pathname);
+  if (segments.length === 0) return false;
+  if (segments.every((segment) => SDK_DOCS_LOCALE_SEGMENT_RE.test(segment))) return false;
+  const nonLocale = segments.filter((segment) => !SDK_DOCS_LOCALE_SEGMENT_RE.test(segment));
+  if (nonLocale.length === 0) return false;
+  if (nonLocale.length === 1 && nonLocale[0] === "docs") return false;
+  if (segments.some((segment) => SDK_DOCS_EXCLUDED_SEGMENTS_RE.test(segment))) return false;
+
+  const normalizedPath = parsed.pathname.replace(/\.(?:html?|md)$/i, "");
+  return SDK_DOCS_PATH_RE.test(normalizedPath);
+}
+
+/** Returns true only when a fetched SDK/CLI docs page contains genuine SDK/CLI content and is not a soft-404 or interstitial. */
+export function isValidSdkDocsPage(body: string, contentType?: string | null): boolean {
+  if (typeof contentType === "string" && contentType.trim()) {
+    if (SDK_DOCS_DISALLOWED_CONTENT_TYPE_RE.test(contentType)) return false;
+    if (!SDK_DOCS_ALLOWED_CONTENT_TYPE_RE.test(contentType)) return false;
+  }
+  if (!body || !body.trim()) return false;
+
+  const titleMatch = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(body);
+  const titleText = titleMatch ? stripTagsToText(titleMatch[1] ?? "") : "";
+  const h1Matches = [...body.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) =>
+    stripTagsToText(m[1] ?? ""),
+  );
+  const metaDescMatch =
+    /<meta\b[^>]*name\s*=\s*(?:"description"|'description'|description)[^>]*content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(
+      body,
+    ) ??
+    /<meta\b[^>]*content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*name\s*=\s*(?:"description"|'description'|description)/i.exec(
+      body,
+    );
+  const metaDescText = metaDescMatch
+    ? decodeMinimalHtmlEntities(metaDescMatch[1] ?? metaDescMatch[2] ?? metaDescMatch[3] ?? "").trim()
+    : "";
+
+  if (titleText && SDK_DOCS_ERROR_TITLE_H1_RE.test(titleText)) return false;
+  if (h1Matches.some((h) => h && SDK_DOCS_ERROR_TITLE_H1_RE.test(h))) return false;
+
+  const withoutNonVisible = body
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, " ");
+  const fullVisibleText = stripTagsToText(withoutNonVisible);
+  if (SDK_DOCS_SOFT_404_BODY_RE.test(fullVisibleText)) return false;
+
+  const withoutChrome = withoutNonVisible
+    .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, " ")
+    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, " ");
+  const mainVisibleText = stripTagsToText(withoutChrome);
+  const combined = [titleText, ...h1Matches, metaDescText, mainVisibleText]
+    .filter(Boolean)
+    .join(" ");
+  if (combined.length < 40) return false;
+
+  return SDK_DOCS_POSITIVE_KEYWORD_RE.test(combined);
+}
+
+/** Scans an already-fetched llms.txt body for an official SDK/CLI link on company-owned hosts. */
+export function extractLlmsTxtSdkOrCliUrl(
+  body: string,
+  companyDomain: string,
+  baseUrl?: string,
+): string | null {
+  const cleanDomain = cleanPublicDomain(companyDomain);
+  if (!body || !cleanDomain) return null;
+
+  type Candidate = {
+    url: string;
+    tier: number;
+    hasQuery: boolean;
+    segments: number;
+  };
+  const seen = new Set<string>();
+  const candidates: Candidate[] = [];
+
+  const consider = (rawHref: string, anchorText: string | null) => {
+    const cleaned = rawHref.trim().replace(/[),.;:!?]+$/g, "");
+    if (!cleaned || /^(?:mailto:|tel:|javascript:|#)/i.test(cleaned)) return;
+
+    let parsed: URL;
+    try {
+      parsed = baseUrl ? new URL(cleaned, baseUrl) : new URL(cleaned);
+    } catch {
+      return;
+    }
+    parsed.hash = "";
+    const href = parsed.href;
+    if (seen.has(href)) return;
+    if (!isSafePublicHttpsUrl(href)) return;
+
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/\.$/, "");
+    if (!host || !isOwnedCompanyHost(host, cleanDomain)) return;
+    if (isForumOrCommunityUrl(parsed, cleanDomain)) return;
+    if (!isOfficialSdkOrCliUrl(href, { domain: cleanDomain })) return;
+    if (LLMS_TXT_STATIC_ASSET_RE.test(parsed.pathname)) return;
+
+    const segments = normalizedSdkPathSegments(parsed.pathname);
+    if (segments.length === 0) return;
+    if (segments.every((segment) => SDK_DOCS_LOCALE_SEGMENT_RE.test(segment))) return;
+    const nonLocale = segments.filter((segment) => !SDK_DOCS_LOCALE_SEGMENT_RE.test(segment));
+    if (nonLocale.length === 0) return;
+    if (segments.some((segment) => SDK_DOCS_EXCLUDED_SEGMENTS_RE.test(segment))) return;
+
+    const last = segments[segments.length - 1] ?? "";
+    const normalizedPath = parsed.pathname.replace(/\.(?:html?|md)$/i, "");
+    let tier: number | null = null;
+    if (SDK_DOCS_LAST_SEGMENT_RE.test(last)) {
+      tier = 0;
+    } else if (SDK_DOCS_PATH_RE.test(normalizedPath)) {
+      tier = 1;
+    } else if (
+      anchorText &&
+      LLMS_TXT_SDK_ANCHOR_RE.test(anchorText) &&
+      !LLMS_TXT_SDK_ANCHOR_EXCLUDE_RE.test(anchorText)
+    ) {
+      tier = 2;
+    }
+    if (tier === null) return;
+
+    seen.add(href);
+    candidates.push({
+      url: href,
+      tier,
+      hasQuery: parsed.search.length > 0,
+      segments: segments.length,
+    });
+  };
+
+  const mdLinkRe = /\[([^\]\n]{1,160})\]\(([^)\s]+)\)/g;
+  for (const match of body.matchAll(mdLinkRe)) {
+    consider(match[2] ?? "", match[1] ?? "");
+  }
+  const bareUrlRe = /https:\/\/[^\s)<>"']+/gi;
+  for (const match of body.matchAll(bareUrlRe)) {
+    consider(match[0] ?? "", null);
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort(
+    (a, b) =>
+      a.tier - b.tier ||
+      Number(a.hasQuery) - Number(b.hasQuery) ||
+      a.segments - b.segments ||
+      a.url.length - b.url.length ||
+      a.url.localeCompare(b.url),
+  );
+  return candidates[0]?.url ?? null;
+}

@@ -13,6 +13,7 @@ vi.mock("@/lib/official-records.server", () => ({
 }));
 vi.mock("@/lib/agentic-registries.server", () => ({
   fetchAgenticOfficialRecords: vi.fn(async () => null),
+  probeSdkDocsForDomain: vi.fn(async () => null),
 }));
 vi.mock("@/lib/security-registries.server", () => ({
   fetchSecurityOfficialRecords: vi.fn(async () => null),

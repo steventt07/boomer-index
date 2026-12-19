@@ -327,7 +327,7 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
                     </p>
                   </div>
                   <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                    {item.status === "unknown"
+                    {item.status === "unknown" && (item.maxPoints <= 0 || item.points === 0)
                       ? "Not checked"
                       : item.status === "not_found" && item.maxPoints === 0
                         ? "Checked, none found"
@@ -337,14 +337,17 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
               ))}
             </div>
             {(() => {
-              const excluded = signalsAudit.agentic.metric.breakdown
-                .filter((item) => item.status === "unknown" && item.label !== "Is Agentic")
+              const unchecked = signalsAudit.agentic.metric.breakdown
+                .filter(
+                  (item) =>
+                    item.status === "unknown" && item.label !== "Is Agentic" && item.points > 0,
+                )
                 .map((item) => item.label);
-              if (excluded.length === 0) return null;
+              if (unchecked.length === 0) return null;
               return (
                 <p className="text-[11px] text-muted-foreground">
-                  Excluded (not checked): {excluded.join(", ")}. Checklist is scored over completed
-                  checks only.
+                  Not checked (counts against score): {unchecked.join(", ")}. Unchecked checklist
+                  items carry their full penalty.
                 </p>
               );
             })()}
