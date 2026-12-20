@@ -68,6 +68,7 @@ describe("historyRowFromResult", () => {
   const keys: MetricKey[] = [
     "toolTiers",
     "security",
+    "rateOfChange",
     "hygiene",
     "agentic",
     "deployment",
@@ -85,8 +86,18 @@ describe("historyRowFromResult", () => {
     metrics: keys.map((key, index) => ({
       key,
       name: key,
-      baseWeight: key === "toolTiers" ? 30 : key === "security" ? 30 : 10,
-      usedWeight: key === "toolTiers" ? 0 : key === "security" ? 60 : key === "deployment" ? 0 : 10,
+      baseWeight:
+        key === "toolTiers" ? 24 : key === "security" ? 24 : key === "rateOfChange" ? 20 : 6.4,
+      usedWeight:
+        key === "toolTiers"
+          ? 0
+          : key === "security"
+            ? 40
+            : key === "rateOfChange"
+              ? 20
+              : key === "deployment"
+                ? 0
+                : 10,
       score: key === "toolTiers" ? null : (index - 1) * 10,
       noData: key === "toolTiers" || key === "deployment",
       explanation: "",
@@ -103,14 +114,16 @@ describe("historyRowFromResult", () => {
       incomplete: false,
       toolTiers: null,
       security: 0,
-      hygiene: 10,
-      agentic: 20,
+      rateOfChange: 10,
+      hygiene: 20,
+      agentic: 30,
       deployment: null,
-      vulnerabilities: 40,
-      reliability: 50,
+      vulnerabilities: 50,
+      reliability: 60,
       weights: {
         toolTiers: 0,
-        security: 60,
+        security: 40,
+        rateOfChange: 20,
         hygiene: 10,
         agentic: 10,
         deployment: 0,
@@ -123,11 +136,16 @@ describe("historyRowFromResult", () => {
     });
     expect(result).toEqual(before);
 
-    // Legacy 6-metric cached results default toolTiers to null and weight 0.
-    const legacy = { ...result, metrics: result.metrics.filter((m) => m.key !== "toolTiers") };
+    // Legacy cached results default missing toolTiers and rateOfChange to null and weight 0.
+    const legacy = {
+      ...result,
+      metrics: result.metrics.filter((m) => m.key !== "toolTiers" && m.key !== "rateOfChange"),
+    };
     const legacyRow = historyRowFromResult(legacy, "snapshot", "2026-12-05T00:00:00Z");
     expect(legacyRow.toolTiers).toBeNull();
     expect(legacyRow.weights.toolTiers).toBe(0);
+    expect(legacyRow.rateOfChange).toBeNull();
+    expect(legacyRow.weights.rateOfChange).toBe(0);
   });
   it("forces incomplete overall scores to null", () => {
     expect(

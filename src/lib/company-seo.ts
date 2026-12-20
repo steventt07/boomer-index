@@ -22,15 +22,24 @@ export const companyPagePath = canonicalCompanyPath;
 
 export function ogImageCacheKey(
   result: Pick<BoomerResult, "methodVersion" | "researchedAt"> &
-    Partial<Pick<BoomerResult, "metrics" | "incidentWatch" | "pendingBreachAlert" | "company">>,
+    Partial<
+      Pick<
+        BoomerResult,
+        "metrics" | "incidentWatch" | "pendingBreachAlert" | "company" | "score" | "rankPool"
+      >
+    >,
 ): string {
   const base = `${result.methodVersion ?? "legacy"}_${result.researchedAt}`;
-  if (!Array.isArray(result.metrics)) return base;
+  const rankTag =
+    result.rankPool && result.rankPool.size >= 2 && typeof result.score === "number"
+      ? `_r${result.score}`
+      : "";
+  if (!Array.isArray(result.metrics)) return `${base}${rankTag}`;
   const fullResult = result as BoomerResult;
   const review = assessReviewPending(fullResult);
   const thin = assessThinEvidence(fullResult);
-  if (!review.pending && !thin.thin) return base;
-  return `${base}${review.pending ? "_rp1" : ""}${thin.thin ? "_te1" : ""}`;
+  if (!review.pending && !thin.thin && !rankTag) return base;
+  return `${base}${rankTag}${review.pending ? "_rp1" : ""}${thin.thin ? "_te1" : ""}`;
 }
 
 export function companyOgImagePath(

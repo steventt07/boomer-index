@@ -281,7 +281,20 @@ describe("public database-only vendor reads", () => {
     expect(result.vendors.find((v) => v.name === "Exact Vendor LLC")?.linked?.domain).toBe("exact.example");
     expect(result.vendors.find((v) => v.name === "Elasticsearch")).toMatchObject({ linked: null, kev: true });
     expect(result.vendors.at(-1)).toMatchObject({ name: "Unknown Vendor", linked: null, recentBreach: false, kev: false });
-    expect(db.state.queries.filter((q) => q.table === "lookups" && q.columns.includes("result")).every((q) => q.filters.some((f) => f.kind === "in" && Array.isArray(f.value) && !f.value.includes("similar.example")))).toBe(true);
+    expect(
+      db.state.queries
+        .filter(
+          (q) =>
+            q.table === "lookups" &&
+            q.columns.includes("result") &&
+            !q.columns.includes("method_version:result->>methodVersion"),
+        )
+        .every((q) =>
+          q.filters.some(
+            (f) => f.kind === "in" && Array.isArray(f.value) && !f.value.includes("similar.example"),
+          ),
+        ),
+    ).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled(); expect(db.state.writes).toHaveLength(0);
   });
   it("counts OTHER distinct found lists using the company's own name and allowed aliases", async () => {

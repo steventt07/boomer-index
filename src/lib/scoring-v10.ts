@@ -461,6 +461,7 @@ export function publicV10(
     metrics,
     methodVersion: SHADOW_METHOD_VERSION,
     score: pair?.score ?? null,
+    rawScore: pair?.score ?? null,
     incomplete: pair?.score == null,
     missingMetrics: pair?.missing ?? metrics.map((m) => m.name),
     legacyIncidentFlag: Boolean(autoCookedReason || baseline.metrics.some((m) => m.breachFloor)),

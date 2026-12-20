@@ -112,10 +112,10 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    // Clean company: Security 27 (weight 30), Agentic 25 (API 25 + OpenAPI 15 + MCP 35 found; llms.txt 10 & SDK/CLI 15 unknown count against score, weight 10)
-    // Reweighted across Security (30) + Agentic (10) = 40: raw Agentic 25% caps at 20%, overflow 5% routes to Security (80%).
-    // Weighted: 0.80 * 27 + 0.20 * 25 = 26.6 -> 27
-    expect(clean.score).toBe(27);
+    // Clean company: Security 27 (24), Rate of change 100 (20), Agentic 25 (8). Sum = 52.
+    // Reweighted: Security 2400/52, Rate of change 2000/52 (<40 cap), Agentic 800/52 (<16 cap).
+    // Weighted: (24*27 + 20*100 + 8*25) / 52 = 2848 / 52 = 54.77 -> 55
+    expect(clean.score).toBe(55);
     expect(clean.autoCookedReason).toBeUndefined();
 
     const r = buildScore(
@@ -133,11 +133,13 @@ describe("Boomer Index scoring", () => {
     );
     const sec = r.metrics.find((m) => m.key === "security")!;
     const ag = r.metrics.find((m) => m.key === "agentic")!;
-    expect(sec.usedWeight).toBeCloseTo(80, 6);
-    expect(ag.usedWeight).toBeCloseTo(20, 6);
-    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; Agentic = 25
-    // Raw weighted = 0.80 * 43 + 0.20 * 25 = 39.4 -> 81 + round(0.394*19) = 88
-    expect(r.score).toBe(88);
+    const roc = r.metrics.find((m) => m.key === "rateOfChange")!;
+    expect(sec.usedWeight).toBeCloseTo(2400 / 52, 6);
+    expect(roc.usedWeight).toBeCloseTo(2000 / 52, 6);
+    expect(ag.usedWeight).toBeCloseTo(800 / 52, 6);
+    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; Rate of change = 100; Agentic = 25
+    // Raw weighted = (24*43 + 20*100 + 8*25) / 52 = 3232 / 52 = 62.1538 -> 81 + round(0.621538*19) = 93
+    expect(r.score).toBe(93);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
     const twoAvail = buildScore(
@@ -157,25 +159,36 @@ describe("Boomer Index scoring", () => {
       "Example",
       "example.com",
     );
-    // Available base sum: Security 30 + Vulnerabilities 7 + Agentic 10 = 47.
-    // Vulns caps at 14 (2x7), Agentic caps at 20 (2x10), overflow routes to Security = 66.
-    expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(66, 6);
-    expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
-      14,
+    // Available base sum: Security 24 + Rate of change 20 + Vulnerabilities 5.6 + Agentic 8 = 57.6.
+    // None exceed their 2x cap, so every metric uses 100 * base / 57.6.
+    expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(
+      2400 / 57.6,
       6,
     );
-    expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(20, 6);
+    expect(twoAvail.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(
+      2000 / 57.6,
+      6,
+    );
+    expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
+      560 / 57.6,
+      6,
+    );
+    expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(
+      800 / 57.6,
+      6,
+    );
   });
 
-  it("all non-security missing → score equals security score", () => {
+  it("all other optional metrics missing → blends Security (60%) with Rate of change (40% cap)", () => {
     const r = buildScore(
       { breaches: [{ date: "2022-01-01", summary: "x", source: src }] },
       [],
       NOW,
     );
-    expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBe(100);
-    expect(r.score).toBe(89);
-    expect(r.score).toBe(r.metrics.find((m) => m.key === "security")?.score);
+    expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(60, 6);
+    expect(r.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(40, 6);
+    // Raw security = 43, Rate of change (both halves unknown) = 100; rawTotal = 0.6*43 + 0.4*100 = 65.8 -> 81 + round(0.658*19) = 94
+    expect(r.score).toBe(94);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
   });
 
@@ -237,9 +250,9 @@ describe("Boomer Index scoring", () => {
       "Example",
       "example.com",
     );
-    // rawSec = 13 (w=30), vulns = 0 (w=7), deploy = 20 (w=8), agentic = 25 (w=10); availWeight = 55
-    // Raw deploy = 800/55 = 14.545 <= 16 cap; rawTotal = (30/55)*13 + (8/55)*20 + (10/55)*25 = 14.545 -> 81 + round(0.14545 * 19) = 84
-    expect(oldWithStrongControls.score).toBe(84);
+    // rawSec = 13 (w=24), rateOfChange = 100 (w=20), vulns = 0 (w=5.6), deploy = 20 (w=6.4), agentic = 25 (w=8); availWeight = 64
+    // rawTotal = (24*13 + 20*100 + 6.4*20 + 8*25) / 64 = 2640 / 64 = 41.25 -> 81 + round(0.4125 * 19) = 89
+    expect(oldWithStrongControls.score).toBe(89);
     expect(cookedLevel(oldWithStrongControls.score!).name).toBe("Fully cooked");
     expect(oldWithStrongControls.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -323,7 +336,8 @@ describe("Boomer Index scoring", () => {
       {},
       "Acme",
     );
-    expect(placeholders.score).toBe(27);
+    // Security 27 (60%), Rate of change unknown 100 (40% cap): round(0.6*27 + 0.4*100) = 56.
+    expect(placeholders.score).toBe(56);
     expect(placeholders.autoCookedReason).toBeUndefined();
     expect(placeholders.metrics.find((m) => m.key === "security")?.breachFloor).toBeUndefined();
 
@@ -341,7 +355,8 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    expect(realWithQualification.score).toBe(92);
+    // rawSec 57 (60%) + rateOfChange unknown 100 (40%) = 74.2 -> 81 + round(0.742 * 19) = 95
+    expect(realWithQualification.score).toBe(95);
     expect(realWithQualification.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
   });
 
@@ -1242,6 +1257,7 @@ describe("evidenceSummary", () => {
     expect(
       WEIGHTS.toolTiers +
         WEIGHTS.security +
+        WEIGHTS.rateOfChange +
         WEIGHTS.hygiene +
         WEIGHTS.vulnerabilities +
         WEIGHTS.deployment +
@@ -1434,7 +1450,7 @@ describe("evidenceSummary", () => {
     );
   });
 
-  it("validates v10.9.3 weights (30/30/10/8/8/7/7), Tool tiers No data, Agentic checklist split (25/15/35/10/15), and caps", () => {
+  it("validates v10.10 weights (24/24/20/8/6.4/6.4/5.6/5.6), Tool tiers No data, Rate of change, Agentic checklist split, and caps", () => {
     expect(AGENTIC_CHECKLIST_POINTS).toEqual({
       publicApi: 25,
       openApi: 15,
@@ -1444,15 +1460,16 @@ describe("evidenceSummary", () => {
     });
     expect(Object.values(AGENTIC_CHECKLIST_POINTS).reduce((sum, p) => sum + p, 0)).toBe(100);
     expect(WEIGHTS).toEqual({
-      toolTiers: 30,
-      security: 30,
-      agentic: 10,
-      hygiene: 8,
-      deployment: 8,
-      vulnerabilities: 7,
-      reliability: 7,
+      toolTiers: 24,
+      security: 24,
+      rateOfChange: 20,
+      agentic: 8,
+      hygiene: 6.4,
+      deployment: 6.4,
+      vulnerabilities: 5.6,
+      reliability: 5.6,
     });
-    expect(Object.values(WEIGHTS).reduce((sum, w) => sum + w, 0)).toBe(100);
+    expect(Object.values(WEIGHTS).reduce((sum, w) => sum + w, 0)).toBeCloseTo(100, 10);
 
     // Every scored result includes Tool tiers with noData: true, score: null, usedWeight: 0, no sources.
     const scored = buildScore({}, [], NOW);
@@ -1460,18 +1477,18 @@ describe("evidenceSummary", () => {
     expect(tt).toEqual({
       key: "toolTiers",
       name: "Tool tiers",
-      baseWeight: 30,
+      baseWeight: 24,
       usedWeight: 0,
       score: null,
       noData: true,
       explanation: TOOL_TIERS_NO_DATA_NOTE,
       signals: [],
     });
-    expect(scored.metrics).toHaveLength(7);
+    expect(scored.metrics).toHaveLength(8);
     expect(scored.missingMetrics).toContain("Tool tiers");
     expect(coverageNote(scored.metrics)).toContain("Tool tiers");
 
-    // Only Tool tiers missing and all 6 other metrics present => exact proportional effective weights.
+    // Only Tool tiers missing and all 7 other metrics present => exact proportional effective weights (100/76).
     const toolTiersOnlyMissing: Metric[] = [
       scoreToolTiers(),
       {
@@ -1480,6 +1497,16 @@ describe("evidenceSummary", () => {
         baseWeight: WEIGHTS.security,
         usedWeight: 0,
         score: 20,
+        noData: false,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "rateOfChange",
+        name: "Rate of change",
+        baseWeight: WEIGHTS.rateOfChange,
+        usedWeight: 0,
+        score: 40,
         noData: false,
         explanation: "",
         signals: [],
@@ -1535,39 +1562,41 @@ describe("evidenceSummary", () => {
         signals: [],
       },
     ];
-    const allSixCombined = combine(toolTiersOnlyMissing);
-    expect(allSixCombined.incomplete).toBe(false);
-    expect(allSixCombined.missingMetrics).toEqual(["Tool tiers"]);
+    const allSevenCombined = combine(toolTiersOnlyMissing);
+    expect(allSevenCombined.incomplete).toBe(false);
+    expect(allSevenCombined.missingMetrics).toEqual(["Tool tiers"]);
     expect(toolTiersOnlyMissing.find((m) => m.key === "toolTiers")?.usedWeight).toBe(0);
     expect(toolTiersOnlyMissing.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(
-      3000 / 70,
+      2400 / 76,
+      6,
+    );
+    expect(toolTiersOnlyMissing.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(
+      2000 / 76,
       6,
     );
     expect(toolTiersOnlyMissing.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(
-      1000 / 70,
+      800 / 76,
       6,
     );
     expect(toolTiersOnlyMissing.find((m) => m.key === "hygiene")?.usedWeight).toBeCloseTo(
-      800 / 70,
+      640 / 76,
       6,
     );
     expect(toolTiersOnlyMissing.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(
-      800 / 70,
+      640 / 76,
       6,
     );
     expect(toolTiersOnlyMissing.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
-      10,
+      560 / 76,
       6,
     );
     expect(toolTiersOnlyMissing.find((m) => m.key === "reliability")?.usedWeight).toBeCloseTo(
-      10,
+      560 / 76,
       6,
     );
-    expect(
-      toolTiersOnlyMissing.reduce((sum, m) => sum + m.usedWeight, 0),
-    ).toBeCloseTo(100, 6);
+    expect(toolTiersOnlyMissing.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(100, 6);
 
-    // Agentic missing + only Security (30) & Hygiene (8) available -> Hygiene 8*100/38 = 21.05 caps at 16 (2x8), Security = 84.
+    // Agentic missing + only Security (24) & Hygiene (6.4) available -> Hygiene 6.4*100/30.4 = 21.05 caps at 12.8 (2x6.4), Security = 87.2.
     const missingAgentic: Metric[] = [
       scoreToolTiers(),
       {
@@ -1577,6 +1606,16 @@ describe("evidenceSummary", () => {
         usedWeight: 0,
         score: 20,
         noData: false,
+        explanation: "",
+        signals: [],
+      },
+      {
+        key: "rateOfChange",
+        name: "Rate of change",
+        baseWeight: WEIGHTS.rateOfChange,
+        usedWeight: 0,
+        score: null,
+        noData: true,
         explanation: "",
         signals: [],
       },
@@ -1633,12 +1672,12 @@ describe("evidenceSummary", () => {
     ];
     combine(missingAgentic);
     expect(missingAgentic.find((m) => m.key === "agentic")?.usedWeight).toBe(0);
-    expect(missingAgentic.find((m) => m.key === "hygiene")?.usedWeight).toBeCloseTo(16, 6);
-    expect(missingAgentic.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(84, 6);
+    expect(missingAgentic.find((m) => m.key === "hygiene")?.usedWeight).toBeCloseTo(12.8, 6);
+    expect(missingAgentic.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(87.2, 6);
   });
 
-  it("caps Agentic at 20% effective weight (2x base 10) and routes overflow to Security", () => {
-    // Case 1: Agentic (10) + Security (30) only => raw Agentic 25% caps at 20%, overflow 5% routes to Security (80%).
+  it("caps Agentic at 16% effective weight (2x base 8) and routes overflow to Security", () => {
+    // Case 1: Agentic (8) + Security (24) only => raw Agentic 25% caps at 16%, overflow 9% routes to Security (84%).
     const cappedWithOverflow: Metric[] = [
       scoreToolTiers(),
       {
@@ -1703,11 +1742,11 @@ describe("evidenceSummary", () => {
       },
     ];
     const overflowCombined = combine(cappedWithOverflow);
-    expect(cappedWithOverflow.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(20, 6);
-    expect(cappedWithOverflow.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(80, 6);
-    expect(overflowCombined.score).toBe(36); // 0.80 * 20 + 0.20 * 100
+    expect(cappedWithOverflow.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(16, 6);
+    expect(cappedWithOverflow.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(84, 6);
+    expect(overflowCombined.score).toBe(33); // 0.84 * 20 + 0.16 * 100 = 32.8 -> 33
 
-    // Case 2: Real WEIGHTS with Security missing and only Agentic present => Agentic caps at 20%, result stays incomplete.
+    // Case 2: Real WEIGHTS with Security missing and only Agentic present => Agentic caps at 16%, result stays incomplete.
     const securityMissing: Metric[] = [
       scoreToolTiers(),
       {
@@ -1772,7 +1811,7 @@ describe("evidenceSummary", () => {
       },
     ];
     const missingCombined = combine(securityMissing);
-    expect(securityMissing.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(20, 6);
+    expect(securityMissing.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(16, 6);
     expect(securityMissing.find((m) => m.key === "security")?.usedWeight).toBe(0);
     expect(missingCombined.score).toBeNull();
     expect(missingCombined.incomplete).toBe(true);

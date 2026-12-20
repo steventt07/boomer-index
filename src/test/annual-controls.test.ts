@@ -52,17 +52,24 @@ describe("documented security controls", () => {
     expect(out).toMatchObject({
       methodVersion: CURRENT_METHOD_VERSION,
       incomplete: false,
-      score: 35,
+      score: 61,
     });
     const sec = out.metrics.find((m) => m.key === "security")!;
     expect(sec.score).toBe(35);
-    expect(sec.usedWeight).toBeCloseTo(100);
+    expect(sec.usedWeight).toBeCloseTo(60);
     expect(sec.signals).toHaveLength(1);
     expect(signalSourceTag(sec.signals[0]!)).toEqual({ label: "SEC 10-K", official: true });
     expect(flagVendorFromResult(out, now).recentBreach).toBe(false);
     expect(assessEvidence(out)).toMatchObject({ confidence: "limited", label: "Limited evidence" });
     expect(withReviewedControls(out, now)).toEqual(out);
-    const gate = evaluateTrustPolicy(out, null, parseTrustPolicyParams({}));
+    // Default maxScore is 60; with Rate of change unknown = 100, raw score is 61 so default holds, while maxScore 65 passes.
+    const defaultGate = evaluateTrustPolicy(out, null, parseTrustPolicyParams({}));
+    expect(defaultGate).toMatchObject({
+      pass: false,
+      breached: false,
+      evidence: { confidence: "limited" },
+    });
+    const gate = evaluateTrustPolicy(out, null, parseTrustPolicyParams({ maxScore: 65 }));
     expect(gate).toMatchObject({
       pass: true,
       breached: false,
@@ -70,7 +77,7 @@ describe("documented security controls", () => {
     });
     const batch = evaluateStackAudit(
       [{ domain: out.company.domain, result: out, subprocessors: null }],
-      parseStackAuditPolicy({}),
+      parseStackAuditPolicy({ maxScore: 65 }),
       "https://example.test",
     );
     expect(batch.vendors[0]).toMatchObject({ pass: true, limitedEvidence: true });
@@ -85,17 +92,17 @@ describe("documented security controls", () => {
     const domain = "aecom.com";
     const base = { ...fixture(domain), methodVersion: BASELINE_METHOD_VERSION };
     const stored = attachTrial(base, { domain, now }, null, true);
-    expect(stored.score).toBe(35);
+    expect(stored.score).toBe(61);
     expect(stored._trial?.latest).toMatchObject({
       score: null,
       methodVersion: SHADOW_METHOD_VERSION,
       baseline: null,
     });
     const publicCard = presentLookup(stored, [], now);
-    expect(publicCard.score).toBe(35);
+    expect(publicCard.score).toBe(61);
     expect(publicCard).not.toHaveProperty("_trial");
     const closed = attachTrial(base, { domain, now }, null, false);
-    expect(closed.score).toBe(35);
+    expect(closed.score).toBe(61);
     expect(closed._trial).toBeUndefined();
   });
   it("does not invent eligibility, displace stronger evidence or replace incident history", () => {
@@ -132,7 +139,7 @@ describe("documented security controls", () => {
         },
       ];
       const out = withReviewedControls(base, now);
-      expect(out.score).toBe(35);
+      expect(out.score).toBe(61);
       expect(out.annualControl?.url).toContain("www.sec.gov/");
       expect(JSON.stringify(out.metrics)).not.toContain(url);
     }

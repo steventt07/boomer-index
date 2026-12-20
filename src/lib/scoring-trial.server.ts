@@ -92,7 +92,8 @@ export function presentLookup(
     result.methodVersion === "v10.9-ai-forward" ||
     result.methodVersion === "v10.9.1-ai-forward" ||
     result.methodVersion === "v10.9.2-weights" ||
-    result.methodVersion === "v10.9.3-tool-tiers";
+    result.methodVersion === "v10.9.3-tool-tiers" ||
+    result.methodVersion === "v10.9.4-unknown-hurts";
   const migrated =
     !isStoredV10 && Array.isArray(result.metrics) ? fromBaseline(result, _trial?.latest) : result;
   const published = withReviewedControls(
@@ -155,12 +156,16 @@ export function attachTrial(
       input.now,
       previous?.incomplete === true || Boolean(previous?.annualControl),
     );
-    const published = withRemediation(
+    const publishedRaw = withRemediation(
       reviewed,
       latest.fixes,
       input.official?.cves ?? [],
       input.now,
     );
+    const published = {
+      ...publishedRaw,
+      rawScore: publishedRaw.incomplete ? null : publishedRaw.score,
+    };
     if (!recording) {
       return {
         ...published,

@@ -6,6 +6,7 @@ export type ServerCacheScope =
   | "fortune500"
   | "cohorts"
   | "lookup"
+  | "rank-pool"
   | "subprocessors"
   | "supply-chain"
   | "monitors";

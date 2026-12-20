@@ -19,13 +19,30 @@ import {
 import { CURRENT_METHOD_VERSION } from "./history";
 import { isBrokenLogoUrl, resolveDisplayLogo } from "./logos";
 import { readBrandLogos } from "./logos.server";
+import { resolveDisplayedScore, type RankPool } from "./ranking";
+import { parseRankQueryRow, safeGetCachedRankPool } from "./ranking.server";
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 
-const LOOKUP_COLUMNS = "domain, name, logo, score, incomplete, scored_at, control_filing:result->annualControl->>filedOn" as const;
+const LOOKUP_COLUMNS =
+  "domain, name, logo, score, incomplete, scored_at, control_filing:result->annualControl->>filedOn, method_version:result->>methodVersion, raw_score:result->>rawScore" as const;
 const QUEUE_LOOKUP_COLUMNS =
   "domain, name, logo, score, incomplete, scored_at, method_version:result->>methodVersion" as const;
 const BATCH_SIZE = 200;
+
+function rankCohortLookups(
+  lookups: readonly CohortLookup[],
+  pool: RankPool | null,
+): CohortLookup[] {
+  if (!pool) return [...lookups];
+  return lookups.map((row) => {
+    const ext = row as CohortLookup & { method_version?: string | null; raw_score?: string | number | null };
+    const parsed = parseRankQueryRow(ext);
+    if (!parsed) return row;
+    const resolved = resolveDisplayedScore(parsed, pool);
+    return { ...row, score: resolved.score };
+  });
+}
 
 async function admin(): Promise<AdminClient> {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
@@ -95,9 +112,15 @@ function buildCohortData(
 export async function readAllCohorts(): Promise<{ aiLabs: CohortData; yc: CohortData }> {
   const allDomains = [...AI_LABS, ...YC_COMPANIES].map((c) => c.domain);
   const supabase = await admin();
-  const { lookups, queue } = await readState(supabase, allDomains);
+  const [{ lookups, queue }, rankPool] = await Promise.all([
+    readState(supabase, allDomains),
+    safeGetCachedRankPool(),
+  ]);
+  const rankedLookups = rankCohortLookups(lookups, rankPool);
   const lookupLogos = new Set(
-    lookups.filter((row) => !!row.logo && !isBrokenLogoUrl(row.logo)).map((row) => row.domain),
+    rankedLookups
+      .filter((row) => !!row.logo && !isBrokenLogoUrl(row.logo))
+      .map((row) => row.domain),
   );
   const missingLogoDomains = [...new Set(allDomains)].filter((domain) => !lookupLogos.has(domain));
   const brandLogos = await readBrandLogos(missingLogoDomains).catch(
@@ -105,8 +128,8 @@ export async function readAllCohorts(): Promise<{ aiLabs: CohortData; yc: Cohort
   );
 
   return {
-    aiLabs: buildCohortData("ai-labs", lookups, queue, brandLogos),
-    yc: buildCohortData("yc", lookups, queue, brandLogos),
+    aiLabs: buildCohortData("ai-labs", rankedLookups, queue, brandLogos),
+    yc: buildCohortData("yc", rankedLookups, queue, brandLogos),
   };
 }
 

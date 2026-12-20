@@ -19,7 +19,14 @@ import {
   type IndustryFilter,
   type IndustryScoreRow,
 } from "./industry-stats";
+import { CURRENT_METHOD_VERSION } from "./history";
 import { UNCATEGORIZED_LABEL } from "./industry";
+import { applyRankToResult, computeRankPool, resolveDisplayedScore } from "./ranking";
+import {
+  parseRankQueryRow,
+  safeGetCachedRankPool,
+  type RawRankQueryRow,
+} from "./ranking.server";
 
 export type CachedLookupResponse =
   { ok: true; result: BoomerResult } | { ok: false; code: "not_found"; message: string };
@@ -78,58 +85,113 @@ export async function readLeaderboard(
   industry: IndustryFilter = ALL_INDUSTRIES,
 ): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const completeQuery = () => {
-    const query = supabaseAdmin
+  type CompleteScanRow = RawRankQueryRow & {
+    industry?: string | null;
+    scored_at?: string | null;
+  };
+  // Scan every complete lookup once so global industry averages and v10.10 percentile ranks
+  // never truncate at 1,000 rows or sort by raw DB score instead of displayed rank score.
+  const scanRows: CompleteScanRow[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const page = await supabaseAdmin
       .from("lookups")
-      .select(COLUMNS)
+      .select(
+        "domain, industry, score, incomplete, scored_at, method_version:result->>methodVersion, raw_score:result->>rawScore",
+      )
       .eq("incomplete", false)
       .not("score", "is", null)
-      .not("scored_at", "is", null);
-    if (industry === ALL_INDUSTRIES) return query;
-    return industry === UNCATEGORIZED_LABEL
-      ? query.is("industry", null)
-      : query.eq("industry", industry);
-  };
-  // Read every complete lookup in bounded pages: never silently truncate averages at 1,000.
-  const readAverages = async () => {
-    const rows: IndustryScoreRow[] = [];
-    for (let offset = 0; ; offset += 500) {
-      const page = await supabaseAdmin
-        .from("lookups")
-        .select("industry, score, incomplete")
-        .eq("incomplete", false)
-        .not("score", "is", null)
-        .not("scored_at", "is", null)
-        .order("domain")
-        .range(offset, offset + 499);
-      if (page.error) throw new Error("Industry averages are unavailable right now.");
-      rows.push(...(page.data ?? []));
-      if ((page.data?.length ?? 0) < 500) break;
-    }
-    return groupIndustryAverages(rows);
-  };
-  const [least, most, recent, industryAverages] = await Promise.all([
-    completeQuery()
-      .order("score", { ascending: true })
-      .order("scored_at", { ascending: false })
-      .limit(40),
-    completeQuery()
-      .order("score", { ascending: false })
-      .order("scored_at", { ascending: false })
-      .limit(10),
-    completeQuery().order("scored_at", { ascending: false }).limit(10),
-    readAverages(),
-  ]);
-
-  if (least.error || most.error || recent.error) {
-    console.error("Leaderboard query failed", least.error ?? most.error ?? recent.error);
-    throw new Error("The board is unavailable right now.");
+      .not("scored_at", "is", null)
+      .order("domain")
+      .range(offset, offset + 499);
+    if (page.error) throw new Error("The board is unavailable right now.");
+    const batch = (page.data ?? []) as unknown as CompleteScanRow[];
+    scanRows.push(...batch);
+    if (batch.length < 500) break;
   }
 
-  const leastData = (least.data ?? []) as unknown as StoredLeaderboardRow[];
-  const mostData = (most.data ?? []) as unknown as StoredLeaderboardRow[];
-  const recentData = (recent.data ?? []) as unknown as StoredLeaderboardRow[];
-  const allRows = [...leastData, ...mostData, ...recentData];
+  const rankPool = computeRankPool(
+    scanRows
+      .map((row) => parseRankQueryRow(row))
+      .filter((row): row is NonNullable<typeof row> => row !== null),
+    CURRENT_METHOD_VERSION,
+  );
+
+  const rankedEntries = scanRows.map((row) => {
+    const parsed = parseRankQueryRow(row);
+    const resolved = parsed ? resolveDisplayedScore(parsed, rankPool) : null;
+    const displayScore = resolved ? resolved.score : (row.score ?? null);
+    return {
+      domain: row.domain ?? "",
+      industry: row.industry ?? null,
+      scoredAt: row.scored_at ?? "",
+      incomplete: Boolean(row.incomplete),
+      score: displayScore,
+      rawScore: resolved?.rawScore ?? null,
+      methodVersion: typeof row.method_version === "string" ? row.method_version : null,
+    };
+  });
+
+  const industryAverages = groupIndustryAverages(
+    rankedEntries.map(
+      (entry): IndustryScoreRow => ({
+        industry: entry.industry,
+        score: entry.score,
+        incomplete: entry.incomplete,
+      }),
+    ),
+  );
+
+  const matchingEntries = rankedEntries.filter((entry) => {
+    if (!entry.domain || entry.score === null) return false;
+    if (industry === ALL_INDUSTRIES) return true;
+    return industry === UNCATEGORIZED_LABEL
+      ? entry.industry === null
+      : entry.industry === industry;
+  });
+
+  const byDateDesc = (a: (typeof matchingEntries)[number], b: (typeof matchingEntries)[number]) =>
+    Date.parse(b.scoredAt) - Date.parse(a.scoredAt) || a.domain.localeCompare(b.domain);
+
+  const leastCandidates = [...matchingEntries]
+    .sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || byDateDesc(a, b))
+    .slice(0, 40);
+  const mostCandidates = [...matchingEntries]
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || byDateDesc(a, b))
+    .slice(0, 10);
+  const recentCandidates = [...matchingEntries].sort(byDateDesc).slice(0, 10);
+
+  const candidateDomains = [
+    ...new Set([
+      ...leastCandidates.map((e) => e.domain),
+      ...mostCandidates.map((e) => e.domain),
+      ...recentCandidates.map((e) => e.domain),
+    ]),
+  ];
+
+  const rowsByDomain = new Map<string, StoredLeaderboardRow>();
+  if (candidateDomains.length) {
+    const fullRes = await supabaseAdmin
+      .from("lookups")
+      .select(COLUMNS)
+      .in("domain", candidateDomains);
+    if (fullRes.error) {
+      console.error("Leaderboard query failed", fullRes.error);
+      throw new Error("The board is unavailable right now.");
+    }
+    for (const row of (fullRes.data ?? []) as unknown as StoredLeaderboardRow[]) {
+      rowsByDomain.set(row.domain, row);
+    }
+  }
+
+  const pickRows = (entries: typeof matchingEntries) =>
+    entries
+      .map((e) => rowsByDomain.get(e.domain))
+      .filter((row): row is StoredLeaderboardRow => Boolean(row));
+
+  const leastData = pickRows(leastCandidates);
+  const mostData = pickRows(mostCandidates);
+  const recentData = pickRows(recentCandidates);
+  const allRows = [...rowsByDomain.values()];
   const brokenDomains = [
     ...new Set(allRows.filter((row) => isBrokenLogoUrl(row.logo)).map((row) => row.domain)),
   ];
@@ -149,6 +211,7 @@ export async function readLeaderboard(
       ? readFeedHacksByDomains(supabaseAdmin, resultDomains, nowMs)
       : Promise.resolve({ hacksByDomain: new Map<string, Report[]>(), available: true }),
   ]);
+  const displayScoreByDomain = new Map(rankedEntries.map((entry) => [entry.domain, entry.score]));
   const mapRow = (row: StoredLeaderboardRow): LeaderboardRow => {
     const fixedLogoRow = isBrokenLogoUrl(row.logo)
       ? { ...row, logo: resolveDisplayLogo(row.logo, brandLogos.get(row.domain)) }
@@ -156,14 +219,24 @@ export async function readLeaderboard(
     const saved = row.result as unknown as BoomerResult | null;
     const presented =
       saved && typeof saved === "object" && Array.isArray(saved.metrics)
-        ? presentLookup(
-            saved,
-            feedMeta.hacksByDomain.get(row.domain) ?? [],
-            nowMs,
-            feedMeta.available,
+        ? applyRankToResult(
+            presentLookup(
+              saved,
+              feedMeta.hacksByDomain.get(row.domain) ?? [],
+              nowMs,
+              feedMeta.available,
+            ),
+            rankPool,
           )
         : undefined;
-    return toLeaderboardRow(fixedLogoRow, presented, nowMs);
+    const fallbackScore = displayScoreByDomain.get(row.domain);
+    const rankedRow =
+      presented && typeof presented.score === "number"
+        ? { ...fixedLogoRow, score: presented.score }
+        : typeof fallbackScore === "number"
+          ? { ...fixedLogoRow, score: fallbackScore }
+          : fixedLogoRow;
+    return toLeaderboardRow(rankedRow, presented, nowMs);
   };
 
   return {
@@ -213,23 +286,25 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
 
   const saved = data.result as unknown as BoomerResult;
   const needsFallbackLogo = Boolean(saved.company && isBrokenLogoUrl(saved.company.logo));
-  const [fallbackLogos, hacks] = await Promise.all([
+  const [fallbackLogos, hacks, rankPool] = await Promise.all([
     needsFallbackLogo
       ? readBrandLogos([domain]).catch(() => new Map<string, string>())
       : Promise.resolve(new Map<string, string>()),
     readDomainFeedEvidence(domain),
+    safeGetCachedRankPool(),
   ]);
   const normalizedCompany = saved.company
     ? { ...saved.company, logo: resolveDisplayLogo(saved.company.logo, fallbackLogos.get(domain)) }
     : saved.company;
+  const presented = {
+    ...presentLookup(saved, hacks ?? [], Date.now(), hacks !== null),
+    ...(normalizedCompany ? { company: normalizedCompany } : {}),
+    industry: saved.industry ?? null,
+    cached: true,
+  };
   return {
     ok: true,
-    result: {
-      ...presentLookup(saved, hacks ?? [], Date.now(), hacks !== null),
-      ...(normalizedCompany ? { company: normalizedCompany } : {}),
-      industry: saved.industry ?? null,
-      cached: true,
-    },
+    result: applyRankToResult(presented, rankPool),
   };
 }
 
@@ -288,7 +363,7 @@ export async function readCachedLookupsBatch(
   for (let i = 0; i < foundDomains.length; i += 200)
     foundBatches.push(foundDomains.slice(i, i + 200));
 
-  const [brandLogos, hackPages] = await Promise.all([
+  const [brandLogos, hackPages, rankPool] = await Promise.all([
     brokenLogoDomains.length
       ? readBrandLogos(brokenLogoDomains).catch(() => new Map<string, string>())
       : Promise.resolve(new Map<string, string>()),
@@ -304,6 +379,7 @@ export async function readCachedLookupsBatch(
           .limit(batch.length * 20),
       ),
     ),
+    safeGetCachedRankPool(),
   ]);
 
   const hacksByDomain = new Map<
@@ -330,7 +406,7 @@ export async function readCachedLookupsBatch(
       ? { ...saved.company, logo: resolveDisplayLogo(saved.company.logo, brandLogos.get(domain)) }
       : saved.company;
     const hacks = hacksByDomain.get(domain) ?? [];
-    out.set(domain, {
+    const presented = {
       ...presentLookup(
         saved,
         hacks,
@@ -340,7 +416,8 @@ export async function readCachedLookupsBatch(
       ...(normalizedCompany ? { company: normalizedCompany } : {}),
       industry: saved.industry ?? null,
       cached: true,
-    });
+    };
+    out.set(domain, applyRankToResult(presented, rankPool));
   }
 
   return out;

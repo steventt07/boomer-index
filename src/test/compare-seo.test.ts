@@ -101,7 +101,7 @@ describe("compare SEO and VS SVG card helpers", () => {
     const ys = [...svg.matchAll(/<g transform="translate\((?:88|624), (\d+)\)">/g)]
       .map((m) => Number(m[1]))
       .filter((y) => y >= 200);
-    expect(ys).toHaveLength(7);
+    expect(ys).toHaveLength(8);
     expect(Math.max(...ys) + 34).toBeLessThan(528);
 
     const fallback = buildUnscoredCompareCardSvg("acme<1>.test", "beta.test");

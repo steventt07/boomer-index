@@ -19,6 +19,7 @@ import type { StackAuditResult } from "./stack-audit";
 const METRIC_LABELS: Record<MetricKey, string> = {
   toolTiers: "Tool tiers",
   security: "Security posture",
+  rateOfChange: "Rate of change",
   hygiene: "Email & web hygiene",
   vulnerabilities: "Vulnerabilities fixed",
   deployment: "Time to deployment",
@@ -146,9 +147,10 @@ export function buildScoreCardSvg(
     }
   `;
 
+  const compact8 = r.metrics.length > 7;
   const compact = r.metrics.length > 6;
-  const startY = compact ? 188 : 196;
-  const stepY = compact ? 48 : 54;
+  const startY = compact8 ? 178 : compact ? 188 : 196;
+  const stepY = compact8 ? 42 : compact ? 48 : 54;
   const barsSvg = r.metrics
     .map((m, idx) => {
       const y = startY + idx * stepY;
@@ -454,6 +456,7 @@ export function buildStackScoreCardSvg(
 
 const COMPARE_METRIC_KEYS: readonly MetricKey[] = [
   "security",
+  "rateOfChange",
   "hygiene",
   "vulnerabilities",
   "deployment",

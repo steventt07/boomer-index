@@ -60,7 +60,7 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     path: "/api/public/v1/score",
     tag: "DB-only",
     format: "json",
-    summary: `Read the cached ${CURRENT_METHOD_SHORT} score, incident watch, seven metrics and cited evidence.`,
+    summary: `Read the cached ${CURRENT_METHOD_SHORT} score, rawScore, rankPool, incident watch, eight metrics and cited evidence.`,
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
   },
   {
@@ -179,21 +179,28 @@ const ENDPOINTS: readonly EndpointSpec[] = [
 const METHODOLOGY_ROWS = [
   {
     pillar: "Tool tiers",
-    weight: "30%",
+    weight: "24%",
     sources: "None connected yet",
     rules:
       "Currently No data (used weight 0%) pending a within-category benchmark source. Excluded from scoring and reweighted across the available metrics with the 2× cap.",
   },
   {
     pillar: "Security posture",
-    weight: "30%",
+    weight: "24%",
     sources: "HIBP, SEC EDGAR 8-K Item 1.05, Disclose.io, FedRAMP, Security press, Sub-processors",
     rules:
       "Controls contribute up to 35 points. Confirmed direct incidents contribute up to 65 points. Unverified claims and supplier-only incidents carry no direct history points.",
   },
   {
+    pillar: "Rate of change",
+    weight: "20%",
+    sources: "Changelog feeds/pages, GitHub org releases, context.dev company search (founded_year)",
+    rules:
+      "50/50 average (rounded; always scored, never No data). Shipping acceleration compares distinct UTC release days in (now-90d, now] (R) vs (now-180d, now-90d] (P): R+P<2 → 100 (unknown), P=0 & R>0 → 10, R/P ≥1.5 → 10, ≥1.1 → 30, ≥0.9 → 50, ≥0.5 → 70, <0.5 → 90. Pre-AI vs post-AI: founded_year ≥2022 → 15, <2022 → 85, missing/unmatched → 100.",
+  },
+  {
     pillar: "Email & web hygiene",
-    weight: "8%",
+    weight: "6.4%",
     sources:
       "Cloudflare & Google DoH DNS, RFC 9116 /.well-known/security.txt, optional Cloudflare Radar PQC & mobile PageSpeed",
     rules:
@@ -201,29 +208,29 @@ const METHODOLOGY_ROWS = [
   },
   {
     pillar: "Vulnerabilities fixed",
-    weight: "7%",
+    weight: "5.6%",
     sources:
       "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
     rules:
-      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight (7/3% per dated fix). Without dates, verified patch status can contribute up to 2.33%.",
+      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight (5.6/3% ≈ 1.87% per dated fix). Without dates, verified patch status can contribute up to 1.87%.",
   },
   {
     pillar: "Time to deployment",
-    weight: "8%",
+    weight: "6.4%",
     sources: "GitHub org Atom/REST releases, declared changelog feeds/pages",
     rules:
       "Measured median release gap in last 180d (>=3 releases): <=3d 10, <=10d 20, <=21d 30, <=45d 40, <=120d 65, slower 85.",
   },
   {
     pillar: "Reliability",
-    weight: "7%",
+    weight: "5.6%",
     sources: "Declared status-page feeds, availability outage reports",
     rules:
       "Starts at 30. +15 per deduplicated 2y outage (max +60), −15 credit for operating a public status page.",
   },
   {
     pillar: "Agentic readiness",
-    weight: "10%",
+    weight: "8%",
     sources:
       "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt (including SDK/CLI links), verified GitHub repos & company developer/docs hosts",
     rules:
@@ -889,17 +896,23 @@ function MethodologySpecSection() {
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
-            <strong className="text-foreground">Missing metrics and the 2× cap.</strong> Weights are
-            fixed (<span className="font-mono">30% / 30% / 10% / 8% / 8% / 7% / 7%</span>). Tool
-            tiers is 30% base weight but currently <code className="font-mono">No data</code> pending
-            a within-category benchmark source. Unscored metrics with sources show{" "}
+            <strong className="text-foreground">Missing metrics, 2× cap &amp; percentile rank.</strong>{" "}
+            Weights are fixed (
+            <span className="font-mono">24% / 24% / 20% / 8% / 6.4% / 6.4% / 5.6% / 5.6%</span>). Tool
+            tiers is 24% base weight but currently <code className="font-mono">No data</code> pending
+            a within-category benchmark source. Rate of change always produces a score (unknown
+            halves count as 100). Unscored metrics with sources show{" "}
             <code className="font-mono">Partial evidence</code>. Those without evidence show{" "}
             <code className="font-mono">No data</code>. Neither contributes points. After
             reserving any limited sample weight, available weights scale proportionally up to{" "}
             <strong className="text-foreground">2× base weight</strong> per non-security pillar
-            (Agentic readiness caps at <strong className="text-foreground">20%</strong>), and any
-            overflow routes back to Security posture. Missing Security posture makes the report{" "}
-            <strong className="text-foreground">Incomplete</strong>.
+            (Rate of change caps at <strong className="text-foreground">40%</strong>, Agentic
+            readiness at <strong className="text-foreground">16%</strong>), and any overflow routes
+            back to Security posture. Missing Security posture makes the report{" "}
+            <strong className="text-foreground">Incomplete</strong>. Displayed v10.10 scores are
+            computed at read time as the 0–100 percentile rank among complete v10.10 companies
+            (ties share average position; raw weighted scores stay stored in{" "}
+            <code className="font-mono">rawScore</code> and score history).
           </p>
         </FramePanel>
       </Frame>

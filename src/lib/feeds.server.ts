@@ -1,6 +1,8 @@
 import { resolveDisplayLogo } from "./logos";
 import { readBrandLogos } from "./logos.server";
 import { runLookup, searchPublicNews } from "./boomer.server";
+import { resolveDisplayedScore } from "./ranking";
+import { parseRankQueryRow, safeGetCachedRankPool } from "./ranking.server";
 import { classifyIncident } from "./incidents";
 import { isUrl } from "./scoring";
 import {
@@ -1158,13 +1160,13 @@ export async function readVulnerabilityFeed(
       report_revisions?: unknown;
     }
   >();
-  const [cachedPages, brandLogos] = await Promise.all([
+  const [cachedPages, brandLogos, rankPool] = await Promise.all([
     Promise.all(
       chunkList(domains).map((batch) =>
         supabase
           .from("lookups")
           .select(
-            "domain, logo, score, incomplete, industry, scored_at, report_revisions:result->reportRevisions",
+            "domain, logo, score, incomplete, industry, scored_at, report_revisions:result->reportRevisions, method_version:result->>methodVersion, raw_score:result->>rawScore",
           )
           .in("domain", batch),
       ),
@@ -1172,6 +1174,7 @@ export async function readVulnerabilityFeed(
     domains.length
       ? readBrandLogos(domains).catch(() => new Map<string, string>())
       : Promise.resolve(new Map<string, string>()),
+    safeGetCachedRankPool(),
   ]);
   for (const page of cachedPages) {
     if (page.error) throw page.error;
@@ -1195,6 +1198,22 @@ export async function readVulnerabilityFeed(
         Array.isArray(cached?.report_revisions) ? cached.report_revisions : null,
       );
 
+    const parsedForRank =
+      complete && item.domain
+        ? parseRankQueryRow({
+            domain: item.domain,
+            score: cached.score,
+            incomplete: cached.incomplete,
+            method_version: (cached as { method_version?: string | null }).method_version,
+            raw_score: (cached as { raw_score?: string | number | null }).raw_score,
+          })
+        : null;
+    const displayScore =
+      parsedForRank && rankPool
+        ? resolveDisplayedScore(parsedForRank, rankPool).score
+        : complete
+          ? cached.score
+          : null;
     return {
       companyName: item.company_name,
       domain: item.domain,
@@ -1204,7 +1223,7 @@ export async function readVulnerabilityFeed(
       date: item.published_on,
       sourceUrl: item.source_url,
       moreCount: item.moreCount,
-      score: complete ? cached.score : null,
+      score: displayScore,
       industry: feedIndustry(cached),
       kind,
       sourceLabel,

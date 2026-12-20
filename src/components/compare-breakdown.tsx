@@ -5,6 +5,7 @@ import type { BoomerResult, Metric, MetricBreakdownItem, MetricKey } from "@/lib
 
 const METRIC_ORDER: readonly MetricKey[] = [
   "security",
+  "rateOfChange",
   "hygiene",
   "vulnerabilities",
   "deployment",

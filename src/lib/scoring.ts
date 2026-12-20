@@ -7,6 +7,12 @@ import {
   type IncidentItem,
 } from "./incidents";
 import { canonicalSourceUrl, dedupeSourceUrls } from "./canonical-url";
+import {
+  CONTEXT_DEV_SITE_URL,
+  parseFoundedYearValue,
+  type FoundingYearRecord,
+} from "./company-founding";
+export type { FoundingYearRecord };
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
@@ -36,6 +42,7 @@ export type Signal = {
 export type MetricKey =
   | "toolTiers"
   | "security"
+  | "rateOfChange"
   | "hygiene"
   | "agentic"
   | "deployment"
@@ -138,6 +145,12 @@ export type BoomerResult = {
   };
   industry: string | null;
   score: number | null;
+  rawScore?: number | null;
+  rankPool?: {
+    size: number;
+    methodVersion: string;
+  };
+  foundingYear?: FoundingYearRecord | null;
   incomplete: boolean;
   metrics: Metric[];
   missingMetrics: string[];
@@ -330,6 +343,7 @@ export type OfficialRecords = {
   agentic?: AgenticOfficialRecords | null;
   subprocessorBreaches?: SubprocessorBreachSignal[] | null;
   hygiene?: HygieneOfficialRecords | null;
+  foundingYear?: FoundingYearRecord | null;
 };
 export type NewsArticle = {
   title: string;
@@ -339,13 +353,14 @@ export type NewsArticle = {
 };
 
 export const WEIGHTS: Record<MetricKey, number> = {
-  toolTiers: 30,
-  security: 30,
-  agentic: 10,
-  hygiene: 8,
-  deployment: 8,
-  vulnerabilities: 7,
-  reliability: 7,
+  toolTiers: 24,
+  security: 24,
+  rateOfChange: 20,
+  agentic: 8,
+  hygiene: 6.4,
+  deployment: 6.4,
+  vulnerabilities: 5.6,
+  reliability: 5.6,
 };
 export const AGENTIC_CHECKLIST_POINTS = {
   publicApi: 25,
@@ -360,6 +375,7 @@ export const TOOL_TIERS_NO_DATA_NOTE =
 const NAMES: Record<MetricKey, string> = {
   toolTiers: "Tool tiers",
   security: "Security posture",
+  rateOfChange: "Rate of change",
   hygiene: "Email & web hygiene",
   agentic: "Agentic readiness",
   deployment: "Time to deployment",
@@ -2344,6 +2360,259 @@ export function scoreToolTiers(): Metric {
   return metric("toolTiers", null, TOOL_TIERS_NO_DATA_NOTE, []);
 }
 
+function collectDatedReleaseSources(
+  page: ChangelogPage | null,
+  github: GithubReleaseRecords | null,
+  now: number,
+): {
+  changelogDatesFound: number[];
+  changelogUrl: string | null;
+  changelogFeedUrl: string | null;
+  githubDatesForAcceleration: number[];
+  githubOrgUrl: string | null;
+} {
+  const inWindow = (arr: string[]) =>
+    arr
+      .map((date) => Date.parse(date))
+      .filter(
+        (date) => Number.isFinite(date) && date <= now && now - date <= CHANGELOG_WINDOW_DAYS * DAY,
+      )
+      .sort((a, b) => a - b);
+
+  const changelogUrl = page && isUrl(page.url) ? page.url : null;
+  const feedDates =
+    changelogUrl && page && Array.isArray(page.feedDates) && page.feedDates.length
+      ? inWindow(page.feedDates)
+      : [];
+  const markdownDates =
+    !feedDates.length && changelogUrl && page
+      ? changelogDates(page.markdown, now).filter((ts) => ts <= now)
+      : [];
+  const changelogDatesFound = feedDates.length ? feedDates : markdownDates;
+  const changelogFeedUrl =
+    feedDates.length && page?.feedUrl && isUrl(page.feedUrl) ? page.feedUrl : null;
+
+  const githubOrgUrl = github && isUrl(github.orgUrl) ? github.orgUrl : null;
+  const hasPerRepoDates = (github?.repos ?? []).some((repo) => Array.isArray(repo.dates));
+  const perRepoRaw = hasPerRepoDates
+    ? (github?.repos ?? []).flatMap((repo) => (Array.isArray(repo.dates) ? repo.dates : []))
+    : [];
+  const perRepoDates = hasPerRepoDates ? inWindow(perRepoRaw) : [];
+  const githubDatesForAcceleration =
+    hasPerRepoDates && perRepoDates.length ? perRepoDates : inWindow(github?.dates ?? []);
+
+  return {
+    changelogDatesFound,
+    changelogUrl,
+    changelogFeedUrl,
+    githubDatesForAcceleration,
+    githubOrgUrl,
+  };
+}
+
+export type ShippingAccelerationResult = {
+  score: number;
+  unknown: boolean;
+  recentDays: number;
+  priorDays: number;
+  ratio: number | null;
+  detail: string;
+  signalText: string | null;
+  sourceUrl?: string;
+  moreSources?: string[];
+};
+
+export function scoreShippingAcceleration(
+  page: ChangelogPage | null = null,
+  github: GithubReleaseRecords | null = null,
+  now = Date.now(),
+): ShippingAccelerationResult {
+  const {
+    changelogDatesFound,
+    changelogUrl,
+    changelogFeedUrl,
+    githubDatesForAcceleration,
+    githubOrgUrl,
+  } = collectDatedReleaseSources(page, github, now);
+
+  const todayUtc = Math.floor(now / DAY) * DAY;
+  const distinctDays = new Set<number>();
+  let usedChangelog = false;
+  let usedGithub = false;
+
+  for (const ts of changelogDatesFound) {
+    if (!Number.isFinite(ts) || ts > now) continue;
+    distinctDays.add(Math.floor(ts / DAY) * DAY);
+    usedChangelog = true;
+  }
+  for (const ts of githubDatesForAcceleration) {
+    if (!Number.isFinite(ts) || ts > now) continue;
+    distinctDays.add(Math.floor(ts / DAY) * DAY);
+    usedGithub = true;
+  }
+
+  let recentDays = 0;
+  let priorDays = 0;
+  for (const dayMs of distinctDays) {
+    if (dayMs > todayUtc - 90 * DAY && dayMs <= todayUtc) {
+      recentDays += 1;
+    } else if (dayMs > todayUtc - 180 * DAY && dayMs <= todayUtc - 90 * DAY) {
+      priorDays += 1;
+    }
+  }
+
+  const contributingSources = [
+    ...(usedChangelog && changelogUrl ? [changelogUrl] : []),
+    ...(usedGithub && githubOrgUrl ? [githubOrgUrl] : []),
+    ...(usedChangelog && changelogFeedUrl ? [changelogFeedUrl] : []),
+  ];
+  const fallbackSources = [
+    ...(changelogUrl ? [changelogUrl] : []),
+    ...(githubOrgUrl ? [githubOrgUrl] : []),
+  ];
+  const primaryList = contributingSources.length ? contributingSources : fallbackSources;
+  const sourceUrl = primaryList[0];
+  const moreSources = sourceUrl ? dedupeSourceUrls(primaryList.slice(1), [sourceUrl]) : [];
+
+  if (recentDays + priorDays < 2) {
+    return {
+      score: 100,
+      unknown: true,
+      recentDays,
+      priorDays,
+      ratio: null,
+      detail: "Not enough dated releases (counts against score)",
+      signalText: null,
+      ...(sourceUrl ? { sourceUrl } : {}),
+      ...(moreSources.length ? { moreSources } : {}),
+    };
+  }
+
+  const signalText = `Dated releases: ${recentDays} in the last 90 days vs ${priorDays} in the 90 days before`;
+  if (priorDays === 0 && recentDays > 0) {
+    return {
+      score: 10,
+      unknown: false,
+      recentDays,
+      priorDays,
+      ratio: null,
+      detail: `${signalText} (started shipping)`,
+      signalText,
+      ...(sourceUrl ? { sourceUrl } : {}),
+      ...(moreSources.length ? { moreSources } : {}),
+    };
+  }
+
+  const ratio = recentDays / priorDays;
+  const score =
+    ratio >= 1.5 ? 10 : ratio >= 1.1 ? 30 : ratio >= 0.9 ? 50 : ratio >= 0.5 ? 70 : 90;
+  return {
+    score,
+    unknown: false,
+    recentDays,
+    priorDays,
+    ratio,
+    detail: signalText,
+    signalText,
+    ...(sourceUrl ? { sourceUrl } : {}),
+    ...(moreSources.length ? { moreSources } : {}),
+  };
+}
+
+export type FoundingFlexibilityResult = {
+  score: number;
+  unknown: boolean;
+  year: number | null;
+  era: "pre-AI" | "post-AI" | null;
+  detail: string;
+  signalText: string | null;
+  sourceUrl?: string;
+};
+
+export function scoreFoundingFlexibility(
+  foundingYear: FoundingYearRecord | null | undefined,
+  now = Date.now(),
+): FoundingFlexibilityResult {
+  const year = parseFoundedYearValue(foundingYear?.year, now);
+  if (year === null) {
+    return {
+      score: 100,
+      unknown: true,
+      year: null,
+      era: null,
+      detail: "Founding year unknown (counts against score)",
+      signalText: null,
+    };
+  }
+  const isPostAi = year >= 2022;
+  const era = isPostAi ? "post-AI" : "pre-AI";
+  const signalText = `Founded ${year} (${era})`;
+  const sourceUrl =
+    foundingYear?.sourceUrl && isUrl(foundingYear.sourceUrl)
+      ? foundingYear.sourceUrl
+      : CONTEXT_DEV_SITE_URL;
+  return {
+    score: isPostAi ? 15 : 85,
+    unknown: false,
+    year,
+    era,
+    detail: signalText,
+    signalText,
+    sourceUrl,
+  };
+}
+
+export function scoreRateOfChange(
+  page: ChangelogPage | null = null,
+  github: GithubReleaseRecords | null = null,
+  foundingYear: FoundingYearRecord | null = null,
+  now = Date.now(),
+): Metric {
+  const accel = scoreShippingAcceleration(page, github, now);
+  const flex = scoreFoundingFlexibility(foundingYear, now);
+  const score = Math.round((accel.score + flex.score) / 2);
+
+  const signals: Signal[] = [];
+  if (accel.signalText && accel.sourceUrl) {
+    signals.push({
+      text: accel.signalText,
+      sourceUrl: accel.sourceUrl,
+      ...(accel.moreSources?.length ? { moreSources: accel.moreSources } : {}),
+    });
+  }
+  if (flex.signalText && flex.sourceUrl) {
+    signals.push({
+      text: flex.signalText,
+      sourceUrl: flex.sourceUrl,
+      ...(flex.sourceUrl === CONTEXT_DEV_SITE_URL ? { sourceLabel: "context.dev" } : {}),
+    });
+  }
+
+  const breakdown: MetricBreakdownItem[] = [
+    {
+      label: "Shipping acceleration",
+      points: accel.score,
+      maxPoints: 100,
+      summary: accel.detail,
+      status: accel.unknown ? "unknown" : "found",
+      ...(accel.sourceUrl ? { sourceUrl: accel.sourceUrl } : {}),
+    },
+    {
+      label: "Pre-AI vs post-AI",
+      points: flex.score,
+      maxPoints: 100,
+      summary: flex.detail,
+      status: flex.unknown ? "unknown" : "found",
+      ...(flex.sourceUrl ? { sourceUrl: flex.sourceUrl } : {}),
+    },
+  ];
+
+  const explanation =
+    "50/50 average of shipping acceleration (distinct dated release days in the last 90 days vs the 90 days before) and founding-era flexibility (post-AI 2022+ vs pre-AI). Unknown halves count as 100.";
+
+  return metric("rateOfChange", score, explanation, signals, breakdown);
+}
+
 export function buildScore(
   r: Research,
   news: NewsArticle[],
@@ -2380,6 +2649,12 @@ export function buildScore(
       domain,
       githubOrg: official.github?.org ?? null,
     }),
+    scoreRateOfChange(
+      official.changelog ?? null,
+      official.github ?? null,
+      official.foundingYear ?? null,
+      now,
+    ),
     scoreToolTiers(),
   ];
   return { metrics, ...combine(metrics) };

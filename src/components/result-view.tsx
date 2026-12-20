@@ -72,6 +72,7 @@ const INITIAL_SIGNALS = 5;
 const SHORT_METRIC_LABELS: Record<MetricKey, string> = {
   toolTiers: "Tool tiers",
   security: "Security",
+  rateOfChange: "Rate of change",
   hygiene: "Hygiene",
   agentic: "Agentic",
   deployment: "Deploy",
@@ -291,6 +292,13 @@ function ResultHeroScore({
           <p className="mt-2.5 font-sans text-sm text-muted-foreground">
             {reviewPending.pending ? REVIEW_PENDING_LINE : level.blurb}
           </p>
+          {!r.incomplete && r.rankPool && typeof r.rawScore === "number" && (
+            <p className="mt-1.5 font-mono text-xs text-muted-foreground tabular-nums">
+              {r.rankPool.size >= 2
+                ? `Ranked against ${r.rankPool.size} companies scored with ${CURRENT_METHOD_SHORT}. Raw weighted score: ${r.rawScore}.`
+                : `Raw weighted score: ${r.rawScore} (percentile ranking applies once 2+ companies are scored with ${CURRENT_METHOD_SHORT}).`}
+            </p>
+          )}
           {thinEvidence.thin && (
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               <Badge variant="warning-outline" size="xs" radius="full" className="font-mono">
@@ -429,7 +437,7 @@ function ResultHeroScore({
 
 function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
   return (
-    <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
+    <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
       {metrics.map((m) => (
         <a
           key={m.key}
@@ -730,7 +738,11 @@ export function ResultView({
   const reviewPending = assessReviewPending(r);
   const thinEvidence = assessThinEvidence(r);
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
-  const historyScore = r.incomplete ? null : r.score;
+  const historyScore = r.incomplete
+    ? null
+    : typeof r.rawScore === "number" && Number.isFinite(r.rawScore)
+      ? r.rawScore
+      : r.score;
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
   const methodShort = CURRENT_METHOD_SHORT;
   const cohortBadges = companyCohortBadges(r.company.domain);
@@ -888,7 +900,12 @@ export function ResultView({
             m={m}
             checkedAt={r.researchedAt}
             companyDomain={r.company.domain}
-            wide={m.key === "security" || m.key === "hygiene" || m.key === "toolTiers"}
+            wide={
+              m.key === "security" ||
+              m.key === "hygiene" ||
+              m.key === "rateOfChange" ||
+              m.key === "toolTiers"
+            }
           />
         ))}
       </div>

@@ -81,6 +81,7 @@ const DOSSIER_SCHEMA = {
             enum: [
               "toolTiers",
               "security",
+              "rateOfChange",
               "hygiene",
               "subprocessors",
               "vulnerabilities",

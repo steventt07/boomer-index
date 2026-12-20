@@ -254,6 +254,6 @@ describe("OG PNG score card endpoint and share copy", () => {
     expect(combined).not.toMatch(/\b(trash|worst|exposed|shame)\b/i);
 
     const thinPost = buildSharePostText(makeResult({ metrics: makeResult().metrics.slice(0, 2) }));
-    expect(thinPost).toContain("Thin evidence: 2/7 metrics");
+    expect(thinPost).toContain("Thin evidence: 2/8 metrics");
   });
 });

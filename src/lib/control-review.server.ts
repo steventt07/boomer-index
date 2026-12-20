@@ -194,9 +194,11 @@ export function withReviewedControls(
       ? { ...m, score: value, noData: value === null, explanation, signals }
       : { ...m },
   );
+  const combined = combine(metrics);
   return {
     ...current,
-    ...combine(metrics),
+    ...combined,
+    rawScore: combined.incomplete ? null : combined.score,
     metrics,
     ...(annual && !direct ? { annualControl: annual } : {}),
   };

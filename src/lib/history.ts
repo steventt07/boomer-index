@@ -1,7 +1,7 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.9.4-unknown-hurts";
+export const CURRENT_METHOD_VERSION = "v10.10-rank-rate-of-change";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
@@ -12,17 +12,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Only fresh v10.9.4 results count unknown Agentic checks and probe docs sites for SDK/CLI.
+// Only fresh v10.10 results include Rate of change and read-time percentile ranking.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-19T17:25:00Z",
-  title: "v10.9.4 Unknown Agentic checks count & SDK/CLI docs check",
+  effectiveAt: "2026-12-19T19:30:00Z",
+  title: "v10.10 Rank-based spread & Rate of change metric",
   description:
-    "Counts unknown Agentic checklist checks with their full penalty (same as not found; denominator is always all five checks totaling 100) and probes company developer/docs hosts and llms.txt links for official SDK/CLI documentation before marking SDK/CLI not found or unknown. Base weights stay unchanged (Tool tiers 30 / Security 30 / Agentic 10 / Hygiene 8 / Deployment 8 / Vulnerabilities 7 / Reliability 7).",
+    "Adds the Rate of change metric (20% base weight: 50/50 average of shipping acceleration over the last 90d vs prior 90d distinct UTC release days and pre-AI vs post-AI founding era >= 2022 via context.dev; unknown halves count as 100), rebalances base weights (Tool tiers 24 / Security 24 / Rate of change 20 / Agentic 8 / Hygiene 6.4 / Deployment 6.4 / Vulnerabilities 5.6 / Reliability 5.6; 2x cap for non-security metrics with overflow to Security), and displays a read-time 0-100 percentile rank among complete v10.10 companies while storing raw weighted score and recording raw weighted score in history.",
   impacts: [],
 };
 export function snapshotMethod(
@@ -46,6 +46,7 @@ export type HistoryRow = {
   incomplete: boolean;
   toolTiers: number | null;
   security: number | null;
+  rateOfChange: number | null;
   hygiene: number | null;
   agentic: number | null;
   deployment: number | null;
@@ -88,6 +89,7 @@ export function historyRowFromResult(
   const scores: Record<MetricKey, number | null> = {
     toolTiers: null,
     security: null,
+    rateOfChange: null,
     hygiene: null,
     agentic: null,
     deployment: null,
@@ -97,6 +99,7 @@ export function historyRowFromResult(
   const weights: Record<MetricKey, number> = {
     toolTiers: 0,
     security: 0,
+    rateOfChange: 0,
     hygiene: 0,
     agentic: 0,
     deployment: 0,
@@ -107,10 +110,14 @@ export function historyRowFromResult(
     scores[metric.key] = metric.noData ? null : metric.score;
     weights[metric.key] = metric.usedWeight;
   }
+  const rawScore =
+    typeof result.rawScore === "number" && Number.isFinite(result.rawScore)
+      ? result.rawScore
+      : result.score;
   return {
     domain: result.company.domain,
     snapshotDate: new Date(dateIso).toISOString().slice(0, 10),
-    score: result.incomplete ? null : result.score,
+    score: result.incomplete ? null : rawScore,
     incomplete: result.incomplete,
     ...scores,
     weights,

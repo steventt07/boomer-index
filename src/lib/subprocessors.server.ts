@@ -18,6 +18,8 @@ import {
   type SubprocessorVendor,
 } from "./subprocessors";
 import type { BoomerResult } from "./scoring";
+import { applyRankToResult, type RankPool } from "./ranking";
+import { safeGetCachedRankPool } from "./ranking.server";
 import type { Database } from "@/integrations/supabase/types";
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
@@ -360,6 +362,7 @@ function assemblePublicSubprocessors(
   kevDomains: Set<string>,
   feedHacksByDomain: Map<string, FeedHackEntry[]>,
   now: number,
+  rankPool: RankPool | null = null,
 ): PublicSubprocessors {
   if (!listData || listData.status === "error") return { ...pendingSubprocessors(), usedByCount };
   if (listData.status !== "found") {
@@ -376,7 +379,8 @@ function assemblePublicSubprocessors(
     .map((vendor, index) => {
       const resolved = resolutions[index] ?? null;
       const row = resolved ? lookups.get(resolved) : null;
-      const result = row ? savedResult(row.result) : null;
+      const rawResult = row ? savedResult(row.result) : null;
+      const result = rawResult ? applyRankToResult(rawResult, rankPool) : null;
       const flags = flagVendorFromResult(result, now);
       const breach =
         resolved && resolved !== domain
@@ -490,7 +494,10 @@ export async function readSubprocessors(domain: string): Promise<PublicSubproces
   });
   const domains = [...new Set(resolutions.filter((value): value is string => value !== null))];
   const now = Date.now();
-  const evidence = await fetchVendorEvidence(db, domains, now);
+  const [evidence, rankPool] = await Promise.all([
+    fetchVendorEvidence(db, domains, now),
+    safeGetCachedRankPool(),
+  ]);
   return assemblePublicSubprocessors(
     domain,
     { domain, ...list.data },
@@ -500,6 +507,7 @@ export async function readSubprocessors(domain: string): Promise<PublicSubproces
     evidence.kevDomains,
     evidence.feedHacksByDomain,
     now,
+    rankPool,
   );
 }
 
@@ -543,7 +551,10 @@ export async function readSubprocessorsBatch(rawDomains: readonly string[]): Pro
   }
 
   const now = Date.now();
-  const evidence = await fetchVendorEvidence(db, [...vendorDomainsSet], now);
+  const [evidence, rankPool] = await Promise.all([
+    fetchVendorEvidence(db, [...vendorDomainsSet], now),
+    safeGetCachedRankPool(),
+  ]);
   for (const domain of uniqueDomains) {
     const usedByCount = countUsedBy(domain, names, lists);
     out.set(
@@ -557,6 +568,7 @@ export async function readSubprocessorsBatch(rawDomains: readonly string[]): Pro
         evidence.kevDomains,
         evidence.feedHacksByDomain,
         now,
+        rankPool,
       ),
     );
   }

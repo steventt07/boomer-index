@@ -4,13 +4,14 @@ import { CURRENT_METHOD_VERSION } from "@/lib/history";
 const state = vi.hoisted(() => ({
   queries: [] as Array<Array<[string, ...unknown[]]>>,
   pages: [] as unknown[][],
-  limitByTable: {} as Record<string, unknown[]>,
+  inRowsByTable: {} as Record<string, unknown[]>,
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: (table: string) => {
       const calls: Array<[string, ...unknown[]]> = [["from", table]];
       state.queries.push(calls);
+      let inFilter: { column: string; values: unknown[] } | null = null;
       const query = {
         select: (columns: string) => {
           calls.push(["select", columns]);
@@ -26,6 +27,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         },
         in: (column: string, values: unknown[]) => {
           calls.push(["in", column, values]);
+          inFilter = { column, values };
           return query;
         },
         gte: (column: string, value: unknown) => {
@@ -42,11 +44,23 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         },
         limit: (limit: number) => {
           calls.push(["limit", limit]);
-          return Promise.resolve({ data: state.limitByTable[table] ?? [], error: null });
+          return Promise.resolve({ data: [], error: null });
         },
         range: (from: number, to: number) => {
           calls.push(["range", from, to]);
           return Promise.resolve({ data: state.pages.shift() ?? [], error: null });
+        },
+        then: (
+          resolve: (value: { data: unknown[]; error: null }) => unknown,
+          reject?: (reason: unknown) => unknown,
+        ) => {
+          const all = state.inRowsByTable[table] ?? [];
+          const filtered = inFilter
+            ? all.filter((row) =>
+                inFilter!.values.includes((row as Record<string, unknown>)[inFilter!.column]),
+              )
+            : all;
+          return Promise.resolve({ data: filtered, error: null }).then(resolve, reject);
         },
       };
       return query;
@@ -58,45 +72,187 @@ import { readLeaderboard } from "@/lib/leaderboard.server";
 beforeEach(() => {
   state.queries = [];
   state.pages = [];
-  state.limitByTable = {};
+  state.inRowsByTable = {};
 });
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("industry leaderboard query", () => {
-  it("filters all three lists before taking ten and excludes incomplete scores from recent too", async () => {
-    await readLeaderboard("Finance");
-    const lists = state.queries.filter((calls) => calls.some(([method]) => method === "limit"));
-    expect(lists).toHaveLength(3);
-    for (const calls of lists) {
-      expect(calls).toContainEqual(["eq", "incomplete", false]);
-      expect(calls).toContainEqual(["not", "score", "is", null]);
-      expect(calls).toContainEqual(["eq", "industry", "Finance"]);
-      expect(
-        calls.findIndex(([method, column]) => method === "eq" && column === "industry"),
-      ).toBeLessThan(calls.findIndex(([method]) => method === "limit"));
-    }
+  it("scans complete rows once, filters by industry, and fetches full rows only for matching candidates", async () => {
+    state.pages = [
+      [
+        {
+          domain: "fin.test",
+          industry: "Finance",
+          score: 30,
+          incomplete: false,
+          scored_at: "2026-12-16T10:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "30",
+        },
+        {
+          domain: "health.test",
+          industry: "Healthcare",
+          score: 10,
+          incomplete: false,
+          scored_at: "2026-12-16T10:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "10",
+        },
+      ],
+    ];
+    state.inRowsByTable["lookups"] = [
+      {
+        domain: "fin.test",
+        name: "Fin Co",
+        logo: null,
+        score: 30,
+        incomplete: false,
+        scored_at: "2026-12-16T10:00:00Z",
+        industry: "Finance",
+      },
+    ];
+    const board = await readLeaderboard("Finance");
+    expect(board.leastCooked.map((r) => r.domain)).toEqual(["fin.test"]);
+    expect(board.mostCooked.map((r) => r.domain)).toEqual(["fin.test"]);
+    expect(board.recent.map((r) => r.domain)).toEqual(["fin.test"]);
+    // Global rank pool across both complete v10.10 rows maps health=0, fin=100.
+    expect(board.leastCooked[0]?.score).toBe(100);
+    expect(board.industryAverages).toEqual([
+      { industry: "Healthcare", average: 0, count: 1 },
+      { industry: "Finance", average: 100, count: 1 },
+    ]);
   });
-  it("queries NULL for Uncategorized and adds no industry condition for All", async () => {
-    await readLeaderboard("Uncategorized");
-    expect(
-      state.queries
-        .filter((calls) => calls.some(([method]) => method === "limit"))
-        .every((calls) =>
-          calls.some(
-            ([method, column, value]) => method === "is" && column === "industry" && value === null,
-          ),
-        ),
-    ).toBe(true);
-    state.queries = [];
-    await readLeaderboard("all");
-    expect(state.queries.flat().some(([, column]) => column === "industry")).toBe(false);
+
+  it("supports Uncategorized (null industry) and All industries while excluding older methods from the rank pool", async () => {
+    state.pages = [
+      [
+        {
+          domain: "null.test",
+          industry: null,
+          score: 40,
+          incomplete: false,
+          scored_at: "2026-12-16T10:00:00Z",
+          method_version: "v10.9.4-unknown-hurts",
+          raw_score: null,
+        },
+        {
+          domain: "new-low.test",
+          industry: "Finance",
+          score: 55,
+          incomplete: false,
+          scored_at: "2026-12-16T11:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "55",
+        },
+        {
+          domain: "new-high.test",
+          industry: "Finance",
+          score: 65,
+          incomplete: false,
+          scored_at: "2026-12-16T12:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "65",
+        },
+      ],
+    ];
+    state.inRowsByTable["lookups"] = [
+      {
+        domain: "null.test",
+        name: "Null Co",
+        logo: null,
+        score: 40,
+        incomplete: false,
+        scored_at: "2026-12-16T10:00:00Z",
+        industry: null,
+      },
+      {
+        domain: "new-low.test",
+        name: "New Low",
+        logo: null,
+        score: 55,
+        incomplete: false,
+        scored_at: "2026-12-16T11:00:00Z",
+        industry: "Finance",
+      },
+      {
+        domain: "new-high.test",
+        name: "New High",
+        logo: null,
+        score: 65,
+        incomplete: false,
+        scored_at: "2026-12-16T12:00:00Z",
+        industry: "Finance",
+      },
+    ];
+
+    const uncat = await readLeaderboard("Uncategorized");
+    expect(uncat.leastCooked.map((r) => ({ d: r.domain, s: r.score }))).toEqual([
+      { d: "null.test", s: 40 },
+    ]);
+
+    state.pages = [
+      [
+        {
+          domain: "null.test",
+          industry: null,
+          score: 40,
+          incomplete: false,
+          scored_at: "2026-12-16T10:00:00Z",
+          method_version: "v10.9.4-unknown-hurts",
+          raw_score: null,
+        },
+        {
+          domain: "new-low.test",
+          industry: "Finance",
+          score: 55,
+          incomplete: false,
+          scored_at: "2026-12-16T11:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "55",
+        },
+        {
+          domain: "new-high.test",
+          industry: "Finance",
+          score: 65,
+          incomplete: false,
+          scored_at: "2026-12-16T12:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "65",
+        },
+      ],
+    ];
+    const all = await readLeaderboard("all");
+    // Despite raw 55 > 40, new-low ranks 0 and beats legacy null.test (40).
+    expect(all.leastCooked.map((r) => ({ d: r.domain, s: r.score }))).toEqual([
+      { d: "new-low.test", s: 0 },
+      { d: "null.test", s: 40 },
+      { d: "new-high.test", s: 100 },
+    ]);
+    expect(all.mostCooked[0]).toMatchObject({ domain: "new-high.test", score: 100 });
   });
+
   it("reads all pages for global averages even while the lists have a filter", async () => {
     state.pages = [
-      Array.from({ length: 500 }, () => ({ industry: "Finance", score: 20, incomplete: false })),
-      [{ industry: null, score: 40, incomplete: false }],
+      Array.from({ length: 500 }, (_, i) => ({
+        domain: `fin-${i}.test`,
+        industry: "Finance",
+        score: 20,
+        incomplete: false,
+        scored_at: "2026-12-16T10:00:00Z",
+        method_version: "v10.9.4-unknown-hurts",
+      })),
+      [
+        {
+          domain: "uncat.test",
+          industry: null,
+          score: 40,
+          incomplete: false,
+          scored_at: "2026-12-16T10:00:00Z",
+          method_version: "v10.9.4-unknown-hurts",
+        },
+      ],
     ];
     const board = await readLeaderboard("Finance");
     expect(board.industryAverages).toEqual([
@@ -106,6 +262,7 @@ describe("industry leaderboard query", () => {
     expect(board.industries).toEqual(["Finance", "Uncategorized"]);
     expect(state.queries.flat()).toContainEqual(["range", 500, 999]);
   });
+
   it("excludes review-pending companies from Freshest (leastCooked) while keeping them tagged on other tabs", async () => {
     const cleanRow = {
       domain: "clean.test",
@@ -127,8 +284,8 @@ describe("industry leaderboard query", () => {
           {
             key: "security",
             name: "Security posture",
-            baseWeight: 40,
-            usedWeight: 40,
+            baseWeight: 24,
+            usedWeight: 24,
             score: 10,
             noData: false,
             explanation: "",
@@ -137,8 +294,8 @@ describe("industry leaderboard query", () => {
           {
             key: "hygiene",
             name: "Email & web hygiene",
-            baseWeight: 15,
-            usedWeight: 15,
+            baseWeight: 6.4,
+            usedWeight: 6.4,
             score: 5,
             noData: false,
             explanation: "",
@@ -147,8 +304,8 @@ describe("industry leaderboard query", () => {
           {
             key: "agentic",
             name: "Agentic readiness",
-            baseWeight: 10,
-            usedWeight: 10,
+            baseWeight: 8,
+            usedWeight: 8,
             score: 15,
             noData: false,
             explanation: "",
@@ -194,8 +351,8 @@ describe("industry leaderboard query", () => {
           {
             key: "security",
             name: "Security posture",
-            baseWeight: 40,
-            usedWeight: 40,
+            baseWeight: 24,
+            usedWeight: 24,
             score: 8,
             noData: false,
             explanation: "",
@@ -204,7 +361,29 @@ describe("industry leaderboard query", () => {
         ],
       },
     };
-    state.limitByTable["lookups"] = [pendingRow, cleanRow];
+    state.pages = [
+      [
+        {
+          domain: "pending.test",
+          industry: "Finance",
+          score: 8,
+          incomplete: false,
+          scored_at: "2026-12-16T11:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "8",
+        },
+        {
+          domain: "clean.test",
+          industry: "Finance",
+          score: 12,
+          incomplete: false,
+          scored_at: "2026-12-16T10:00:00Z",
+          method_version: CURRENT_METHOD_VERSION,
+          raw_score: "12",
+        },
+      ],
+    ];
+    state.inRowsByTable["lookups"] = [pendingRow, cleanRow];
     const board = await readLeaderboard("all");
     expect(board.leastCooked.map((r) => r.domain)).toEqual(["clean.test"]);
     const recentPending = board.recent.find((r) => r.domain === "pending.test");

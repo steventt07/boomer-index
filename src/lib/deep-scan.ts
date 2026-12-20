@@ -188,6 +188,10 @@ export function simulateSelectedFixes(
   if (result.incomplete || result.score === null) {
     return { projectedScore: null, delta: 0 };
   }
+  const baseScore =
+    typeof result.rawScore === "number" && Number.isFinite(result.rawScore)
+      ? result.rawScore
+      : result.score;
   const selected =
     selectedActionIds instanceof Set ? selectedActionIds : new Set(selectedActionIds);
   const savedByMetric = new Map<MetricKey, number>();
@@ -200,7 +204,7 @@ export function simulateSelectedFixes(
   }
 
   const avail = result.metrics.filter((m) => !m.noData && m.score !== null && m.usedWeight > 0);
-  if (!avail.length) return { projectedScore: result.score, delta: 0 };
+  if (!avail.length) return { projectedScore: baseScore, delta: 0 };
 
   const secMetric = result.metrics.find((m) => m.key === "security");
   const breachFloor = Boolean(secMetric?.breachFloor || result.autoCookedReason);
@@ -215,7 +219,7 @@ export function simulateSelectedFixes(
   const projected = breachFloor ? applyBreachFloor(rawTotal) : Math.round(clamp(rawTotal));
   return {
     projectedScore: projected,
-    delta: Math.max(0, result.score - projected),
+    delta: Math.max(0, baseScore - projected),
   };
 }
 
@@ -478,7 +482,10 @@ export function computeFixPlaybook(
   const breachFloorActive = Boolean(sec?.breachFloor || result.autoCookedReason);
 
   return {
-    currentScore: result.score,
+    currentScore:
+      typeof result.rawScore === "number" && Number.isFinite(result.rawScore)
+        ? result.rawScore
+        : result.score,
     projectedScore: allSim.projectedScore,
     totalPotentialDrop: allSim.delta,
     breachFloorActive,
@@ -491,6 +498,7 @@ export type ClaimLedgerItem = {
   category:
     | "toolTiers"
     | "security"
+    | "rateOfChange"
     | "hygiene"
     | "subprocessors"
     | "vulnerabilities"
@@ -537,6 +545,7 @@ export type DeepScanReport = {
 const CATEGORIES = new Set([
   "toolTiers",
   "security",
+  "rateOfChange",
   "hygiene",
   "subprocessors",
   "vulnerabilities",

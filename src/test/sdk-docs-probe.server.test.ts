@@ -244,15 +244,16 @@ describe("SDK/CLI docs-site probe in runLookup (GitLab regression)", () => {
       ),
     ).toBe(true);
 
-    // Weights remain unchanged and Tool tiers stays No data.
+    // Tool tiers stays No data and weights match v10.10.
     expect(WEIGHTS).toEqual({
-      toolTiers: 30,
-      security: 30,
-      agentic: 10,
-      hygiene: 8,
-      deployment: 8,
-      vulnerabilities: 7,
-      reliability: 7,
+      toolTiers: 24,
+      security: 24,
+      rateOfChange: 20,
+      agentic: 8,
+      hygiene: 6.4,
+      deployment: 6.4,
+      vulnerabilities: 5.6,
+      reliability: 5.6,
     });
     expect(out.result.metrics.find((m) => m.key === "toolTiers")?.noData).toBe(true);
     expect(out.result.discovery?.sdkDocsUrl).toBeNull();

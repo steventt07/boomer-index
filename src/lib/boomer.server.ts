@@ -7,6 +7,10 @@ import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchSiteDiscovery } from "./site-discovery.server";
+import { readCachedFoundingYear } from "./company-founding";
+import { fetchCompanyFoundingYear } from "./company-founding.server";
+import { applyRankToResult } from "./ranking";
+import { safeGetCachedRankPool } from "./ranking.server";
 import {
   MAX_VENDOR_PAGE_SCRAPES,
   mergeVendorAdvisoryFixes,
@@ -418,12 +422,19 @@ export async function runLookup(
     !options.refreshStale || canReuseMethod(saved.methodVersion, CURRENT_METHOD_VERSION);
   const cachedResponse = async (saved: BoomerResult, targetDomain?: string) => {
     if (!isCacheReusable(saved)) return null;
-    const reports = targetDomain ? await readDomainFeedEvidence(targetDomain) : [];
+    const [reports, rankPool] = await Promise.all([
+      targetDomain ? readDomainFeedEvidence(targetDomain) : Promise.resolve([]),
+      safeGetCachedRankPool(),
+    ]);
     const result = presentLookup(saved, reports ?? [], Date.now(), reports !== null);
     if (options.refreshStale && result.pendingBreachAlert) return null;
+    const ranked = applyRankToResult(
+      { ...result, industry: result.industry ?? null, cached: true },
+      rankPool,
+    );
     return {
       ok: true as const,
-      result: { ...result, industry: result.industry ?? null, cached: true },
+      result: ranked,
     };
   };
 
@@ -632,7 +643,19 @@ export async function runLookup(
       includeExternalAudits: true,
     }).catch(() => null);
 
-    const [answers, news, siteDiscovery] = await Promise.allSettled([
+    const cachedFoundingYear = !options.refreshBrand
+      ? readCachedFoundingYear(priorLookupResult, domain, now)
+      : null;
+    const foundingPromise = cachedFoundingYear
+      ? Promise.resolve({
+          ok: true,
+          quota: false,
+          status: 200,
+          record: cachedFoundingYear,
+        })
+      : fetchCompanyFoundingYear(title, domain, key, now);
+
+    const [answers, news, siteDiscovery, foundingSearch] = await Promise.allSettled([
       post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post(
         "/news/search",
@@ -645,15 +668,20 @@ export async function runLookup(
         40_000,
       ),
       fetchSiteDiscovery(domain, key, now),
+      foundingPromise,
     ]);
     const discoveryRes = siteDiscovery.status === "fulfilled" ? siteDiscovery.value : null;
     const discovery = discoveryRes?.discovery ?? null;
+    const foundingRes = foundingSearch.status === "fulfilled" ? foundingSearch.value : null;
+    const foundingYear = foundingRes?.record ?? null;
     const providerQuota =
       [answers, news].some(
         (response) =>
           response.status === "fulfilled" &&
           (response.value.status === 402 || response.value.status === 429),
-      ) || Boolean(discoveryRes?.quota);
+      ) ||
+      Boolean(discoveryRes?.quota) ||
+      Boolean(foundingRes?.quota);
     if (providerQuota)
       return {
         ok: false,
@@ -1099,6 +1127,7 @@ export async function runLookup(
     official.security = securityOfficial;
     official.subprocessorBreaches = subprocessorBreaches;
     official.hygiene = hygieneOfficial;
+    official.foundingYear = foundingYear;
 
     // Merge verified HIBP catalog breaches and stored daily hacks (SEC 8-K / RSS / news) into scoring inputs.
     const existingBreaches = [...(research.breaches ?? [])];
@@ -1210,6 +1239,8 @@ export async function runLookup(
       company: { name: title, domain, logo, brandSnapshot },
       industry,
       ...scored,
+      rawScore: scored.incomplete ? null : scored.score,
+      ...(foundingYear ? { foundingYear } : {}),
       researchedAt: new Date(now).toISOString(),
       cached: false,
       methodVersion: BASELINE_METHOD_VERSION,
@@ -1280,13 +1311,14 @@ export async function runLookup(
       };
     }
 
+    const storedRawScore = stored.incomplete ? null : (stored.rawScore ?? stored.score);
     const savedLookup = await supabaseAdmin.from("lookups").upsert({
       domain,
-      result: stored as never,
+      result: { ...stored, score: storedRawScore, rawScore: storedRawScore } as never,
       created_at: stored.researchedAt,
       name: title,
       logo,
-      score: stored.score,
+      score: storedRawScore,
       incomplete: stored.incomplete,
       scored_at: stored.researchedAt,
       ...industryFields,
@@ -1295,11 +1327,26 @@ export async function runLookup(
       const restated = Boolean(existingRow && prevMethodVersion !== CURRENT_METHOD_VERSION);
       recordScoreHistoryInBackground(stored, { restated });
       invalidateServerCaches({
-        scopes: ["leaderboard", "feed", "fortune500", "cohorts", "supply-chain"],
+        scopes: [
+          "leaderboard",
+          "feed",
+          "fortune500",
+          "cohorts",
+          "supply-chain",
+          "rank-pool",
+          "lookup",
+        ],
       });
-      invalidateServerCaches({ scopes: ["lookup", "subprocessors"], key: domain });
+      invalidateServerCaches({ scopes: ["subprocessors"], key: domain });
     }
-    return { ok: true, result: presentLookup(stored, feedHacks, now, feedRead !== null) };
+    const rankPool = await safeGetCachedRankPool();
+    return {
+      ok: true,
+      result: applyRankToResult(
+        presentLookup(stored, feedHacks, now, feedRead !== null),
+        rankPool,
+      ),
+    };
   } catch (e) {
     console.error("lookup failed", e);
     return {

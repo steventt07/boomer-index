@@ -78,9 +78,10 @@ describe("fresh lookup history integration", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const response = await runLookup("a.test", "test", { forceFresh: true, queueJob: true });
     await Promise.all(mock.tasks);
-    // Stubbed 200 { data: [] } completes Agentic checks with nothing found (100),
-    // blended with Security 27 (Agentic caps at 20%, overflow to Security 80%): 0.80*27 + 0.20*100 = 41.6 -> 42.
-    expect(response.ok && response.result.score).toBe(42);
+    // Stubbed 200 { data: [] } completes Agentic checks with nothing found (100), and Rate of change
+    // is unknown (100). Reweighted over Security 24 + Rate of change 20 + Agentic 8 = 52:
+    // (24*27 + 20*100 + 8*100) / 52 = 66.3 -> 66.
+    expect(response.ok && response.result.score).toBe(66);
     expect(response.ok && response.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(mock.lookupWrite).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -91,7 +92,7 @@ describe("fresh lookup history integration", () => {
     expect(mock.historyWrite).toHaveBeenCalledWith(
       expect.objectContaining({
         domain: "a.test",
-        score: 42,
+        score: 66,
         source: "scored",
         method_version: CURRENT_METHOD_VERSION,
         restated: false,

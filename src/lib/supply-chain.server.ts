@@ -1,6 +1,8 @@
 import { companyCohortBadges } from "./company-badges";
 import type { BoomerResult } from "./scoring";
 import { KeyedTtlCache } from "./server-cache";
+import { CURRENT_METHOD_VERSION } from "./history";
+import { computeRankPool, resolveDisplayedScore } from "./ranking";
 import { flagVendorFromResult } from "./subprocessors";
 import {
   buildSupplyChainGraph,
@@ -69,7 +71,11 @@ export async function loadSupplyChainInputsFromDb(
   now = Date.now(),
 ): Promise<{ companies: SupplyChainCompanyInput[]; edges: SupplyChainEdgeInput[] } | null> {
   const loadCompanies = async (): Promise<SupplyChainCompanyInput[] | null> => {
-    const companies: SupplyChainCompanyInput[] = [];
+    const rawEntries: Array<{
+      company: SupplyChainCompanyInput;
+      methodVersion: string | null;
+      rawScore: number | null;
+    }> = [];
     for (let from = 0; ; from += PAGE_SIZE) {
       const page = await db
         .from("lookups")
@@ -80,19 +86,48 @@ export async function loadSupplyChainInputsFromDb(
       for (const row of page.data ?? []) {
         const saved = parseSavedResult(row.result);
         const flagged = flagVendorFromResult(saved, now);
-        companies.push({
-          domain: row.domain,
-          name: row.name?.trim() || row.domain,
-          logo: row.logo ?? null,
-          score: row.score ?? null,
-          incomplete: Boolean(row.incomplete),
-          breached: isResultBreached(saved, flagged.recentBreach),
-          cohorts: cohortShortLabels(row.domain),
+        rawEntries.push({
+          company: {
+            domain: row.domain,
+            name: row.name?.trim() || row.domain,
+            logo: row.logo ?? null,
+            score: row.score ?? null,
+            incomplete: Boolean(row.incomplete),
+            breached: isResultBreached(saved, flagged.recentBreach),
+            cohorts: cohortShortLabels(row.domain),
+          },
+          methodVersion: saved?.methodVersion ?? null,
+          rawScore: typeof saved?.rawScore === "number" ? saved.rawScore : (row.score ?? null),
         });
       }
       if ((page.data?.length ?? 0) < PAGE_SIZE) break;
     }
-    return companies;
+    const pool = computeRankPool(
+      rawEntries.map((entry) => ({
+        domain: entry.company.domain,
+        score: entry.company.score,
+        rawScore: entry.rawScore,
+        incomplete: entry.company.incomplete,
+        methodVersion: entry.methodVersion,
+      })),
+      CURRENT_METHOD_VERSION,
+    );
+    return rawEntries.map((entry) => {
+      const resolved = resolveDisplayedScore(
+        {
+          domain: entry.company.domain,
+          score: entry.company.score,
+          rawScore: entry.rawScore,
+          incomplete: entry.company.incomplete,
+          methodVersion: entry.methodVersion,
+        },
+        pool,
+      );
+      return {
+        ...entry.company,
+        score: resolved.score,
+      };
+    });
   };
 
   const loadEdges = async (): Promise<SupplyChainEdgeInput[] | null> => {

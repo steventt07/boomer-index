@@ -3,7 +3,7 @@
   "info": {
     "title": "Boomer Index Public Read API",
     "version": "1.0.0",
-    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v10.9.4-unknown-hurts scorecards (higher = more cooked; base weights: Tool tiers 30% [currently No data pending a within-category benchmark source], Security 30%, Agentic 10%, Hygiene 8%, Deployment 8%, Vulnerabilities 7%, Reliability 7%; missing metrics reweight proportionally with the 2x cap and overflow to Security; unknown Agentic checklist checks carry their full penalty) with evidence.metricStates (scored, provisional, partial, none), deterministic evidence confidence, reviewPending/reviewPendingReasons & thinEvidence flags, primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research."
+    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v10.10-rank-rate-of-change scorecards (higher = more cooked; displayed score is the read-time 0-100 percentile rank among complete v10.10 companies with rawScore stored and returned; base weights: Tool tiers 24% [currently No data pending a within-category benchmark source], Security 24%, Rate of change 20%, Agentic 8%, Hygiene 6.4%, Deployment 6.4%, Vulnerabilities 5.6%, Reliability 5.6%; missing metrics reweight proportionally with the 2x cap and overflow to Security; unknown Rate of change halves count as 100; unknown Agentic checklist checks carry their full penalty) with evidence.metricStates (scored, provisional, partial, none), deterministic evidence confidence, reviewPending/reviewPendingReasons & thinEvidence flags, primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research."
   },
   "servers": [{ "url": "https://boomerindex.com", "description": "Production" }],
   "paths": {
@@ -92,7 +92,7 @@
     },
     "/api/public/v1/score": {
       "get": {
-        "summary": "Read cached company scorecard, 7-metric evidence citations, reviewPending/thinEvidence flags, and confidence provenance",
+        "summary": "Read cached company scorecard (ranked score, rawScore, rankPool), 8-metric evidence citations, reviewPending/thinEvidence flags, and confidence provenance",
         "parameters": [
           { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
         ],

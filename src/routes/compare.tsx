@@ -388,7 +388,7 @@ function CompareVerifiedSection({
 
       <div className="space-y-3">
         <h2 className="font-display text-lg font-bold tracking-[-0.015em]">
-          7-metric breakdown (lower = fresher)
+          8-metric breakdown (lower = fresher)
         </h2>
         <CompareMetricsGrid primary={resultA} secondary={resultB} />
       </div>

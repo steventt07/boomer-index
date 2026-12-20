@@ -111,9 +111,9 @@ describe("paired scoring", () => {
     const before = structuredClone(current);
     const stored = attachTrial(current, { domain, now, news, research: r, official }, null);
     expect(stored._trial?.latest).toMatchObject({
-      baseline: 87,
-      withoutFloor: 33,
-      score: 23,
+      baseline: 91,
+      withoutFloor: 51,
+      score: 44,
       alert: "review",
       confirmed: 0,
       changed: true,
@@ -122,14 +122,14 @@ describe("paired scoring", () => {
     expect(current).toEqual(before);
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
-    expect(out.score).toBe(23);
+    expect(out.score).toBe(44);
     expect(out.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(out.legacyIncidentFlag).toBe(true);
     expect(out.autoCookedReason).toBeUndefined();
     expect(out.metrics.find((m) => m.key === "toolTiers")).toMatchObject({
       key: "toolTiers",
       name: "Tool tiers",
-      baseWeight: 30,
+      baseWeight: 24,
       usedWeight: 0,
       score: null,
       noData: true,
@@ -181,21 +181,21 @@ describe("paired scoring", () => {
     ).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
-    expect(compare([notice])).toMatchObject({ score: 47, alert: "urgent", newBlock: true });
+    expect(compare([notice])).toMatchObject({ score: 61, alert: "urgent", newBlock: true });
     expect(compare([{ ...notice, role: "supplier" }])).toMatchObject({
-      score: 23,
+      score: 44,
       alert: "review",
     });
     expect(compare([{ ...notice, impact: "limited", status: "resolved" }])).toMatchObject({
-      score: 28,
+      score: 47,
       alert: "none",
     });
     expect(compare([{ ...notice, occurredOn: date(365), status: "resolved" }]).history.points).toBe(
       27.5,
     );
-    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(25);
+    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(45);
     expect(compare([{ ...notice, occurredOn: date(1826) }])).toMatchObject({
-      score: 23,
+      score: 44,
       alert: "urgent",
     });
     expect(compare([notice, notice]).history.items).toHaveLength(1);

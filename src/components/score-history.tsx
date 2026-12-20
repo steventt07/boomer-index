@@ -53,7 +53,7 @@ export function ScoreHistory({
       >
         <h3 className="text-sm font-semibold">Score history</h3>
         <p className="text-xs text-muted-foreground">
-          {started ? `Tracking since ${displayDate(started)}. ` : ""}
+          {started ? `Tracking raw weighted score since ${displayDate(started)}. ` : "Raw weighted score (before v10.10 percentile ranking). "}
           Trend appears after {remaining} more daily snapshot{remaining === 1 ? "" : "s"}.
         </p>
       </section>
@@ -69,7 +69,12 @@ export function ScoreHistory({
       aria-label="Company score history"
       className="mt-6 min-w-0 border-y border-border py-5"
     >
-      <h3 className="mb-3 text-sm font-semibold">Score history</h3>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold">Score history</h3>
+        <p className="text-xs text-muted-foreground">
+          Raw weighted score over time (before v10.10 percentile ranking)
+        </p>
+      </div>
       <HistoryChangeBadges changes={changes} />
       {shift && (
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">

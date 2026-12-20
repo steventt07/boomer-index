@@ -56,7 +56,7 @@ export function CompositeHistory() {
                 Index over time
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Boomer Index (average score of all scored companies)
+                Boomer Index (average raw weighted score of all scored companies)
               </p>
               <p className="mt-1 font-mono text-xs text-muted-foreground">
                 All companies ·{" "}

@@ -341,7 +341,7 @@ describe("ResultView", () => {
     expect(screen.getByText("Thin evidence")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Thin evidence: only 2 of 7 metrics had public data. Take this one with a grain of salt.",
+        "Thin evidence: only 2 of 8 metrics had public data. Take this one with a grain of salt.",
       ),
     ).toBeInTheDocument();
   });
@@ -737,7 +737,7 @@ describe("ResultView", () => {
     expect(document.body.textContent).not.toMatch(/v10\.[345]\b/i);
   });
 
-  it("renders Tool tiers as No data with weight 0% (base 30%), lists it in the missing-data note, shows Refresh to v10.9.4 for older cached methods, and updates progress copy to 7 metrics", () => {
+  it("renders Tool tiers as No data with weight 0% (base 24%), lists it in the missing-data note, shows Refresh to v10.10 for older cached methods, and updates progress copy to 8 metrics", () => {
     const withToolTiers: BoomerResult = {
       ...baseResult,
       missingMetrics: ["Reliability", "Tool tiers"],
@@ -746,7 +746,7 @@ describe("ResultView", () => {
         {
           key: "toolTiers",
           name: "Tool tiers",
-          baseWeight: 30,
+          baseWeight: 24,
           usedWeight: 0,
           score: null,
           noData: true,
@@ -759,7 +759,7 @@ describe("ResultView", () => {
     const onRefreshStale = vi.fn();
     render(
       <ResultView
-        r={{ ...withToolTiers, methodVersion: "v10.9.3-tool-tiers" }}
+        r={{ ...withToolTiers, methodVersion: "v10.9.4-unknown-hurts" }}
         onSelect={vi.fn()}
         loading={false}
         onRefreshStale={onRefreshStale}
@@ -770,28 +770,28 @@ describe("ResultView", () => {
     expect(ttLink).toHaveAttribute("href", "#metric-toolTiers");
     const ttCard = document.getElementById("metric-toolTiers");
     expect(ttCard).toBeInTheDocument();
-    expect(ttCard).toHaveTextContent("weight 0% (base 30%)");
+    expect(ttCard).toHaveTextContent("weight 0% (base 24%)");
     expect(ttCard).toHaveTextContent("No data");
     expect(ttCard).toHaveTextContent(TOOL_TIERS_NO_DATA_NOTE);
     expect(screen.getByText(/No data for .*Tool tiers/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.9.4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v10.10" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
 
     cleanup();
     render(
       <ResultView
-        r={{ ...withToolTiers, methodVersion: "v10.9.2-weights" }}
+        r={{ ...withToolTiers, methodVersion: "v10.9.3-tool-tiers" }}
         onSelect={vi.fn()}
         loading={false}
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByRole("button", { name: "Refresh to v10.9.4" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh to v10.10" })).toBeInTheDocument();
 
     cleanup();
     render(<LookupProgress mode="fresh" label="Acme Cloud" />);
     expect(
-      screen.getByText("Scoring 7 metrics & verifying every public source URL"),
+      screen.getByText("Scoring 8 metrics & verifying every public source URL"),
     ).toBeInTheDocument();
   });
 

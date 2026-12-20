@@ -15,10 +15,13 @@ import {
   type Fortune500QueueEntry,
 } from "./fortune500";
 import { CURRENT_METHOD_VERSION } from "./history";
+import { resolveDisplayedScore } from "./ranking";
+import { parseRankQueryRow, safeGetCachedRankPool } from "./ranking.server";
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 
-const LOOKUP_COLUMNS = "domain, name, logo, score, incomplete, scored_at, control_filing:result->annualControl->>filedOn" as const;
+const LOOKUP_COLUMNS =
+  "domain, name, logo, score, incomplete, scored_at, control_filing:result->annualControl->>filedOn, method_version:result->>methodVersion, raw_score:result->>rawScore" as const;
 const QUEUE_LOOKUP_COLUMNS =
   "domain, name, logo, score, incomplete, scored_at, method_version:result->>methodVersion" as const;
 const BATCH_SIZE = 200;
@@ -72,11 +75,25 @@ async function readState(
 export async function readFortune500(): Promise<Fortune500Data> {
   const scope = fortune500Scope(maxRank());
   const supabase = await admin();
-  const { lookups, queue } = await readState(
-    supabase,
-    scope.map((company) => company.domain),
-  );
-  const built = buildFortune500Rows(scope, lookups, queue);
+  const [{ lookups, queue }, rankPool] = await Promise.all([
+    readState(
+      supabase,
+      scope.map((company) => company.domain),
+    ),
+    safeGetCachedRankPool(),
+  ]);
+  const rankedLookups = rankPool
+    ? lookups.map((row) => {
+        const ext = row as Fortune500Lookup & {
+          method_version?: string | null;
+          raw_score?: string | number | null;
+        };
+        const parsed = parseRankQueryRow(ext);
+        if (!parsed) return row;
+        return { ...row, score: resolveDisplayedScore(parsed, rankPool).score };
+      })
+    : lookups;
+  const built = buildFortune500Rows(scope, rankedLookups, queue);
   const coverage = fortune500Coverage(built);
   const visible = built.filter((row) => row.status !== "pending");
   const brandLogos = await readBrandLogos(
