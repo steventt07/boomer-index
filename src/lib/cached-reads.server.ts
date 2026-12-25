@@ -123,6 +123,11 @@ export function getCachedScoredCompanies(): Promise<ScoredCompanyWire[]> {
   return scoredCompaniesCache.getOrLoad("all", () => readScoredCompanies());
 }
 
+/** The flags if someone asked a short while ago, so the page can start with them. Never waits. */
+export function peekReportFlags(): ReportFlags | null {
+  return reportFlagsCache.peek("all");
+}
+
 export function getCachedReportFlags(): Promise<ReportFlags> {
   return reportFlagsCache.getOrLoad("all", async () =>
     readReportFlags((await getCachedScoredCompanies()).map(([domain]) => domain)),

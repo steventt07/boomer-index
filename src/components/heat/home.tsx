@@ -113,6 +113,7 @@ function CompanyTable({
 /** The first part of the home page: the question, the search, the line and its two ends. */
 export function HeatHome({
   wire,
+  knownFlags,
   freshest,
   mostCooked,
   searchIndex,
@@ -126,6 +127,8 @@ export function HeatHome({
   onClearRecent,
 }: {
   wire: readonly ScoredCompanyWire[];
+  /** What the server already knew when it sent the page. The latest is always asked for as well. */
+  knownFlags: ReportFlags | null;
   freshest: readonly LeaderboardRow[];
   mostCooked: readonly LeaderboardRow[];
   searchIndex: readonly SearchCandidate[];
@@ -143,12 +146,15 @@ export function HeatHome({
   const [table, setTable] = useState(false);
   const companies = useMemo(() => unpackCompanies(wire), [wire]);
   const read = useServerFn(getScoredCompanies);
-  const { data: flags = null } = useQuery({
+  const { data: latestFlags, isError: flagsFailed } = useQuery({
     queryKey: ["report-flags"],
     queryFn: async () => (await read({ data: { part: "flags" } })).flags,
     staleTime: 10 * 60_000,
-    retry: false,
+    // Long enough to outlast a load that was dropped half way, see SHARE_LOAD_MS.
+    retry: 3,
+    retryDelay: 4_000,
   });
+  const flags = latestFlags ?? knownFlags;
   const index = useMemo(() => {
     const known = new Map(searchIndex.map((item) => [item.domain, item]));
     for (const c of companies) {
@@ -196,7 +202,7 @@ export function HeatHome({
 
       {companies.length > 0 ? (
         <>
-          <Strip ref={strip} companies={companies} flags={flags} />
+          <Strip ref={strip} companies={companies} flags={flags} flagsFailed={flagsFailed} />
           <div className="bi-tablewrap">
             <button
               type="button"

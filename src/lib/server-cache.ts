@@ -19,8 +19,15 @@ type CacheEntry<V> = {
   staleUntil: number;
 };
 
+/**
+ * How long to share a load that is still running. The host can drop a load when the visitor who
+ * started it leaves, and then it never settles. After this, the next visitor starts a new one.
+ */
+export const SHARE_LOAD_MS = 10_000;
+
 type InFlightEntry<V> = {
   token: object;
+  startedAt: number;
   promise: Promise<V>;
 };
 
@@ -81,7 +88,7 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     }
 
     const active = this.inFlight.get(key);
-    if (active) {
+    if (active && now - active.startedAt < SHARE_LOAD_MS) {
       return active.promise;
     }
 
@@ -117,8 +124,14 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
       }
     })();
 
-    this.inFlight.set(key, { token, promise });
+    this.inFlight.set(key, { token, startedAt: now, promise });
     return promise;
+  }
+
+  /** What is already known, even if a little old. Never loads and never waits. */
+  peek(key: string, now = Date.now()): V | null {
+    const hit = this.entries.get(key);
+    return hit && hit.staleUntil > now ? hit.value : null;
   }
 
   private setBounded(key: string, entry: CacheEntry<V>): void {

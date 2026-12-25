@@ -3,6 +3,7 @@ import {
   clearAllServerCachesForTest,
   invalidateServerCaches,
   KeyedTtlCache,
+  SHARE_LOAD_MS,
 } from "@/lib/server-cache";
 
 afterEach(() => {
@@ -106,6 +107,41 @@ describe("KeyedTtlCache and scoped server cache invalidation", () => {
         { now: 7_000 },
       ),
     ).rejects.toThrow("DB down");
+  });
+
+  it("starts a new load when the one in progress was dropped and will never finish", async () => {
+    const cache = new KeyedTtlCache<string>({
+      scope: "report-flags",
+      ttlMs: 60_000,
+      staleTtlMs: 120_000,
+    });
+    let finishLate!: (value: string) => void;
+    const dropped = cache.getOrLoad("all", () => new Promise((done) => (finishLate = done)), {
+      now: 0,
+    });
+    const second = vi.fn(async () => "second");
+
+    void cache.getOrLoad("all", second, { now: SHARE_LOAD_MS - 1 });
+    expect(second).not.toHaveBeenCalled();
+
+    expect(await cache.getOrLoad("all", second, { now: SHARE_LOAD_MS })).toBe("second");
+    expect(await cache.getOrLoad("all", second, { now: SHARE_LOAD_MS + 1 })).toBe("second");
+    expect(second).toHaveBeenCalledTimes(1);
+
+    finishLate("late");
+    expect(await dropped).toBe("late");
+  });
+
+  it("peeks at what is known without loading, until it is too old", async () => {
+    const cache = new KeyedTtlCache<string>({
+      scope: "report-flags",
+      ttlMs: 1_000,
+      staleTtlMs: 5_000,
+    });
+    expect(cache.peek("all", 0)).toBeNull();
+    await cache.getOrLoad("all", async () => "flags", { now: 0 });
+    expect(cache.peek("all", 4_999)).toBe("flags");
+    expect(cache.peek("all", 5_000)).toBeNull();
   });
 
   it("supports scoped/keyed invalidation and blocks stale in-flight repopulation", async () => {

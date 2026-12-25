@@ -237,17 +237,21 @@ body:has(.bi) {
   font-size: 1.25rem;
 }
 .bi-key {
-  display: inline-block;
+  display: inline-grid;
+  margin-left: 14px;
+}
+.bi-key > span {
+  grid-area: 1 / 1;
   visibility: hidden;
 }
-.bi-key[data-ready] {
+.bi-key > [data-on] {
   visibility: inherit;
 }
 .bi-key-dot {
   display: inline-block;
   width: 13px;
   height: 13px;
-  margin: 0 7px 0 14px;
+  margin: 0 7px 0 0;
   border: 4px solid var(--quiet);
   border-radius: 50%;
   vertical-align: -1px;
@@ -1067,7 +1071,7 @@ body:has(.bi) {
   .bi-phone-only {
     display: inline;
   }
-  .bi .bi-key-dot {
+  .bi-key {
     margin-left: 0;
   }
   .bi-header nav {
