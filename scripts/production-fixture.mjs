@@ -116,7 +116,13 @@ export async function workerFixture() {
       unexpected.push(url.hostname);
       return new Response("External traffic disabled", { status: 403 });
     }
-    dbRequests.push({ table, method: request.method, select: params.get("select") });
+    dbRequests.push({
+      table,
+      method: request.method,
+      select: params.get("select"),
+      limit: params.get("limit"),
+      count: request.headers.get("prefer")?.match(/count=(\w+)/)?.[1] ?? null,
+    });
     if (!["GET", "HEAD"].includes(request.method)) {
       // The public home maintenance check is allowed to read, but it must never get a job lease.
       if (table.startsWith("rpc/")) return Response.json(false);
