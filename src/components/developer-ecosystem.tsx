@@ -697,7 +697,7 @@ function HygieneCheckTab({
                           {copied ? "Copied" : "Copy fix"}
                         </button>
                       </div>
-                      <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-muted-foreground">
+                      <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-code text-[11px] text-muted-foreground">
                         {sanitizeMultilineText(item.snippet, 1000)}
                       </pre>
                     </div>
@@ -775,7 +775,7 @@ function BadgesAndCiTab({
               {copiedId === "readme-snippet" ? "Copied" : "Copy Markdown"}
             </button>
           </div>
-          <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-muted-foreground">
+          <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-code text-[11px] text-muted-foreground">
             {badgeMarkdown}
           </pre>
         </div>
@@ -796,7 +796,7 @@ function BadgesAndCiTab({
               {copiedId === "curl-snippet" ? "Copied" : "Copy curl"}
             </button>
           </div>
-          <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-muted-foreground">
+          <pre className="overflow-x-auto rounded-lg border border-border bg-card p-2.5 font-code text-[11px] text-muted-foreground">
             {curlGateCmd}
           </pre>
         </div>
@@ -837,7 +837,7 @@ function BadgesAndCiTab({
             </button>
           </div>
         </div>
-        <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-code text-[11px] leading-relaxed text-muted-foreground">
           {actionYaml}
         </pre>
       </div>
@@ -879,7 +879,7 @@ function McpStudioTab({
             {copiedId === "mcp-json" ? "Copied" : "Copy JSON"}
           </button>
         </div>
-        <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">
+        <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-code text-[11px] leading-relaxed text-muted-foreground">
           {mcpConfigJson}
         </pre>
         <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">

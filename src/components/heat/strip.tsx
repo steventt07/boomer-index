@@ -15,7 +15,7 @@ import { Ambient } from "./ambient";
 import { LEVELS, levelFor, type Level } from "@/lib/heat";
 import type { ReportFlags, ScoredCompany as Company } from "@/lib/scored-companies";
 import { Overview } from "./overview";
-import { HeatLogo, Hot } from "./parts";
+import { HeatLogo } from "./parts";
 import { describe, easeOut, SwarmView, WHOLE, type Range } from "./swarm-view";
 
 const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -317,7 +317,7 @@ export function Strip({
       <div className="bi-strip-top" data-zoomed={zoomed ? "" : undefined}>
         {zoomedLevel && (
           <p className="bi-phone-only bi-zoomname">
-            <Hot score={(zoomedLevel.min + zoomedLevel.max) / 2}>{zoomedLevel.name}</Hot>
+            <span className="bi-display">{zoomedLevel.name}</span>
           </p>
         )}
         <p className="bi-hint" data-away={peek ? "" : undefined}>
@@ -396,7 +396,7 @@ export function Strip({
             <div className="bi-peek-text">
               <strong>{shown.name}</strong>
               <span className="bi-peek-score">
-                <Hot score={shown.score}>{shown.score}% cooked</Hot>{" "}
+                <span className="bi-display">{shown.score}% cooked</span>{" "}
                 <span>
                   {checking
                     ? "Still checking"
@@ -454,7 +454,7 @@ export function Strip({
                     zoom(on ? WHOLE : rangeOf(level));
                   }}
                 >
-                  <Hot score={(level.min + level.max) / 2}>{level.name}</Hot>
+                  <span className="bi-display">{level.name}</span>
                   <span className="bi-level-range">
                     {level.min}–{level.max}% <span>{level.state}</span>
                   </span>

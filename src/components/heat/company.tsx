@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { displayCompanyName } from "@/lib/company-display";
 import { displayDate } from "@/lib/display-date";
-import { heroVars, largeArt, LEVELS, levelFor, numberWidthEm, swell } from "@/lib/heat";
+import { heroVars, largeArt, LEVELS, levelFor, numberWidthEm } from "@/lib/heat";
 import { COOKED_EXPLAINER } from "@/lib/levels";
 import {
   AGENCY_DATE_NOTE,
@@ -28,7 +28,7 @@ import {
 import { sanitizeText } from "@/lib/safe-text";
 import type { BoomerResult } from "@/lib/scoring";
 import { Ambient } from "./ambient";
-import { HeatLogo, Hot, SiteHeader } from "./parts";
+import { HeatLogo, SiteHeader } from "./parts";
 import { CARD, drawShareCard } from "./share-card";
 
 const nameOf = (result: BoomerResult) =>
@@ -88,11 +88,7 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
         </h1>
         {score !== null && level ? (
           <>
-            <p
-              className="bi-score bi-display bi-hot"
-              data-first={String(score)[0]}
-              style={swell(score)}
-            >
+            <p className="bi-score bi-display">
               <span className="bi-number">{score}%</span> <span className="bi-cooked">cooked</span>
             </p>
             <div
@@ -121,15 +117,9 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
             </p>
           ) : (
             <>
-              <p className="bi-verdict-level">
+              <p className="bi-verdict-level bi-display">
                 {/* The level name stays off until every report is checked. */}
-                {review.pending ? (
-                  <a href="#waiting">
-                    <Hot score={score}>{reviewHeadline(review)}</Hot>
-                  </a>
-                ) : (
-                  <Hot score={score}>{level!.name}</Hot>
-                )}
+                {review.pending ? <a href="#waiting">{reviewHeadline(review)}</a> : level!.name}
               </p>
               <p>
                 {rank}
@@ -222,7 +212,7 @@ function Scale({ score, named }: { score: number | null; named: boolean }) {
           const here = named && score !== null && levelFor(score).id === level.id;
           return (
             <li key={level.id} aria-current={here ? "true" : undefined}>
-              <Hot score={(level.min + level.max) / 2}>{level.name}</Hot>
+              <span className="bi-display">{level.name}</span>
               <span className="bi-level-range">
                 {level.min}–{level.max}% <span>{level.state}</span>
               </span>

@@ -202,7 +202,7 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
       return `
         <g transform="translate(650, ${y})">
           <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="600" fill="${palette.fg}">${label}</text>
-          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" font-weight="700" fill="${barColor}">${escapeXml(valueText)} <tspan font-weight="400" fill="${palette.muted}" font-size="13">(${escapeXml(weight)} weight)</tspan></text>
+          <text x="420" y="0" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${barColor}">${escapeXml(valueText)} <tspan font-weight="400" fill="${palette.muted}" font-size="13">(${escapeXml(weight)} weight)</tspan></text>
           <rect x="0" y="12" width="${barWidth}" height="10" rx="5" fill="${palette.track}" />
           ${fillWidth > 0 ? `<rect x="0" y="12" width="${fillWidth}" height="10" rx="5" fill="${barColor}" />` : ""}
         </g>
@@ -218,7 +218,7 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
     <rect width="64" height="64" rx="16" fill="${palette.track}" stroke="${palette.border}" stroke-width="1.5" />
     <text x="32" y="42" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="30" font-weight="700" fill="${palette.fg}">${initial}</text>
     <text x="84" y="28" font-family="Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${name}</text>
-    <text x="84" y="56" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">${domain} · ${industry}</text>
+    <text x="84" y="56" font-family="Inter,system-ui,sans-serif" font-size="18" fill="${palette.muted}">${domain} · ${industry}</text>
   </g>
 
   <g transform="translate(88, 200)">
@@ -229,8 +229,8 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
   ${barsSvg}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.muted}">${evidenceLine}</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.fg}">
+  <text x="88" y="562" font-family="Inter,system-ui,sans-serif" font-size="13" fill="${palette.muted}">${evidenceLine}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="13" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${methodLine || footerMethod} · ${escapeXml(researchedDate)}
   </text>
 </svg>`;
@@ -261,7 +261,7 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
   <rect x="${leftWidth}" width="${Math.round(rightWidth)}" height="24" rx="4" fill="${rightColor}" />
   <rect x="${leftWidth}" width="4" height="24" fill="${rightColor}" />
   <text x="${leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
-  <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
+  <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
 </svg>`;
 }
 
@@ -282,7 +282,7 @@ export function buildUnscoredBadgeSvg(domain: string): string {
   <rect x="${leftWidth}" width="${Math.round(rightWidth)}" height="24" rx="4" fill="#6e6156" />
   <rect x="${leftWidth}" width="4" height="24" fill="#6e6156" />
   <text x="${leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
-  <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
+  <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
 </svg>`;
 }
 
@@ -320,15 +320,15 @@ export function buildUnscoredCardSvg(domain: string, opts: CardOptions = {}): st
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
   <text x="88" y="130" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="700" fill="${palette.fg}">${label}</text>
-  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">How well a company&apos;s tech is keeping up, from public facts</text>
+  <text x="88" y="168" font-family="Inter,system-ui,sans-serif" font-size="18" fill="${palette.muted}">How well a company&apos;s tech is keeping up, from public facts</text>
   <text x="88" y="262" font-family="Inter,system-ui,sans-serif" font-size="${headlineSize}" font-weight="700" fill="${palette.fg}">${headline}</text>
   <text x="88" y="306" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">${subline}</text>
   ${COOKED_LEVELS.map((l, k) => artImage(opts.art, l, 88 + k * 227, 326, 116)).join("")}
   <text x="88" y="478" font-family="Inter,system-ui,sans-serif" font-size="19" fill="${palette.fg}">${escapeXml(COOKED_EXPLAINER)}</text>
   <text x="1112" y="478" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">0% Fresh to 100% Fully cooked</text>
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public facts only, with links</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+  <text x="88" y="562" font-family="Inter,system-ui,sans-serif" font-size="15" fill="${palette.muted}">Public facts only, with links</text>
+  <text x="1112" y="562" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="15" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · boomerindex.com
   </text>
 </svg>`;
@@ -448,7 +448,7 @@ export function buildStackScoreCardSvg(
       return `
         <g transform="translate(650, ${y})">
           <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="600" fill="${palette.fg}">${name}</text>
-          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" font-weight="700" fill="${barColor}">${escapeXml(scoreText)} <tspan fill="${badgeColor}">· ${badgeText}</tspan></text>
+          <text x="420" y="0" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="${barColor}">${escapeXml(scoreText)} <tspan fill="${badgeColor}">· ${badgeText}</tspan></text>
           <rect x="0" y="12" width="${barWidth}" height="10" rx="5" fill="${palette.track}" />
           ${fillWidth > 0 ? `<rect x="0" y="12" width="${fillWidth}" height="10" rx="5" fill="${barColor}" />` : ""}
         </g>
@@ -468,7 +468,7 @@ export function buildStackScoreCardSvg(
 
   <g transform="translate(88, 86)">
     <text x="0" y="28" font-family="Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">Vendor Stack Risk Audit</text>
-    <text x="0" y="56" font-family="JetBrains Mono,ui-monospace,monospace" font-size="17" fill="${palette.muted}">${audit.requestedCount} vendors · maxScore &lt;= ${audit.policy.maxScore} · blockBreached=${audit.policy.blockBreached}</text>
+    <text x="0" y="56" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${audit.requestedCount} vendors · maxScore &lt;= ${audit.policy.maxScore} · blockBreached=${audit.policy.blockBreached}</text>
   </g>
 
   <g transform="translate(88, 200)">
@@ -476,15 +476,15 @@ export function buildStackScoreCardSvg(
     <rect x="0" y="138" width="216" height="40" rx="20" fill="${statusColor}" />
     <text x="108" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="700" fill="#ffffff">${statusLabel}</text>
     <text x="0" y="216" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">Worst: ${escapeXml(audit.worstDomain ? `${audit.worstDomain} (${audit.worstScore ?? "n/a"})` : "n/a")} · Breached: ${audit.breachedCount}</text>
-    <text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0% Fresh · 100% Fully cooked. Cooked means the tech is falling behind.</text>
+    <text x="0" y="252" font-family="Inter,system-ui,sans-serif" font-size="14" fill="${palette.muted}">0% Fresh · 100% Fully cooked. Cooked means the tech is falling behind.</text>
   </g>
 
   <line x1="600" y1="185" x2="600" y2="505" stroke="${palette.border}" stroke-width="1.5" />
   ${vendorBars}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">${sharedSummary}</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.fg}">
+  <text x="88" y="562" font-family="Inter,system-ui,sans-serif" font-size="14" fill="${palette.muted}">${sharedSummary}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="14" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${generatedDay} · boomerindex.com
   </text>
 </svg>`;
@@ -588,7 +588,7 @@ export function buildCompareCardSvg(
     return `
       <g transform="translate(${x}, ${y})">
         <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="700" fill="${palette.fg}">${label}</text>
-        <text x="${barW}" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" font-weight="700" fill="${colorA}">${escapeXml(txtA)} <tspan fill="${palette.muted}" font-weight="400">vs</tspan> <tspan fill="${colorB}">${escapeXml(txtB)}</tspan></text>
+        <text x="${barW}" y="0" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="${colorA}">${escapeXml(txtA)} <tspan fill="${palette.muted}" font-weight="400">vs</tspan> <tspan fill="${colorB}">${escapeXml(txtB)}</tspan></text>
         <rect x="0" y="12" width="${barW}" height="8" rx="4" fill="${palette.track}" />
         ${fillA > 0 ? `<rect x="0" y="12" width="${fillA}" height="8" rx="4" fill="${colorA}" />` : ""}
         <rect x="0" y="26" width="${barW}" height="8" rx="4" fill="${palette.track}" />
@@ -612,7 +612,7 @@ export function buildCompareCardSvg(
 
   <g transform="translate(566, 94)">
     <rect width="68" height="40" rx="20" fill="${palette.panel}" stroke="${palette.border}" stroke-width="1.5" />
-    <text x="34" y="26" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" font-weight="700" fill="${palette.ember}">VS</text>
+    <text x="34" y="26" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="700" fill="${palette.ember}">VS</text>
   </g>
 
   <g transform="translate(1112, 56)">
@@ -631,7 +631,7 @@ export function buildCompareCardSvg(
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
   <text x="88" y="562" font-family="Inter,system-ui,sans-serif" font-size="15" fill="${palette.muted}">${escapeXml(COOKED_EXPLAINER)}</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.fg}">
+  <text x="1112" y="562" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="13" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodLabel)} · ${escapeXml(displayDate(primary.researchedAt))} vs ${escapeXml(displayDate(secondary.researchedAt))}
   </text>
 </svg>`;
@@ -676,14 +676,14 @@ export function buildUnscoredCompareCardSvg(
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
   <text x="88" y="130" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">${headline}</text>
-  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">Whose tech is more cooked?</text>
+  <text x="88" y="168" font-family="Inter,system-ui,sans-serif" font-size="18" fill="${palette.muted}">Whose tech is more cooked?</text>
   <text x="88" y="250" font-family="Inter,system-ui,sans-serif" font-size="60" font-weight="700" fill="${palette.muted}">No scores yet</text>
   <text x="88" y="292" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">Look both up at boomerindex.com/compare.</text>
   ${COOKED_LEVELS.map((l, k) => artImage(opts.art, l, 88 + k * 227, 320, 116)).join("")}
   <text x="88" y="478" font-family="Inter,system-ui,sans-serif" font-size="19" fill="${palette.fg}">${escapeXml(COOKED_EXPLAINER)}</text>
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public facts only, with links</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
+  <text x="88" y="562" font-family="Inter,system-ui,sans-serif" font-size="15" fill="${palette.muted}">Public facts only, with links</text>
+  <text x="1112" y="562" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="15" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · boomerindex.com
   </text>
 </svg>`;

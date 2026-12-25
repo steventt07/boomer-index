@@ -30,10 +30,14 @@
  */
 
 @theme inline {
-  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  /* One typeface for the whole site. `font-mono` marks figures and small labels: same typeface,
+     equal-width digits. Only blocks of code to copy use `font-code`. */
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-editorial: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono--font-feature-settings: "tnum";
+  --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-fresh: var(--fresh);
   --color-cooked: var(--cooked);
   --color-ember: var(--ember);

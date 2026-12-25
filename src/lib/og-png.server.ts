@@ -2,8 +2,6 @@ import { Resvg, initWasm, type InitInput } from "@resvg/resvg-wasm";
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm?module";
 import inter400B64 from "./og-fonts/inter-400.ttf.b64?raw";
 import inter700B64 from "./og-fonts/inter-700.ttf.b64?raw";
-import jetbrains400B64 from "./og-fonts/jetbrains-mono-400.ttf.b64?raw";
-import jetbrains700B64 from "./og-fonts/jetbrains-mono-700.ttf.b64?raw";
 
 function decodeBase64(b64: string): Uint8Array {
   const binary = atob(b64.trim());
@@ -17,12 +15,7 @@ function decodeBase64(b64: string): Uint8Array {
 let cachedFonts: Uint8Array[] | undefined;
 function getFontBuffers(): Uint8Array[] {
   if (!cachedFonts) {
-    cachedFonts = [
-      decodeBase64(inter400B64),
-      decodeBase64(inter700B64),
-      decodeBase64(jetbrains400B64),
-      decodeBase64(jetbrains700B64),
-    ];
+    cachedFonts = [decodeBase64(inter400B64), decodeBase64(inter700B64)];
   }
   return cachedFonts;
 }
@@ -63,7 +56,7 @@ export async function renderSvgToPng(svg: string): Promise<Uint8Array> {
       fontBuffers: getFontBuffers(),
       defaultFontFamily: "Inter",
       sansSerifFamily: "Inter",
-      monospaceFamily: "JetBrains Mono",
+      monospaceFamily: "Inter",
     },
   });
   try {

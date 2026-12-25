@@ -3,25 +3,7 @@ import { css, HERO, largeArt, levelFor, numberWidthEm } from "@/lib/heat";
 
 export const CARD = { width: 1200, height: 630 } as const;
 
-// Canvas only takes named widths, so pick the nearest one to the page's exact width.
-const WIDTHS = [
-  [62.5, "extra-condensed"],
-  [75, "condensed"],
-  [87.5, "semi-condensed"],
-  [100, "normal"],
-  [112.5, "semi-expanded"],
-  [125, "expanded"],
-  [150, "extra-expanded"],
-] as const;
-
-function display(score: number, size: number) {
-  const want = 58 + 0.87 * score;
-  const [, width] = WIDTHS.reduce((a, b) =>
-    Math.abs(b[0] - want) < Math.abs(a[0] - want) ? b : a,
-  );
-  return `${Math.round(300 + 6 * score)} ${width} ${Math.round(size)}px Anybody, sans-serif`;
-}
-const body = (weight: number, size: number) => `${weight} ${size}px "Hanken Grotesk", sans-serif`;
+const font = (weight: number, size: number) => `${weight} ${Math.round(size)}px Inter, sans-serif`;
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -29,7 +11,7 @@ type Box = { left: number; top: number; right: number; bottom: number };
 export function cardLayout(score: number) {
   const width = numberWidthEm(score);
   const size = Math.min(320, 640 / width);
-  const numberBase = 118 + size * 0.71;
+  const numberBase = 118 + size * 0.74;
   const cookedBase = numberBase + 98;
   const side = Math.min(470, CARD.width - 48 - 48 - size * width - 24);
   const line = 532;
@@ -48,8 +30,8 @@ export function cardLayout(score: number) {
     line,
     at,
     boxes: {
-      number: box(48, 118, size * width, size * 0.71),
-      cooked: box(52, cookedBase - 78, (1.42 + 0.0475 * score) * 100, 80),
+      number: box(48, 118, size * width, size * 0.74),
+      cooked: box(52, cookedBase - 74, 336, 76),
       art: box(CARD.width - 48 - side, 262 - side / 2, side, side),
       marker: box(at - 24, line - 23, 48, 48),
       footer: box(56, 582, 1088, 32),
@@ -71,11 +53,12 @@ export async function drawShareCard(
 ) {
   const level = levelFor(score);
   const { size, side, numberBase, cookedBase, line, at, boxes } = cardLayout(score);
-  const numberFont = display(score, size);
+  const numberFont = font(700, size);
   const [art] = await Promise.all([
     loadImage(largeArt(level, "light")),
     document.fonts.load(numberFont, "0%"),
-    document.fonts.load(body(600, 40), "a"),
+    // Names with accents or other alphabets live in their own font file, so ask for those letters.
+    document.fonts.load(font(600, 44), name),
   ]);
   canvas.width = CARD.width;
   canvas.height = CARD.height;
@@ -94,14 +77,14 @@ export async function drawShareCard(
 
   ctx.fillStyle = css(ink);
   ctx.textBaseline = "alphabetic";
-  ctx.font = body(600, 44);
+  ctx.font = font(600, 44);
   ctx.fillText(name, 56, 84, 640);
 
   ctx.font = numberFont;
-  ctx.letterSpacing = `${(-0.00035 * score * size).toFixed(1)}px`;
+  ctx.letterSpacing = `${(-0.05 * size).toFixed(1)}px`;
   ctx.fillText(`${score}%`, 48, numberBase);
-  ctx.letterSpacing = "-2px";
-  ctx.font = display(score, 100);
+  ctx.letterSpacing = "-4px";
+  ctx.font = font(700, 100);
   ctx.fillText("cooked", 52, cookedBase);
 
   // The line from the home page, with this company in its place.
@@ -112,17 +95,17 @@ export async function drawShareCard(
   ctx.fill();
   // Logo hosts do not allow reuse in a saved picture, so the marker carries the initial.
   ctx.fillStyle = css(mid);
-  ctx.font = `700 26px Anybody, sans-serif`;
+  ctx.letterSpacing = "0px";
+  ctx.font = font(700, 26);
   ctx.textAlign = "center";
   ctx.fillText(name.slice(0, 1).toUpperCase(), at, line + 10);
   ctx.textAlign = "left";
 
   ctx.fillStyle = css(ink);
-  ctx.letterSpacing = "0px";
-  ctx.font = body(600, 28);
+  ctx.font = font(600, 28);
   ctx.fillText(label, 56, 608);
   ctx.textAlign = "right";
-  ctx.font = display(80, 28);
+  ctx.font = font(700, 28);
   ctx.fillText("Boomer Index", 1144, 608);
   ctx.textAlign = "left";
 }

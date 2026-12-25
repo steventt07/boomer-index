@@ -1,4 +1,4 @@
-// "Cooked" as something you can see: colours, page heat and type that swells. Pure, browser-safe.
+// "Cooked" as something you can see: colours and page heat. Pure, browser-safe.
 import { COOKED_LEVELS, cookedLevel, type CookedLevel, type CookedLevelId } from "./levels";
 
 export type Level = CookedLevel;
@@ -58,20 +58,9 @@ export const heatVars = (score: number) =>
     "--heat-d": css(heatAt(score, "dark")),
   }) as React.CSSProperties;
 
-/**
- * Heat makes type swell: narrow and light when cool, wide and black when cooked. The CSS turns
- * `--s` into width and weight, and starts small type sturdier so cool words stay easy to read.
- */
-export const swell = (score: number) =>
-  ({ "--s": (Math.max(0, Math.min(100, score)) / 100).toFixed(3) }) as React.CSSProperties;
-
-/** Width of "84%" in em at a score, measured from the font. Lets CSS fit it with no script. */
+/** Widest "8%", "88%" and "100%" in em, measured from the font. Lets CSS fit it with no script. */
 export const numberWidthEm = (score: number) =>
-  Math.round(score) < 10
-    ? 0.52 + 0.0165 * score
-    : Math.round(score) < 100
-      ? 0.75 + 0.0232 * score
-      : 4.05;
+  Math.round(score) < 10 ? 1.62 : Math.round(score) < 100 ? 2.24 : 2.62;
 
 type Hero = { far: Oklch; mid: Oklch; near: Oklch; ink: Oklch };
 

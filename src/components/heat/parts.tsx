@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo } from "@/components/company-logo";
-import { heatVars, swell } from "@/lib/heat";
+import { heatVars } from "@/lib/heat";
 import { CIRCLE_WIDEST } from "@/lib/logos";
 import { setThemeMode } from "@/lib/theme";
 
@@ -45,15 +45,6 @@ export function HeatLogo({
         eager={eager}
         widest={CIRCLE_WIDEST}
       />
-    </span>
-  );
-}
-
-/** Small type that swells with heat. */
-export function Hot({ score, children }: { score: number; children: ReactNode }) {
-  return (
-    <span className="bi-display bi-hot" style={swell(score)}>
-      {children}
     </span>
   );
 }
