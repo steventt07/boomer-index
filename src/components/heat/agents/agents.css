@@ -1,0 +1,152 @@
+/* /agents and /connect. Built on heat.css and the roast pages: ink, paper and thin rules. */
+.bi-agents-page .bi-rp-part {
+  margin-top: 72px;
+}
+.bi-rp-body h3 {
+  font-weight: 700;
+}
+.bi-rp-body h3 + p {
+  margin-top: 4px;
+}
+.bi-rp-body .bi-solid {
+  margin: 0;
+}
+
+/* Something to copy */
+.bi-copy {
+  border-block: 2px solid var(--ink);
+  padding: 18px 0 14px;
+}
+.bi-copy > p {
+  font-size: clamp(1.1875rem, 1.6vw, 1.4375rem);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.bi-rp-body h3 + .bi-copy {
+  margin-top: 10px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.bi-copy > .font-code {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.bi-copy > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
+
+/* What it can and can't do */
+.bi-powers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px 40px;
+}
+.bi-powers :is(h2, h3) {
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--ink);
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+.bi-powers li {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Your agents */
+.bi-agents {
+  border-top: 2px solid var(--ink);
+}
+.bi-agents > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 24px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.bi-agents strong {
+  font-size: 1.1875rem;
+}
+.bi-agents p {
+  color: var(--quiet);
+  font-size: 1rem;
+}
+.bi-agent-sure {
+  display: flex;
+  gap: 20px;
+}
+.bi-agent-said:empty {
+  margin: 0;
+}
+.bi-agent-said:focus {
+  outline: none;
+}
+
+/* Letting one in */
+.bi-connect {
+  max-width: 48rem;
+}
+.bi-connect > * + * {
+  margin-top: 28px;
+}
+.bi-connect .bi-rp-title {
+  margin-bottom: 0;
+  font-size: clamp(2.25rem, 5vw, 4rem);
+  text-wrap: balance;
+}
+.bi-connect .bi-rp-title:focus {
+  outline: none;
+}
+.bi-connect .bi-rp-title + .bi-rp-lead {
+  margin-top: 16px;
+}
+.bi-connect-warning {
+  padding-left: 16px;
+  border-left: 4px solid var(--ink);
+  font-size: 1.1875rem;
+}
+.bi-connect .bi-solid {
+  margin: 14px 0 0;
+}
+.bi-connect-form label {
+  display: block;
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+.bi-connect-form input {
+  width: 100%;
+  max-width: 14rem;
+  height: 64px;
+  background: none;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+.bi .bi-connect-form input:focus-visible {
+  outline: none;
+  box-shadow: 0 3px 0 var(--ink);
+}
+#bi-code-problem {
+  min-height: 1.45em;
+  margin-block: 10px 4px;
+  font-weight: 600;
+}
+
+@media (max-width: 599px) {
+  .bi-powers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .bi-agents-page .bi-rp-part {
+    margin-top: 56px;
+  }
+}

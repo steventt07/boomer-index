@@ -88,7 +88,8 @@ describe("the company line data", () => {
       "d.example": [33, true],
     });
     expect(list.find((c) => c.domain === "b.example")!.logo).toMatch(/spare\.png$/);
-  });
+    // The first import loads a lot of server code, which is slow while every other test file loads too.
+  }, 20_000);
 });
 
 describe("the swarm", () => {

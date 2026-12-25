@@ -1,0 +1,208 @@
+/* Account button, sign-in and name dialogs. Dialogs sit outside .bi, so they carry its colours. */
+:is(.bi-dialog, .bi-notice) {
+  --paper: #f7f7f7;
+  --ink: #131313;
+  --quiet: #5c5c5c;
+  --rule: #c9c9c9;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+.dark :is(.bi-dialog, .bi-notice) {
+  --paper: #101010;
+  --ink: #f3f3f3;
+  --quiet: #a6a6a6;
+  --rule: #3d3d3d;
+}
+:is(.bi-dialog, .bi-notice) :is(a, button, input):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.bi-dialog {
+  display: block;
+  max-width: 30rem;
+  padding: clamp(20px, 5vw, 32px);
+}
+/* Gone at once. While it fades, the click that opens it again counts as a click outside it. */
+.bi-dialog[data-state="closed"] {
+  animation: none;
+}
+.bi-dialog:focus {
+  outline: none;
+}
+.bi-dialog h2 {
+  /* Room for the Close button. */
+  padding-right: 64px;
+  font-size: clamp(1.625rem, 6vw, 2rem);
+  line-height: 1.1;
+}
+.bi-dialog h2 + p {
+  margin-top: 12px;
+  color: var(--ink);
+  font-size: inherit;
+  line-height: inherit;
+}
+.bi-dialog .bi-solid {
+  width: 100%;
+  margin: 24px 0 0;
+}
+.bi-dialog button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.bi-dialog form {
+  margin-top: 24px;
+}
+.bi-dialog label {
+  display: block;
+  font-weight: 600;
+}
+.bi-dialog-row {
+  display: flex;
+  border-bottom: 2px solid var(--ink);
+}
+.bi-dialog-row:has(input:focus-visible) {
+  box-shadow: 0 3px 0 var(--ink);
+}
+.bi-dialog-row input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  background: none;
+  border-radius: 0;
+  font-size: 1.125rem;
+}
+.bi-dialog .bi-dialog-row input:focus-visible {
+  outline: none;
+}
+.bi-dialog-row input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+.bi-dialog-row button {
+  min-height: 44px;
+  padding-left: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bi-dialog-note {
+  /* Two lines, so the ideas below do not jump about while someone types. */
+  min-height: 2.9em;
+  margin-block: 10px;
+}
+.bi-dialog-problem {
+  margin-top: 20px;
+  padding-left: 12px;
+  border-left: 4px solid var(--ink);
+  font-weight: 600;
+}
+.bi-dialog-small {
+  margin-top: 20px;
+  color: var(--quiet);
+  font-size: 1rem;
+}
+.bi-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.bi-dialog .bi-textbutton {
+  justify-content: start;
+}
+.bi-ideas + .bi-dialog-small {
+  margin-top: 0;
+}
+/* The shared dialog closes with a small cross. Here it is a word, like every other button. */
+.bi-dialog > button:last-child {
+  top: 12px;
+  right: clamp(16px, 5vw, 28px);
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  background: none;
+  color: var(--ink);
+  opacity: 1;
+  box-shadow: none;
+  font-size: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.bi-dialog > button:last-child svg {
+  display: none;
+}
+.bi-dialog > button:last-child .sr-only {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
+}
+
+/* How it went, after coming back from signing in. */
+.bi-notice {
+  position: fixed;
+  z-index: 45;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 16px;
+  max-width: 28rem;
+  margin-inline: auto;
+  padding: 16px 20px 8px;
+}
+
+/* The menu under your name */
+.bi-account button {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 18px;
+  text-align: left;
+  cursor: pointer;
+}
+.bi-account button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.bi-account-who {
+  margin-bottom: 6px;
+  padding: 8px 18px 12px;
+  border-bottom: 1px solid currentColor;
+}
+.bi-account-who strong {
+  display: block;
+  font-weight: 700;
+}
+
+/* On phones the menu hangs from the header, not from the name, so it always fits the screen. */
+@media (max-width: 719px) {
+  .bi-header:has(.bi-account) {
+    position: relative;
+  }
+  .bi-account {
+    position: static;
+  }
+  .bi-account ul {
+    right: var(--gutter);
+  }
+}
+
+/* The account button makes the header one item longer. The name of the site folds to two lines to
+   make room, as on the home page. Only with very large text does the menu go to a second row. */
+.bi-header:has(.bi-account) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.bi-header:has(.bi-account) .bi-wordmark {
+  flex: 1 1 6.5rem;
+  max-width: max-content;
+}
+.bi-header:has(.bi-account) nav {
+  margin-left: auto;
+}

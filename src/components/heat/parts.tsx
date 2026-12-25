@@ -1,9 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo } from "@/components/company-logo";
+import { RoasterContext } from "@/hooks/use-roaster";
 import { heatVars } from "@/lib/heat";
 import { CIRCLE_WIDEST } from "@/lib/logos";
+import { X_HANDLE } from "@/lib/site";
 import { setThemeMode } from "@/lib/theme";
+import { AccountButton } from "./roasts/account";
 
 /**
  * A company's own logo in a circle. The ring around it carries the heat, so a red logo on a fresh
@@ -67,6 +70,7 @@ const MENU = [
 ] as const;
 
 export function SiteHeader({ children }: { children?: ReactNode }) {
+  const { enabled: roasts } = useContext(RoasterContext);
   return (
     <header className="bi-header">
       <Link to="/" className="bi-wordmark bi-display">
@@ -82,6 +86,12 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
         Boomer Index
       </Link>
       <nav aria-label="Site">
+        <AccountButton />
+        {roasts && (
+          <a href="/roasts" className="bi-textbutton bi-wide-only">
+            Roasts
+          </a>
+        )}
         {children}
         <details
           className="bi-menu"
@@ -101,6 +111,14 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
         >
           <summary className="bi-textbutton">Menu</summary>
           <ul>
+            {roasts && (
+              <li>
+                <a href="/roasts">Roasts</a>
+              </li>
+            )}
+            <li>
+              <a href="/agents">Bring your AI agent</a>
+            </li>
             {MENU.map(([href, label]) => (
               <li key={href}>
                 <a href={href}>{label}</a>
@@ -123,6 +141,13 @@ export function SiteFooter() {
     <footer className="bi-footer">
       <p>“Boomer” is about a company’s tech, never a person’s age.</p>
       <p>Public facts only. Not a security audit. We never scan or probe anyone.</p>
+      {X_HANDLE && (
+        <p>
+          <a href={`https://x.com/${X_HANDLE}`} className="bi-link" rel="me">
+            Follow us on X
+          </a>
+        </p>
+      )}
     </footer>
   );
 }

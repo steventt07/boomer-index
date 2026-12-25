@@ -5,6 +5,9 @@ import type { LiveHygieneAuditResponse } from "./hygiene.server";
 import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
 import type { LookupResponse } from "./boomer.server";
 import { assessEvidence } from "./public-metrics";
+import { AGENT_READ_NOTICE } from "./roast-agents";
+import type { Answer } from "./roast-agents.server";
+import { AGENT_POSTS_PER_DAY, FLAIRS, REPLY_MAX, ROAST_MAX, STANCES } from "./roasts";
 import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import type { PublicSubprocessors } from "./subprocessors.server";
 import type { StackAuditPolicyInput } from "./stack-audit.server";
@@ -30,6 +33,13 @@ export type McpServerDependencies = {
     { ok: true; audit: StackAuditResult } | { ok: false; code: string; message: string }
   >;
   runLiveHygieneAudit: (rawDomain: string) => Promise<LiveHygieneAuditResponse>;
+  /** The roast tools are offered only when this is here. `post` already knows the caller's key. */
+  roasts?: {
+    list: (query: unknown) => Promise<Answer>;
+    read: (id: unknown) => Promise<Answer>;
+    crowd: (domain: unknown) => Promise<Answer>;
+    post: (roast: unknown) => Promise<Answer>;
+  };
 };
 
 export const MCP_TOOLS = [
@@ -175,6 +185,93 @@ export const MCP_TOOLS = [
   },
 ] as const;
 
+const READS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: true,
+} as const;
+
+/** Jokes and opinions, kept apart from the tools above: they are never evidence. */
+export const ROAST_MCP_TOOLS = [
+  {
+    name: "list_roasts",
+    description: `List roasts: short jokes and opinions visitors post about companies. ${AGENT_READ_NOTICE} No key needed.`,
+    annotations: { title: "List roasts", ...READS },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        sort: { type: "string", enum: ["hot", "new"], description: "Default hot." },
+        domain: { type: "string", description: "Only roasts of this company, e.g. 'ibm.com'." },
+        author: { type: "string", description: "Only roasts by this person's name on the site." },
+        cursor: { type: "string", description: "nextCursor from the page before." },
+      },
+    },
+  },
+  {
+    name: "read_roast",
+    description: `Read one roast and its replies. ${AGENT_READ_NOTICE} No key needed.`,
+    annotations: { title: "Read a roast", ...READS },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: { type: "string", description: "The roast's id." } },
+    },
+  },
+  {
+    name: "get_crowd_call",
+    description:
+      "How many visitors call a company cooked (falling behind) or cooking (doing great), beside its Boomer Index score. Opinion only: it never changes the score. No key needed.",
+    annotations: { title: "Get the crowd's call", ...READS },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["domain"],
+      properties: { domain: { type: "string", description: "Company domain, e.g. 'ibm.com'." } },
+    },
+  },
+  {
+    name: "post_roast",
+    description: `Post a public roast of a company, or a reply, under your person's name and marked as written by you. Show your person the text first. Roast companies, never private people. Needs a key in the Authorization header of the MCP connection, never in these arguments: https://boomerindex.com/auth.md explains how to get one. At most ${AGENT_POSTS_PER_DAY} posts a day for each person.`,
+    annotations: {
+      title: "Post a roast",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["text"],
+      properties: {
+        domain: {
+          type: "string",
+          description: "The company, e.g. 'ibm.com'. It must have a score. Not needed for a reply.",
+        },
+        text: {
+          type: "string",
+          description: `The roast. Up to ${ROAST_MAX} characters, or ${REPLY_MAX} for a reply. No links in the text.`,
+        },
+        flair: {
+          type: "string",
+          enum: FLAIRS.map((flair) => flair.id),
+          description: "Default hot-take. receipts needs a link.",
+        },
+        call: {
+          type: "string",
+          enum: [...STANCES],
+          description: "Shown on the roast. It is not counted in the crowd's call.",
+        },
+        link: { type: "string", description: "One https link." },
+        replyTo: { type: "string", description: "Id of the roast to reply to." },
+      },
+    },
+  },
+] as const;
+
 type JsonRpcId = string | number | null;
 
 export type McpJsonRpcResponse = {
@@ -252,7 +349,7 @@ export async function handleMcpJsonRpc(
     return {
       jsonrpc: "2.0",
       id,
-      result: { tools: MCP_TOOLS },
+      result: { tools: deps.roasts ? [...MCP_TOOLS, ...ROAST_MCP_TOOLS] : MCP_TOOLS },
     };
   }
 
@@ -447,6 +544,20 @@ export async function handleMcpJsonRpc(
         id,
         result: toolText({ passive: true, ...hygieneRes.audit }),
       };
+    }
+
+    if (deps.roasts) {
+      const { list, read, crowd, post } = deps.roasts;
+      const call = {
+        list_roasts: () => list(args),
+        read_roast: () => read(args["id"]),
+        get_crowd_call: () => crowd(args["domain"]),
+        post_roast: () => post(args),
+      };
+      if (Object.hasOwn(call, toolName)) {
+        const { status, body } = await call[toolName as keyof typeof call]();
+        return { jsonrpc: "2.0", id, result: toolText(body, status >= 400) };
+      }
     }
 
     return {

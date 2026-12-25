@@ -25,6 +25,17 @@ const csrfMiddleware = createCsrfMiddleware({
   filter: (ctx) => ctx.handlerType === "serverFn",
 });
 
+// Plain-text pages and discovery files for AI agents. Anything it can't answer goes on as normal.
+const agentPagesMiddleware = createMiddleware().server(async ({ request, handlerType, next }) => {
+  if (handlerType === "serverFn") return next();
+  const { agentAnswer, pointAgents } = await import("./lib/agent-pages.server");
+  const answer = await agentAnswer(request);
+  if (answer) return answer;
+  const result = await next();
+  pointAgents(request, result.response);
+  return result;
+});
+
 // requestMiddleware runs on every request; functionMiddleware only on server functions, where
 // client sendContext is unvalidated input. Append to these arrays, never replace them.
 // Enabling Lovable Cloud adds functionMiddleware: [attachSupabaseAuth], the bearer token that
@@ -33,5 +44,5 @@ const csrfMiddleware = createCsrfMiddleware({
 // project did not intentionally replace it.
 export const startInstance = createStart(() => ({
   functionMiddleware: [attachSupabaseAuth],
-  requestMiddleware: [errorMiddleware, csrfMiddleware],
+  requestMiddleware: [errorMiddleware, csrfMiddleware, agentPagesMiddleware],
 }));

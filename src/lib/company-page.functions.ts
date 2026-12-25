@@ -1,9 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { companyCohortBadges, type CompanyCohortBadge } from "./company-badges";
 import type { CachedLookupResponse } from "./leaderboard.server";
+import type { Crowd, Gated, RoastPage } from "./roasts";
 import type { PublicSubprocessors } from "./subprocessors.server";
 import type { SupplyChainBlastRadius } from "./supply-chain";
 import { normalizePublicDomain } from "./trust-policy";
+
+/** What visitors said. Never part of the report, the score or anything we publish as data. */
+export type CompanyRoastData = { feed: Gated<RoastPage>; crowd: Gated<{ crowd: Crowd }> };
 
 export type CompanyPageData = {
   domain: string;
@@ -11,6 +15,7 @@ export type CompanyPageData = {
   subprocessors: PublicSubprocessors | null;
   blastRadius: SupplyChainBlastRadius | null;
   cohorts: CompanyCohortBadge[];
+  roasts: CompanyRoastData | null;
 };
 
 export const getCompanyPageData = createServerFn({ method: "GET" })
@@ -38,6 +43,7 @@ export const getCompanyPageData = createServerFn({ method: "GET" })
         subprocessors: null,
         blastRadius: null,
         cohorts: [],
+        roasts: null,
       };
     }
 
@@ -54,11 +60,25 @@ export const getCompanyPageData = createServerFn({ method: "GET" })
       readVendorBlastRadius(cleanDomain, 4).catch(() => null),
     ]);
 
+    // Only scored companies can be roasted.
+    const readRoasts = async (domain: string): Promise<CompanyRoastData> => {
+      const { readCrowd, readFeed } = await import("./roasts.server");
+      const [feed, crowd] = await Promise.all([
+        readFeed({ sort: "hot", domain }),
+        readCrowd(domain),
+      ]);
+      return { feed, crowd };
+    };
+
     return {
       domain: lookup.ok ? lookup.result.company.domain : cleanDomain,
       lookup,
       subprocessors,
       blastRadius,
       cohorts: companyCohortBadges(cleanDomain),
+      roasts:
+        lookup.ok && !lookup.result.incomplete && lookup.result.score !== null
+          ? await readRoasts(lookup.result.company.domain).catch(() => null)
+          : null,
     };
   });

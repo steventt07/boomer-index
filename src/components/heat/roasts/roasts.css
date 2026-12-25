@@ -1,0 +1,657 @@
+/* Roasts, set like a letters page. Loads after heat.css and borrows its ink, paper and rules.
+   Colour still only means heat: a call is hot or fresh, and nothing else is coloured. */
+.bi {
+  /* The two ends of the heat ramp, dark enough to read as words. */
+  --hot: oklch(0.54 0.215 27);
+  --fresh: oklch(0.51 0.125 158);
+}
+.dark .bi {
+  --hot: oklch(0.66 0.225 28);
+  --fresh: oklch(0.75 0.17 159);
+}
+.bi textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 1px 0 var(--ink);
+}
+[data-call="cooked"] {
+  --call: var(--hot);
+}
+[data-call="cooking"] {
+  --call: var(--fresh);
+}
+
+/* Where it sits */
+.bi-roasts-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  grid-template-rows: auto auto 1fr;
+  column-gap: clamp(40px, 5vw, 88px);
+  padding: 96px var(--gutter) 0;
+}
+.bi-roasts-head {
+  grid-column: 1 / -1;
+  padding-bottom: 28px;
+}
+.bi .bi-roasts-head h2 {
+  font-size: clamp(2.5rem, 6.2vw, 6rem);
+  letter-spacing: -0.045em;
+}
+.bi-roasts-head span {
+  display: inline-block;
+}
+.bi-roasts-head p {
+  max-width: 44em;
+  margin-top: 14px;
+  font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+}
+.bi-roasts-home > .bi-grill {
+  grid-area: 2 / 2 / span 2;
+}
+.bi-roasts-agent {
+  color: var(--quiet);
+  font-size: 1rem;
+}
+.bi-roasts-agent a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+}
+.bi-roasts-small {
+  margin-top: 32px;
+  color: var(--quiet);
+  font-size: 1rem;
+}
+
+/* Hot and New */
+.bi-feed {
+  container-type: inline-size;
+  margin-top: 36px;
+}
+.bi-feed-sort {
+  display: flex;
+  gap: 20px;
+  border-bottom: 2px solid var(--ink);
+}
+.bi-feed-sort button {
+  min-width: 44px;
+  min-height: 52px;
+  color: var(--quiet);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-align: left;
+  cursor: pointer;
+}
+.bi-feed-sort button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.bi-feed-sort button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+/* A letter */
+.bi-letters > * {
+  border-bottom: 1px solid var(--rule);
+}
+.bi-roast {
+  padding: 22px 0 10px;
+}
+.bi-roast-to {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.bi-roast-to a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  min-width: 0;
+}
+.bi-roast-to a:hover span:last-child,
+.bi-roast-by a:hover,
+.bi-roast-body a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.bi-call {
+  color: var(--call);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.bi-roast-body {
+  margin: 8px 0 12px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  white-space: pre-line;
+  font-size: clamp(1.625rem, 2.5vw, 2.25rem);
+}
+/* A one-word roast is still easy to tap. */
+.bi-roast-body a {
+  display: block;
+  margin-block: -8px;
+  padding-block: 8px;
+}
+.bi-roast[data-size="medium"] .bi-roast-body {
+  font-size: clamp(1.375rem, 2vw, 1.75rem);
+  line-height: 1.24;
+}
+.bi-roast[data-size="long"] .bi-roast-body {
+  font-size: clamp(1.1875rem, 1.6vw, 1.375rem);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  max-width: 34em;
+  text-wrap: pretty;
+}
+.bi-roast-by {
+  color: var(--quiet);
+  font-size: 1rem;
+}
+.bi-roast-by a {
+  /* Reaches into the space around the line without moving it. */
+  padding-block: 12px;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bi-roast-by time {
+  white-space: nowrap;
+}
+.bi-roast-moved {
+  display: block;
+  color: var(--ink);
+}
+.bi-roast-link {
+  margin-bottom: 8px;
+}
+.bi-roast-acts,
+.bi-roast-acts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.bi-roast-acts {
+  position: relative;
+  justify-content: space-between;
+}
+/* The menu hangs from the whole row, so it always has room. */
+.bi-roast-more {
+  position: static;
+}
+.bi-roast-acts > div {
+  gap: 0 20px;
+}
+.bi-roast-act {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--quiet);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bi-roast-act:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.bi-react {
+  color: var(--ink);
+}
+.bi-react > span {
+  padding: 3px 8px;
+  margin-left: -8px;
+}
+.bi-react[aria-pressed="true"] > span {
+  background: var(--ink);
+  color: var(--paper);
+}
+.bi-roast-menu {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  max-width: 100%;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+.bi-roast-menu p {
+  padding: 12px 16px 6px;
+  font-weight: 600;
+}
+.bi-roast-menu ul {
+  position: static;
+  width: auto;
+  min-width: 0;
+  padding: 0 0 6px;
+  border: 0;
+}
+.bi-roast-menu :is(button, a) {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.bi-roast-menu :is(button, a):hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.bi-roast-said:not(:empty) {
+  padding-bottom: 10px;
+  font-weight: 600;
+}
+.bi-roast-gone:focus {
+  outline: none;
+}
+.bi-roast-gone {
+  padding: 24px 0;
+  color: var(--quiet);
+}
+
+/* The one everybody is laughing at leads the page. */
+.bi-letters[data-sort="hot"] > li:first-child .bi-roast[data-size="short"] .bi-roast-body {
+  font-size: clamp(2.125rem, 6cqi, 3.5rem);
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+}
+.bi-letters[data-sort="hot"] > li:first-child .bi-roast[data-size="medium"] .bi-roast-body {
+  font-size: clamp(1.75rem, 4cqi, 2.375rem);
+  line-height: 1.14;
+}
+
+/* On its own page the roast leads, and the replies know their place. */
+.bi-roast[data-full][data-size="short"] .bi-roast-body {
+  font-size: clamp(2.125rem, 4.4vw, 3.5rem);
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+}
+.bi-roast[data-reply] .bi-roast-body {
+  font-size: clamp(1.1875rem, 1.6vw, 1.375rem);
+  line-height: 1.3;
+}
+
+/* With room to spare, who it is to and the call move into the margin, as in a paper. */
+@container (min-width: 760px) {
+  .bi-roast[data-to] {
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1fr);
+    column-gap: 28px;
+  }
+  .bi-roast[data-to] > * {
+    grid-column: 2;
+  }
+  .bi-roast[data-to] > .bi-roast-to {
+    grid-area: 1 / 1 / span 6;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0;
+  }
+  .bi-roast[data-to] .bi-roast-to a {
+    line-height: 1.2;
+  }
+  .bi-roast[data-to] .bi-call {
+    margin: 4px 0 0 46px;
+    line-height: 1.2;
+  }
+}
+
+.bi-letters-wait .bi-roast {
+  display: grid;
+  align-content: center;
+  gap: 18px;
+  height: 214px;
+}
+.bi-letters-wait .bi-roast:first-child {
+  height: 290px;
+}
+.bi-letters-wait span {
+  height: 14px;
+  width: 38%;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.bi-letters-wait span:nth-child(2) {
+  height: 38px;
+  width: 86%;
+}
+.bi-letters-empty {
+  padding: 40px 0 8px;
+  font-size: 1.25rem;
+}
+.bi-letters-empty .bi-display {
+  margin-bottom: 14px;
+  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  letter-spacing: -0.04em;
+}
+.bi-feed-more {
+  padding-top: 20px;
+  color: var(--quiet);
+}
+.bi-feed-more button {
+  min-height: 48px;
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+/* Writing one */
+.bi-composer-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  border-block: 2px solid var(--ink);
+  font-size: clamp(1.125rem, 1.7vw, 1.5rem);
+  text-align: left;
+  cursor: text;
+}
+.bi-composer-line > span:first-child {
+  overflow: hidden;
+  color: var(--quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bi-composer-line b {
+  flex: none;
+}
+.bi-composer-line:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+.bi-composer form {
+  border-block: 2px solid var(--ink);
+  padding: 8px 0 12px;
+}
+.bi-composer-to {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  font-size: 1.1875rem;
+  font-weight: 600;
+}
+.bi-composer-to .bi-textbutton {
+  font-weight: 400;
+}
+.bi-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.bi-pick:has(input:focus-visible) {
+  border-color: var(--ink);
+}
+.bi-pick input {
+  height: 52px;
+}
+.bi-pick .bi-search-list {
+  inset: 100% 0 auto;
+  border-top: 1px solid var(--ink);
+}
+.bi-composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 7.5rem;
+  max-height: 60svh;
+  padding: 14px 0;
+  background: none;
+  font-size: clamp(1.5rem, 2.5vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  resize: none;
+  field-sizing: content;
+}
+.bi-composer textarea::placeholder,
+.bi-composer-link input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+.bi-composer textarea::placeholder {
+  font-weight: 400;
+}
+.bi-choices {
+  display: flex;
+}
+.bi-choices legend {
+  float: left;
+  width: 4.75em;
+  line-height: 44px;
+  color: var(--quiet);
+}
+.bi-choices > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.bi-choices label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.bi-choices label > span {
+  padding: 4px 7px;
+}
+.bi-choices label:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.bi-choices :checked + span {
+  background: var(--call, var(--ink));
+  color: var(--paper);
+  font-weight: 600;
+}
+.bi-choices :focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.bi-composer-hint {
+  padding: 0 0 6px calc(4.75em + 7px);
+  color: var(--quiet);
+}
+.bi-composer-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.bi-composer-link input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  background: none;
+}
+.bi-composer-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  padding-top: 14px;
+}
+.bi-composer-end .bi-solid {
+  margin: 0;
+}
+.bi-composer-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.bi-composer-said:not(:empty) {
+  padding-top: 12px;
+  font-weight: 600;
+}
+
+/* The crowd against us */
+.bi-crowd {
+  padding-bottom: 40px;
+}
+.bi-crowd-says {
+  font-size: clamp(1.75rem, 3.4vw, 3rem);
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+/* On its own line: two opinions, never one score. */
+.bi-crowd-says > span {
+  display: block;
+  color: var(--quiet);
+}
+.bi-crowd-gap {
+  margin-top: 10px;
+  font-size: 1.125rem;
+}
+.bi-crowd-call {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 20px;
+}
+.bi-crowd-call button {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 8.5rem;
+  min-height: 56px;
+  padding: 0 14px;
+  background: var(--call);
+  color: var(--paper);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bi-crowd-call button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 4px var(--ink);
+}
+.bi-crowd-call button:hover span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.bi-crowd-note {
+  margin-top: 10px;
+  color: var(--quiet);
+}
+
+/* On the grill */
+.bi-grill h2 {
+  padding: 14px 0 4px;
+  border-top: 2px solid var(--ink);
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+.bi-grill h3 {
+  margin-top: 32px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 700;
+}
+.bi-grill-today {
+  padding-top: 18px;
+}
+.bi-grill-today .bi-logo {
+  width: 72px;
+  height: 72px;
+  padding: 5px;
+}
+.bi-grill-today .bi-display {
+  margin: 14px 0 10px;
+  font-size: 2rem;
+}
+.bi-grill-today .bi-solid {
+  margin: 16px 0 0;
+}
+.bi-grill li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.bi-grill li strong {
+  display: block;
+}
+.bi-grill-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  color: var(--quiet);
+}
+.bi-grill-meta .bi-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.bi-grill-meta .bi-textbutton {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+@media (max-width: 1023px) {
+  .bi-roasts-home {
+    display: block;
+  }
+  .bi-roasts-home > .bi-grill {
+    margin-top: 40px;
+  }
+  /* The feed is what people came for, so only the freshest news stands in front of it. */
+  .bi-roasts-home .bi-grill li:nth-child(n + 2) {
+    display: none;
+  }
+  .bi-grill-today {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    column-gap: 14px;
+    padding: 12px 0 4px;
+  }
+  .bi-grill-today .bi-logo {
+    grid-row: span 2;
+    width: 56px;
+    height: 56px;
+    padding: 4px;
+  }
+  .bi-grill-today .bi-display {
+    margin: 0 0 6px;
+    font-size: 1.5rem;
+  }
+  .bi-grill-today .bi-solid {
+    grid-area: 1 / 3;
+    margin: 4px 0 0;
+    padding: 0 14px;
+  }
+  .bi-grill-today p:not(.bi-display) {
+    grid-column: 2 / -1;
+  }
+  .bi-grill h3 {
+    margin-top: 14px;
+  }
+}
+@media (max-width: 719px) {
+  .bi-roast-menu {
+    right: auto;
+    left: 0;
+  }
+  .bi-roasts-home {
+    padding-top: 72px;
+  }
+}
