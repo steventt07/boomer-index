@@ -371,6 +371,9 @@ export function inspectLogoSvg(svgText: string): {
  * tile (Google DeepMind, Anthropic, UnitedHealth). Moderately wide marks such as
  * Stripe or Google stay recognisable and keep rendering.
  */
-export function isWordmarkAspect(width: number, height: number): boolean {
-  return width > 0 && height > 0 && width / height >= 3.5;
+export function isWordmarkAspect(width: number, height: number, widest = 3.5): boolean {
+  return width > 0 && height > 0 && width / height >= widest;
 }
+
+/** A circle leaves less room than a square tile, so wordmarks give way to initials sooner. */
+export const CIRCLE_WIDEST = 2.4;

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CompanyReportPage } from "@/components/company-report-page";
+import { HEAT_LINKS } from "@/components/heat/head";
 import { getCompanyPageData } from "@/lib/company-page.functions";
 import { buildCompanyPageHead } from "@/lib/company-seo";
 
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/company/$domain")({
     const seo = buildCompanyPageHead(domain, result);
     return {
       meta: seo.meta,
-      links: seo.links,
+      links: [...HEAT_LINKS, ...seo.links],
     };
   },
   component: CompanyRouteAlias,

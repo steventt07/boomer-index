@@ -3,10 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  ArrowLeft,
-  ArrowLeftRight,
   Check,
-  Code2,
   Copy,
   ExternalLink,
   Globe,
@@ -16,8 +13,9 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { HeatCompany } from "@/components/heat/company";
+import { SiteFooter, SiteHeader } from "@/components/heat/parts";
 import { ResultView } from "@/components/result-view";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { CompanyPageData } from "@/lib/company-page.functions";
@@ -37,68 +35,6 @@ function hygieneBadgeVariant(status: string) {
   if (status === "warn") return "warning-light" as const;
   if (status === "fail") return "destructive-light" as const;
   return "secondary" as const;
-}
-
-function CompanyTopHeader({ domain }: { domain: string }) {
-  return (
-    <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:px-4">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 rounded-xs py-0.5 font-display text-lg font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember"
-          >
-            <img
-              src="/favicon.svg"
-              alt=""
-              width={24}
-              height={24}
-              className="size-6 shrink-0 rounded-md"
-            />
-            <span>
-              Boomer <span className="text-ember">Index</span>
-            </span>
-          </Link>
-          <Link
-            to="/"
-            className="hidden items-center gap-1 rounded-xs px-2 py-1 text-xs font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            All rankings
-          </Link>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            to="/compare"
-            search={{ a: domain }}
-            className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
-          >
-            <ArrowLeftRight className="size-3" aria-hidden="true" />
-            Compare
-          </Link>
-          <a
-            href={`/api/public/v1/score?domain=${encodeURIComponent(domain)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
-          >
-            <Code2 className="size-3" aria-hidden="true" />
-            JSON
-          </a>
-          <a
-            href={`/api/public/badge?domain=${encodeURIComponent(domain)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="paper-btn hidden items-center gap-1 rounded-sm px-2.5 py-1 font-mono text-[11px] text-foreground transition sm:inline-flex"
-          >
-            Badge
-          </a>
-          <ThemeToggle />
-        </div>
-      </div>
-    </header>
-  );
 }
 
 function CompanyBlastRadiusSection({ blastRadius }: { blastRadius: CompanyBlastRadius }) {
@@ -384,52 +320,42 @@ function UnscoredDomainView({
   onRunSignals: () => void;
   onCopyFix: (id: string, text: string) => void;
 }) {
+  // The saved-page reader uses this wording when the database itself did not answer.
+  const unavailable = /unavailable/i.test(message);
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <div className="paper-frontpage rounded-2xl p-6 text-center sm:p-8">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ember">
-          Unscored Domain
-        </p>
-        <h1 className="mt-2 font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
-          {sanitizeText(domain, 253)}
+    <div className="max-w-3xl space-y-8">
+      <div>
+        <h1 className="bi-display bi-notyet">
+          {unavailable ? "Try again soon" : "Not checked yet"}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {sanitizeText(message, 300)} Visiting this report page never triggers paid research
-          automatically.
+        <p className="mt-5 text-xl font-semibold break-words">{sanitizeText(domain, 253)}</p>
+        <p className="mt-2 text-lg">
+          {unavailable
+            ? "We can’t load this page right now. That is our problem, not theirs."
+            : "We have no saved result for this website. We can look it up now, which takes about 30 seconds. Opening this page never starts a lookup by itself."}
         </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-2">
+          <Link
+            to="/"
+            search={{ company: domain }}
+            className="bi-solid inline-flex items-center gap-2"
+          >
+            <Search className="size-4" aria-hidden="true" />
+            Look it up
+          </Link>
           <button
             type="button"
             disabled={isPending}
             onClick={onRunSignals}
-            className="paper-btn inline-flex min-h-11 items-center gap-2 rounded-sm border-ember/55 px-5 py-2 text-sm font-semibold text-foreground transition hover:border-ember disabled:opacity-50"
+            className="bi-textbutton gap-2 disabled:opacity-50"
           >
-            {isPending ? (
-              <Loader2 className="size-4 animate-spin text-ember" aria-hidden="true" />
-            ) : (
-              <Globe className="size-4 text-ember" aria-hidden="true" />
-            )}
-            Run free live public signals check
+            {isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            Run the free quick check
           </button>
-          <Link
-            to="/"
-            search={{ company: domain }}
-            className="paper-btn-ink inline-flex min-h-11 items-center gap-2 rounded-sm px-5 py-2.5 text-sm font-semibold transition"
-          >
-            <Search className="size-4" aria-hidden="true" />
-            Research {domain} live
-          </Link>
-          <Link
-            to="/"
-            className="paper-btn inline-flex min-h-11 items-center gap-1.5 rounded-sm px-4 py-2.5 text-sm font-medium text-foreground transition"
-          >
-            Back to leaderboard
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-          </Link>
         </div>
-        <p className="mt-2.5 font-mono text-[11px] text-muted-foreground">
-          0 paid credits · live DoH DNS, security.txt, llms.txt, Is Agentic, Manufact, MCP Registry
-          &amp; OpenAPI
+        <p className="mt-3">
+          The quick check reads public settings only: email rules, a security contact file, and
+          lists of tools for AI helpers.
         </p>
 
         {signalsError && (
@@ -500,33 +426,23 @@ export function CompanyReportPage({ data }: { data: CompanyPageData }) {
   const signalsAudit = signalsMutation.data?.ok ? signalsMutation.data.audit : null;
   const signalsError = getSignalsErrorMessage(signalsMutation.data, signalsMutation.isError);
 
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(sanitizeJsonValue(seo.jsonLd)) }}
-      />
+  const jsonLd = (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(sanitizeJsonValue(seo.jsonLd)) }}
+    />
+  );
 
-      <CompanyTopHeader domain={data.domain} />
-
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-        {data.lookup.ok ? (
-          <div className="space-y-8">
-            <ResultView
-              r={data.lookup.result}
-              loading={false}
-              onSelect={(domain) => void navigate({ to: "/c/$domain", params: { domain } })}
-              onCompare={() => void navigate({ to: "/compare", search: { a: data.domain } })}
-              onAddToStack={(domain) =>
-                void navigate({ to: "/", search: { stack: domain }, hash: "developers" })
-              }
-              onRefreshStale={(domain) => void navigate({ to: "/", search: { company: domain } })}
-            />
-            {data.blastRadius && data.blastRadius.totalAffected > 0 && (
-              <CompanyBlastRadiusSection blastRadius={data.blastRadius} />
-            )}
-          </div>
-        ) : (
+  if (!data.lookup.ok) {
+    return (
+      <div className="bi">
+        {jsonLd}
+        <SiteHeader>
+          <Link to="/" className="bi-textbutton bi-wide-only">
+            All companies
+          </Link>
+        </SiteHeader>
+        <main className="bi-below bi-unscored">
           <UnscoredDomainView
             domain={data.domain}
             message={data.lookup.message}
@@ -537,8 +453,41 @@ export function CompanyReportPage({ data }: { data: CompanyPageData }) {
             onRunSignals={() => signalsMutation.mutate()}
             onCopyFix={(id, text) => void copyFix(id, text)}
           />
-        )}
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  return (
+    <div className="bi" key={data.domain}>
+      {jsonLd}
+      <main>
+        <HeatCompany result={data.lookup.result}>
+          <ResultView
+            r={data.lookup.result}
+            loading={false}
+            onSelect={(domain) => void navigate({ to: "/c/$domain", params: { domain } })}
+            onCompare={() => void navigate({ to: "/compare", search: { a: data.domain } })}
+            onAddToStack={(domain) =>
+              void navigate({ to: "/", search: { stack: domain }, hash: "developers" })
+            }
+            onRefreshStale={(domain) => void navigate({ to: "/", search: { company: domain } })}
+          />
+          {data.blastRadius && data.blastRadius.totalAffected > 0 && (
+            <CompanyBlastRadiusSection blastRadius={data.blastRadius} />
+          )}
+          <p className="bi-dev">
+            For developers:{" "}
+            <a href={`/api/public/v1/score?domain=${encodeURIComponent(data.domain)}`}>
+              this score as JSON
+            </a>{" "}
+            and{" "}
+            <a href={`/api/public/badge?domain=${encodeURIComponent(data.domain)}`}>as a badge</a>.
+          </p>
+        </HeatCompany>
       </main>
+      <SiteFooter />
     </div>
   );
 }

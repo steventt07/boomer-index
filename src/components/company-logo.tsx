@@ -22,12 +22,15 @@ export function CompanyLogo({
   size = "md",
   shape = "rounded",
   eager = false,
+  widest,
 }: {
   src: string | null | undefined;
   name?: string;
   size?: "sm" | "md" | "lg" | "xl";
   shape?: "rounded" | "circle";
   eager?: boolean;
+  /** Width to height ratio past which a wordmark gives way to the initial. */
+  widest?: number | undefined;
 }) {
   const src = displayLogoUrl(storedSrc);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -50,7 +53,7 @@ export function CompanyLogo({
         onError={() => setFailedSrc(src)}
         onLoad={(event) => {
           const { naturalWidth, naturalHeight } = event.currentTarget;
-          if (isWordmarkAspect(naturalWidth, naturalHeight)) setWideSrc(src);
+          if (isWordmarkAspect(naturalWidth, naturalHeight, widest)) setWideSrc(src);
         }}
         className={`${sizeClass} shrink-0 ${shapeClass} ${tileClass} object-contain ${IMAGE_PADDING[size]}`}
       />

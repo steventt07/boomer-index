@@ -4,6 +4,7 @@ import { getBiggestMovers, getCompositeHistory } from "@/lib/history.functions";
 import {
   compositeHistoryModel,
   impactsLine,
+  methodChangedRecently,
   moversPresentation,
   newestAnnotations,
 } from "@/lib/leaderboard-history";
@@ -92,7 +93,15 @@ export function CompositeHistory() {
   );
 }
 
-export function BiggestMovers({
+/**
+ * A new scoring method moves every number at once. For a month after one, "biggest movers" would
+ * mostly show the rules changing, not the companies, so the list stays hidden.
+ */
+export function BiggestMovers(props: { onSelect: (domain: string) => void; loading: boolean }) {
+  return methodChangedRecently(Date.now()) ? null : <MoversList {...props} />;
+}
+
+function MoversList({
   onSelect,
   loading,
 }: {

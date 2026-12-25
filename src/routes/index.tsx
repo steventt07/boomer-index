@@ -24,6 +24,7 @@ import {
   getCohorts,
   getFortune500,
   getLeaderboard,
+  getScoredCompanies,
   getSecuritySummary,
   getVulnerabilityFeed,
   maintainFeeds,
@@ -63,6 +64,9 @@ import {
   CompositeHistory,
   MethodologyChangelog,
 } from "@/components/leaderboard-history";
+import { HeatHome } from "@/components/heat/home";
+import { HEAT_LINKS } from "@/components/heat/head";
+import { SiteHeader } from "@/components/heat/parts";
 import { CohortRankings } from "@/components/cohort-rankings";
 import { DailyHacksBanner } from "@/components/daily-hacks-banner";
 import { DailyHacksFeed } from "@/components/daily-hacks-feed";
@@ -71,7 +75,6 @@ import { DeepScanModal } from "@/components/deep-scan-modal";
 import { DeveloperEcosystemSection } from "@/components/developer-ecosystem";
 import { SupplyChainRadar } from "@/components/supply-chain-radar";
 import { TopNav, type HomeWorkspace } from "@/components/top-nav";
-import { CompanySearch } from "@/components/company-search";
 import { LookupProgress } from "@/components/lookup-progress";
 import { ResultView } from "@/components/result-view";
 import { LevelArtwork } from "@/components/level-artwork";
@@ -148,6 +151,21 @@ const vulnerabilityFeedQueryOptions = (industry: IndustryFilter = ALL_INDUSTRIES
     staleTime: 60_000,
   });
 
+const scoredCompaniesQueryOptions = () =>
+  queryOptions({
+    queryKey: ["scored-companies"],
+    // The line is one part of the page. If it can't load, the rest still should.
+    queryFn: async () => {
+      try {
+        return (await getScoredCompanies({ data: { part: "companies" } })).companies ?? [];
+      } catch (error) {
+        console.error("Company line read failed", error);
+        return [];
+      }
+    },
+    staleTime: 60_000,
+  });
+
 const fortune500QueryOptions = () =>
   queryOptions({
     queryKey: ["fortune500"],
@@ -181,6 +199,7 @@ export const Route = createFileRoute("/")({
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(leaderboardQueryOptions()),
+      context.queryClient.ensureQueryData(scoredCompaniesQueryOptions()),
       context.queryClient.ensureQueryData(vulnerabilityFeedQueryOptions()),
       context.queryClient.ensureQueryData(fortune500QueryOptions()),
       context.queryClient.ensureQueryData(cohortsQueryOptions()),
@@ -214,7 +233,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:image", content: "https://boomerindex.com/og-how-cooked.png" },
       { name: "twitter:image:alt", content: "Boomer Index — how cooked are they?" },
     ],
-    links: [{ rel: "canonical", href: "https://boomerindex.com/" }],
+    links: [...HEAT_LINKS, { rel: "canonical", href: "https://boomerindex.com/" }],
   }),
   component: Index,
 });
@@ -294,109 +313,6 @@ function getCompareErrorMessage(
   if (isError) return "Couldn't load comparison target. Please try again.";
   if (compareRes && !compareRes.ok) return compareRes.message;
   return null;
-}
-
-function HomeFrontpageHeader({
-  lastUpdatedAt,
-  totalScoredCompanies,
-  query,
-  busy,
-  pendingLive,
-  searchIndex,
-  recentSearches,
-  searchInputRef,
-  onQueryChange,
-  onSubmitQuery,
-  onSelectCached,
-}: {
-  lastUpdatedAt?: string | null | undefined;
-  totalScoredCompanies: number;
-  query: string;
-  busy: boolean;
-  pendingLive: boolean;
-  searchIndex: SearchEntry[];
-  recentSearches: RecentSearchEntry[];
-  searchInputRef: React.RefObject<HTMLInputElement | null>;
-  onQueryChange: (next: string) => void;
-  onSubmitQuery: (rawQuery: string) => void;
-  onSelectCached: (domain: string) => void;
-}) {
-  return (
-    <div className="paper-frontpage relative rounded-2xl px-5 py-5 sm:px-8 sm:py-7">
-      <header className="text-center">
-        <div className="inline-flex items-center justify-center gap-3 sm:gap-4">
-          <span className="shrink-0" aria-hidden="true">
-            <img
-              src="/brand-mark-light.png"
-              alt=""
-              width={56}
-              height={56}
-              loading="eager"
-              decoding="async"
-              className="size-12 object-contain select-none drop-shadow-[0_4px_12px_oklch(0.15_0.015_260/0.14)] dark:hidden sm:size-14"
-            />
-            <img
-              src="/brand-mark-dark.png"
-              alt=""
-              width={56}
-              height={56}
-              loading="eager"
-              decoding="async"
-              className="hidden size-12 object-contain select-none drop-shadow-[0_6px_14px_oklch(0_0_0/0.5)] dark:block sm:size-14"
-            />
-          </span>
-          <h1 className="font-display text-3xl leading-none font-bold tracking-[-0.03em] text-foreground sm:text-5xl">
-            Boomer <span className="text-ember">Index</span>
-          </h1>
-        </div>
-        <p className="mx-auto mt-3 max-w-xl font-display text-xl font-bold text-foreground sm:text-2xl">
-          {BRAND_QUESTION}
-        </p>
-        <p className="mx-auto mt-1 max-w-xl font-sans text-sm text-muted-foreground sm:text-base">
-          {BRAND_PROMISE} {COOKED_EXPLAINER}
-        </p>
-
-        <div className="mt-3.5 inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-border/80 bg-muted/50 px-3 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
-          <span>{lastUpdatedAt ? displayDate(lastUpdatedAt) : "Live edition"}</span>
-          <span aria-hidden="true" className="text-border">
-            ·
-          </span>
-          <span>{totalScoredCompanies} scored companies</span>
-          <span aria-hidden="true" className="text-border">
-            ·
-          </span>
-          <a href="#methodology" className="text-foreground transition hover:text-ember">
-            {PUBLIC_SOURCE_COUNT} verified public sources · 0 questionnaires
-          </a>
-          <a
-            href="/docs#v10"
-            className="font-semibold text-foreground underline decoration-ember underline-offset-4 hover:text-ember"
-          >
-            {CURRENT_METHOD_SHORT} scoring
-          </a>
-        </div>
-      </header>
-
-      <div className="mx-auto mt-5 max-w-3xl">
-        <CompanySearch
-          query={query}
-          onQueryChange={onQueryChange}
-          onSubmitQuery={onSubmitQuery}
-          onSelectCached={onSelectCached}
-          busy={busy}
-          pendingLive={pendingLive}
-          searchIndex={searchIndex}
-          recentSearches={recentSearches}
-          onClearRecent={() => clearRecentSearches()}
-          inputRef={searchInputRef}
-        />
-      </div>
-
-      <div className="mx-auto mt-4 max-w-2xl">
-        <CookedScale />
-      </div>
-    </div>
-  );
 }
 
 function HomeWorkspaceSection({
@@ -965,7 +881,6 @@ function HomeMainContent({
   totalScoredCompanies,
   query,
   busy,
-  pendingLive,
   searchIndex,
   recentSearches,
   searchInputRef,
@@ -988,6 +903,8 @@ function HomeMainContent({
   onBoardIndustryChange,
   onFeedIndustryChange,
   onPreviewDossier,
+  onOpenPage,
+  sectionNav,
 }: {
   feed: FeedSnapshot;
   board: LeaderboardSnapshot;
@@ -996,7 +913,6 @@ function HomeMainContent({
   totalScoredCompanies: number;
   query: string;
   busy: boolean;
-  pendingLive: boolean;
   searchIndex: SearchEntry[];
   recentSearches: RecentSearchEntry[];
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -1019,70 +935,81 @@ function HomeMainContent({
   onBoardIndustryChange: (value: IndustryFilter) => void;
   onFeedIndustryChange: (value: IndustryFilter) => void;
   onPreviewDossier: (domain?: string) => void;
+  onOpenPage: (domain: string) => void;
+  sectionNav: React.ReactNode;
 }) {
+  const { data: wire } = useSuspenseQuery(scoredCompaniesQueryOptions());
+  // The two ends always cover every company, whatever filter is set further down.
+  const { data: ends } = useSuspenseQuery(leaderboardQueryOptions());
   return (
-    <main className="relative flex-1 mx-auto w-full max-w-5xl px-4 pt-3 pb-14 sm:px-6 sm:pt-5 sm:pb-20">
-      <HomeFrontpageHeader
-        lastUpdatedAt={feed.lastUpdatedAt}
-        totalScoredCompanies={totalScoredCompanies}
+    <main>
+      <SiteHeader />
+      <HeatHome
+        wire={wire}
+        freshest={ends.leastCooked.slice(0, 5)}
+        mostCooked={ends.mostCooked.slice(0, 5)}
+        searchIndex={searchIndex}
+        recent={recentSearches}
         query={query}
         busy={busy}
-        pendingLive={pendingLive}
-        searchIndex={searchIndex}
-        recentSearches={recentSearches}
-        searchInputRef={searchInputRef}
+        inputRef={searchInputRef}
         onQueryChange={onQueryChange}
-        onSubmitQuery={onSubmitQuery}
-        onSelectCached={onSelectCached}
-      />
-
-      <DailyHacksBanner
-        items={feed.items}
-        hacksLast7d={feed.stats?.hacksLast7d ?? 0}
-        onSelect={onSelectCached}
+        onOpen={onOpenPage}
         onLookup={onSubmitQuery}
-        loading={busy}
-        onViewRadar={() => onSelectWorkspace("radar", undefined, true)}
+        onClearRecent={() => clearRecentSearches()}
       />
 
-      <div id="workspace-tabs" aria-hidden="true" className="scroll-mt-24" />
-
-      <HomeWorkspaceSection
-        workspace={workspace}
-        rankingsView={rankingsView}
-        totalScoredCompanies={totalScoredCompanies}
-        cohorts={cohorts}
-        fortune500={fortune500}
-        board={board}
-        boardSelection={boardSelection}
-        boardPending={boardPending}
-        boardIndustry={boardIndustry}
-        feed={feed}
-        feedSelection={feedSelection}
-        feedPending={feedPending}
-        activeDomain={activeResult?.company.domain}
-        stackDraft={stackDraft}
-        stackRevision={stackRevision}
-        busy={busy}
-        onSelectWorkspace={onSelectWorkspace}
-        onBoardIndustryChange={onBoardIndustryChange}
-        onFeedIndustryChange={onFeedIndustryChange}
-        onOpenCached={onSelectCached}
-        onLookupCompany={onSubmitQuery}
-      />
-
-      {monetizationEnabled && (
-        <DeepResearchSection
-          activeCompanyName={activeResult?.company.name}
-          activeDomain={activeResult?.company.domain}
-          sampleDomain={board.mostCooked[0]?.domain ?? board.recent[0]?.domain}
-          previewLoading={deepScanPreviewPending}
-          onPreviewDossier={onPreviewDossier}
+      <div className="bi-below bi-explore">
+        <h2 className="bi-display">Look closer</h2>
+        {sectionNav}
+        <DailyHacksBanner
+          items={feed.items}
+          hacksLast7d={feed.stats?.hacksLast7d ?? 0}
+          onSelect={onSelectCached}
+          onLookup={onSubmitQuery}
+          loading={busy}
+          onViewRadar={() => onSelectWorkspace("radar", undefined, true)}
         />
-      )}
 
-      <HowWeScore />
-      <FeedbackForm />
+        <div id="workspace-tabs" aria-hidden="true" className="scroll-mt-24" />
+
+        <HomeWorkspaceSection
+          workspace={workspace}
+          rankingsView={rankingsView}
+          totalScoredCompanies={totalScoredCompanies}
+          cohorts={cohorts}
+          fortune500={fortune500}
+          board={board}
+          boardSelection={boardSelection}
+          boardPending={boardPending}
+          boardIndustry={boardIndustry}
+          feed={feed}
+          feedSelection={feedSelection}
+          feedPending={feedPending}
+          activeDomain={activeResult?.company.domain}
+          stackDraft={stackDraft}
+          stackRevision={stackRevision}
+          busy={busy}
+          onSelectWorkspace={onSelectWorkspace}
+          onBoardIndustryChange={onBoardIndustryChange}
+          onFeedIndustryChange={onFeedIndustryChange}
+          onOpenCached={onSelectCached}
+          onLookupCompany={onSubmitQuery}
+        />
+
+        {monetizationEnabled && (
+          <DeepResearchSection
+            activeCompanyName={activeResult?.company.name}
+            activeDomain={activeResult?.company.domain}
+            sampleDomain={board.mostCooked[0]?.domain ?? board.recent[0]?.domain}
+            previewLoading={deepScanPreviewPending}
+            onPreviewDossier={onPreviewDossier}
+          />
+        )}
+
+        <HowWeScore />
+        <FeedbackForm />
+      </div>
     </main>
   );
 }
@@ -1151,6 +1078,7 @@ function Index() {
       if (!parsed) return;
       setWorkspace(parsed.workspace);
       if (parsed.rankingsView) setRankingsView(parsed.rankingsView);
+      scrollToWorkspaceTabs();
     };
     applyHash();
     window.addEventListener("hashchange", applyHash);
@@ -1285,14 +1213,7 @@ function Index() {
   const lookupErrorMessage = getLookupErrorMessage(busy, primary.isError, res);
 
   return (
-    <div id="top" className="min-h-screen flex flex-col">
-      <TopNav
-        onSearchFocus={focusSearch}
-        onOpenPalette={() => setPaletteOpen(true)}
-        hacksLast7d={feed.stats?.hacksLast7d}
-        activeSection={workspace}
-        onSelectSection={(section) => selectWorkspace(section, undefined, true)}
-      />
+    <div id="top" className="bi">
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
@@ -1312,7 +1233,6 @@ function Index() {
         totalScoredCompanies={totalScoredCompanies}
         query={query}
         busy={busy}
-        pendingLive={primary.pendingLive}
         searchIndex={searchIndex}
         recentSearches={recentSearches}
         searchInputRef={searchInputRef}
@@ -1340,6 +1260,17 @@ function Index() {
           setFeedSelection(value);
           transitionFeed(() => setFeedIndustry(value));
         }}
+        onOpenPage={(domain) => void navigate({ to: "/c/$domain", params: { domain } })}
+        sectionNav={
+          <TopNav
+            embedded
+            onSearchFocus={focusSearch}
+            onOpenPalette={() => setPaletteOpen(true)}
+            hacksLast7d={feed.stats?.hacksLast7d}
+            activeSection={workspace}
+            onSelectSection={(section) => selectWorkspace(section, undefined, true)}
+          />
+        }
         onPreviewDossier={(domain) => {
           if (activeResult) setDeepScanTarget(activeResult);
           else if (domain) deepScanPreview.mutate(domain);
@@ -1390,7 +1321,9 @@ function Index() {
       />
 
       <BackToTop bottomDockVisible={false} />
-      <HomeFooter monetizationEnabled={monetizationEnabled} onSelectWorkspace={selectWorkspace} />
+      <div className="bi-homefoot">
+        <HomeFooter monetizationEnabled={monetizationEnabled} onSelectWorkspace={selectWorkspace} />
+      </div>
     </div>
   );
 }
@@ -1405,99 +1338,6 @@ function ErrorBox({ message }: { message: string }) {
         {sanitizeText(message, 400)}
       </AlertDescription>
     </Alert>
-  );
-}
-
-function CookedScale({ score }: { score?: number | null }) {
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [pinned, setPinned] = useState<string | null>(null);
-  const activeFromScore = typeof score === "number" ? cookedLevel(score) : null;
-  const activeName = hovered ?? pinned ?? activeFromScore?.name ?? null;
-  const inspected = COOKED_LEVELS.find((l) => l.name === activeName) ?? null;
-
-  return (
-    <div>
-      <ol
-        className="grid grid-cols-5 gap-1 sm:gap-1.5"
-        aria-label="The five levels, from fresh to fully cooked"
-      >
-        {COOKED_LEVELS.map((l) => {
-          const isActive = activeName === l.name;
-          return (
-            <li key={l.name} className="min-w-0">
-              <button
-                type="button"
-                aria-label={`${l.name}: ${l.state}, ${l.min}–${l.max}% cooked`}
-                aria-pressed={pinned === l.name}
-                onMouseEnter={() => setHovered(l.name)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(l.name)}
-                onBlur={() => setHovered(null)}
-                onClick={() => setPinned((prev) => (prev === l.name ? null : l.name))}
-                className={`min-h-11 w-full rounded-xl border p-1.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember ${
-                  isActive
-                    ? "paper-btn border-foreground/30 text-foreground"
-                    : "border-transparent hover:border-border/80 hover:bg-muted/40"
-                }`}
-              >
-                <LevelArtwork
-                  level={l}
-                  size="sm"
-                  eager
-                  className={`mx-auto mb-1 transition-all duration-200 ${
-                    isActive ? "scale-105 opacity-100" : activeName ? "opacity-50" : "opacity-90"
-                  }`}
-                />
-                <div
-                  className={
-                    isActive
-                      ? "h-2 rounded-full transition-[height]"
-                      : "h-1.5 rounded-full transition-[height]"
-                  }
-                  style={{
-                    backgroundColor: heat((l.min + l.max) / 2),
-                    opacity: activeName && !isActive ? 0.35 : 1,
-                    outline: isActive ? "1.5px solid var(--color-foreground)" : "none",
-                    outlineOffset: "1px",
-                  }}
-                />
-                <p
-                  className={`mt-1.5 text-[11px] font-semibold leading-tight sm:text-xs ${
-                    isActive ? "text-foreground" : "text-muted-foreground"
-                  }`}
-                  title={l.name}
-                >
-                  <span className="hidden sm:inline">{l.name}</span>
-                  <span className="sm:hidden">{l.short}</span>
-                </p>
-                <p className="text-[10px] leading-tight text-muted-foreground sm:text-[11px]">
-                  {l.state}
-                </p>
-                <p className="font-mono text-[10px] text-muted-foreground">
-                  {l.min}–{l.max}%
-                </p>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      {inspected && (
-        <div className="paper-clipping mx-auto mt-3 flex max-w-md items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-left">
-          <LevelArtwork level={inspected} size="md" eager />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <strong className="font-display text-sm font-bold text-foreground">
-                {inspected.emoji} {inspected.name}
-              </strong>
-              <Badge variant="outline" size="xs" className="font-mono">
-                {inspected.min}–{inspected.max}% cooked
-              </Badge>
-            </div>
-            <p className="mt-0.5 font-sans text-xs text-muted-foreground">{inspected.blurb}</p>
-          </div>
-        </div>
-      )}
-    </div>
   );
 }
 

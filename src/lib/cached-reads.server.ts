@@ -7,6 +7,8 @@ import { readFortune500 } from "./fortune500.server";
 import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
 import type { LeaderboardData } from "./leaderboard";
 import { readCachedLookup, readLeaderboard, type CachedLookupResponse } from "./leaderboard.server";
+import type { ReportFlags, ScoredCompanyWire } from "./scored-companies";
+import { readReportFlags, readScoredCompanies } from "./scored-companies.server";
 import { KeyedTtlCache } from "./server-cache";
 import { readSubprocessors, type PublicSubprocessors } from "./subprocessors.server";
 
@@ -50,6 +52,21 @@ const subprocessorsCache = new KeyedTtlCache<PublicSubprocessors>({
   ttlMs: 60_000,
   staleTtlMs: 15 * 60_000,
   maxEntries: 500,
+});
+
+const scoredCompaniesCache = new KeyedTtlCache<ScoredCompanyWire[]>({
+  scope: "scored-companies",
+  ttlMs: 60_000,
+  staleTtlMs: 15 * 60_000,
+  maxEntries: 1,
+});
+
+// Reads every saved report, so it is kept longer than the rest.
+const reportFlagsCache = new KeyedTtlCache<ReportFlags>({
+  scope: "report-flags",
+  ttlMs: 10 * 60_000,
+  staleTtlMs: 60 * 60_000,
+  maxEntries: 1,
 });
 
 function normalizeDomainKey(rawDomain: string): string {
@@ -100,4 +117,14 @@ export function getCachedSubprocessors(rawDomain: string): Promise<PublicSubproc
     return readSubprocessors(rawDomain);
   }
   return subprocessorsCache.getOrLoad(key, () => readSubprocessors(key));
+}
+
+export function getCachedScoredCompanies(): Promise<ScoredCompanyWire[]> {
+  return scoredCompaniesCache.getOrLoad("all", () => readScoredCompanies());
+}
+
+export function getCachedReportFlags(): Promise<ReportFlags> {
+  return reportFlagsCache.getOrLoad("all", async () =>
+    readReportFlags((await getCachedScoredCompanies()).map(([domain]) => domain)),
+  );
 }
