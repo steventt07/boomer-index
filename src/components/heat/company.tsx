@@ -1,0 +1,424 @@
+import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { displayCompanyName } from "@/lib/company-display";
+import { displayDate } from "@/lib/display-date";
+import { heroVars, largeArt, LEVELS, levelFor, numberWidthEm, swell } from "@/lib/heat";
+import { COOKED_EXPLAINER } from "@/lib/levels";
+import {
+  AGENCY_DATE_NOTE,
+  ANSWER_GROUPS,
+  mentionsAgencyDate,
+  METRIC_QUESTIONS,
+  mismatchNote,
+  plainAnswers,
+  plainFacts,
+  plainWhy,
+  rankLine,
+  reviewHeadline,
+  reviewLine,
+  waitingFor,
+  type AnswerId,
+  type PlainFact,
+} from "@/lib/plain-report";
+import {
+  assessReviewPending,
+  assessThinEvidence,
+  type ReviewPendingAssessment,
+} from "@/lib/review-pending";
+import { sanitizeText } from "@/lib/safe-text";
+import type { BoomerResult } from "@/lib/scoring";
+import { Ambient } from "./ambient";
+import { HeatLogo, Hot, SiteHeader } from "./parts";
+import { CARD, drawShareCard } from "./share-card";
+
+const nameOf = (result: BoomerResult) =>
+  displayCompanyName(sanitizeText(result.company.name, 120)) || result.company.domain;
+
+function Proof({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="bi-link">
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+function Fact({ fact }: { fact: PlainFact }) {
+  return (
+    <>
+      {fact.before}
+      <Proof url={fact.url}>{fact.proof}</Proof>
+      {fact.after}{" "}
+    </>
+  );
+}
+
+function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
+  const score = result.incomplete ? null : result.score;
+  const level = score === null ? null : levelFor(score);
+  const thin = assessThinEvidence(result);
+  const answers = plainAnswers(result, review);
+  // Pages with reports still being checked have more to say up top, so they get two reasons.
+  const why = plainWhy(result, review.pending ? 2 : 3);
+  const mismatch = mismatchNote(score, answers);
+  const rank = rankLine(result);
+  const name = nameOf(result);
+  return (
+    <div
+      className="bi-hero"
+      data-level={level?.id ?? "none"}
+      data-thin={thin.thin && level ? "" : undefined}
+      data-checking={review.pending ? "" : undefined}
+      style={level ? heroVars(level.id) : undefined}
+    >
+      <SiteHeader>
+        <Link to="/" className="bi-textbutton bi-wide-only">
+          All companies
+        </Link>
+      </SiteHeader>
+      <div
+        className="bi-hero-grid"
+        style={
+          score === null ? undefined : ({ "--em": numberWidthEm(score) } as React.CSSProperties)
+        }
+      >
+        <h1 className="bi-hero-name">
+          <HeatLogo src={result.company.logo} name={name} score={score} eager />
+          {name}
+        </h1>
+        {score !== null && level ? (
+          <>
+            <p
+              className="bi-score bi-display bi-hot"
+              data-first={String(score)[0]}
+              style={swell(score)}
+            >
+              <span className="bi-number">{score}%</span> <span className="bi-cooked">cooked</span>
+            </p>
+            <div
+              className="bi-art"
+              aria-hidden="true"
+              style={
+                {
+                  "--art-l": `url(${largeArt(level, "light")})`,
+                  "--art-d": `url(${largeArt(level, "dark")})`,
+                } as React.CSSProperties
+              }
+            >
+              {!thin.thin && <Ambient kind={level.id} className="bi-art-heat" />}
+            </div>
+          </>
+        ) : (
+          <p className="bi-score bi-noscore bi-display">
+            No score <span>yet</span>
+          </p>
+        )}
+        <div className="bi-verdict">
+          {score === null ? (
+            <p>
+              We found too few public facts about its security. Not fresh, not cooked. Just not
+              checked.
+            </p>
+          ) : (
+            <>
+              <p className="bi-verdict-level">
+                {/* The level name stays off until every report is checked. */}
+                {review.pending ? (
+                  <a href="#waiting">
+                    <Hot score={score}>{reviewHeadline(review)}</Hot>
+                  </a>
+                ) : (
+                  <Hot score={score}>{level!.name}</Hot>
+                )}
+              </p>
+              <p>
+                {rank}
+                {review.pending && ` ${reviewLine(review)}`}
+                {thin.thin &&
+                  ` We could only check ${thin.scoredMetrics} of ${thin.totalMetrics} areas, so treat this as a first guess.`}
+              </p>
+            </>
+          )}
+        </div>
+        {why.length > 0 && (
+          <section className="bi-why" aria-labelledby="why">
+            <h2 id="why">Why?</h2>
+            <p>
+              {why.map((fact) => (
+                <Fact key={fact.metric + fact.proof} fact={fact} />
+              ))}
+            </p>
+          </section>
+        )}
+        <dl className="bi-answers">
+          {answers.map((answer) => (
+            <div key={answer.id}>
+              <dt>{answer.question}</dt>
+              <dd>
+                <span className="bi-display">{answer.words}</span>
+                {answer.note && <small>{answer.note}</small>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {mismatch && <p className="bi-mismatch">{mismatch}</p>}
+      </div>
+    </div>
+  );
+}
+
+function StillChecking({
+  result,
+  review,
+}: {
+  result: BoomerResult;
+  review: ReviewPendingAssessment;
+}) {
+  const waiting = waitingFor(result, review);
+  if (!waiting.length) return null;
+  return (
+    <section id="waiting" className="bi-part" aria-labelledby="waiting-title">
+      <div className="bi-part-head">
+        <h2 id="waiting-title" className="bi-display">
+          What we are still checking
+        </h2>
+        <p>None of this is a finding yet. The score may move once we have checked it.</p>
+      </div>
+      <ul className="bi-checks">
+        {waiting.map((item) => (
+          <li key={item.text} className="bi-check bi-check-wide">
+            <p>{item.text}</p>
+            <ul className="bi-sources">
+              {item.sources.map((source) => (
+                <li key={source.url}>
+                  <Proof url={source.url}>{sanitizeText(source.label, 220)}</Proof>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Scale({ score, named }: { score: number | null; named: boolean }) {
+  return (
+    <section className="bi-scale" aria-labelledby="scale-title">
+      <h2 id="scale-title" className="sr-only">
+        What the score means
+      </h2>
+      <p>
+        {COOKED_EXPLAINER} It is not about people, jobs or money. The score is a place in line, so
+        it can move when other companies change.
+      </p>
+      {score !== null && (
+        <div className="bi-scale-line" aria-hidden="true">
+          <span style={{ left: `${score}%` }} />
+        </div>
+      )}
+      <ol className="bi-levels" data-static="">
+        {LEVELS.map((level) => {
+          const here = named && score !== null && levelFor(score).id === level.id;
+          return (
+            <li key={level.id} aria-current={here ? "true" : undefined}>
+              <Hot score={(level.min + level.max) / 2}>{level.name}</Hot>
+              <span className="bi-level-range">
+                {level.min}–{level.max}% <span>{level.state}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+const PART_HELP: Record<AnswerId, string> = {
+  ai: "This looks at how often it puts out updates, when it was founded, and how well it works with AI helpers.",
+  safety: "These are signs that anyone can see. We can’t see inside the company.",
+};
+
+function Evidence({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
+  const checked = displayDate(result.researchedAt);
+  return plainAnswers(result, review).map((answer) => (
+    <section key={answer.id} className="bi-part" aria-labelledby={`part-${answer.id}`}>
+      <div className="bi-part-head">
+        <h2 id={`part-${answer.id}`} className="bi-display">
+          {answer.question}
+        </h2>
+        <p>{PART_HELP[answer.id]}</p>
+      </div>
+      <ul className="bi-checks">
+        {ANSWER_GROUPS[answer.id].map((key) => {
+          const metric = result.metrics.find((m) => m.key === key);
+          // Tool tiers has no source yet, so it only shows up once it has data.
+          if (key === "toolTiers" && (!metric || metric.noData)) return null;
+          const facts = plainFacts(result, key);
+          const missing = !metric || metric.noData || metric.score === null;
+          return (
+            <li key={key} className="bi-check">
+              <h3>{METRIC_QUESTIONS[key]}</h3>
+              <div>
+                {facts.map((fact) => (
+                  <p key={fact.proof}>
+                    <Fact fact={fact} />
+                  </p>
+                ))}
+                {!facts.length && (
+                  <p>{missing ? "Couldn’t check." : "What we found is in the details below."}</p>
+                )}
+              </div>
+              <p className="bi-check-meta">
+                {checked && (
+                  <span>
+                    Checked <time dateTime={result.researchedAt}>{checked}</time>
+                  </span>
+                )}
+                <a href="/#feedback-title">
+                  Something wrong?
+                  <span className="sr-only"> Tell us about “{METRIC_QUESTIONS[key]}”</span>
+                </a>
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ));
+}
+
+function NotChecked() {
+  return (
+    <section id="not-checked" className="bi-part" aria-labelledby="not-checked-title">
+      <h2 id="not-checked-title" className="bi-display">
+        What if we couldn’t check?
+      </h2>
+      <div className="bi-limits">
+        <p>
+          Some sites block us, and some facts are not public. An area with no facts at all is left
+          out of the score. In two areas, updates and AI helpers, a missing fact counts against the
+          company until we find it. If we know nothing about its security, we give no score.
+        </p>
+        <p>
+          We only use public facts. If we did not find something, it may still be there. A good
+          score is not a promise that nothing will go wrong. It is not a grade for a company’s
+          products, prices or jobs.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function Share({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [said, setSaid] = useState("");
+  const score = result.score!;
+  const name = nameOf(result);
+  const level = levelFor(score);
+  const label = review.pending
+    ? reviewHeadline(review)
+    : `${level.name}: ${level.state.toLowerCase()}`;
+
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    // Drawn only when someone scrolls near it.
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        watch.disconnect();
+        void drawShareCard(el, { name, score, label });
+      },
+      { rootMargin: "300px" },
+    );
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [name, score, label]);
+
+  const save = async () => {
+    const el = canvas.current;
+    if (!el) return;
+    await drawShareCard(el, { name, score, label });
+    const blob = await new Promise<Blob | null>((done) => el.toBlob(done, "image/png"));
+    if (!blob) return setSaid("Sorry, that did not work. Try again.");
+    const file = new File([blob], `${result.company.domain}-${score}-cooked.png`, {
+      type: "image/png",
+    });
+    if (navigator.canShare?.({ files: [file] }) && matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ files: [file], url: location.href });
+      } catch {
+        /* closed without sharing */
+      }
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    setSaid("Saved.");
+  };
+
+  return (
+    <section className="bi-share" aria-labelledby="share-title">
+      <div>
+        <h2 id="share-title" className="bi-display">
+          Pass it on
+        </h2>
+        <button type="button" className="bi-solid" onClick={() => void save()}>
+          Save the picture
+        </button>
+        <p role="status">{said}</p>
+      </div>
+      <canvas
+        ref={canvas}
+        width={CARD.width}
+        height={CARD.height}
+        role="img"
+        aria-label={`Share card: ${name}, ${score}% cooked. ${label}`}
+      />
+    </section>
+  );
+}
+
+/** The new company page. `children` is the full report, kept whole behind one button. */
+export function HeatCompany({ result, children }: { result: BoomerResult; children: ReactNode }) {
+  const review = assessReviewPending(result);
+  const score = result.incomplete ? null : result.score;
+  const pending = score !== null && review.pending;
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // Links to a metric land inside the full report, so open it for them.
+    const open = () => {
+      const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+      if (!target || !details.current?.contains(target)) return;
+      details.current.open = true;
+      target.scrollIntoView();
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
+  return (
+    <>
+      <Hero
+        result={result}
+        review={pending ? review : { ...review, pending: false, details: [] }}
+      />
+      {pending && <StillChecking result={result} review={review} />}
+      <Scale score={score} named={!pending} />
+      <Evidence result={result} review={review} />
+      <NotChecked />
+      {score !== null && <Share result={result} review={review} />}
+      <details ref={details} className="bi-all">
+        <summary>See all the details</summary>
+        <div className="bi-below">
+          {mentionsAgencyDate(result) && <p className="bi-agency">{AGENCY_DATE_NOTE}</p>}
+          {children}
+        </div>
+      </details>
+    </>
+  );
+}

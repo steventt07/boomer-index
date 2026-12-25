@@ -179,6 +179,7 @@ export function TopNav({
   showDeepResearchNav = false,
   activeSection,
   onSelectSection,
+  embedded = false,
 }: {
   onSearchFocus: () => void;
   onOpenPalette: () => void;
@@ -186,6 +187,8 @@ export function TopNav({
   showDeepResearchNav?: boolean;
   activeSection?: HomeWorkspace;
   onSelectSection?: (section: HomeWorkspace) => void;
+  /** Inside a page that already has the site header: only the section links and quick search. */
+  embedded?: boolean;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const mobileNavRef = useRef<HTMLElement>(null);
@@ -256,21 +259,23 @@ export function TopNav({
     <header className="paper-nav-bar sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="mx-auto max-w-5xl">
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
-          <a
-            href="#top"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xs py-0.5 pr-1 font-display text-base font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:pr-2"
-          >
-            <img
-              src="/favicon.svg"
-              alt=""
-              width={24}
-              height={24}
-              className="size-6 shrink-0 rounded-md"
-            />
-            <span>
-              Boomer <span className="text-ember">Index</span>
-            </span>
-          </a>
+          {!embedded && (
+            <a
+              href="#top"
+              className="inline-flex shrink-0 items-center gap-2 rounded-xs py-0.5 pr-1 font-display text-base font-extrabold tracking-[-0.02em] text-foreground transition hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:pr-2"
+            >
+              <img
+                src="/favicon.svg"
+                alt=""
+                width={24}
+                height={24}
+                className="size-6 shrink-0 rounded-md"
+              />
+              <span>
+                Boomer <span className="text-ember">Index</span>
+              </span>
+            </a>
+          )}
 
           <nav aria-label="Page sections" className="hidden items-center gap-1 md:flex">
             {PRIMARY_LINKS.map((link) => (
@@ -301,7 +306,7 @@ export function TopNav({
               <Search className="size-3.5" aria-hidden="true" />
               <kbd className="hidden font-mono text-[10px] sm:inline">⌘K</kbd>
             </button>
-            <ThemeToggle />
+            {!embedded && <ThemeToggle />}
           </div>
         </div>
 

@@ -7,6 +7,8 @@ import {
   getCachedCompanyLookup,
   getCachedFortune500,
   getCachedLeaderboard,
+  getCachedReportFlags,
+  getCachedScoredCompanies,
   getCachedVulnerabilityFeed,
 } from "./cached-reads.server";
 import { maintainPublicFeeds } from "./feeds.server";
@@ -15,7 +17,9 @@ import { industryFilterSchema } from "./industry-stats";
 
 export const boomerScore = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z.object({ query: z.string().trim().min(2).max(200), refreshStale: z.boolean().optional() }).parse(d),
+    z
+      .object({ query: z.string().trim().min(2).max(200), refreshStale: z.boolean().optional() })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const ip = getRequestIP({ xForwardedFor: true }) ?? "unknown";
@@ -34,11 +38,24 @@ export const getVulnerabilityFeed = createServerFn({ method: "GET" })
   .inputValidator((input) => industryFilterSchema.parse(input))
   .handler(async ({ data }) => getCachedVulnerabilityFeed(data.industry));
 
-export const getFortune500 = createServerFn({ method: "GET" }).handler(async () => getCachedFortune500());
+export const getFortune500 = createServerFn({ method: "GET" }).handler(async () =>
+  getCachedFortune500(),
+);
 
 export const getCohorts = createServerFn({ method: "GET" }).handler(async () => getCachedCohorts());
 
-export const maintainFeeds = createServerFn({ method: "POST" }).handler(async () => maintainPublicFeeds());
+/** The home page line. Database reads only. `flags` is the slower half, asked for after the page loads. */
+export const getScoredCompanies = createServerFn({ method: "GET" })
+  .inputValidator((input) => z.object({ part: z.enum(["companies", "flags"]) }).parse(input))
+  .handler(async ({ data }) =>
+    data.part === "flags"
+      ? { companies: null, flags: await getCachedReportFlags() }
+      : { companies: await getCachedScoredCompanies(), flags: null },
+  );
+
+export const maintainFeeds = createServerFn({ method: "POST" }).handler(async () =>
+  maintainPublicFeeds(),
+);
 
 export const getSecuritySummary = createServerFn({ method: "GET" }).handler(async () => {
   return readSecuritySummary();
@@ -49,6 +66,12 @@ export const refreshSecuritySummary = createServerFn({ method: "POST" }).handler
     return { ok: true as const, state: await generateSecuritySummary() };
   } catch (error) {
     console.error("Security summary failed", error);
-    return { ok: false as const, message: error instanceof Error && !("code" in error) ? error.message : "The AI summary isn't available right now. Try again later." };
+    return {
+      ok: false as const,
+      message:
+        error instanceof Error && !("code" in error)
+          ? error.message
+          : "The AI summary isn't available right now. Try again later.",
+    };
   }
 });

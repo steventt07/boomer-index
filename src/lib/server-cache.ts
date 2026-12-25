@@ -9,7 +9,9 @@ export type ServerCacheScope =
   | "rank-pool"
   | "subprocessors"
   | "supply-chain"
-  | "monitors";
+  | "monitors"
+  | "scored-companies"
+  | "report-flags";
 
 type CacheEntry<V> = {
   value: V;

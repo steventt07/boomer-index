@@ -1334,6 +1334,7 @@ export async function runLookup(
           "cohorts",
           "supply-chain",
           "rank-pool",
+          "scored-companies",
           "lookup",
         ],
       });

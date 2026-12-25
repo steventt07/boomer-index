@@ -1,4 +1,9 @@
-import { computeChanges, type Annotation, type HistoryPoint } from "./history";
+import {
+  computeChanges,
+  CURRENT_METHOD_ANNOTATION,
+  type Annotation,
+  type HistoryPoint,
+} from "./history";
 import { historyChart, historyStartedDate } from "./history-chart";
 
 export type CompositePoint = { date: string; average: number; n: number; restated?: boolean };
@@ -55,4 +60,15 @@ export function impactsLine(impacts: Annotation["impacts"]): string | null {
     .map(({ domain, before, after }) => `${domain} ${before}→${after}`)
     .join(", ");
   return `Affected scores: ${shown}${impacts.length > 6 ? `, +${impacts.length - 6} more` : ""}`;
+}
+
+const MOVERS_WAIT_MS = 31 * 86_400_000;
+
+/** True while the last month still mixes scoring methods. */
+export function methodChangedRecently(
+  nowMs: number,
+  effectiveAt: string = CURRENT_METHOD_ANNOTATION.effectiveAt,
+): boolean {
+  const since = nowMs - Date.parse(effectiveAt);
+  return Number.isFinite(since) && since < MOVERS_WAIT_MS;
 }
