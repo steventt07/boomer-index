@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { UnifiedLeaderboard } from "@/components/unified-leaderboard";
 import { buildCompanyPageHead } from "@/lib/company-seo";
 import { ALL_INDUSTRIES } from "@/lib/industry-stats";
+import { REVIEWS_2026_12 } from "@/lib/incident-reviews-2026-12";
 import { INCIDENT_REVIEWS } from "@/lib/incident-reviews.server";
-import { reconcileIncidents } from "@/lib/incident-watch";
+import { reconcileIncidents, watchFor } from "@/lib/incident-watch";
 import { toLeaderboardRow } from "@/lib/leaderboard";
 import { handleMcpJsonRpc, type McpServerDependencies } from "@/lib/mcp-server";
 import { assessEvidence } from "@/lib/public-metrics";
@@ -309,6 +310,72 @@ describe("Fix 2: assessReviewPending", () => {
         Date.parse("2026-12-18T12:00:00Z"),
       ).pending,
     ).toBe(true);
+  });
+
+  it("lets a review settle only the reports it lists, including ones it throws out", () => {
+    const article = (n: number) => `https://news.example/acme-breach-${n}`;
+    const incidents = [1, 2].map((n) => ({
+      id: article(n),
+      domain: "acme.test",
+      service: "acme.test",
+      headline: `Acme Cloud data breach ${n}`,
+      sources: [article(n)],
+      occurredOn: null,
+      publishedOn: `2026-0${n}-10`,
+      reviewedOn: `2026-0${n}-11`,
+      firstSeen: `2026-0${n}-11`,
+      basis: "report" as const,
+      role: "unclear" as const,
+      finding: "reported" as const,
+      status: "unknown" as const,
+      impact: null,
+    }));
+    const review = (n: number, finding: "reported" | "rejected") => ({
+      id: `acme-${n}`,
+      domain: "acme.test",
+      service: "Acme Cloud",
+      sources: [article(n)],
+      occurredOn: null,
+      publishedOn: `2026-0${n}-10`,
+      reviewedOn: "2026-12-15",
+      role: "direct" as const,
+      finding,
+      status: "unknown" as const,
+      impact: null,
+    });
+    const waiting = (reviews: ReturnType<typeof review>[]) => {
+      const events = reconcileIncidents({
+        domain: "acme.test",
+        now: NOW_MS,
+        previous: incidents,
+        reviews,
+      });
+      const result = makeResult({ incidentWatch: watchFor(events, NOW_MS) });
+      // The same articles also sit in the saved security evidence, which no review can edit.
+      result.metrics[0]!.signals = incidents.map((e) => ({
+        text: `News: ${e.headline} (${e.publishedOn})`,
+        sourceUrl: e.sources[0]!,
+      }));
+      return assessReviewPending(result, NOW_MS).details.flatMap((d) => d.sources);
+    };
+    expect(waiting([])).toHaveLength(2);
+    // Reading the newer report says nothing about the older one.
+    expect(waiting([review(2, "reported")])).toEqual([article(1)]);
+    expect(waiting([review(2, "rejected")])).toEqual([article(1)]);
+    expect(waiting([review(1, "rejected"), review(2, "reported")])).toEqual([]);
+    expect(waiting([review(1, "rejected"), review(2, "rejected")])).toEqual([]);
+  });
+
+  it("keeps the December 2026 reviews safe to publish and out of the score", () => {
+    expect(new Set(REVIEWS_2026_12.map((r) => r.id)).size).toBe(REVIEWS_2026_12.length);
+    for (const review of REVIEWS_2026_12) {
+      expect(review.scoreHold, review.id).toBe(true);
+      // "Active" raises a public alert, so it needs its own decision.
+      expect(review.status, review.id).not.toBe("active");
+      expect(review.sources.length, review.id).toBeGreaterThan(0);
+      for (const url of review.sources) expect(url, review.id).toMatch(/^https:\/\//);
+      if (review.finding === "confirmed") expect(review.occurredOn, review.id).toBeTruthy();
+    }
   });
 
   it("flags 3+ CISA KEV CVEs past due or undated with no dated fix", () => {

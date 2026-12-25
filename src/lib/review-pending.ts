@@ -85,18 +85,19 @@ function withinAge(
   return { ok: info.ms <= refNow && refNow - info.ms <= windowMs, ...info };
 }
 
+/**
+ * A person's review covers only the reports it lists, whatever it decided about them. It says nothing
+ * about other reports, however old. A catalog record has no report links, so it covers by date.
+ */
 function isCoveredByAdjudicated(
   sources: readonly string[],
-  itemDay: string | null,
   itemMs: number | null,
   adjudicated: readonly Episode[],
   coveredUrls: ReadonlySet<string>,
 ): boolean {
   if (sources.some((url) => coveredUrls.has(canonicalSourceUrl(url)))) return true;
   for (const ep of adjudicated) {
-    if (ep.basis === "review") {
-      if (!itemDay || itemDay <= ep.reviewedOn) return true;
-    } else if (ep.basis === "catalog") {
+    if (ep.basis === "catalog") {
       if (itemMs === null) return true;
       const catalogMs = Date.parse(ep.occurredOn ?? ep.publishedOn);
       if (Number.isFinite(catalogMs) && Math.abs(itemMs - catalogMs) <= CATALOG_MATCH_WINDOW_MS) {
@@ -120,11 +121,14 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
       e.finding !== "rejected",
   );
   const coveredUrls = new Set<string>();
-  for (const ep of adjudicated) {
-    for (const s of ep.sources ?? []) {
-      const clean = normalizeUrl(s);
-      if (clean) coveredUrls.add(canonicalSourceUrl(clean));
-    }
+  // Reports a person read and threw out are settled too.
+  const settled = [
+    ...adjudicated.flatMap((ep) => ep.sources ?? []),
+    ...(result.incidentWatch?.dismissed ?? []),
+  ];
+  for (const source of settled) {
+    const clean = normalizeUrl(source);
+    if (clean) coveredUrls.add(canonicalSourceUrl(clean));
   }
 
   const filingByKey = new Map<string, string>();
@@ -156,7 +160,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
     if (e.basis === "filing") {
       const age = withinAge(dateCandidate, refNow, FIVE_YEARS_MS);
       if (!age.ok) continue;
-      if (isCoveredByAdjudicated(urls, age.day, age.ms, adjudicated, coveredUrls)) continue;
+      if (isCoveredByAdjudicated(urls, age.ms, adjudicated, coveredUrls)) continue;
       addFiling(primaryUrl || `episode:${e.id}`, primaryUrl);
     } else if (e.basis === "report") {
       if (e.finding === "disputed") continue;
@@ -165,7 +169,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
       if (headline && classifyIncident(headline) === "availability") continue;
       const age = withinAge(dateCandidate, refNow, THREE_YEARS_MS);
       if (!age.ok) continue;
-      if (isCoveredByAdjudicated(urls, age.day, age.ms, adjudicated, coveredUrls)) continue;
+      if (isCoveredByAdjudicated(urls, age.ms, adjudicated, coveredUrls)) continue;
       addReport(primaryUrl || `episode:${e.id}`, primaryUrl);
     }
   }
@@ -185,7 +189,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
     if (secMatch) {
       const age = withinAge(secMatch[1], refNow, FIVE_YEARS_MS);
       if (!age.ok) continue;
-      if (isCoveredByAdjudicated(urls, age.day, age.ms, adjudicated, coveredUrls)) continue;
+      if (isCoveredByAdjudicated(urls, age.ms, adjudicated, coveredUrls)) continue;
       addFiling(primaryUrl || `signal:${text}`, primaryUrl);
       continue;
     }
@@ -196,7 +200,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
       if (classifyIncident(summary) !== "security") continue;
       const age = withinAge(disclosedMatch[1], refNow, THREE_YEARS_MS);
       if (!age.ok) continue;
-      if (isCoveredByAdjudicated(urls, age.day, age.ms, adjudicated, coveredUrls)) continue;
+      if (isCoveredByAdjudicated(urls, age.ms, adjudicated, coveredUrls)) continue;
       addReport(primaryUrl || `signal:${text}`, primaryUrl);
       continue;
     }
@@ -219,7 +223,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
       if (!subjectOk) continue;
       const age = withinAge(newsMatch[2], refNow, THREE_YEARS_MS);
       if (!age.ok) continue;
-      if (isCoveredByAdjudicated(urls, age.day, age.ms, adjudicated, coveredUrls)) continue;
+      if (isCoveredByAdjudicated(urls, age.ms, adjudicated, coveredUrls)) continue;
       addReport(primaryUrl || `signal:${text}`, primaryUrl);
     }
   }

@@ -218,7 +218,10 @@ export function remediationStats(r: Research, official: OfficialRecords, now: nu
 export function incidentHistory(events: Episode[], now: number) {
   const confirmed = events.filter(
     (e) =>
-      directlyConfirmed(e, now) && e.occurredOn && now - Date.parse(e.occurredOn) <= 1825 * DAY,
+      !e.scoreHold &&
+      directlyConfirmed(e, now) &&
+      e.occurredOn &&
+      now - Date.parse(e.occurredOn) <= 1825 * DAY,
   );
   const items = confirmed.flatMap((e) => {
     if (!e.impact || !e.occurredOn) return [];
