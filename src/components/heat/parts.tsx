@@ -141,13 +141,19 @@ export function SiteFooter() {
     <footer className="bi-footer">
       <p>“Boomer” is about a company’s tech, never a person’s age.</p>
       <p>Public facts only. Not a security audit. We never scan or probe anyone.</p>
-      {X_HANDLE && (
-        <p>
+      <p className="bi-footer-links">
+        {X_HANDLE && (
           <a href={`https://x.com/${X_HANDLE}`} className="bi-link" rel="me">
             Follow us on X
           </a>
-        </p>
-      )}
+        )}
+        <a href="/terms" className="bi-link">
+          Terms
+        </a>
+        <a href="/privacy" className="bi-link">
+          Privacy
+        </a>
+      </p>
     </footer>
   );
 }

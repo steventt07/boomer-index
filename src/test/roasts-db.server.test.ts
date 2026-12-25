@@ -24,6 +24,7 @@ type Result = { data?: unknown; error?: { code: string; message?: string } | nul
 const fake = vi.hoisted(() => ({
   calls: [] as unknown[][],
   answer: (_target: string): unknown => ({ data: [], error: null }),
+  deleteUser: vi.fn(),
 }));
 
 // A query builder that records every step and answers when awaited.
@@ -51,6 +52,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
     );
   return {
     supabaseAdmin: {
+      auth: { admin: { deleteUser: fake.deleteUser } },
       from: (table: string) => {
         fake.calls.push(["from", table]);
         return builder(table);
@@ -182,6 +184,22 @@ describe("input", () => {
 it("throws without repeating database details", async () => {
   answer({ data: null, error: { code: "23514", message: "secret-thing" } });
   await expect(createDbStore().get(ID)).rejects.toThrow("Roast storage failed (23514).");
+});
+
+describe("deleting an account", () => {
+  it("deletes the sign-in, and leaves the rest to the tables' own rules", async () => {
+    fake.deleteUser.mockResolvedValue({ error: null });
+    await createDbStore().deleteAccount(ID);
+    expect(fake.deleteUser).toHaveBeenCalledExactlyOnceWith(ID);
+    expect(calls()).toEqual([]);
+  });
+
+  it("is done when the account is already gone, and says so when it failed", async () => {
+    fake.deleteUser.mockResolvedValue({ error: { status: 404, code: "user_not_found" } });
+    await expect(createDbStore().deleteAccount(ID)).resolves.toBeUndefined();
+    fake.deleteUser.mockResolvedValue({ error: { status: 500, code: "unexpected_failure" } });
+    await expect(createDbStore().deleteAccount(ID)).rejects.toThrow("unexpected_failure");
+  });
 });
 
 describe("the SQL for Lovable", () => {

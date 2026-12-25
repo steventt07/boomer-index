@@ -135,6 +135,30 @@ export function createMemory(): {
     else forDomain.set(userId, stance);
   }
 
+  /** Nobody earns burns from their own reaction. */
+  function count(post: Post, userId: string, kind: ReactionKind, delta: 1 | -1) {
+    post.reactions[kind] += delta;
+    const author = people.get(post.userId);
+    if (author && kind === "burn" && post.userId !== userId) {
+      author.burns = Math.max(author.burns + delta, 0);
+    }
+  }
+  function takeBack(userId: string, id: string, kind: ReactionKind) {
+    const post = posts.get(id);
+    if (reacted.delete(`${userId} ${id} ${kind}`) && post) count(post, userId, kind, -1);
+  }
+
+  /** Off the books, with every reaction and report on it. Not the same as "removed". */
+  function drop(id: string) {
+    for (const mark of [...reacted]) {
+      const [userId, on, kind] = mark.split(" ") as [string, string, ReactionKind];
+      if (on === id) takeBack(userId, id, kind);
+    }
+    reports.delete(id);
+    posts.delete(id);
+    forgetOnX(id);
+  }
+
   /** The words of a deleted roast leave the X posts too. The same as the two forget triggers. */
   function forgetOnX(roastId: string) {
     for (const post of xPosts.values()) {
@@ -273,15 +297,10 @@ export function createMemory(): {
       const post = posts.get(id);
       if (post?.status !== "live") return null;
       const mark = `${userId} ${id} ${kind}`;
-      if (on !== reacted.has(mark)) {
-        const delta = on ? 1 : -1;
-        if (on) reacted.add(mark);
-        else reacted.delete(mark);
-        post.reactions[kind] += delta;
-        const author = people.get(post.userId)!;
-        if (kind === "burn" && post.userId !== userId) {
-          author.burns = Math.max(author.burns + delta, 0);
-        }
+      if (!on) takeBack(userId, id, kind);
+      else if (!reacted.has(mark)) {
+        reacted.add(mark);
+        count(post, userId, kind, 1);
       }
       return { ...post.reactions };
     },
@@ -393,6 +412,23 @@ export function createMemory(): {
       if (!isModerator(moderatorId) || !person || person.moderator) return false;
       person.banned = true;
       return true;
+    },
+
+    async deleteAccount(userId) {
+      for (const mark of [...reacted].filter((m) => m.startsWith(`${userId} `))) {
+        const [, id, kind] = mark.split(" ") as [string, string, ReactionKind];
+        takeBack(userId, id, kind);
+      }
+      const own = [...posts.values()].filter((p) => p.userId === userId).map((p) => p.id);
+      for (const post of [...posts.values()]) {
+        if (post.userId === userId || own.includes(post.parentId ?? "")) drop(post.id);
+      }
+      for (const forPost of reports.values()) forPost.delete(userId);
+      for (const forDomain of calls.values()) forDomain.delete(userId);
+      for (const [id, agent] of agents) if (agent.userId === userId) agents.delete(id);
+      for (const [id, claim] of claims) if (claim.userId === userId) claims.delete(id);
+      xSignIns.delete(userId);
+      people.delete(userId);
     },
   };
 

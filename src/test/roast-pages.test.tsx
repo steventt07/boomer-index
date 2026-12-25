@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { feedHead, profileHead, roastHead } from "@/lib/roast-seo";
 import { ROAST_DISCLAIMER, STANCE_EXPLAINER, type HeldRoast, type Roast } from "@/lib/roasts";
 import { SAMPLE_REPLIES, SAMPLE_ROASTS } from "@/lib/roasts-fixtures";
+import { Route as Account } from "@/routes/account";
 import { Route as HouseRules } from "@/routes/house-rules";
 import { Route as Mod } from "@/routes/mod";
 import { Route as One } from "@/routes/roast.$id";
@@ -114,6 +115,7 @@ describe("roast pages before roasts are open", () => {
     ["/u/$handle", Profile],
     ["/house-rules", HouseRules],
     ["/mod", Mod],
+    ["/account", Account],
   ])("%s says so, links home and is not indexed", (_, config) => {
     show(config, { enabled: false });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Not open yet");

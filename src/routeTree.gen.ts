@@ -10,14 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as HouseRulesRouteImport } from './routes/house-rules'
 import { Route as ModRouteImport } from './routes/mod'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RoastsRouteImport } from './routes/roasts'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as CDomainRouteImport } from './routes/c.$domain'
 import { Route as CompanyDomainRouteImport } from './routes/company.$domain'
 import { Route as RoastIdRouteImport } from './routes/roast.$id'
@@ -57,6 +60,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentsRoute = AgentsRouteImport.update({
   id: '/agents',
   path: '/agents',
@@ -87,6 +95,11 @@ const ModRoute = ModRouteImport.update({
   path: '/mod',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RoastsRoute = RoastsRouteImport.update({
   id: '/roasts',
   path: '/roasts',
@@ -95,6 +108,11 @@ const RoastsRoute = RoastsRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CDomainRoute = CDomainRouteImport.update({
@@ -272,14 +290,17 @@ const ApiPublicV1RoastsIdRoute = ApiPublicV1RoastsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/agents': typeof AgentsRoute
   '/compare': typeof CompareRoute
   '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
   '/house-rules': typeof HouseRulesRoute
   '/mod': typeof ModRoute
+  '/privacy': typeof PrivacyRoute
   '/roasts': typeof RoastsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/roast/$id': typeof RoastIdRoute
@@ -316,14 +337,17 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/agents': typeof AgentsRoute
   '/compare': typeof CompareRoute
   '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
   '/house-rules': typeof HouseRulesRoute
   '/mod': typeof ModRoute
+  '/privacy': typeof PrivacyRoute
   '/roasts': typeof RoastsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/roast/$id': typeof RoastIdRoute
@@ -361,14 +385,17 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/agents': typeof AgentsRoute
   '/compare': typeof CompareRoute
   '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
   '/house-rules': typeof HouseRulesRoute
   '/mod': typeof ModRoute
+  '/privacy': typeof PrivacyRoute
   '/roasts': typeof RoastsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
   '/roast/$id': typeof RoastIdRoute
@@ -407,14 +434,17 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
     | '/agents'
     | '/compare'
     | '/connect'
     | '/docs'
     | '/house-rules'
     | '/mod'
+    | '/privacy'
     | '/roasts'
     | '/sitemap.xml'
+    | '/terms'
     | '/c/$domain'
     | '/company/$domain'
     | '/roast/$id'
@@ -451,14 +481,17 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
     | '/agents'
     | '/compare'
     | '/connect'
     | '/docs'
     | '/house-rules'
     | '/mod'
+    | '/privacy'
     | '/roasts'
     | '/sitemap.xml'
+    | '/terms'
     | '/c/$domain'
     | '/company/$domain'
     | '/roast/$id'
@@ -495,14 +528,17 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/account'
     | '/agents'
     | '/compare'
     | '/connect'
     | '/docs'
     | '/house-rules'
     | '/mod'
+    | '/privacy'
     | '/roasts'
     | '/sitemap.xml'
+    | '/terms'
     | '/c/$domain'
     | '/company/$domain'
     | '/roast/$id'
@@ -540,14 +576,17 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
   AgentsRoute: typeof AgentsRoute
   CompareRoute: typeof CompareRoute
   ConnectRoute: typeof ConnectRoute
   DocsRoute: typeof DocsRoute
   HouseRulesRoute: typeof HouseRulesRoute
   ModRoute: typeof ModRoute
+  PrivacyRoute: typeof PrivacyRoute
   RoastsRoute: typeof RoastsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  TermsRoute: typeof TermsRoute
   CDomainRoute: typeof CDomainRoute
   CompanyDomainRoute: typeof CompanyDomainRoute
   RoastIdRoute: typeof RoastIdRoute
@@ -589,6 +628,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agents': {
@@ -633,6 +679,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ModRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/roasts': {
       id: '/roasts'
       path: '/roasts'
@@ -645,6 +698,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/c/$domain': {
@@ -894,14 +954,17 @@ const ApiPublicV1RoastsRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
   AgentsRoute: AgentsRoute,
   CompareRoute: CompareRoute,
   ConnectRoute: ConnectRoute,
   DocsRoute: DocsRoute,
   HouseRulesRoute: HouseRulesRoute,
   ModRoute: ModRoute,
+  PrivacyRoute: PrivacyRoute,
   RoastsRoute: RoastsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  TermsRoute: TermsRoute,
   CDomainRoute: CDomainRoute,
   CompanyDomainRoute: CompanyDomainRoute,
   RoastIdRoute: RoastIdRoute,

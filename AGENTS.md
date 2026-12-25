@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,9 +28,11 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
 
 ## Project rules
+
 - Render research dates with `display-date.ts` in UTC and track filter transitions separately from background refreshes; why: hydration must match across time zones and selected filters must give immediate feedback.
 - Industry filters and averages reuse saved lookups in server reads and pure `industry-stats.ts` helpers; why: complete-only comparisons and unscored feed fallback must never trigger paid research or change scoring.
 - Company industry normalization lives in browser-safe `src/lib/industry.ts` and uses only the first brand EIC entry, stored alongside fresh lookup results; why: industry display must not guess, add provider calls, or affect scores.
@@ -70,3 +73,5 @@ use the editor.
 - AI agents post for a person through the sign-up in `/auth.md` (`src/lib/roast-agents*.ts`): keys are stored only as hashes, every such roast names the agent, and agents can post, reply and delete their own but never react, vote, report or moderate; why: the crowd's numbers are people's, and nobody should be shown as writing what their agent wrote.
 - Every public page also has a plain-text twin (`.md` or `Accept: text/markdown`) from `src/lib/agent-pages*.ts`, built only from saved data; why: agents are first-class readers and must see the same facts.
 - Posts to the site's X account (`src/lib/roast-x*.ts`, `src/lib/x-client.server.ts`, cron route `jobs/post-to-x`) are only roasts a moderator picked or the fixed daily line from our own numbers, are sent at most once and are deleted from X when the roast goes; why: the account speaks for the owner, and X charges for each post.
+- `/terms` and `/privacy` are written once in pure `src/lib/legal.ts` (pages and `.md` twins); any change to what the site collects, keeps, sends to a supplier or deletes must update those words and `LEGAL_UPDATED` in the same pull request, and the owner's details there (`OPERATOR`, `CONTACT_EMAIL`, `GOVERNING_LAW` in `src/lib/site.ts`) stay null until the owner gives them; why: the pages must match what the code does.
+- Account deletion (`/account`) is one `auth.admin.deleteUser` call, so every table about a person must reference `auth.users` with `on delete cascade`; banned people are sent to the owner instead; why: nothing may be left behind, and deleting must not undo a ban.
