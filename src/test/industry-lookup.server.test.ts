@@ -35,7 +35,12 @@ const { upsert, maybeSingle, from } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from } }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    rpc: async () => ({ data: true, error: null }),
+    from,
+  },
+}));
 vi.mock("@/lib/history.server", () => ({ recordScoreHistoryInBackground: vi.fn() }));
 vi.mock("@/lib/official-records.server", () => ({
   fetchOfficialRecords: vi.fn(async () => ({})),
@@ -85,8 +90,8 @@ describe("industry lookup persistence", () => {
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
     expect(response.result).toHaveProperty("incidentWatch");
-    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 66);
-    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 66);
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 27);
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 27);
     expect(upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({
         industry: expected,
@@ -108,7 +113,12 @@ describe("industry lookup persistence", () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "unit-test-only");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    for (const result of [{ score: 42, industry: "Finance" }, { score: 42 }]) {
+    for (const fields of [{ score: 42, industry: "Finance" }, { score: 42 }]) {
+      const result = {
+        ...fields,
+        company: { name: "Linear", domain: "linear.app", logo: null },
+        metrics: [],
+      };
       maybeSingle.mockResolvedValueOnce({ data: { result }, error: null });
       const lookup = await runLookup("linear.app", "test");
       expect(lookup.ok && lookup.result.industry).toBe(

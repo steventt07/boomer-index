@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { describe, expect, it } from "vitest";
 import { handleMcpJsonRpc, MCP_TOOLS, type McpServerDependencies } from "@/lib/mcp-server";
 import type { BoomerResult } from "@/lib/scoring";
@@ -16,7 +17,8 @@ function makeSampleResult(overrides: Partial<BoomerResult> = {}): BoomerResult {
     industry: "Tech/Cloud",
     score: 28,
     incomplete: false,
-    methodVersion: "v8-hygiene-kev",
+    methodVersion: CURRENT_METHOD_VERSION,
+    rankPool: { asOf: new Date().toISOString(), size: 101, methodVersion: CURRENT_METHOD_VERSION },
     researchedAt: "2026-12-09T18:00:00Z",
     cached: true,
     missingMetrics: [],

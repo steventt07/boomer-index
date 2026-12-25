@@ -111,9 +111,10 @@ describe("paired scoring", () => {
     const before = structuredClone(current);
     const stored = attachTrial(current, { domain, now, news, research: r, official }, null);
     expect(stored._trial?.latest).toMatchObject({
-      baseline: 91,
-      withoutFloor: 51,
-      score: 44,
+      baseline: 86,
+      withoutFloor: 28,
+      score: 19,
+      inputRevision: "a4423cd-v1",
       alert: "review",
       confirmed: 0,
       changed: true,
@@ -136,12 +137,29 @@ describe("paired scoring", () => {
     });
     expect(out.missingMetrics).toContain("Tool tiers");
     expect(out.metrics.some((m) => m.breachFloor || m.rawScore !== undefined)).toBe(false);
+    expect(stored._trial?.latest.metrics.map((m) => m.key)).toEqual([
+      "security",
+      "hygiene",
+      "vulnerabilities",
+      "deployment",
+      "reliability",
+      "agentic",
+    ]);
+    expect(out.metrics).toHaveLength(8);
     expect(out.metrics.map((m) => ({ key: m.key, score: m.score, weight: m.usedWeight }))).toEqual(
-      stored._trial?.latest.metrics,
+      compareMethods(current, r, official, stored._incidentLedger ?? [], now).metrics,
     );
-    expect(evaluateTrustPolicy(out, null, parseTrustPolicyParams({})).pass).toBe(true);
+    const ranked = {
+      ...out,
+      rankPool: {
+        asOf: new Date().toISOString(),
+        size: 101,
+        methodVersion: CURRENT_METHOD_VERSION,
+      },
+    };
+    expect(evaluateTrustPolicy(ranked, null, parseTrustPolicyParams({})).pass).toBe(true);
     expect(
-      evaluateTrustPolicy(out, null, parseTrustPolicyParams({ blockBreached: true })).pass,
+      evaluateTrustPolicy(ranked, null, parseTrustPolicyParams({ blockBreached: true })).pass,
     ).toBe(false);
     expect(JSON.stringify(out)).not.toMatch(
       /_trial|_incidentLedger|reportRevisions|withoutFloor|newBlock|oldBlock|observations|baselineMethod/,
@@ -153,11 +171,22 @@ describe("paired scoring", () => {
     const trial = saved._trial!;
     const read = (patch: Partial<typeof trial.latest>) =>
       presentLookup(
-        { ...current, _trial: { ...trial, latest: { ...trial.latest, ...patch } } },
+        {
+          ...current,
+          score: trial.latest.baseline,
+          _trial: { ...trial, latest: { ...trial.latest, ...patch } },
+        },
         [],
         now,
       );
-    expect(read({})).toEqual(presentLookup(saved, [], now));
+    expect(read({})).toMatchObject({
+      methodVersion: SHADOW_METHOD_VERSION,
+      score: trial.latest.score,
+    });
+    expect(presentLookup(saved, [], now)).toMatchObject({
+      methodVersion: CURRENT_METHOD_VERSION,
+      score: 44,
+    });
     expect(read({ score: 0 }).score).toBe(0);
     expect(read({ score: null })).toMatchObject({ score: null, incomplete: true });
     for (const patch of [
@@ -279,6 +308,12 @@ describe("paired scoring", () => {
   it("holds active critical incidents by default unless explicitly disabled", () => {
     const result = {
       ...fixture().current,
+      methodVersion: CURRENT_METHOD_VERSION,
+      rankPool: {
+        asOf: new Date().toISOString(),
+        size: 101,
+        methodVersion: CURRENT_METHOD_VERSION,
+      },
       incidentWatch: watchFor(reconcileIncidents({ domain, now, reviews: [notice] }), now),
     };
     expect(evaluateTrustPolicy(result, null, parseTrustPolicyParams({})).pass).toBe(false);
@@ -296,7 +331,7 @@ describe("paired scoring", () => {
       ).overallPass,
     ).toBe(false);
   });
-  it("replays cached evidence, preserves distinct same-day revisions, and bounds retention", () => {
+  it("replays cached evidence, preserves distinct same-day revisions, and retains the original observations", () => {
     const { current } = fixture();
     const row = { headline: "Cedar investigates breach", source_url: src, published_on: day };
     const input = { now, domain, official, research: r, reports: [row] };
@@ -313,8 +348,9 @@ describe("paired scoring", () => {
       { ...input, now: later },
       b,
     );
-    expect(c._trial?.observations).toHaveLength(1);
-    expect(c._trial?.observations[0]?.at).toBe(new Date(later).toISOString());
+    expect(c._trial?.observations).toHaveLength(2);
+    expect(c._trial?.observations[0]).toEqual(a._trial?.observations[0]);
+    expect(c._trial?.observations[1]?.at).toBe(new Date(later).toISOString());
   });
   it("insufficient data does not imply a clean rating", () => {
     const only = { ...fixture().current, ...buildScore({}, [], now) };

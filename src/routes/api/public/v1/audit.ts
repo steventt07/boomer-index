@@ -28,7 +28,13 @@ export const Route = createFileRoute("/api/public/v1/audit")({
             url.origin,
           );
           if (!res.ok) {
-            return Response.json(res, { status: 400, headers: PUBLIC_CORS_HEADERS });
+            return Response.json(
+              { ...res, overallPass: false },
+              {
+                status: res.code === "service_unavailable" ? 503 : 400,
+                headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" },
+              },
+            );
           }
           const strictStatus = strictBool(url.searchParams.get("strictStatus"));
           return Response.json(
@@ -37,7 +43,7 @@ export const Route = createFileRoute("/api/public/v1/audit")({
               status: strictStatus && !res.audit.overallPass ? 422 : 200,
               headers: {
                 ...PUBLIC_CORS_HEADERS,
-                "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
+                "Cache-Control": "no-store",
               },
             },
           );
@@ -113,7 +119,13 @@ export const Route = createFileRoute("/api/public/v1/audit")({
             url.origin,
           );
           if (!res.ok) {
-            return Response.json(res, { status: 400, headers: PUBLIC_CORS_HEADERS });
+            return Response.json(
+              { ...res, overallPass: false },
+              {
+                status: res.code === "service_unavailable" ? 503 : 400,
+                headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" },
+              },
+            );
           }
           const strictStatus = strictBool(obj["strictStatus"]);
           return Response.json(

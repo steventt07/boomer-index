@@ -12,14 +12,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import { CompareMetricsGrid, CompareSubpillarsGrid } from "@/components/compare-breakdown";
 import { LevelArtwork } from "@/components/level-artwork";
-import { comparePagePath } from "@/lib/compare-seo";
-import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
-import {
-  assessReviewPending,
-  assessThinEvidence,
-  REVIEW_PENDING_BADGE,
-  THIN_EVIDENCE_TAG,
-} from "@/lib/review-pending";
+import { displayScore, reportWarning } from "@/lib/score-display";
+import { comparePagePath, compareDeltaHeadline } from "@/lib/compare-seo";
+import { COOKED_EXPLAINER, cookedLevel, heat } from "@/lib/levels";
+import { assessReviewPending, assessThinEvidence, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
 import {
@@ -27,19 +23,6 @@ import {
   pickQuickTryCompanies,
   type SearchCandidate,
 } from "@/lib/search-suggestions";
-
-function deltaCopy(a: BoomerResult, b: BoomerResult): string {
-  const nameA = sanitizeText(a.company.name, 120);
-  const nameB = sanitizeText(b.company.name, 120);
-  if (a.incomplete || a.score === null || b.incomplete || b.score === null) {
-    return "One or both companies lack enough public security data for a numeric delta.";
-  }
-  const diff = a.score - b.score;
-  if (diff === 0) return `${nameA} and ${nameB} are tied at ${cookedPercent(a.score)}.`;
-  return diff < 0
-    ? `${nameA} is ${Math.abs(diff)} pts fresher than ${nameB}.`
-    : `${nameB} is ${diff} pts fresher than ${nameA}.`;
-}
 
 function CompareSuggestionList({
   suggestions,
@@ -200,7 +183,7 @@ function CompareTargetPicker({
 
 function CompareCompanyCard({ company }: { company: BoomerResult }) {
   const level = !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
-  const reviewPending = assessReviewPending(company);
+  const warning = reportWarning(company, assessReviewPending(company).pending);
   const thinEvidence = assessThinEvidence(company);
   return (
     <div className="paper-clipping flex flex-col justify-between gap-2.5 rounded-sm p-3 sm:flex-row sm:items-center sm:p-4">
@@ -217,7 +200,7 @@ function CompareCompanyCard({ company }: { company: BoomerResult }) {
       </div>
       {level && company.score !== null ? (
         <div className="flex items-center justify-between gap-2.5 sm:shrink-0">
-          {!reviewPending.pending && (
+          {!warning && (
             <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
           )}
           <div className="flex w-full items-baseline justify-between gap-2 sm:block sm:w-auto sm:text-right">
@@ -225,11 +208,11 @@ function CompareCompanyCard({ company }: { company: BoomerResult }) {
               className="block font-mono text-2xl font-bold tabular-nums leading-none sm:text-3xl"
               style={{ color: heat(company.score) }}
             >
-              {company.score}%<span className="sr-only"> cooked</span>
+              {displayScore(company, true)}
             </span>
             <span className="block truncate text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
-              {reviewPending.pending ? (
-                <span className="font-medium text-warning-foreground">{REVIEW_PENDING_BADGE}</span>
+              {warning ? (
+                <span className="font-medium text-warning-foreground">{warning}</span>
               ) : (
                 <>
                   <span aria-hidden="true">{level.emoji} </span>
@@ -325,7 +308,7 @@ export function CompareView({
             Side-by-side comparison
           </p>
           <p className="mt-0.5 text-sm font-medium text-foreground">
-            {deltaCopy(primary, secondary)}
+            {compareDeltaHeadline(primary, secondary)}
           </p>
         </div>
         <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">

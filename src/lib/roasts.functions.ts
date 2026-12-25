@@ -19,7 +19,7 @@ const server = () => import("./roasts.server");
 
 // Anyone. No sign-in, so these can be cached and rendered on the server.
 export const getRoastFeed = createServerFn({ method: "GET" })
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         sort: z.enum(["hot", "new"]).default("hot"),
@@ -31,16 +31,16 @@ export const getRoastFeed = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) => (await server()).readFeed(data));
 export const getRoast = createServerFn({ method: "GET" })
-  .inputValidator((d) => z.object({ id }).parse(d))
+  .validator((d) => z.object({ id }).parse(d))
   .handler(async ({ data }) => (await server()).readRoast(data.id));
 export const getCrowd = createServerFn({ method: "GET" })
-  .inputValidator((d) => z.object({ domain }).parse(d))
+  .validator((d) => z.object({ domain }).parse(d))
   .handler(async ({ data }) => (await server()).readCrowd(data.domain));
 export const getGrill = createServerFn({ method: "GET" }).handler(async () =>
   (await server()).readGrill(),
 );
 export const getRoaster = createServerFn({ method: "GET" })
-  .inputValidator((d) => z.object({ handle }).parse(d))
+  .validator((d) => z.object({ handle }).parse(d))
   .handler(async ({ data }) => (await server()).readRoaster(data.handle));
 
 // Signed in.
@@ -49,7 +49,7 @@ export const getMe = createServerFn({ method: "GET" })
   .handler(async ({ context }) => (await server()).readMe(context.userId));
 export const getMyMarks = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) =>
+  .validator((d) =>
     z.object({ roastIds: z.array(id).max(100), domains: z.array(domain).max(20) }).parse(d),
   )
   .handler(async ({ data, context }) =>
@@ -57,11 +57,11 @@ export const getMyMarks = createServerFn({ method: "POST" })
   );
 export const claimHandle = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => z.object({ handle: z.string().max(60) }).parse(d))
+  .validator((d) => z.object({ handle: z.string().max(60) }).parse(d))
   .handler(async ({ data, context }) => (await server()).claimHandle(context.userId, data.handle));
 export const postRoast = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         domain,
@@ -76,23 +76,23 @@ export const postRoast = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => (await server()).postRoast(context.userId, data));
 export const deleteRoast = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => z.object({ id }).parse(d))
+  .validator((d) => z.object({ id }).parse(d))
   .handler(async ({ data, context }) => (await server()).deleteRoast(context.userId, data.id));
 export const reactToRoast = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => z.object({ id, kind: z.enum(REACTIONS), on: z.boolean() }).parse(d))
+  .validator((d) => z.object({ id, kind: z.enum(REACTIONS), on: z.boolean() }).parse(d))
   .handler(async ({ data, context }) =>
     (await server()).react(context.userId, data.id, data.kind, data.on),
   );
 export const voteOnCompany = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => z.object({ domain, stance: z.enum(STANCES).nullable() }).parse(d))
+  .validator((d) => z.object({ domain, stance: z.enum(STANCES).nullable() }).parse(d))
   .handler(async ({ data, context }) =>
     (await server()).vote(context.userId, data.domain, data.stance),
   );
 export const reportRoast = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => z.object({ id, reason: z.enum(REPORT_REASONS) }).parse(d))
+  .validator((d) => z.object({ id, reason: z.enum(REPORT_REASONS) }).parse(d))
   .handler(async ({ data, context }) =>
     (await server()).report(context.userId, data.id, data.reason),
   );
@@ -103,7 +103,7 @@ export const getHeldRoasts = createServerFn({ method: "GET" })
   .handler(async ({ context }) => (await server()).readHeld(context.userId));
 export const decideRoast = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({ id, status: z.enum(["live", "removed"]), banAuthor: z.boolean().default(false) })
       .parse(d),

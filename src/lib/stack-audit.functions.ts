@@ -15,10 +15,10 @@ export type StackAuditFnResponse =
   { ok: true; audit: StackAuditResult } | { ok: false; code: string; message: string };
 
 export const auditVendorStack = createServerFn({ method: "POST" })
-  .inputValidator((data: StackAuditFnInput) => ({
+  .validator((data: StackAuditFnInput) => ({
     domains: Array.isArray(data?.domains)
-      ? data.domains.map((d) => String(d ?? "")).slice(0, 50)
-      : String(data?.domains ?? "").slice(0, 4000),
+      ? data.domains.map((d) => String(d ?? ""))
+      : String(data?.domains ?? ""),
     maxScore: data?.maxScore,
     blockBreached: data?.blockBreached,
     blockActiveCritical: data?.blockActiveCritical,

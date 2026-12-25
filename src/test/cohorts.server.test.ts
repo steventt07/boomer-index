@@ -10,6 +10,20 @@ const mock = vi.hoisted(() => ({
   upsertCalls: [] as Array<{ rows: Array<Record<string, unknown>>; options: unknown }>,
 }));
 
+vi.mock("@/lib/ranking.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/ranking.server")>();
+  const { computeRankPool } = await import("@/lib/ranking");
+  return {
+    ...actual,
+    safeGetCachedRankPool: async () =>
+      computeRankPool(
+        mock.lookups.flatMap((row) => {
+          const parsed = actual.parseRankQueryRow(row);
+          return parsed ? [parsed] : [];
+        }),
+      ),
+  };
+});
 vi.mock("@/lib/logos.server", () => ({
   readBrandLogos: vi.fn(async (domains: string[]) => {
     const out = new Map<string, string>();
@@ -111,7 +125,7 @@ describe("cohorts.server batching and queue interleaving", () => {
       failed: 0,
       pending: 37,
     });
-    expect(data.aiLabs.averageScore).toBe(30);
+    expect(data.aiLabs.averageScore).toBe(75);
     expect(data.aiLabs.rows.find((r) => r.domain === "anthropic.com")?.logo).toBe(
       "https://cdn.example/anthropic.png",
     );
@@ -124,7 +138,7 @@ describe("cohorts.server batching and queue interleaving", () => {
       failed: 1,
       pending: 55,
     });
-    expect(data.yc.averageScore).toBe(14);
+    expect(data.yc.averageScore).toBe(0);
   });
 
   it("interleaves pending domains from both cohorts, deduplicates overlaps, and uses ignoreDuplicates", async () => {

@@ -34,13 +34,19 @@ function rankCohortLookups(
   lookups: readonly CohortLookup[],
   pool: RankPool | null,
 ): CohortLookup[] {
-  if (!pool) return [...lookups];
   return lookups.map((row) => {
-    const ext = row as CohortLookup & { method_version?: string | null; raw_score?: string | number | null };
+    const ext = row as CohortLookup & {
+      method_version?: string | null;
+      raw_score?: string | number | null;
+    };
     const parsed = parseRankQueryRow(ext);
-    if (!parsed) return row;
+    if (!parsed) return { ...row, score: null };
     const resolved = resolveDisplayedScore(parsed, pool);
-    return { ...row, score: resolved.score };
+    return {
+      ...row,
+      score: resolved.ranked ? resolved.score : null,
+      ...(!resolved.ranked && resolved.score !== null ? { unranked: true } : {}),
+    };
   });
 }
 

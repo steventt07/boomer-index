@@ -82,17 +82,20 @@ export async function readFortune500(): Promise<Fortune500Data> {
     ),
     safeGetCachedRankPool(),
   ]);
-  const rankedLookups = rankPool
-    ? lookups.map((row) => {
-        const ext = row as Fortune500Lookup & {
-          method_version?: string | null;
-          raw_score?: string | number | null;
-        };
-        const parsed = parseRankQueryRow(ext);
-        if (!parsed) return row;
-        return { ...row, score: resolveDisplayedScore(parsed, rankPool).score };
-      })
-    : lookups;
+  const rankedLookups = lookups.map((row) => {
+    const ext = row as Fortune500Lookup & {
+      method_version?: string | null;
+      raw_score?: string | number | null;
+    };
+    const parsed = parseRankQueryRow(ext);
+    if (!parsed) return { ...row, score: null };
+    const resolved = resolveDisplayedScore(parsed, rankPool);
+    return {
+      ...row,
+      score: resolved.ranked ? resolved.score : null,
+      ...(!resolved.ranked && resolved.score !== null ? { unranked: true } : {}),
+    };
+  });
   const built = buildFortune500Rows(scope, rankedLookups, queue);
   const coverage = fortune500Coverage(built);
   const visible = built.filter((row) => row.status !== "pending");

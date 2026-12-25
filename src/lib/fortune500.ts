@@ -516,6 +516,7 @@ export type Fortune500Lookup = {
   name: string | null;
   logo: string | null;
   score: number | null;
+  unranked?: boolean;
   incomplete: boolean | null;
   scored_at: string | null;
   method_version?: string | null;
@@ -534,6 +535,7 @@ export type Fortune500Row = {
   name: string;
   logo: string | null;
   score: number | null;
+  unranked?: boolean;
   scoredAt: string | null;
   limitedEvidence?: boolean;
 };
@@ -579,7 +581,9 @@ export function buildFortune500Rows(
     .map((company) => {
       const lookup = lookupByDomain.get(company.domain);
       const complete =
-        lookup?.incomplete === false && typeof lookup.score === "number" && Number.isFinite(lookup.score);
+        lookup?.incomplete === false &&
+        typeof lookup.score === "number" &&
+        Number.isFinite(lookup.score);
       const queued = statusByDomain.get(company.domain);
       const status: Fortune500Status = lookup
         ? complete
@@ -600,13 +604,21 @@ export function buildFortune500Rows(
         logo: lookup?.logo ?? null,
         score: complete ? lookup!.score : null,
         scoredAt: lookup?.scored_at ?? null,
+        ...(lookup?.unranked ? { unranked: true } : {}),
         ...(lookup?.control_filing ? { limitedEvidence: true } : {}),
       };
     });
 }
 
 export function fortune500Coverage(rows: readonly Fortune500Row[]): Fortune500Coverage {
-  const coverage: Fortune500Coverage = { total: rows.length, scored: 0, incomplete: 0, queued: 0, failed: 0, pending: 0 };
+  const coverage: Fortune500Coverage = {
+    total: rows.length,
+    scored: 0,
+    incomplete: 0,
+    queued: 0,
+    failed: 0,
+    pending: 0,
+  };
   for (const row of rows) coverage[row.status] += 1;
   return coverage;
 }

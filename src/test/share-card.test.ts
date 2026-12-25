@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { describe, expect, it } from "vitest";
 import { buildRowsCsv, csvCell } from "@/lib/export-data";
 import type { BoomerResult } from "@/lib/scoring";
@@ -15,7 +16,8 @@ const sampleResult: BoomerResult = {
   industry: "Tech/Software",
   score: 26,
   incomplete: false,
-  methodVersion: "v7-subprocessor-hacks",
+  methodVersion: CURRENT_METHOD_VERSION,
+  rankPool: { size: 100, methodVersion: CURRENT_METHOD_VERSION },
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: [],
@@ -82,7 +84,7 @@ describe("share card & badge generation", () => {
     expect(light).toContain(">26%<");
     expect(light).toContain("acme.test");
     expect(light).toContain("Security posture");
-    expect(light).toContain("v7-subprocessor-hacks");
+    expect(light).toContain(CURRENT_METHOD_VERSION);
     expect(light).toContain("Moderate confidence");
     expect(light).toContain("#f8f4ec");
 
@@ -160,7 +162,10 @@ describe("share card & badge generation", () => {
 
     for (const [result, expectedMethod] of [
       [stripeLike, "scored under v4-signals"],
-      [sampleResult, "scored under v7-subprocessor-hacks"],
+      [
+        { ...sampleResult, methodVersion: "v7-subprocessor-hacks" },
+        "scored under v7-subprocessor-hacks",
+      ],
     ] as const) {
       const svg = buildScoreCardSvg(result);
       expect(svg).toContain(expectedMethod);
@@ -220,6 +225,10 @@ describe("share card & badge generation", () => {
       vendors: [
         {
           scored: true,
+          scoreBasis: "legacy",
+          rawScore: 14,
+          rankPool: null,
+          unavailable: false,
           domain: "stripe.com",
           companyName: "Stripe",
           pass: true,

@@ -215,7 +215,7 @@ describe("DeveloperEcosystemSection", () => {
     expect(screen.getByAltText("Boomer Index badge for anthropic.com")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "AI Agents & MCP" }));
-    expect(screen.getByText("Available MCP Tools (6)")).toBeInTheDocument();
+    expect(screen.getByText("Available MCP Tools (10)")).toBeInTheDocument();
     expect(screen.getByText("audit_vendor_stack")).toBeInTheDocument();
     expect(screen.getByText("check_domain_hygiene")).toBeInTheDocument();
     expect(screen.getByText(/\/api\/public\/mcp/)).toBeInTheDocument();

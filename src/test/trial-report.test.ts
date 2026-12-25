@@ -19,6 +19,9 @@ const row = {
   confirmed: 0,
   alert: "review",
   methodVersion: SHADOW_METHOD_VERSION,
+  baselineMethod: "v9-ecosystem-signals",
+  inputRevision: "a4423cd-v1",
+  windowStart: "2026-12-15T00:00:00Z",
 };
 const data = [{ observations: [row] }];
 it("never infers incident truth from an unreviewed score", () => {
@@ -52,4 +55,37 @@ it("does not accept an API that silently ignores the requested incident rule", a
     errorLog: () => {},
   });
   expect(result.exitCode).toBe(1);
+});
+
+it("segregates unversioned observations and excludes data outside the actual 30-day window", () => {
+  const report = trialReport([
+    {
+      observations: [
+        row,
+        { ...row, inputRevision: null, at: "2026-12-16T00:00:00Z" },
+        { ...row, at: "2027-01-14T00:00:00Z" },
+      ],
+    },
+  ]);
+  expect(report.n).toBe(1);
+  expect(report.excluded).toMatchObject({ count: 2, dates: ["2026-12-16", "2027-01-14"] });
+});
+
+it("keeps rows from other methods out of the comparison and preserves their UTC audit dates", () => {
+  const observations = [
+    row,
+    { ...row, at: "2026-12-19T11:00:00.000Z", windowStart: "2026-12-15T01:00:00+01:00" },
+    { ...row, methodVersion: undefined, at: "2026-12-22T00:00:00+03:00" },
+    { ...row, methodVersion: "other", at: "2026-12-23T12:00:00Z" },
+    { ...row, baselineMethod: null, at: "2026-12-24T00:00:00Z" },
+  ];
+  const original = JSON.stringify(observations);
+  expect(trialReport([{ observations }])).toMatchObject({
+    n: 2,
+    excluded: { count: 3, dates: ["2026-12-21", "2026-12-23", "2026-12-24"] },
+  });
+  expect(JSON.stringify(observations)).toBe(original);
+  expect(() =>
+    trialReport([{ observations: [row, { ...row, windowStart: "2026-12-14T23:59:59Z" }] }]),
+  ).toThrow("trial window");
 });

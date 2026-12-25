@@ -30,6 +30,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           inFilter = { column, values };
           return query;
         },
+        lte: () => query,
         gte: (column: string, value: unknown) => {
           calls.push(["gte", column, value]);
           return query;
@@ -60,7 +61,22 @@ vi.mock("@/integrations/supabase/client.server", () => ({
                 inFilter!.values.includes((row as Record<string, unknown>)[inFilter!.column]),
               )
             : all;
-          return Promise.resolve({ data: filtered, error: null }).then(resolve, reject);
+          const data = filtered.map((value) => {
+            const row = value as Record<string, unknown>;
+            if (table !== "lookups" || row["result"]) return row;
+            return {
+              ...row,
+              result: {
+                company: { name: row["name"], domain: row["domain"], logo: null },
+                methodVersion:
+                  row["domain"] === "null.test" ? "v10.9.4-unknown-hurts" : CURRENT_METHOD_VERSION,
+                score: row["score"],
+                metrics: [],
+                researchedAt: row["scored_at"],
+              },
+            };
+          });
+          return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
       };
       return query;
@@ -188,7 +204,8 @@ describe("industry leaderboard query", () => {
     ];
 
     const uncat = await readLeaderboard("Uncategorized");
-    expect(uncat.leastCooked.map((r) => ({ d: r.domain, s: r.score }))).toEqual([
+    expect(uncat.leastCooked).toEqual([]);
+    expect(uncat.unranked?.map((r) => ({ d: r.domain, s: r.score }))).toEqual([
       { d: "null.test", s: 40 },
     ]);
 
@@ -224,10 +241,13 @@ describe("industry leaderboard query", () => {
       ],
     ];
     const all = await readLeaderboard("all");
-    // Despite raw 55 > 40, new-low ranks 0 and beats legacy null.test (40).
+    expect(all.unranked?.[0]).toMatchObject({
+      domain: "null.test",
+      scoreBasis: "legacy",
+      methodVersion: "v10.9.4-unknown-hurts",
+    });
     expect(all.leastCooked.map((r) => ({ d: r.domain, s: r.score }))).toEqual([
       { d: "new-low.test", s: 0 },
-      { d: "null.test", s: 40 },
       { d: "new-high.test", s: 100 },
     ]);
     expect(all.mostCooked[0]).toMatchObject({ domain: "new-high.test", score: 100 });
@@ -241,7 +261,7 @@ describe("industry leaderboard query", () => {
         score: 20,
         incomplete: false,
         scored_at: "2026-12-16T10:00:00Z",
-        method_version: "v10.9.4-unknown-hurts",
+        method_version: CURRENT_METHOD_VERSION,
       })),
       [
         {
@@ -250,14 +270,14 @@ describe("industry leaderboard query", () => {
           score: 40,
           incomplete: false,
           scored_at: "2026-12-16T10:00:00Z",
-          method_version: "v10.9.4-unknown-hurts",
+          method_version: CURRENT_METHOD_VERSION,
         },
       ],
     ];
     const board = await readLeaderboard("Finance");
     expect(board.industryAverages).toEqual([
-      { industry: "Finance", average: 20, count: 500 },
-      { industry: "Uncategorized", average: 40, count: 1 },
+      { industry: "Finance", average: 50, count: 500 },
+      { industry: "Uncategorized", average: 100, count: 1 },
     ]);
     expect(board.industries).toEqual(["Finance", "Uncategorized"]);
     expect(state.queries.flat()).toContainEqual(["range", 500, 999]);

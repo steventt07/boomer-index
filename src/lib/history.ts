@@ -5,6 +5,7 @@ export const CURRENT_METHOD_VERSION = "v10.10-rank-rate-of-change";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
+export const TRIAL_INPUT_REVISION = "a4423cd-v1";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
   key: SHADOW_METHOD_VERSION,
   effectiveAt: "2026-12-15T00:00:00Z",
@@ -30,12 +31,18 @@ export function snapshotMethod(
   currentScore: number | null,
   recordedMethod?: string,
 ): { methodVersion: string; restated: boolean } {
-  if (recordedMethod && prev && recordedMethod !== prev.methodVersion) {
-    return { methodVersion: recordedMethod, restated: true };
+  if (recordedMethod) {
+    return {
+      methodVersion: recordedMethod,
+      restated: !!prev && prev.methodVersion !== recordedMethod,
+    };
   }
   return prev && prev.score === currentScore
     ? { methodVersion: prev.methodVersion, restated: false }
-    : { methodVersion: CURRENT_METHOD_VERSION, restated: prev !== null };
+    : {
+        methodVersion: CURRENT_METHOD_VERSION,
+        restated: !!prev && prev.methodVersion !== CURRENT_METHOD_VERSION,
+      };
 }
 
 type HistorySource = "scored" | "snapshot" | "seed";
@@ -122,9 +129,45 @@ export function historyRowFromResult(
     ...scores,
     weights,
     source,
-    methodVersion: opts.methodVersion ?? CURRENT_METHOD_VERSION,
+    methodVersion: opts.methodVersion ?? result.methodVersion ?? CURRENT_METHOD_VERSION,
     restated: opts.restated ?? false,
   };
+}
+
+// Keep every existing numeric weight at its original key. The existing JSONB
+// field also holds the three metrics introduced after the original five columns.
+export function historyWeights(row: HistoryRow) {
+  return {
+    ...row.weights,
+    _scores: { toolTiers: row.toolTiers, rateOfChange: row.rateOfChange, hygiene: row.hygiene },
+  };
+}
+
+export function readHistoryComponents(row: {
+  weights: unknown;
+  security: number | null;
+  agentic: number | null;
+  deployment: number | null;
+  vulnerabilities: number | null;
+  reliability: number | null;
+}) {
+  const data = (row.weights ?? {}) as Record<string, unknown>;
+  const extra = (data["_scores"] ?? {}) as Record<string, unknown>;
+  const finite = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n : null);
+  const scores: Record<MetricKey, number | null> = {
+    toolTiers: finite(extra["toolTiers"]),
+    hygiene: finite(extra["hygiene"]),
+    rateOfChange: finite(extra["rateOfChange"]),
+    security: row.security,
+    agentic: row.agentic,
+    deployment: row.deployment,
+    vulnerabilities: row.vulnerabilities,
+    reliability: row.reliability,
+  };
+  const weights = Object.fromEntries(
+    Object.keys(scores).map((k) => [k, finite(data[k])]),
+  ) as Record<MetricKey, number | null>;
+  return { scores, weights };
 }
 
 export function deriveRestatedPoints(points: readonly HistoryPoint[]): HistoryPoint[] {
@@ -306,6 +349,12 @@ export function compositeSeries(
     total.restated ||= Boolean(row.restated);
     totals.set(row.date, total);
   }
+  return finishCompositeSeries(totals);
+}
+
+export function finishCompositeSeries(
+  totals: Map<string, { sum: number; n: number; restated: boolean }>,
+) {
   return [...totals]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, { sum, n, restated }]) => ({

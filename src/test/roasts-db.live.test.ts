@@ -1,18 +1,10 @@
-// dbStore against a real Postgres and PostgREST, with the SQL from the Lovable request applied.
-// Skipped unless both addresses are set. The database named there is WIPED. To run it:
-//
-//   docker network create roasts-test
-//   docker run -d --rm --name roasts-pg --network roasts-test -p 55432:5432 \
-//     -e POSTGRES_PASSWORD=pw postgres:17-alpine
-//   docker run -d --rm --name roasts-rest --network roasts-test -p 55433:3000 \
-//     -e PGRST_DB_URI=postgres://postgres:pw@roasts-pg:5432/postgres \
-//     -e PGRST_DB_ANON_ROLE=service_role postgrest/postgrest
-//   ROASTS_TEST_DB_URL=postgres://postgres:pw@localhost:55432/postgres \
-//     ROASTS_TEST_REST_URL=http://localhost:55433 npx vitest run src/test/roasts-db.live.test.ts
+// npm run test:db provisions an empty, disposable, loopback-only PostgreSQL database
+// and PostgREST. Exercise the existing Lovable schema request against those services.
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describeOperations } from "./service-db-behaviour";
 import { dbAgents } from "@/lib/roast-agents-db.server";
 import { dbX } from "@/lib/roast-x-db.server";
 import { createDbStore } from "@/lib/roasts-db.server";
@@ -36,9 +28,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 
 /** Enough of Supabase for the SQL to mean what it means there. */
 const SUPABASE_LIKE = `
-  drop schema if exists public cascade;
-  drop schema if exists auth cascade;
-  create schema public;
+  create schema if not exists public;
   create schema auth;
   create table auth.users (id uuid primary key default gen_random_uuid());
   do $$ declare r text; begin
@@ -81,6 +71,19 @@ describe.skipIf(!DB_URL || !REST_URL)("database store, live", () => {
   };
 
   beforeAll(async () => {
+    const token = process.env["BOOMER_TEST_INSTANCE"];
+    const db = new URL(DB_URL!);
+    if (
+      !token ||
+      !/^[a-f0-9]{20}$/.test(token) ||
+      db.hostname !== "127.0.0.1" ||
+      db.protocol !== "postgres:" ||
+      db.pathname !== "/boomer_test_" + token ||
+      !db.port ||
+      db.search ||
+      !/^http:\/\/127\.0\.0\.1:\d+$/.test(REST_URL!)
+    )
+      throw new Error("Use npm run test:db to start a fresh isolated database.");
     state.client = createClient(REST_URL!, "test-key", {
       auth: { persistSession: false },
       global: {
@@ -93,6 +96,10 @@ describe.skipIf(!DB_URL || !REST_URL)("database store, live", () => {
       },
     });
     sql = postgres(DB_URL!, { onnotice: () => {} });
+    const [prior] =
+      await sql`select current_database() as name, count(*) as tables from pg_tables where schemaname in ('public','auth')`;
+    if (prior?.["name"] !== "boomer_test_" + token || Number(prior?.["tables"]) !== 0)
+      throw new Error("Refusing to use a nonempty database.");
     await sql.unsafe(SUPABASE_LIKE);
     await sql.unsafe(migration());
     await sql`select pg_notify('pgrst', 'reload schema')`;
@@ -395,4 +402,7 @@ describe.skipIf(!DB_URL || !REST_URL)("database store, live", () => {
       expect(row).toEqual({ tables: "0", functions: "0" });
     }
   });
+  // Keep the preceding schema-wide roast permission check isolated. The
+  // rest of the service relies on RLS as well as table grants.
+  describeOperations(() => sql);
 });

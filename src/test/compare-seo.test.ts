@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { describe, expect, it } from "vitest";
 import {
   buildComparePageHead,
@@ -19,7 +20,8 @@ function makeResult(
     industry: "AI Labs",
     score,
     incomplete,
-    methodVersion: "v8-hygiene-kev",
+    methodVersion: CURRENT_METHOD_VERSION,
+    rankPool: { size: 100, methodVersion: CURRENT_METHOD_VERSION },
     researchedAt: "2026-12-09T12:00:00Z",
     cached: true,
     missingMetrics: [],
@@ -78,13 +80,17 @@ describe("compare SEO and VS SVG card helpers", () => {
     );
     expect(head.title).toContain("Anthropic (14% cooked) vs OpenAI (32% cooked)");
     expect(head.canonicalUrl).toBe("https://boomerindex.com/compare?a=anthropic.com&b=openai.com");
-    expect(head.imageUrl).toBe(
+    expect(head.imageUrl).toContain(
       "https://boomerindex.com/api/public/compare-card?a=anthropic.com&b=openai.com&d=2",
     );
 
     const emptyHead = buildComparePageHead(null, null, null, null);
     expect(emptyHead.canonicalUrl).toBe("https://boomerindex.com/compare");
-    expect(emptyHead.imageUrl).toContain("/api/public/compare-card?a=openai.com&b=anthropic.com");
+    expect(emptyHead.imageUrl).toBeNull();
+    const unknown = buildComparePageHead("anthropic.com", "missing.example", a, null);
+    expect(unknown.imageUrl).toBeNull();
+    expect(unknown.meta).toContainEqual({ name: "robots", content: "noindex, follow" });
+    expect(head.imageUrl).toContain("&v=");
   });
 
   it("renders valid 1200x630 VS and fallback SVGs with XML escaping", () => {
@@ -108,4 +114,17 @@ describe("compare SEO and VS SVG card helpers", () => {
     expect(fallback).toContain("No scores yet");
     expect(fallback).not.toContain("<1>");
   });
+});
+
+it("never computes a delta between raw points, singleton and current percentiles", () => {
+  const ranked = makeResult("First", "first.example", 45);
+  for (const other of [
+    { ...ranked, methodVersion: "v8" },
+    { ...ranked, rankPool: undefined },
+    { ...ranked, rankPool: { size: 1, methodVersion: CURRENT_METHOD_VERSION } },
+  ]) {
+    expect(compareDeltaHeadline(ranked, other as BoomerResult)).toContain(
+      "requires two current percentiles",
+    );
+  }
 });

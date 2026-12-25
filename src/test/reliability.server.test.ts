@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import type { BoomerResult } from "@/lib/scoring";
 
 const dbMock = vi.hoisted(() => ({
@@ -16,7 +17,7 @@ function sampleBoomerResult(domain: string, name: string, score: number): Boomer
     industry: "Tech/Cloud",
     score,
     incomplete: false,
-    methodVersion: "v10-incident-response",
+    methodVersion: CURRENT_METHOD_VERSION,
     researchedAt: "2026-12-09T12:00:00Z",
     cached: false,
     missingMetrics: [],
@@ -84,6 +85,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
     not() {
       return this;
     }
+    is() {
+      return this;
+    }
     gte() {
       return this;
     }
@@ -122,7 +126,13 @@ vi.mock("@/integrations/supabase/client.server", () => {
       if (this.table === "lookups") {
         const filtered = this.inDomains
           ? savedRows.filter((r) => this.inDomains!.includes(r.domain))
-          : savedRows.map(({ domain, name }) => ({ domain, name }));
+          : savedRows.map(({ domain, name, result }) => ({
+              domain,
+              name,
+              method_version: result.methodVersion,
+              score: result.score,
+              incomplete: false,
+            }));
         return Promise.resolve({ data: filtered, error: null }).then(resolve);
       }
       return Promise.resolve({ data: [], error: null }).then(resolve);
@@ -164,13 +174,14 @@ describe("reliability and query batching", () => {
 
     expect(res.audit.scoredCount).toBe(2);
     expect(res.audit.unscoredCount).toBe(1);
-    expect(res.audit.stackScore).toBe(16);
+    // Two comparable companies rank at 0 and 100, regardless of raw points.
+    expect(res.audit.stackScore).toBe(50);
 
-    // 1 batched lookups query for the 3 domains + 1 subprocessor_lists query for all 3 domains
+    // 1 batched lookups query for the 3 domains + 1 supplier batch for the two confirmed reports
     expect(dbMock.lookupsInBatches).toHaveLength(1);
     expect(dbMock.lookupsInBatches[0]).toEqual(["stripe.com", "cloudflare.com", "unscored.test"]);
     expect(dbMock.subListInBatches).toHaveLength(1);
-    expect(dbMock.subListInBatches[0]).toEqual(["stripe.com", "cloudflare.com", "unscored.test"]);
+    expect(dbMock.subListInBatches[0]).toEqual(["stripe.com", "cloudflare.com"]);
   });
 
   it("coalesces concurrent maintainPublicFeeds calls and enforces the 5-minute cooldown", async () => {

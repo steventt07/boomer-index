@@ -156,7 +156,8 @@ describe("v10.8 public remediation", () => {
       cves: [{ id: fixed.id, dateAdded: "2026-10-01", dueDate: "2026-10-21" }],
     });
     expect(kept.metric.score).toBe(47);
-    expect(kept.saved._trial?.latest.fixes.mode).toBe("kev-only");
+    expect(kept.metric.explanation).toContain("KEV exposure");
+    expect(kept.saved._trial?.latest.fixes.score).toBeNull();
     expect(kept.metric.remediation).toBeUndefined();
   });
   it("does not relabel or overwrite v10.7 cached results", () => {

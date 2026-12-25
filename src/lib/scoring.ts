@@ -146,7 +146,11 @@ export type BoomerResult = {
   industry: string | null;
   score: number | null;
   rawScore?: number | null;
+  // Presentation metadata. Saved raw scores never change when a read fails.
+  scoreBasis?: "percentile" | "legacy" | "singleton" | "unavailable" | "incomplete";
+  feedUnavailable?: boolean;
   rankPool?: {
+    asOf?: string;
     size: number;
     methodVersion: string;
   };
@@ -2045,16 +2049,9 @@ export function scoreAgentic(
   }
 
   if (!hasChecklistData && !hasIsAgentic) {
-    return metric(
-      "agentic",
-      null,
-      "No Agentic checks or Is Agentic report.",
-      signals,
-      breakdown,
-      {
-        agenticChecks,
-      },
-    );
+    return metric("agentic", null, "No Agentic checks or Is Agentic report.", signals, breakdown, {
+      agenticChecks,
+    });
   }
 
   const checklistScore = hasChecklistData
@@ -2069,9 +2066,7 @@ export function scoreAgentic(
       parts.push(`No ${formatList(notFound.map((c) => c.label))} found in the sources checked.`);
     }
     if (unknown.length) {
-      parts.push(
-        `${formatList(unknown.map((c) => c.label))} not checked (counts against score).`,
-      );
+      parts.push(`${formatList(unknown.map((c) => c.label))} not checked (counts against score).`);
     }
   }
 
@@ -2504,8 +2499,7 @@ export function scoreShippingAcceleration(
   }
 
   const ratio = recentDays / priorDays;
-  const score =
-    ratio >= 1.5 ? 10 : ratio >= 1.1 ? 30 : ratio >= 0.9 ? 50 : ratio >= 0.5 ? 70 : 90;
+  const score = ratio >= 1.5 ? 10 : ratio >= 1.1 ? 30 : ratio >= 0.9 ? 50 : ratio >= 0.5 ? 70 : 90;
   return {
     score,
     unknown: false,
@@ -2660,6 +2654,8 @@ export function buildScore(
   return { metrics, ...combine(metrics) };
 }
 
+import { evidenceCoverage } from "./metric-evidence";
+
 export function evidenceSummary(r: BoomerResult): {
   scoredMetrics: number;
   totalMetrics: number;
@@ -2767,7 +2763,7 @@ export function evidenceSummary(r: BoomerResult): {
     "Is Agentic",
   ];
   return {
-    scoredMetrics: r.metrics.filter((m) => !m.noData).length,
+    scoredMetrics: evidenceCoverage(r.metrics).observed,
     totalMetrics: r.metrics.length,
     signalCount,
     officialSources: order.filter((label) => found.has(label)),

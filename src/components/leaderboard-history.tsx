@@ -224,3 +224,13 @@ export function MethodologyChangelog() {
     </details>
   );
 }
+
+export function BoardHistory(props: { onSelect: (domain: string) => void; loading: boolean }) {
+  return (
+    <>
+      <CompositeHistory />
+      <BiggestMovers {...props} />
+      <MethodologyChangelog />
+    </>
+  );
+}

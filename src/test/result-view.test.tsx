@@ -50,6 +50,7 @@ const baseResult: BoomerResult = {
   score: 26,
   incomplete: false,
   methodVersion: CURRENT_METHOD_VERSION,
+  rankPool: { methodVersion: CURRENT_METHOD_VERSION, size: 101, asOf: "2026-12-08T12:00:00Z" },
   researchedAt: "2026-12-08T12:00:00Z",
   cached: true,
   missingMetrics: ["Reliability"],

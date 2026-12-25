@@ -321,7 +321,7 @@ describe("mobile ergonomics", () => {
         expect(shareMock).toHaveBeenCalledWith(
           expect.objectContaining({
             title: "Acme Cloud on the Boomer Index",
-            text: "Acme Cloud's tech is 26% cooked on the Boomer Index. Level: Plugged In. 0% is best. Public facts, with sources: boomerindex.com/c/acme.test",
+            text: "Acme Cloud's tech is 26 raw points (Earlier method) on the Boomer Index. Lower is better. Public facts, with sources: boomerindex.com/c/acme.test",
             url: expect.stringContaining("/c/acme.test"),
           }),
         );

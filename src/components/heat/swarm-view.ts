@@ -483,5 +483,11 @@ export class SwarmView {
 /** Spoken line for a company. The level name is left out until its reports are checked. */
 export const describe = (c: ScoredCompany, total: number, pending: boolean | null) =>
   `${c.name}, ${c.score}% cooked, ${
-    pending ? "still checking some reports" : pending === false ? levelFor(c.score).name : ""
+    pending
+      ? "still checking some reports"
+      : pending === false
+        ? c.limited
+          ? "Limited evidence"
+          : levelFor(c.score).name
+        : "Review unavailable"
   }. ${c.index + 1} of ${total}.`.replace(", .", ".");

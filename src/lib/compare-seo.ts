@@ -1,5 +1,9 @@
-import { COOKED_EXPLAINER, cookedLevel, cookedPercent } from "./levels";
-import { assessReviewPending, REVIEW_PENDING_BADGE } from "./review-pending";
+import { ogImageCacheKey } from "./company-seo";
+import { comparableScores } from "./ranking";
+import { displayScore, reportWarning } from "./score-display";
+import { sanitizeText } from "./safe-text";
+import { COOKED_EXPLAINER, cookedLevel } from "./levels";
+import { assessReviewPending } from "./review-pending";
 import type { BoomerResult } from "./scoring";
 import { normalizePublicDomain } from "./trust-policy";
 
@@ -39,13 +43,15 @@ export function compareDeltaHeadline(a: BoomerResult, b: BoomerResult): string {
   if (a.incomplete || a.score === null || b.incomplete || b.score === null) {
     return "One or both companies lack enough public security data for a numeric delta.";
   }
+  if (!comparableScores(a, b))
+    return "A difference requires two current percentiles from the same comparison group.";
   const diff = a.score - b.score;
   if (diff === 0) {
-    return `${a.company.name} and ${b.company.name} are tied at ${cookedPercent(a.score)}.`;
+    return `${sanitizeText(a.company.name, 120)} and ${sanitizeText(b.company.name, 120)} are tied at ${displayScore(a)}.`;
   }
   return diff < 0
-    ? `${a.company.name} is ${Math.abs(diff)} pts fresher than ${b.company.name}.`
-    : `${b.company.name} is ${diff} pts fresher than ${a.company.name}.`;
+    ? `${sanitizeText(a.company.name, 120)} is ${Math.abs(diff)} pts fresher than ${sanitizeText(b.company.name, 120)}.`
+    : `${sanitizeText(b.company.name, 120)} is ${diff} pts fresher than ${sanitizeText(a.company.name, 120)}.`;
 }
 
 export function buildComparePageHead(
@@ -65,10 +71,10 @@ export function buildComparePageHead(
 
   const canonicalPath = hasPair ? comparePagePath(cleanA!, cleanB!) : "/compare";
   const canonicalUrl = `${cleanOrigin}${canonicalPath}`;
-  const cardA = cleanA ?? COMPARE_PRESETS[0]!.a;
-  const cardB = cleanB ?? COMPARE_PRESETS[0]!.b;
-  const imageUrl = `${cleanOrigin}/api/public/compare-card?a=${encodeURIComponent(cardA)}&b=${encodeURIComponent(cardB)}&d=2`;
-
+  const imageUrl =
+    hasPair && primary && secondary
+      ? `${cleanOrigin}/api/public/compare-card?a=${encodeURIComponent(cleanA!)}&b=${encodeURIComponent(cleanB!)}&d=2&v=${encodeURIComponent(ogImageCacheKey(primary) + "-" + ogImageCacheKey(secondary))}`
+      : null;
   const nameA = primary?.company.name?.trim() || cleanA || COMPARE_PRESETS[0]!.a;
   const nameB = secondary?.company.name?.trim() || cleanB || COMPARE_PRESETS[0]!.b;
 
@@ -84,16 +90,16 @@ export function buildComparePageHead(
     const levelB = cookedLevel(secondary.score!);
     const reviewA = assessReviewPending(primary);
     const reviewB = assessReviewPending(secondary);
-    const labelA = reviewA.pending ? REVIEW_PENDING_BADGE : levelA.name;
-    const labelB = reviewB.pending ? REVIEW_PENDING_BADGE : levelB.name;
-    const scoreTagA = reviewA.pending
-      ? `${cookedPercent(primary.score!)} · ${REVIEW_PENDING_BADGE}`
-      : cookedPercent(primary.score!);
-    const scoreTagB = reviewB.pending
-      ? `${cookedPercent(secondary.score!)} · ${REVIEW_PENDING_BADGE}`
-      : cookedPercent(secondary.score!);
+    const labelA = reportWarning(primary, reviewA.pending) ?? levelA.name;
+    const labelB = reportWarning(secondary, reviewB.pending) ?? levelB.name;
+    const scoreTagA = [displayScore(primary), reportWarning(primary, reviewA.pending)]
+      .filter(Boolean)
+      .join(" · ");
+    const scoreTagB = [displayScore(secondary), reportWarning(secondary, reviewB.pending)]
+      .filter(Boolean)
+      .join(" · ");
     title = `${nameA} (${scoreTagA}) vs ${nameB} (${scoreTagB}) — Boomer Index`;
-    description = `${compareDeltaHeadline(primary, secondary)} ${nameA}: ${cookedPercent(primary.score!)} (${labelA}) vs ${nameB}: ${cookedPercent(secondary.score!)} (${labelB}). ${COOKED_EXPLAINER}`;
+    description = `${compareDeltaHeadline(primary, secondary)} ${nameA}: ${displayScore(primary)} (${labelA}) vs ${nameB}: ${displayScore(secondary)} (${labelB}). ${COOKED_EXPLAINER}`;
   } else if (hasPair) {
     title = `${nameA} vs ${nameB} — Security & Risk Comparison — Boomer Index`;
     description = `Side-by-side public-signal risk comparison between ${cleanA} and ${cleanB} on Boomer Index.`;
@@ -111,13 +117,19 @@ export function buildComparePageHead(
       { property: "og:description", content: description },
       { property: "og:type", content: "website" },
       { property: "og:url", content: canonicalUrl },
-      { property: "og:image", content: imageUrl },
-      { property: "og:image:width", content: "1200" },
-      { property: "og:image:height", content: "630" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: title },
-      { name: "twitter:description", content: description },
-      { name: "twitter:image", content: imageUrl },
+      ...(imageUrl
+        ? [
+            { property: "og:image", content: imageUrl },
+            { property: "og:image:width", content: "1200" },
+            { property: "og:image:height", content: "630" },
+            { name: "twitter:card", content: "summary_large_image" },
+            { name: "twitter:title", content: title },
+            { name: "twitter:description", content: description },
+            { name: "twitter:image", content: imageUrl },
+          ]
+        : cleanA || cleanB
+          ? [{ name: "robots", content: "noindex, follow" }]
+          : []),
     ],
     links: [{ rel: "canonical", href: canonicalUrl }],
   };

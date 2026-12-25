@@ -9,9 +9,7 @@ import {
 } from "./scoring";
 import { dedupeSourceUrls } from "./canonical-url";
 
-export function isMonetizationEnabled(envValue?: string): boolean {
-  return (envValue ?? "").trim().toLowerCase() === "true";
-}
+export { isMonetizationEnabled } from "./monetization";
 
 export type ScanCadence = "weekly" | "every_other_day" | "daily";
 
@@ -775,7 +773,7 @@ export function renderDeepDossierMarkdown(report: DeepScanReport): string {
     lines.push("## Ranked Fix Playbook");
     lines.push("");
     lines.push(
-      `Projected score with all ${report.playbook.actions.length} fixes: **${report.playbook.projectedScore !== null ? `${report.playbook.projectedScore}% cooked` : "N/A"}** (−${report.playbook.totalPotentialDrop} pts).`,
+      `Projected score with all ${report.playbook.actions.length} fixes: **${report.playbook.projectedScore !== null ? `${report.playbook.projectedScore}/100 raw points` : "N/A"}** (−${report.playbook.totalPotentialDrop} pts).`,
     );
     lines.push("");
     lines.push("| Fix | Effort | Est. Score Drop | Details |");

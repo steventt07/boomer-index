@@ -1,13 +1,9 @@
+import { displayScore, reportWarning } from "@/lib/score-display";
 import { GitCompareArrows, Share2, X } from "lucide-react";
 import { LevelArtwork } from "@/components/level-artwork";
 import { CompanyLogo } from "@/components/company-logo";
-import { cookedLevel, cookedPercent, heat } from "@/lib/levels";
-import {
-  assessReviewPending,
-  assessThinEvidence,
-  REVIEW_PENDING_BADGE,
-  THIN_EVIDENCE_TAG,
-} from "@/lib/review-pending";
+import { cookedLevel, heat } from "@/lib/levels";
+import { assessReviewPending, assessThinEvidence, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 import type { BoomerResult, MetricKey } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
 
@@ -37,7 +33,7 @@ export function StickyReportBar({
 }) {
   if (!visible) return null;
   const scored = !result.incomplete && result.score !== null;
-  const reviewPending = assessReviewPending(result);
+  const warning = reportWarning(result, assessReviewPending(result).pending);
   const thinEvidence = assessThinEvidence(result);
   const safeName =
     sanitizeText(result.company.name, 120) || sanitizeText(result.company.domain, 253);
@@ -56,18 +52,16 @@ export function StickyReportBar({
           </span>
           {scored ? (
             <>
-              {!reviewPending.pending && (
-                <LevelArtwork level={cookedLevel(result.score!)} size="2xs" />
-              )}
+              {!warning && <LevelArtwork level={cookedLevel(result.score!)} size="2xs" />}
               <span
                 className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
                 style={{ color: heat(result.score!) }}
               >
-                {cookedPercent(result.score!)}
+                {displayScore(result)}
               </span>
-              {reviewPending.pending && (
+              {warning && (
                 <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-warning-foreground">
-                  {REVIEW_PENDING_BADGE}
+                  {warning}
                 </span>
               )}
               {thinEvidence.thin && (

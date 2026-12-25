@@ -1,3 +1,4 @@
+import { readClosedHistory, type HistoryRollup as Rollup } from "./history-aggregate.server";
 import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { BoomerResult } from "./scoring";
@@ -5,9 +6,9 @@ import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import {
   CURRENT_METHOD_ANNOTATION,
   biggestMovers,
-  compositeSeries,
+  finishCompositeSeries,
+  historyWeights,
   deriveRestatedPoints,
-  deriveRestatedRows,
   historyRowFromResult,
   reconcileLatestPoint,
   snapshotMethod,
@@ -28,13 +29,19 @@ const POINT_COLUMNS = "domain, snapshot_date, score, method_version, restated";
 // This server-only module never enters the browser graph; the generated client is lazy.
 const admin = async () => supabaseAdmin;
 let cacheGeneration = 0;
-let readCache: { expires: number; rows: StoredPoint[]; annotations: Annotation[] } | undefined;
-let readInFlight:
-  | Promise<{ expires: number; rows: StoredPoint[]; annotations: Annotation[] }>
-  | undefined;
+type Summary = {
+  series: ReturnType<typeof finishCompositeSeries>;
+  movers: ReturnType<typeof biggestMovers>;
+  annotations: Annotation[];
+  expires: number;
+};
+let readCache: Summary | undefined;
+let readInFlight: Promise<Summary> | undefined;
+let older: { before: string; expires: number; value: Rollup } | undefined;
 let syncedAnnotationKey: string | null = null;
 
-function invalidateReadCache() {
+function invalidateReadCache(changedDay?: string) {
+  if (older && (!changedDay || changedDay < older.before)) older = undefined;
   cacheGeneration += 1;
   readCache = undefined;
   readInFlight = undefined;
@@ -51,7 +58,7 @@ function storedRow(row: HistoryRow): TablesInsert<"score_history"> {
     deployment: row.deployment,
     vulnerabilities: row.vulnerabilities,
     reliability: row.reliability,
-    weights: row.weights,
+    weights: historyWeights(row),
     source: row.source,
     method_version: row.methodVersion,
     restated: row.restated,
@@ -73,7 +80,7 @@ export async function recordScoreHistory(
       .from("score_history")
       .upsert(row, { onConflict: "domain,snapshot_date" });
     if (error) throw new Error("History write failed");
-    invalidateReadCache();
+    invalidateReadCache(row.snapshot_date);
   } catch {
     // Never log database errors, request details, or credentials.
     console.error("Score history recording failed; lookup result is unaffected.");
@@ -96,21 +103,52 @@ export function recordScoreHistoryInBackground(
   }
 }
 
-async function readPoints(domain?: string, before?: string): Promise<StoredPoint[]> {
+// The composite cursor avoids walking an ever larger discarded offset and keeps
+// coverage stable when a new row is inserted before the current page.
+async function* pointPages(
+  opts: {
+    domain?: string | undefined;
+    onDate?: string | undefined;
+    fromDate?: string | undefined;
+  } = {},
+) {
   const db = await admin();
-  const rows: StoredPoint[] = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
+  let cursor: StoredPoint | undefined;
+  for (;;) {
     let query = db.from("score_history").select(POINT_COLUMNS);
-    if (domain !== undefined) query = query.eq("domain", domain);
-    if (before !== undefined) query = query.lt("snapshot_date", before);
+    if (opts.domain !== undefined) query = query.eq("domain", opts.domain);
+    if (opts.onDate !== undefined) query = query.eq("snapshot_date", opts.onDate);
+    if (cursor) {
+      const { snapshot_date: date, domain } = cursor;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[a-z0-9.-]{1,253}$/i.test(domain))
+        throw new Error("Invalid score history cursor.");
+      query = query
+        .gte("snapshot_date", date)
+        .or("snapshot_date.gt." + date + ',domain.gt."' + domain + '"');
+    } else if (opts.fromDate) query = query.gte("snapshot_date", opts.fromDate);
     const page = await query
       .order("snapshot_date")
       .order("domain")
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (page.error) throw new Error("Score history is unavailable right now.");
-    rows.push(...(page.data ?? []));
-    if ((page.data?.length ?? 0) < PAGE_SIZE) return rows;
+      .range(0, PAGE_SIZE - 1);
+    if (page.error || !page.data) throw new Error("Score history is unavailable right now.");
+    const last = page.data.at(-1);
+    if (
+      last &&
+      cursor &&
+      last.snapshot_date === cursor.snapshot_date &&
+      last.domain === cursor.domain
+    )
+      throw new Error("Score history did not advance.");
+    yield page.data;
+    if (page.data.length < PAGE_SIZE) return;
+    cursor = last;
   }
+}
+
+async function readPoints(domain?: string, onDate?: string): Promise<StoredPoint[]> {
+  const rows: StoredPoint[] = [];
+  for await (const batch of pointPages({ domain, onDate })) rows.push(...batch);
+  return rows;
 }
 
 async function readAnnotations(): Promise<Annotation[]> {
@@ -154,13 +192,68 @@ async function readAnnotations(): Promise<Annotation[]> {
   }
 }
 
+// Keep one sum/count per day and at most the last seven days plus the
+// preceding scored point per company. No raw year-long history array is cached.
+function addToRollup(state: Rollup, row: StoredPoint) {
+  const prev = state.versions.get(row.domain);
+  const restated = row.restated || !!(prev && row.method_version && prev !== row.method_version);
+  if (row.method_version) state.versions.set(row.domain, row.method_version);
+  if (row.score == null) return;
+  const date = row.snapshot_date;
+  const total = state.totals.get(date) ?? { sum: 0, n: 0, restated: false };
+  state.totals.set(date, {
+    sum: total.sum + row.score,
+    n: total.n + 1,
+    restated: total.restated || restated,
+  });
+  const points = [...(state.byDomain[row.domain] ?? []), { ...toPoint(row), restated }];
+  const cutoff = Date.parse(date) - 7 * 86_400_000;
+  while (points[1] && Date.parse(points[1].date) <= cutoff) points.shift();
+  state.byDomain[row.domain] = points;
+}
+
+async function rollupHistory(generation: number) {
+  const today = new Date().toISOString().slice(0, 10);
+  const base = older && older.expires > Date.now() && older.before === today ? older : undefined;
+  const grouped = base ? null : await readClosedHistory(await admin(), today);
+  const state: Rollup = grouped ?? {
+    totals: new Map(base?.value.totals),
+    versions: new Map(base?.value.versions),
+    byDomain: Object.assign(Object.create(null), base?.value.byDomain),
+  };
+  const recent: StoredPoint[] = [];
+  for await (const batch of pointPages({ fromDate: base || grouped ? today : undefined })) {
+    for (const row of batch) {
+      if (row.snapshot_date < today) addToRollup(state, row);
+      else recent.push(row);
+    }
+  }
+  // Daily snapshots and today's fresh lookups only invalidate the mutable tail.
+  if (!base && generation === cacheGeneration) {
+    older = {
+      before: today,
+      expires: Date.now() + 6 * 3_600_000,
+      value: {
+        totals: new Map(state.totals),
+        versions: new Map(state.versions),
+        byDomain: Object.assign(Object.create(null), state.byDomain),
+      },
+    };
+  }
+  for (const row of recent) addToRollup(state, row);
+  return {
+    series: finishCompositeSeries(state.totals),
+    movers: biggestMovers(state.byDomain, 7, 5),
+  };
+}
+
 async function readAllHistory() {
   if (readCache && readCache.expires > Date.now()) return readCache;
   if (readInFlight) return readInFlight;
   const generation = cacheGeneration;
-  const pending = Promise.all([readPoints(), readAnnotations()])
-    .then(([rows, annotations]) => {
-      const value = { rows, annotations, expires: Date.now() + 60_000 };
+  const pending = Promise.all([rollupHistory(generation), readAnnotations()])
+    .then(([summary, annotations]) => {
+      const value = { ...summary, annotations, expires: Date.now() + 60_000 };
       if (cacheGeneration === generation) readCache = value;
       return value;
     })
@@ -231,16 +324,42 @@ export async function runDailyHistorySnapshot(
       return { inserted: 0, skipped: 0, ran: false };
     }
     const previous = new Map<string, StoredPoint>();
-    for (const row of await readPoints(undefined, today)) previous.set(row.domain, row);
+    const yesterday = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
+    for (const row of await readPoints(undefined, yesterday)) previous.set(row.domain, row);
     let inserted = 0;
     let skipped = 0;
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      const page = await db
-        .from("lookups")
-        .select("domain, result")
-        .order("domain")
-        .range(offset, offset + PAGE_SIZE - 1);
-      if (page.error) throw new Error("Saved scores unavailable for history snapshot.");
+    let cursor: string | undefined;
+    for (;;) {
+      let query = db.from("lookups").select("domain, result");
+      if (cursor) query = query.gt("domain", cursor);
+      const page = await query.order("domain").range(0, PAGE_SIZE - 1);
+      if (page.error || !page.data)
+        throw new Error("Saved scores unavailable for history snapshot.");
+      if (cursor && page.data.at(-1)?.domain === cursor)
+        throw new Error("History snapshot did not advance.");
+      cursor = page.data.at(-1)?.domain;
+      // Only missing companies need a look further back than yesterday.
+      // Remove each resolved domain before querying the next batch. New
+      // companies with no history take a single empty read per batch.
+      const missing = (page.data ?? []).map((row) => row.domain).filter((d) => !previous.has(d));
+      for (let start = 0; start < missing.length; start += 40) {
+        let unresolved = missing.slice(start, start + 40);
+        while (unresolved.length) {
+          const olderPage = await db
+            .from("score_history")
+            .select(POINT_COLUMNS)
+            .in("domain", unresolved)
+            .lt("snapshot_date", yesterday)
+            .order("snapshot_date", { ascending: false })
+            .order("domain")
+            .limit(unresolved.length);
+          if (olderPage.error) throw new Error("Previous scores unavailable for history snapshot.");
+          for (const row of olderPage.data ?? [])
+            if (!previous.has(row.domain)) previous.set(row.domain, row);
+          if ((olderPage.data?.length ?? 0) < unresolved.length) break;
+          unresolved = unresolved.filter((d) => !previous.has(d));
+        }
+      }
       const rows: TablesInsert<"score_history">[] = [];
       for (const lookup of page.data ?? []) {
         const result = lookup.result as unknown as BoomerResult | null;
@@ -251,7 +370,7 @@ export async function runDailyHistorySnapshot(
         const prev = previous.get(lookup.domain);
         const method = snapshotMethod(
           prev ? { score: prev.score, methodVersion: prev.method_version } : null,
-          result.incomplete ? null : result.score,
+          result.incomplete ? null : (result.rawScore ?? result.score),
           result.methodVersion,
         );
         const row = historyRowFromResult(result, "snapshot", dateIso, method);
@@ -267,7 +386,7 @@ export async function runDailyHistorySnapshot(
         const count = write.data?.length ?? 0;
         inserted += count;
         skipped += rows.length - count;
-        invalidateReadCache();
+        invalidateReadCache(today);
       }
       if ((page.data?.length ?? 0) < PAGE_SIZE) break;
     }
@@ -302,38 +421,46 @@ export async function repairHistoryRestatementsOnce(
   if (state.error) throw new Error("History restatement state unavailable.");
   if (state.data?.last_success_at) return { updated: 0, ran: false };
 
-  const rows = await readPoints();
-  const derived = deriveRestatedRows(rows);
-  const toUpdate = rows.filter((row, index) => derived[index]?.restated && !row.restated);
-
-  for (let i = 0; i < toUpdate.length; i += 25) {
-    const wave = toUpdate.slice(i, i + 25);
-    const results = await Promise.all(
-      wave.map((row) =>
-        db
-          .from("score_history")
-          .update({ restated: true })
-          .eq("domain", row.domain)
-          .eq("snapshot_date", row.snapshot_date),
-      ),
-    );
-    const failed = results.find((res) => res.error);
-    if (failed?.error) throw new Error("Score history restatement repair failed.");
+  // A first deployment can encounter years of rows. Keep just the last
+  // method per domain and the current page of corrections in memory.
+  const previous = new Map<string, string>();
+  let updated = 0;
+  for await (const rows of pointPages()) {
+    const corrections = rows.filter((row) => {
+      const prior = previous.get(row.domain);
+      if (row.method_version) previous.set(row.domain, row.method_version);
+      return prior && row.method_version && prior !== row.method_version && !row.restated;
+    });
+    for (let start = 0; start < corrections.length; start += 25) {
+      const results = await Promise.all(
+        corrections
+          .slice(start, start + 25)
+          .map((row) =>
+            db
+              .from("score_history")
+              .update({ restated: true })
+              .eq("domain", row.domain)
+              .eq("snapshot_date", row.snapshot_date),
+          ),
+      );
+      if (results.some((res) => res.error))
+        throw new Error("Score history restatement repair failed.");
+      updated += results.length;
+    }
   }
-
-  if (toUpdate.length > 0) invalidateReadCache();
+  if (updated > 0) invalidateReadCache();
   const nowIso = now.toISOString();
   const stateWrite = await db.from("feed_state").upsert(
     {
       id: HISTORY_RESTATED_REPAIR_STATE_ID,
       last_success_at: nowIso,
-      last_item_count: toUpdate.length,
+      last_item_count: updated,
       updated_at: nowIso,
     },
     { onConflict: "id" },
   );
   if (stateWrite.error) throw new Error("History restatement completion could not be saved.");
-  return { updated: toUpdate.length, ran: true };
+  return { updated: updated, ran: true };
 }
 
 type CurrentLookupRow = {
@@ -388,26 +515,12 @@ export async function readCompanyHistory(
 }
 
 export async function readCompositeHistory() {
-  const { rows, annotations } = await readAllHistory();
-  const derivedRows = deriveRestatedRows(rows);
-  return {
-    series: compositeSeries(
-      derivedRows.map((row) => ({
-        date: row.snapshot_date,
-        score: row.score,
-        restated: row.restated,
-      })),
-    ),
-    annotations,
-  };
+  const { series, annotations } = await readAllHistory();
+  return { series, annotations };
 }
 
 export async function readBiggestMovers() {
-  const { rows, annotations } = await readAllHistory();
-  const derivedRows = deriveRestatedRows(rows);
-  const byDomain: Record<string, HistoryPoint[]> = Object.create(null);
-  for (const row of derivedRows) (byDomain[row.domain] ??= []).push(toPoint(row));
-  const movers = biggestMovers(byDomain, 7, 5);
+  const { movers, annotations } = await readAllHistory();
   if (!movers.length) return { movers: [], annotations };
   const db = await admin();
   const companies = await db

@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   aliases: [] as Row[],
   lookupUpserts: [] as Row[],
   lookupUpdates: [] as Row[],
+  beforeMetadata: null as (() => void) | null,
   aliasUpserts: [] as Row[],
 }));
 
@@ -114,7 +115,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
       resolve?: (value: { data: Row[]; count: number; error: null }) => T | PromiseLike<T>,
     ) {
       if (this.pendingUpdate) {
-        return Promise.resolve({ data: [], count: 0, error: null }).then(resolve);
+        state.beforeMetadata?.();
+        const matches = this.rowsForTable().filter((row) => this.filters.every((fn) => fn(row)));
+        for (const row of matches) Object.assign(row, this.pendingUpdate);
+        return Promise.resolve({ data: matches, count: matches.length, error: null }).then(resolve);
       }
       const matched = this.rowsForTable().filter((row) => this.filters.every((fn) => fn(row)));
       return Promise.resolve({ data: matched, count: 0, error: null }).then(resolve);
@@ -123,6 +127,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
 
   return {
     supabaseAdmin: {
+      rpc: async () => ({ data: true, error: null }),
       from: (table: string) => new Query(table),
     },
   };
@@ -196,6 +201,7 @@ function installFetchStub(options?: {
 afterEach(() => {
   state.lookups = [];
   state.aliases = [];
+  state.beforeMetadata = null;
   state.lookupUpserts = [];
   state.lookupUpdates = [];
   state.aliasUpserts = [];
@@ -425,6 +431,63 @@ describe("Change 3: 30-day brand/retrieve cache", () => {
       ticker: "ACME",
       fetchedAt: new Date(now).toISOString(),
     });
+  });
+
+  it("leaves a newer score untouched if a rescore races the brand metadata update", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", SECRET_KEY);
+    const { calls } = installFetchStub();
+    const saved = {
+      score: 17,
+      company: { name: "Acme", domain: "acme.test", logo: null },
+      metrics: [],
+      incomplete: false,
+      researchedAt: new Date().toISOString(),
+    };
+    const row = {
+      domain: "acme.test",
+      name: "Acme",
+      created_at: new Date(Date.now() - 1000).toISOString(),
+      result: saved,
+    };
+    state.lookups = [row];
+    state.beforeMetadata = () => {
+      row.created_at = new Date().toISOString();
+      row.result = { ...saved, score: 83 };
+    };
+    const res = await runLookup("Acme Cloud", "test", { queueJob: true });
+    expect(res.ok).toBe(true);
+    expect(state.lookupUpdates).toHaveLength(1);
+    expect(row.result.score).toBe(83);
+    expect(calls.filter((c) => c.url.includes("context.dev"))).toHaveLength(1);
+  });
+
+  it("serves exact and aliased cached reports with no provider key or visitor debit", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", undefined);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", undefined);
+    const { fetchMock } = installFetchStub();
+    state.aliases = [{ input: "domain:old.test", domain: "acme.test" }];
+    const now = new Date().toISOString();
+    state.lookups = [
+      {
+        domain: "acme.test",
+        created_at: now,
+        result: {
+          score: 17,
+          incomplete: false,
+          company: { name: "Acme", domain: "acme.test", logo: null },
+          metrics: [],
+          researchedAt: now,
+        },
+      },
+    ];
+    for (const domain of ["old.test", "acme.test"]) {
+      const res = await runLookup(domain, "test");
+      expect(res).toMatchObject({
+        ok: true,
+        result: { company: { domain: "acme.test" }, cached: true },
+      });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("calls /brand/retrieve by name when there is no lookup_aliases hit", async () => {

@@ -83,7 +83,7 @@ describe("TopNav", () => {
     const toolsTrigger = within(desktopNav).getByRole("button", { name: /Tools/i });
     expect(toolsTrigger.className).toContain("bg-muted");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open command search (Command+K)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open command search (⌘K or Ctrl+K)" }));
     expect(onOpenPalette).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 // Pure public-metrics provenance, confidence assessment, and canonical source catalog.
 // Browser-safe: no network, no filesystem, no server secrets.
-import { metricEvidence, type MetricEvidenceState } from "./metric-evidence";
+import { metricEvidence, evidenceCoverage, type MetricEvidenceState } from "./metric-evidence";
 import { CURRENT_METHOD_SHORT } from "./history";
 import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
@@ -9,6 +9,7 @@ import { signalSourceTag } from "./signal-tags";
 export type EvidenceConfidence = "high" | "moderate" | "limited";
 
 export type EvidenceAssessment = {
+  coverage: ReturnType<typeof evidenceCoverage>;
   metricStates: Partial<Record<MetricKey, MetricEvidenceState>>;
   confidence: EvidenceConfidence;
   label: string;
@@ -67,7 +68,7 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
   } else if (base.scoredMetrics >= 2 && (independentSourceCount >= 1 || base.signalCount >= 3)) {
     confidence = "moderate";
     label = "Moderate confidence";
-    reason = `${base.scoredMetrics}/${base.totalMetrics} pillars verified across ${independentSourceCount} official ${independentSourceCount === 1 ? "source" : "sources"} and ${base.signalCount} cited signals.`;
+    reason = `${base.scoredMetrics}/${base.totalMetrics} pillars have observations across ${independentSourceCount} official ${independentSourceCount === 1 ? "source" : "sources"} and ${base.signalCount} cited signals.`;
   } else {
     confidence = "limited";
     label = "Limited public data";
@@ -75,6 +76,7 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
   }
 
   return {
+    coverage: evidenceCoverage(r.metrics),
     metricStates: Object.fromEntries(r.metrics.map((m) => [m.key, metricEvidence(m)])),
     confidence,
     label,

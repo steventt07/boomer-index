@@ -1,0 +1,258 @@
+// Run each failure with a fresh compiled Worker and cold in-memory caches.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { workerFixture } from "./production-fixture.mjs";
+import { parseGateConfig, runBoomerGate } from "./boomer-gate.mjs";
+
+const scenario = process.argv[2];
+if (!scenario) {
+  for (const fault of [
+    "lookups",
+    "lookup_aliases",
+    "bad_payload",
+    "rank",
+    "singleton",
+    "stale",
+    "feed_items",
+    "subprocessor_lists",
+    "healthy",
+  ]) {
+    execFileSync(process.execPath, [fileURLToPath(import.meta.url), fault], { stdio: "inherit" });
+  }
+  process.exit(0);
+}
+const worker = await workerFixture();
+const render = worker.render;
+const post = (body) => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+const rpc = (method, params) =>
+  render("/api/public/mcp", post({ id: 1, jsonrpc: "2.0", method, params }));
+const call = (name, args) => rpc("tools/call", { name, arguments: args });
+const toolBody = async (resp) => {
+  const data = await resp.json();
+  assert.equal(data.error, undefined);
+  return JSON.parse(data.result.content[0].text);
+};
+const runGate = async (domain, params = {}) =>
+  runBoomerGate({
+    config: { ...parseGateConfig({ INPUT_DOMAINS: domain }, []), ...params },
+    fetchImpl: render,
+    log: () => {},
+    errorLog: () => {},
+  });
+
+async function failure() {
+  const subject = scenario === "lookup_aliases" ? "alias.example" : "acme.example";
+  const blockCriticalSubprocessor = scenario === "subprocessor_lists";
+  const params = { blockCriticalSubprocessor };
+  const singleton = scenario === "singleton";
+  if (scenario === "stale") {
+    const healthy = await render("/api/public/v1/verify?domain=acme.example");
+    assert.equal((await healthy.json()).pass, true);
+    const now = Date.now();
+    Date.now = () => now + 61_000;
+    worker.faults.add("rank");
+  } else worker.faults.add(scenario);
+  const query = new URLSearchParams({ ...params, domain: subject });
+  const batch = { ...params, domains: [subject] };
+  const responses = [
+    await render("/api/public/v1/verify?" + query),
+    await render("/api/public/v1/audit", post(batch)),
+    await call("verify_domain_trust", { ...params, domain: subject }),
+    await call("audit_vendor_stack", batch),
+  ];
+  for (const [i, response] of responses.entries()) {
+    const data = i >= 2 ? await toolBody(response) : await response.json();
+    assert.equal(
+      response.status,
+      singleton ? 200 : 503,
+      scenario + " check #" + i + " " + JSON.stringify(data).slice(0, 290),
+    );
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.notEqual(data.overallPass, true);
+    assert.notEqual(data.pass, true);
+    if (singleton) {
+      assert.equal(data.pass ?? data.overallPass, false);
+      assert.equal((data.vendors?.[0] ?? data).scoreBasis, "singleton");
+    } else assert.equal(data.code, "service_unavailable");
+  }
+  assert.equal((await runGate(subject, params)).exitCode, 1);
+  if (blockCriticalSubprocessor) assert.equal((await runGate(subject)).exitCode, 0);
+}
+
+async function seo() {
+  for (const prefix of ["/c/", "/company/"]) {
+    for (const [domain, status] of [
+      ["acme.example", 200],
+      ["alias.example", 200],
+      ["missing.example", 404],
+      ["invalid", 404],
+      ["offline.example", 503],
+    ]) {
+      const response = await render(prefix + domain);
+      const html = await response.text();
+      assert.equal(response.status, status, domain);
+      const saved = status === 200;
+      assert.equal(html.includes('type="application/ld+json"'), saved);
+      assert.equal(html.includes('property="og:image"'), saved);
+      assert.equal(html.includes('name="robots" content="noindex'), !saved);
+      if (saved) {
+        assert.match(
+          html,
+          /<link rel="canonical" href="https:\/\/boomerindex.com\/c\/acme\.example"/,
+        );
+        assert.match(html, /\/api\/public\/og\/acme\.example\.png/);
+        assert.match(html, /"@type":"Report"/);
+        assert.equal(response.headers.has("x-robots-tag"), false);
+      } else {
+        assert.equal(response.headers.get("x-robots-tag"), "noindex");
+        assert.equal(response.headers.get("cache-control"), "no-store");
+        if (status === 503) assert.ok(Number(response.headers.get("retry-after")) > 0);
+      }
+    }
+  }
+  for (const [domain, status] of [
+    ["beta.example", 200],
+    ["missing.example", 200],
+    ["offline.example", 503],
+  ]) {
+    const response = await render("/compare?a=acme.example&b=" + domain);
+    const html = await response.text();
+    const both = domain === "beta.example";
+    assert.equal(response.status, status, "compare " + domain);
+    assert.equal(html.includes('property="og:image"'), both);
+    assert.equal(html.includes('name="robots" content="noindex'), !both);
+    if (!both) assert.equal(response.headers.get("cache-control"), "no-store");
+    if (status === 503) {
+      assert.match(html, /Retry comparison/);
+      assert.doesNotMatch(html, /Not scored yet/);
+      assert.ok(Number(response.headers.get("retry-after")) > 0);
+    }
+  }
+  const failed = await render("/c/offline.example.md");
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.get("cache-control"), "no-store");
+  assert.equal((await render("/c/missing.example.md")).status, 404);
+}
+async function references() {
+  const discovery = await (await render("/api/public/mcp")).json();
+  const list = await (await rpc("tools/list", {})).json();
+  assert.equal(discovery.readOnly, false);
+  assert.deepEqual(discovery.tools, list.result.tools);
+  assert.deepEqual(
+    discovery.tools.filter((tool) => !tool.annotations.readOnlyHint).map((t) => t.name),
+    ["post_roast"],
+  );
+  const html = await (await render("/docs")).text();
+  const names = [...html.matchAll(/data-tool="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(
+    names,
+    discovery.tools.map((t) => t.name),
+  );
+  for (const page of ["/docs.md", "/skill.md"]) {
+    const md = await (await render(page)).text();
+    for (const tool of discovery.tools) {
+      const access = tool.annotations.readOnlyHint ? "Read · no key" : "Write · bearer key";
+      assert.ok(
+        md.includes(
+          "| " +
+            String.fromCharCode(96) +
+            tool.name +
+            String.fromCharCode(96) +
+            " | " +
+            access +
+            " |",
+        ),
+        page + " " + tool.name,
+      );
+      assert.ok(
+        html
+          .split('data-tool="' + tool.name + '"')[1]
+          .split("</li>")[0]
+          .includes(access),
+      );
+    }
+  }
+  const denied = await call("post_roast", {
+    domain: "acme.example",
+    text: "Fictional test of the authorization boundary.",
+  });
+  assert.equal((await toolBody(denied)).code, "key_required");
+}
+async function healthy() {
+  await seo();
+  await references();
+  for (const domain of ["acme.example", "alias.example"]) {
+    const scoreResponse = await render("/api/public/v1/score?domain=" + domain);
+    assert.equal(scoreResponse.headers.get("cache-control"), "no-store");
+    const { ok, cached, ...score } = await scoreResponse.json();
+    assert.ok(ok && cached);
+    assert.equal(score.canonicalDomain, "acme.example");
+    assert.deepEqual(score, await toolBody(await call("lookup_company_score", { domain })));
+    const single = await (
+      await render("/api/public/v1/verify?domain=" + domain + "&blockCriticalSubprocessor=true")
+    ).json();
+    assert.equal(single.domain, "acme.example");
+    assert.equal(single.pass, true);
+    assert.equal(single.rankPool.size, 599);
+    const audit = await runGate(domain, { blockCriticalSubprocessor: true });
+    assert.equal(audit.exitCode, 0);
+    assert.equal(audit.audit.vendors[0].domain, domain);
+    assert.equal(audit.audit.vendors[0].reportUrl, "https://boomerindex.com/c/acme.example");
+    assert.equal(
+      (
+        await toolBody(
+          await call("verify_domain_trust", { domain, blockCriticalSubprocessor: true }),
+        )
+      ).pass,
+      true,
+    );
+  }
+  for (const domain of ["beta.example", "legacy.example"]) {
+    assert.equal((await runGate(domain)).exitCode, 1);
+    assert.equal(
+      (await render("/api/public/v1/verify?strictStatus=true&domain=" + domain)).status,
+      422,
+    );
+  }
+  assert.equal((await render("/api/public/v1/verify?domain=missing.example")).status, 404);
+  assert.equal((await runGate("missing.example")).exitCode, 0);
+  assert.equal((await runGate("missing.example", { failOnUnscored: true })).exitCode, 1);
+  for (const path of [
+    "badge?domain=acme.example",
+    "card?domain=acme.example",
+    "compare-card?a=acme.example&b=beta.example",
+  ]) {
+    const response = await render("/api/public/" + path);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /must-revalidate/);
+  }
+  // A second company can be cached late in the shared pool window. It must
+  // revalidate with a healthy database even while the company TTL is fresh.
+  const clock = Date.now();
+  Date.now = () => clock + 50_000;
+  const read = async () => await (await render("/api/public/v1/verify?domain=acme.example")).json();
+  const first = await read();
+  Date.now = () => clock + 61_000;
+  const next = await read();
+  assert.ok(first.pass && next.pass);
+  assert.ok(Date.parse(next.rankPool.asOf) > Date.parse(first.rankPool.asOf));
+  assert.equal((await render("/api/public/jobs/drain-score-queue")).status, 401);
+  assert.equal((await render("/api/public/feedback")).status, 503);
+}
+try {
+  if (scenario === "healthy") await healthy();
+  else await failure();
+  assert.deepEqual(worker.unexpected, []);
+  assert.ok(
+    worker.dbRequests.every((q) => ["GET", "HEAD"].includes(q.method)),
+    "Public reads may not write",
+  );
+  console.log("Worker check passed", scenario);
+} finally {
+  await worker.dispose();
+}

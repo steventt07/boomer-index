@@ -1,16 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { getScoredCompanies } from "@/lib/boomer.functions";
-import { levelFor } from "@/lib/heat";
+import { scoreWarning } from "@/lib/score-display";
+import { PanelNotice } from "@/components/optional-panel";
+import { CompanyTable } from "./company-table";
 import type { LeaderboardRow } from "@/lib/leaderboard";
 import type { RecentSearch } from "@/lib/recent-searches";
 import { sanitizeText } from "@/lib/safe-text";
 import {
   unpackCompanies,
+  FLAG_OLDER,
   type ReportFlags,
-  type ScoredCompany,
   type ScoredCompanyWire,
 } from "@/lib/scored-companies";
 import type { SearchCandidate } from "@/lib/search-suggestions";
@@ -30,7 +32,7 @@ function Five({ title, rows }: { title: string; rows: readonly LeaderboardRow[] 
               <HeatLogo src={row.logo} name={row.name} score={row.score} />
               <span className="bi-name">
                 {sanitizeText(row.name, 80)}
-                {row.reviewPending && <small>Still checking some reports</small>}
+                {scoreWarning(row) && <small>{scoreWarning(row)}</small>}
               </span>
               <span className="bi-display">{row.score}% cooked</span>
             </Link>
@@ -41,79 +43,11 @@ function Five({ title, rows }: { title: string; rows: readonly LeaderboardRow[] 
   );
 }
 
-type SortKey = "name" | "score";
-const COLUMNS: { key: SortKey; label: string }[] = [
-  { key: "name", label: "Company" },
-  { key: "score", label: "How cooked" },
-];
-
-function CompanyTable({
-  companies,
-  flags,
-}: {
-  companies: readonly ScoredCompany[];
-  flags: ReportFlags | null;
-}) {
-  const navigate = useNavigate();
-  const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: "score", up: true });
-  const pending = useMemo(() => new Set(flags?.pending), [flags]);
-  const sign = sort.up ? 1 : -1;
-  const rows = [...companies].sort((a, b) =>
-    sort.key === "name" ? sign * a.name.localeCompare(b.name, "en") : sign * (a.index - b.index),
-  );
-  // One handler for all rows keeps hundreds of links light. They still work as plain links.
-  const onClick = (event: MouseEvent) => {
-    const domain = (event.target as Element).closest("a")?.dataset["domain"];
-    if (!domain || event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
-    event.preventDefault();
-    void navigate({ to: "/c/$domain", params: { domain } });
-  };
-  return (
-    <table className="bi-table" onClick={onClick}>
-      <caption className="sr-only">All {companies.length} scored companies</caption>
-      <thead>
-        <tr>
-          {COLUMNS.map(({ key, label }) => (
-            <th
-              key={key}
-              scope="col"
-              aria-sort={sort.key === key ? (sort.up ? "ascending" : "descending") : "none"}
-            >
-              <button
-                type="button"
-                onClick={() => setSort({ key, up: sort.key === key ? !sort.up : true })}
-              >
-                {label}
-                <span aria-hidden="true">{sort.key === key ? (sort.up ? " ↑" : " ↓") : ""}</span>
-              </button>
-            </th>
-          ))}
-          <th scope="col">Level</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((c) => (
-          <tr key={c.domain}>
-            <th scope="row">
-              <a href={`/c/${c.domain}`} data-domain={c.domain}>
-                {c.name}
-              </a>
-            </th>
-            <td>{c.score}% cooked</td>
-            <td>
-              {!flags ? "" : pending.has(c.domain) ? "Still checking" : levelFor(c.score).name}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 /** The first part of the home page: the question, the search, the line and its two ends. */
 export function HeatHome({
   wire,
   knownFlags,
+  directoryUnavailable,
   freshest,
   mostCooked,
   searchIndex,
@@ -130,6 +64,7 @@ export function HeatHome({
   wire: readonly ScoredCompanyWire[];
   /** What the server already knew when it sent the page. The latest is always asked for as well. */
   knownFlags: ReportFlags | null;
+  directoryUnavailable: boolean;
   freshest: readonly LeaderboardRow[];
   mostCooked: readonly LeaderboardRow[];
   searchIndex: readonly SearchCandidate[];
@@ -147,34 +82,48 @@ export function HeatHome({
 }) {
   const strip = useRef<StripHandle>(null);
   const [table, setTable] = useState(false);
-  const companies = useMemo(() => unpackCompanies(wire), [wire]);
+  const { companies, unranked } = useMemo(
+    () => ({
+      companies: unpackCompanies(wire.filter((row) => !(row[4] & FLAG_OLDER))),
+      unranked: unpackCompanies(wire.filter((row) => row[4] & FLAG_OLDER)),
+    }),
+    [wire],
+  );
+  const showTable = table || !companies.length;
   const read = useServerFn(getScoredCompanies);
-  const { data: latestFlags, isError: flagsFailed } = useQuery({
+  const {
+    data: latestFlags,
+    isError: flagsFailed,
+    isFetching: checking,
+    refetch: retryFlags,
+  } = useQuery({
     queryKey: ["report-flags"],
     queryFn: async () => (await read({ data: { part: "flags" } })).flags,
-    staleTime: 10 * 60_000,
+    ...(knownFlags ? { initialData: knownFlags } : {}),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
     // Long enough to outlast a load that was dropped half way, see SHARE_LOAD_MS.
     retry: 3,
     retryDelay: 4_000,
   });
-  const flags = latestFlags ?? knownFlags;
+  const flags = flagsFailed || checking ? null : (latestFlags ?? knownFlags);
   const index = useMemo(() => {
     const known = new Map(searchIndex.map((item) => [item.domain, item]));
-    for (const c of companies) {
+    for (const c of [...companies, ...unranked]) {
       const old = known.get(c.domain);
       known.set(c.domain, {
-        tag: "",
         ...old,
+        tag: c.older ? "Saved · unranked" : (old?.tag ?? ""),
         domain: c.domain,
         name: c.name,
         logo: c.logo,
-        score: c.score,
+        score: c.older ? null : c.score,
         incomplete: false,
         hasLookup: true,
       });
     }
     return [...known.values()];
-  }, [searchIndex, companies]);
+  }, [searchIndex, companies, unranked]);
 
   return (
     <>
@@ -188,6 +137,30 @@ export function HeatHome({
         </p>
         <Search
           index={index}
+          directoryUnavailable={directoryUnavailable}
+          onOpen={onOpen}
+          viewControls={
+            companies.length > 0 && (
+              <div className="bi-view" role="group" aria-label="Company view">
+                <button
+                  type="button"
+                  aria-pressed={!showTable}
+                  aria-controls="all-companies"
+                  onClick={() => setTable(false)}
+                >
+                  Map
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showTable}
+                  aria-controls="all-companies"
+                  onClick={() => setTable(true)}
+                >
+                  Table
+                </button>
+              </div>
+            )
+          }
           recent={recent}
           query={query}
           busy={busy}
@@ -195,7 +168,7 @@ export function HeatHome({
           onQueryChange={onQueryChange}
           onPick={(item, from) => {
             const company = companies.find((c) => c.domain === item.domain);
-            if (company) strip.current?.drop(company, from);
+            if (!showTable && company) strip.current?.drop(company, from);
             else onOpen(item.domain);
           }}
           onLookup={onLookup}
@@ -203,29 +176,31 @@ export function HeatHome({
         />
       </div>
 
-      {companies.length > 0 ? (
-        <>
-          <Strip ref={strip} companies={companies} flags={flags} flagsFailed={flagsFailed} />
+      {flagsFailed && <PanelNotice name="review status" retry={retryFlags} />}
+      <div id="all-companies">
+        {wire.length === 0 ? (
+          <p className="bi-empty" role="status">
+            {directoryUnavailable
+              ? "The company list is unavailable. Enter a domain to check for its saved report."
+              : "No scored companies yet. Search for a company above."}
+          </p>
+        ) : showTable ? (
           <div className="bi-tablewrap">
-            <button
-              type="button"
-              className="bi-textbutton"
-              aria-expanded={table}
-              aria-controls="all-companies"
-              onClick={() => setTable(!table)}
-            >
-              {table ? "Hide the table" : `See all ${companies.length} as a table`}
-            </button>
-            <div id="all-companies">
-              {table && <CompanyTable companies={companies} flags={flags} />}
-            </div>
+            {companies.length > 0 && <CompanyTable companies={companies} flags={flags} />}
+            {unranked.length > 0 && <CompanyTable companies={unranked} flags={flags} unranked />}
           </div>
-        </>
-      ) : (
-        <p className="bi-empty">
-          We can’t load the line right now. Search still works, and so do the lists below.
-        </p>
-      )}
+        ) : (
+          <>
+            <Strip ref={strip} companies={companies} flags={flags} flagsFailed={flagsFailed} />
+            <div className="bi-tablewrap">
+              <button type="button" className="bi-textbutton" onClick={() => setTable(true)}>
+                See all {wire.length} in the table
+                {unranked.length ? " (including " + unranked.length + " unranked)" : ""}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
 
       {children}
 
