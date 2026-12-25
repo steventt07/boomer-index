@@ -1,3 +1,4 @@
+import { latestIncidents } from "./domain-pages.server";
 import type { Report } from "./incident-watch";
 import { presentLookup } from "./scoring-trial.server";
 import { readDomainFeedEvidence } from "./feeds.server";
@@ -5,8 +6,6 @@ import { isBrokenLogoUrl, resolveDisplayLogo } from "./logos";
 import { readBrandLogos } from "./logos.server";
 import type { BoomerResult } from "./scoring";
 import {
-  sortByScore,
-  sortRecent,
   toLeaderboardRow,
   type LeaderboardData,
   type LeaderboardRow,
@@ -22,11 +21,7 @@ import {
 import { CURRENT_METHOD_VERSION } from "./history";
 import { UNCATEGORIZED_LABEL } from "./industry";
 import { applyRankToResult, computeRankPool, resolveDisplayedScore } from "./ranking";
-import {
-  parseRankQueryRow,
-  safeGetCachedRankPool,
-  type RawRankQueryRow,
-} from "./ranking.server";
+import { parseRankQueryRow, safeGetCachedRankPool, type RawRankQueryRow } from "./ranking.server";
 
 export type CachedLookupResponse =
   { ok: true; result: BoomerResult } | { ok: false; code: "not_found"; message: string };
@@ -44,38 +39,18 @@ export async function readFeedHacksByDomains(
   const hacksByDomain = new Map<string, Report[]>();
   if (!uniqueDomains.length) return { hacksByDomain, available: true };
   try {
-    const cutoff = new Date(nowMs - 5 * 365 * 86_400_000).toISOString().slice(0, 10);
-    const batches: string[][] = [];
-    for (let i = 0; i < uniqueDomains.length; i += 200)
-      batches.push(uniqueDomains.slice(i, i + 200));
-    const hackPages = await Promise.all(
-      batches.map((batch) =>
-        supabaseAdmin
-          .from("feed_items")
-          .select("domain, company_name, headline, cve_id, product, published_on, source_url")
-          .in("domain", batch)
-          .eq("source", "news")
-          .gte("published_on", cutoff)
-          .order("published_on", { ascending: false })
-          .limit(batch.length * 20),
-      ),
-    );
-    const available = hackPages.every((p) => !p.error && Array.isArray(p.data));
-    for (const page of hackPages) {
-      if (page.error || !Array.isArray(page.data)) continue;
-      for (const row of page.data) {
-        if (!row.domain || row.cve_id !== null) continue;
-        const list = hacksByDomain.get(row.domain) ?? [];
-        list.push({
-          headline: row.headline,
-          published_on: row.published_on,
-          source_url: row.source_url,
-          product: row.product,
-        });
-        hacksByDomain.set(row.domain, list);
-      }
+    for (const row of await latestIncidents(supabaseAdmin, uniqueDomains, nowMs)) {
+      if (!row.domain) continue;
+      const list = hacksByDomain.get(row.domain) ?? [];
+      list.push({
+        headline: row.headline,
+        published_on: row.published_on,
+        source_url: row.source_url,
+        product: row.product ?? null,
+      });
+      hacksByDomain.set(row.domain, list);
     }
-    return { hacksByDomain, available };
+    return { hacksByDomain, available: true };
   } catch {
     return { hacksByDomain, available: false };
   }
@@ -83,6 +58,8 @@ export async function readFeedHacksByDomains(
 
 export async function readLeaderboard(
   industry: IndustryFilter = ALL_INDUSTRIES,
+  limit = 10,
+  only?: "least" | "most" | "recent",
 ): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   type CompleteScanRow = RawRankQueryRow & {
@@ -116,7 +93,8 @@ export async function readLeaderboard(
     CURRENT_METHOD_VERSION,
   );
 
-  const rankedEntries = scanRows.map((row) => {
+  rankPool.asOf = new Date().toISOString();
+  const entries = scanRows.map((row) => {
     const parsed = parseRankQueryRow(row);
     const resolved = parsed ? resolveDisplayedScore(parsed, rankPool) : null;
     const displayScore = resolved ? resolved.score : (row.score ?? null);
@@ -126,133 +104,138 @@ export async function readLeaderboard(
       scoredAt: row.scored_at ?? "",
       incomplete: Boolean(row.incomplete),
       score: displayScore,
-      rawScore: resolved?.rawScore ?? null,
+      ranked: resolved?.ranked === true,
+      rawScore: resolved?.rawScore ?? parsed?.score ?? null,
       methodVersion: typeof row.method_version === "string" ? row.method_version : null,
     };
   });
 
+  const rankedEntries = entries.filter((entry) => entry.ranked);
   const industryAverages = groupIndustryAverages(
-    rankedEntries.map(
-      (entry): IndustryScoreRow => ({
-        industry: entry.industry,
-        score: entry.score,
-        incomplete: entry.incomplete,
-      }),
-    ),
+    rankedEntries.map((entry): IndustryScoreRow => ({
+      industry: entry.industry,
+      score: entry.score,
+      incomplete: entry.incomplete,
+    })),
   );
 
-  const matchingEntries = rankedEntries.filter((entry) => {
+  const matches = (entry: (typeof entries)[number]) => {
     if (!entry.domain || entry.score === null) return false;
     if (industry === ALL_INDUSTRIES) return true;
-    return industry === UNCATEGORIZED_LABEL
-      ? entry.industry === null
-      : entry.industry === industry;
-  });
+    return industry === UNCATEGORIZED_LABEL ? entry.industry === null : entry.industry === industry;
+  };
+  const matchingEntries = rankedEntries.filter(matches);
 
   const byDateDesc = (a: (typeof matchingEntries)[number], b: (typeof matchingEntries)[number]) =>
     Date.parse(b.scoredAt) - Date.parse(a.scoredAt) || a.domain.localeCompare(b.domain);
 
-  const leastCandidates = [...matchingEntries]
-    .sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || byDateDesc(a, b))
-    .slice(0, 40);
-  const mostCandidates = [...matchingEntries]
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || byDateDesc(a, b))
-    .slice(0, 10);
-  const recentCandidates = [...matchingEntries].sort(byDateDesc).slice(0, 10);
-
-  const candidateDomains = [
-    ...new Set([
-      ...leastCandidates.map((e) => e.domain),
-      ...mostCandidates.map((e) => e.domain),
-      ...recentCandidates.map((e) => e.domain),
-    ]),
-  ];
-
-  const rowsByDomain = new Map<string, StoredLeaderboardRow>();
-  if (candidateDomains.length) {
-    const fullRes = await supabaseAdmin
-      .from("lookups")
-      .select(COLUMNS)
-      .in("domain", candidateDomains);
-    if (fullRes.error) {
-      console.error("Leaderboard query failed", fullRes.error);
-      throw new Error("The board is unavailable right now.");
+  const least =
+    only && only !== "least"
+      ? []
+      : [...matchingEntries].sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || byDateDesc(a, b));
+  const most =
+    only && only !== "most"
+      ? []
+      : [...matchingEntries]
+          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || byDateDesc(a, b))
+          .slice(0, limit);
+  const recent =
+    only && only !== "recent" ? [] : [...matchingEntries].sort(byDateDesc).slice(0, limit);
+  const unranked = entries
+    .filter((e) => !e.ranked && matches(e))
+    .sort(byDateDesc)
+    .slice(0, limit);
+  const details = new Map<string, LeaderboardRow>();
+  const load = async (selected: typeof entries) => {
+    const wanted = new Map(
+      selected.filter((e) => !details.has(e.domain)).map((e) => [e.domain, e]),
+    );
+    const domains = [...wanted.keys()];
+    for (let start = 0; start < domains.length; start += 100) {
+      const batch = domains.slice(start, start + 100);
+      const now = Date.now();
+      const [res, feed] = await Promise.all([
+        supabaseAdmin.from("lookups").select(COLUMNS).in("domain", batch),
+        readFeedHacksByDomains(supabaseAdmin, batch, now),
+      ]);
+      if (res.error) throw new Error("The board is unavailable right now.");
+      const rows = (res.data ?? []) as unknown as StoredLeaderboardRow[];
+      const broken = rows.filter((r) => isBrokenLogoUrl(r.logo)).map((r) => r.domain);
+      const logos = broken.length
+        ? await readBrandLogos(broken).catch(() => new Map<string, string>())
+        : new Map<string, string>();
+      for (const row of rows) {
+        const input = wanted.get(row.domain);
+        if (!input || row.incomplete || row.score === null) continue;
+        const saved = row.result as BoomerResult | undefined;
+        // Don't attach a newer report to an older rank if a rescore landed mid-read.
+        if (
+          row.scored_at !== input.scoredAt ||
+          (saved?.methodVersion && saved.methodVersion !== input.methodVersion)
+        )
+          continue;
+        const presented =
+          saved?.company && Array.isArray(saved.metrics)
+            ? presentLookup(saved, feed.hacksByDomain.get(row.domain) ?? [], now, feed.available)
+            : undefined;
+        details.set(row.domain, {
+          ...toLeaderboardRow(
+            {
+              ...row,
+              score: input.score,
+              logo: resolveDisplayLogo(row.logo, logos.get(row.domain)),
+            },
+            presented,
+            now,
+          ),
+          methodVersion: input.methodVersion,
+          rawScore: input.rawScore,
+          scoreBasis: input.ranked
+            ? "percentile"
+            : input.methodVersion === CURRENT_METHOD_VERSION
+              ? "singleton"
+              : "legacy",
+          ...(input.methodVersion === CURRENT_METHOD_VERSION
+            ? {
+                rankPool: {
+                  size: rankPool.size,
+                  asOf: rankPool.asOf!,
+                  methodVersion: CURRENT_METHOD_VERSION,
+                },
+              }
+            : {}),
+          ...(!presented || !feed.available ? { reviewUnknown: true } : {}),
+        });
+      }
     }
-    for (const row of (fullRes.data ?? []) as unknown as StoredLeaderboardRow[]) {
-      rowsByDomain.set(row.domain, row);
-    }
-  }
-
-  const pickRows = (entries: typeof matchingEntries) =>
-    entries
-      .map((e) => rowsByDomain.get(e.domain))
-      .filter((row): row is StoredLeaderboardRow => Boolean(row));
-
-  const leastData = pickRows(leastCandidates);
-  const mostData = pickRows(mostCandidates);
-  const recentData = pickRows(recentCandidates);
-  const allRows = [...rowsByDomain.values()];
-  const brokenDomains = [
-    ...new Set(allRows.filter((row) => isBrokenLogoUrl(row.logo)).map((row) => row.domain)),
-  ];
-  const resultDomains = [
-    ...new Set(
-      allRows
-        .filter((row) => row.result && typeof row.result === "object")
-        .map((row) => row.domain),
-    ),
-  ];
-  const nowMs = Date.now();
-  const [brandLogos, feedMeta] = await Promise.all([
-    brokenDomains.length
-      ? readBrandLogos(brokenDomains).catch(() => new Map<string, string>())
-      : Promise.resolve(new Map<string, string>()),
-    resultDomains.length
-      ? readFeedHacksByDomains(supabaseAdmin, resultDomains, nowMs)
-      : Promise.resolve({ hacksByDomain: new Map<string, Report[]>(), available: true }),
-  ]);
-  const displayScoreByDomain = new Map(rankedEntries.map((entry) => [entry.domain, entry.score]));
-  const mapRow = (row: StoredLeaderboardRow): LeaderboardRow => {
-    const fixedLogoRow = isBrokenLogoUrl(row.logo)
-      ? { ...row, logo: resolveDisplayLogo(row.logo, brandLogos.get(row.domain)) }
-      : row;
-    const saved = row.result as unknown as BoomerResult | null;
-    const presented =
-      saved && typeof saved === "object" && Array.isArray(saved.metrics)
-        ? applyRankToResult(
-            presentLookup(
-              saved,
-              feedMeta.hacksByDomain.get(row.domain) ?? [],
-              nowMs,
-              feedMeta.available,
-            ),
-            rankPool,
-          )
-        : undefined;
-    const fallbackScore = displayScoreByDomain.get(row.domain);
-    const rankedRow =
-      presented && typeof presented.score === "number"
-        ? { ...fixedLogoRow, score: presented.score }
-        : typeof fallbackScore === "number"
-          ? { ...fixedLogoRow, score: fallbackScore }
-          : fixedLogoRow;
-    return toLeaderboardRow(rankedRow, presented, nowMs);
   };
-
+  const selectRows = (list: typeof entries) =>
+    list.flatMap((entry) => {
+      const row = details.get(entry.domain);
+      return row ? [row] : [];
+    });
+  // Keep reading until the requested number of reviewed results is reached.
+  // A long run of pending reports must not hide all eligible companies.
+  const pageSize = Math.min(100, Math.max(20, limit));
+  await load([...least.slice(0, pageSize), ...most, ...recent, ...unranked]);
+  const leastCooked: LeaderboardRow[] = [];
+  for (let start = 0; start < least.length && leastCooked.length < limit; start += pageSize) {
+    const batch = least.slice(start, start + pageSize);
+    if (start) await load(batch);
+    leastCooked.push(...selectRows(batch).filter((r) => !r.reviewPending && !r.reviewUnknown));
+  }
   return {
-    leastCooked: sortByScore(
-      leastData.map(mapRow).filter((r) => !r.reviewPending),
-      "asc",
-    ).slice(0, 10),
-    mostCooked: sortByScore(mostData.map(mapRow), "desc"),
-    recent: sortRecent(recentData.map(mapRow)),
+    leastCooked: leastCooked.slice(0, limit),
+    mostCooked: selectRows(most),
+    recent: selectRows(recent),
+    unranked: selectRows(unranked),
     industryAverages,
     industries: availableIndustries(industryAverages.map((group) => group.industry)),
   };
 }
 
 export async function readCachedLookup(rawDomain: string): Promise<CachedLookupResponse> {
-  const domain = rawDomain
+  let domain = rawDomain
     .trim()
     .toLowerCase()
     .replace(/^[a-z]+:\/\//, "")
@@ -267,14 +250,25 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
   }
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data, error } = await supabaseAdmin
-    .from("lookups")
-    .select("result")
-    .eq("domain", domain)
-    .maybeSingle();
+  const find = (key: string) =>
+    supabaseAdmin.from("lookups").select("result").eq("domain", key).maybeSingle();
+  let { data, error } = await find(domain);
   if (error) {
-    console.error("Cached lookup failed", error);
+    console.error("Cached lookup failed.");
     throw new Error("The saved result is unavailable right now.");
+  }
+  if (!data) {
+    const alias = await supabaseAdmin
+      .from("lookup_aliases")
+      .select("domain")
+      .eq("input", "domain:" + domain)
+      .maybeSingle();
+    if (alias.error) throw new Error("The company directory is unavailable right now.");
+    if (alias.data?.domain && alias.data.domain !== domain) {
+      domain = alias.data.domain;
+      ({ data, error } = await find(domain));
+      if (error) throw new Error("The saved result is unavailable right now.");
+    }
   }
   if (!data) {
     return {
@@ -285,6 +279,8 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
   }
 
   const saved = data.result as unknown as BoomerResult;
+  if (!saved?.company?.domain || saved.company.domain !== domain || !Array.isArray(saved.metrics))
+    throw new Error("Invalid saved report.");
   const needsFallbackLogo = Boolean(saved.company && isBrokenLogoUrl(saved.company.logo));
   const [fallbackLogos, hacks, rankPool] = await Promise.all([
     needsFallbackLogo
@@ -310,6 +306,7 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
 
 export async function readCachedLookupsBatch(
   rawDomains: readonly string[],
+  options: { resolveAliases?: boolean; reviewOnly?: boolean } = {},
 ): Promise<Map<string, BoomerResult>> {
   const uniqueDomains = [
     ...new Set(
@@ -330,76 +327,68 @@ export async function readCachedLookupsBatch(
   if (!uniqueDomains.length) return out;
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const batches: string[][] = [];
-  for (let i = 0; i < uniqueDomains.length; i += 200) batches.push(uniqueDomains.slice(i, i + 200));
-
   const savedByDomain = new Map<string, BoomerResult>();
   const brokenLogoDomains: string[] = [];
-  const lookupPages = await Promise.all(
-    batches.map((batch) =>
-      supabaseAdmin.from("lookups").select("domain, result").in("domain", batch),
-    ),
-  );
-  for (const page of lookupPages) {
-    if (page.error) {
-      console.error("Batch lookup failed", page.error);
-      throw new Error("Cached lookups are unavailable right now.");
-    }
-    for (const row of page.data ?? []) {
-      const saved = row.result as unknown as BoomerResult | null;
-      if (!saved) continue;
-      savedByDomain.set(row.domain, saved);
-      if (saved.company && isBrokenLogoUrl(saved.company.logo)) {
-        brokenLogoDomains.push(row.domain);
+  const load = async (domains: string[]) => {
+    for (let start = 0; start < domains.length; start += 200) {
+      const page = await supabaseAdmin
+        .from("lookups")
+        .select("domain, result")
+        .in("domain", domains.slice(start, start + 200));
+      if (page.error || !page.data) throw new Error("Cached lookups are unavailable right now.");
+      for (const row of page.data) {
+        const saved = row.result as unknown as BoomerResult | null;
+        if (
+          !saved?.company?.domain ||
+          saved.company.domain !== row.domain ||
+          !Array.isArray(saved.metrics)
+        ) {
+          throw new Error("Invalid saved report.");
+        }
+        savedByDomain.set(row.domain, saved);
+        if (isBrokenLogoUrl(saved.company.logo)) brokenLogoDomains.push(row.domain);
       }
     }
+  };
+  await load(uniqueDomains);
+  // Apply the same exact stored alias mapping as a single-domain read.
+  // Company directories already contain canonical names and never need this query.
+  const aliases = new Map<string, string>();
+  if (options.resolveAliases) {
+    const missing = uniqueDomains.filter((domain) => !savedByDomain.has(domain));
+    for (let start = 0; start < missing.length; start += 100) {
+      const page = await supabaseAdmin
+        .from("lookup_aliases")
+        .select("input,domain")
+        .in(
+          "input",
+          missing.slice(start, start + 100).map((domain) => "domain:" + domain),
+        );
+      if (page.error || !page.data) throw new Error("The company directory is unavailable.");
+      for (const row of page.data) aliases.set(row.input.slice("domain:".length), row.domain);
+    }
+    await load([...new Set(aliases.values())].filter((domain) => !savedByDomain.has(domain)));
   }
 
   const foundDomains = [...savedByDomain.keys()];
   if (!foundDomains.length) return out;
 
-  const cutoff = new Date(Date.now() - 5 * 365 * 86_400_000).toISOString().slice(0, 10);
-  const foundBatches: string[][] = [];
-  for (let i = 0; i < foundDomains.length; i += 200)
-    foundBatches.push(foundDomains.slice(i, i + 200));
-
-  const [brandLogos, hackPages, rankPool] = await Promise.all([
+  // Review flags do not need artwork, a rank pool or supplier data.
+  if (options.reviewOnly) {
+    const { hacksByDomain, available } = await readFeedHacksByDomains(supabaseAdmin, foundDomains);
+    const now = Date.now();
+    for (const [domain, saved] of savedByDomain) {
+      out.set(domain, presentLookup(saved, hacksByDomain.get(domain) ?? [], now, available));
+    }
+    return out;
+  }
+  const [brandLogos, { hacksByDomain, available }, rankPool] = await Promise.all([
     brokenLogoDomains.length
       ? readBrandLogos(brokenLogoDomains).catch(() => new Map<string, string>())
       : Promise.resolve(new Map<string, string>()),
-    Promise.all(
-      foundBatches.map((batch) =>
-        supabaseAdmin
-          .from("feed_items")
-          .select("domain, company_name, headline, cve_id, product, published_on, source_url")
-          .in("domain", batch)
-          .eq("source", "news")
-          .gte("published_on", cutoff)
-          .order("published_on", { ascending: false })
-          .limit(batch.length * 20),
-      ),
-    ),
+    readFeedHacksByDomains(supabaseAdmin, foundDomains),
     safeGetCachedRankPool(),
   ]);
-
-  const hacksByDomain = new Map<
-    string,
-    Array<{ headline: string; published_on: string; source_url: string; product: string | null }>
-  >();
-  for (const page of hackPages) {
-    if (page.error || !Array.isArray(page.data)) continue;
-    for (const row of page.data) {
-      if (!row.domain || row.cve_id !== null) continue;
-      const list = hacksByDomain.get(row.domain) ?? [];
-      list.push({
-        headline: row.headline,
-        published_on: row.published_on,
-        source_url: row.source_url,
-        product: row.product,
-      });
-      hacksByDomain.set(row.domain, list);
-    }
-  }
 
   for (const [domain, saved] of savedByDomain) {
     const normalizedCompany = saved.company
@@ -407,12 +396,7 @@ export async function readCachedLookupsBatch(
       : saved.company;
     const hacks = hacksByDomain.get(domain) ?? [];
     const presented = {
-      ...presentLookup(
-        saved,
-        hacks,
-        Date.now(),
-        hackPages.every((p) => !p.error && Array.isArray(p.data)),
-      ),
+      ...presentLookup(saved, hacks, Date.now(), available),
       ...(normalizedCompany ? { company: normalizedCompany } : {}),
       industry: saved.industry ?? null,
       cached: true,
@@ -420,5 +404,11 @@ export async function readCachedLookupsBatch(
     out.set(domain, applyRankToResult(presented, rankPool));
   }
 
+  for (const [alias, canonical] of aliases) {
+    const report = out.get(canonical);
+    if (report) out.set(alias, report);
+  }
+  for (const canonical of aliases.values())
+    if (!uniqueDomains.includes(canonical)) out.delete(canonical);
   return out;
 }

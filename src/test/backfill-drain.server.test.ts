@@ -474,7 +474,7 @@ describe("priority backfill drain, rescore safety, and cron jobs", () => {
     expect(cachedView.ok).toBe(true);
     if (cachedView.ok) {
       expect(cachedView.result).toMatchObject({
-        methodVersion: CURRENT_METHOD_VERSION,
+        methodVersion: "v4-signals",
         score: null,
         incomplete: true,
       });

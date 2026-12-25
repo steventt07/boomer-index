@@ -1,3 +1,4 @@
+import { isPercentile, displayScore, reportWarning } from "@/lib/score-display";
 import {
   Check,
   ExternalLink,
@@ -236,6 +237,7 @@ function ResultHeroScore({
   loading: boolean;
   onRefreshStale?: ((domain: string) => void) | undefined;
 }) {
+  const warning = reportWarning(r, reviewPending.pending);
   return (
     <div className="mt-5 text-center sm:mt-8">
       {!level || r.score === null ? (
@@ -256,18 +258,18 @@ function ResultHeroScore({
       ) : (
         <>
           <div className="mx-auto inline-flex flex-col items-center gap-2 sm:flex-row sm:items-center sm:gap-6">
-            {!reviewPending.pending && <LevelArtwork level={level} size="lg" eager />}
+            {!warning && <LevelArtwork level={level} size="lg" eager />}
             <div className={reviewPending.pending ? "text-center" : "text-center sm:text-left"}>
               <div
                 className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums sm:text-[7.5rem]"
                 style={{ color: heat(r.score) }}
               >
-                {r.score}%
+                {displayScore(r, true)}
                 <span className="mt-1 block font-display text-2xl font-extrabold tracking-[-0.02em] text-foreground sm:text-3xl">
-                  cooked
+                  {isPercentile(r) ? "cooked" : "raw points"}
                 </span>
               </div>
-              {reviewPending.pending ? (
+              {warning ? (
                 <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
                   <Badge
                     variant="warning-light"
@@ -276,7 +278,7 @@ function ResultHeroScore({
                     className="paper-stamp gap-1.5 px-3.5 py-1 font-mono text-sm font-bold"
                   >
                     <ShieldAlert className="size-3.5" aria-hidden="true" />
-                    {REVIEW_PENDING_BADGE}
+                    {warning}
                   </Badge>
                 </div>
               ) : (
@@ -293,9 +295,17 @@ function ResultHeroScore({
             </div>
           </div>
           <p className="mt-2.5 font-sans text-sm text-muted-foreground">
-            {reviewPending.pending ? REVIEW_PENDING_LINE : level.blurb}
+            {reviewPending.pending
+              ? REVIEW_PENDING_LINE
+              : warning
+                ? "Check the available evidence below before drawing conclusions."
+                : level.blurb}
           </p>
-          <p className="mt-1 text-sm font-medium text-foreground">{COOKED_EXPLAINER}</p>
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {isPercentile(r)
+              ? COOKED_EXPLAINER
+              : "Raw points are separate from the percentile ranking."}
+          </p>
           {!r.incomplete && r.rankPool && typeof r.rawScore === "number" && (
             <p className="mt-1.5 font-mono text-xs text-muted-foreground tabular-nums">
               {r.rankPool.size >= 2
@@ -611,7 +621,7 @@ function DeepResearchBanner({
               </div>
               <p className="mt-1.5 font-display text-lg font-bold tracking-[-0.015em] text-foreground">
                 {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
-                  ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}% cooked)`
+                  ? `Simulates a drop of ${playbook.totalPotentialDrop} raw points to ${playbook.projectedScore}/100`
                   : `Score remediation roadmap for ${sanitizeText(r.company.name, 120)}`}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">

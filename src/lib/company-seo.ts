@@ -1,10 +1,6 @@
-import { COOKED_EXPLAINER, cookedLevel, cookedPercent } from "./levels";
-import {
-  assessReviewPending,
-  assessThinEvidence,
-  REVIEW_PENDING_BADGE,
-  THIN_EVIDENCE_TAG,
-} from "./review-pending";
+import { displayScore, reportWarning } from "./score-display";
+import { COOKED_EXPLAINER, cookedLevel } from "./levels";
+import { assessReviewPending, assessThinEvidence, THIN_EVIDENCE_TAG } from "./review-pending";
 import { WEIGHTS, type BoomerResult } from "./scoring";
 import { canonicalCompanyPath, normalizePublicDomain } from "./trust-policy";
 
@@ -40,8 +36,14 @@ export function ogImageCacheKey(
   const fullResult = result as BoomerResult;
   const review = assessReviewPending(fullResult);
   const thin = assessThinEvidence(fullResult);
-  if (!review.pending && !thin.thin && !rankTag) return base;
-  return `${base}${rankTag}${review.pending ? "_rp1" : ""}${thin.thin ? "_te1" : ""}`;
+  const extra =
+    (fullResult.feedUnavailable ? "_ru1" : "") +
+    (fullResult.annualControl ? "_limited" : "") +
+    (fullResult.scoreBasis && fullResult.scoreBasis !== "percentile"
+      ? "_" + fullResult.scoreBasis
+      : "");
+  if (!review.pending && !thin.thin && !rankTag) return base + extra;
+  return `${base}${rankTag}${review.pending ? "_rp1" : ""}${thin.thin ? "_te1" : ""}${extra}`;
 }
 
 export function companyOgImagePath(
@@ -83,12 +85,12 @@ export function buildCompanyPageHead(
     ? assessThinEvidence(result)
     : { thin: false, scoredMetrics: 0, totalMetrics: Object.keys(WEIGHTS).length, message: null };
   const methodLabel = result?.methodVersion ?? "legacy";
-  const verdictLabel = level ? (review.pending ? REVIEW_PENDING_BADGE : level.name) : null;
+  const verdictLabel = level ? (reportWarning(result!, review.pending) ?? level.name) : null;
   const tagSuffix = thin.thin ? ` · ${THIN_EVIDENCE_TAG}` : "";
 
   const title =
     level && result && verdictLabel
-      ? `${companyName}: ${cookedPercent(result.score!)} on the Boomer Index (${verdictLabel}${tagSuffix})`
+      ? `${companyName}: ${displayScore(result)} on the Boomer Index (${verdictLabel}${tagSuffix})`
       : result
         ? `${companyName} on the Boomer Index: Incomplete`
         : `${cleanDomain} on the Boomer Index`;
@@ -98,7 +100,7 @@ export function buildCompanyPageHead(
 
   const imageAlt =
     level && result && verdictLabel
-      ? `${companyName}: ${cookedPercent(result.score!)}, level ${verdictLabel}${tagSuffix}. ${COOKED_EXPLAINER} Public-signal score, method ${methodLabel}`
+      ? `${companyName}: ${displayScore(result)}, ${reportWarning(result, review.pending) ? "" : "level "}${verdictLabel}${tagSuffix}. ${COOKED_EXPLAINER} Public-signal score, method ${methodLabel}`
       : result
         ? `${companyName}: Boomer Index incomplete (security data missing). Public-signal score, method ${methodLabel}`
         : `${cleanDomain} on the Boomer Index. Score any company at boomerindex.com`;
@@ -128,25 +130,31 @@ export function buildCompanyPageHead(
     canonicalUrl,
     imageUrl,
     imageAlt,
-    jsonLd,
-    meta: [
-      { title },
-      { name: "description", content: description },
-      { property: "og:title", content: title },
-      { property: "og:description", content: description },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: canonicalUrl },
-      { property: "og:image", content: imageUrl },
-      { property: "og:image:type", content: "image/png" },
-      { property: "og:image:width", content: "1200" },
-      { property: "og:image:height", content: "630" },
-      { property: "og:image:alt", content: imageAlt },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: title },
-      { name: "twitter:description", content: description },
-      { name: "twitter:image", content: imageUrl },
-      { name: "twitter:image:alt", content: imageAlt },
-    ],
+    jsonLd: result ? jsonLd : null,
+    meta: !result
+      ? [
+          { title },
+          { name: "robots", content: "noindex, follow" },
+          { name: "description", content: "No saved report is available for this domain." },
+        ]
+      : [
+          { title },
+          { name: "description", content: description },
+          { property: "og:title", content: title },
+          { property: "og:description", content: description },
+          { property: "og:type", content: "article" },
+          { property: "og:url", content: canonicalUrl },
+          { property: "og:image", content: imageUrl },
+          { property: "og:image:type", content: "image/png" },
+          { property: "og:image:width", content: "1200" },
+          { property: "og:image:height", content: "630" },
+          { property: "og:image:alt", content: imageAlt },
+          { name: "twitter:card", content: "summary_large_image" },
+          { name: "twitter:title", content: title },
+          { name: "twitter:description", content: description },
+          { name: "twitter:image", content: imageUrl },
+          { name: "twitter:image:alt", content: imageAlt },
+        ],
     links: [{ rel: "canonical", href: canonicalUrl }],
   };
 }

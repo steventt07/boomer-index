@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { LivePublicSignalsResponse } from "./public-signals.server";
 
 export const checkDomainPublicSignals = createServerFn({ method: "GET" })
-  .inputValidator((data: { domain: string }) => ({
+  .validator((data: { domain: string }) => ({
     domain: String(data?.domain ?? "")
       .trim()
       .slice(0, 253),

@@ -1,3 +1,4 @@
+import { useSiteOrigin } from "@/hooks/use-site-origin";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -15,7 +16,8 @@ import { CompanyLogo } from "@/components/company-logo";
 import { CompareMetricsGrid, CompareSubpillarsGrid } from "@/components/compare-breakdown";
 import { LevelArtwork } from "@/components/level-artwork";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { getComparePageData } from "@/lib/compare-page.functions";
+import { compareFailed, compareHeaders, getComparePageData } from "@/lib/compare-page.functions";
+import { displayScore, isPercentile, reportWarning } from "@/lib/score-display";
 import {
   buildComparePageHead,
   COMPARE_PRESETS,
@@ -23,13 +25,8 @@ import {
   comparePagePath,
 } from "@/lib/compare-seo";
 import { companyPagePath } from "@/lib/company-seo";
-import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
-import {
-  assessReviewPending,
-  assessThinEvidence,
-  REVIEW_PENDING_BADGE,
-  THIN_EVIDENCE_TAG,
-} from "@/lib/review-pending";
+import { COOKED_EXPLAINER, cookedLevel, heat } from "@/lib/levels";
+import { assessReviewPending, assessThinEvidence, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
 import { buildCompareCardSvg } from "@/lib/share-card";
@@ -52,6 +49,7 @@ export const Route = createFileRoute("/compare")({
   },
   loaderDeps: ({ search }) => ({ a: search.a, b: search.b }),
   loader: async ({ deps }) => await getComparePageData({ data: { a: deps.a, b: deps.b } }),
+  headers: ({ loaderData }) => compareHeaders(loaderData),
   head: ({ loaderData }) => {
     const resultA = loaderData?.lookupA?.ok ? loaderData.lookupA.result : null;
     const resultB = loaderData?.lookupB?.ok ? loaderData.lookupB.result : null;
@@ -232,7 +230,7 @@ function ComparePickerHero({
 
 function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
   const level = !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
-  const reviewPending = assessReviewPending(company);
+  const warning = reportWarning(company, assessReviewPending(company).pending);
   const thinEvidence = assessThinEvidence(company);
   return (
     <Link
@@ -253,7 +251,7 @@ function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
       </div>
       {level && company.score !== null ? (
         <div className="flex shrink-0 items-center gap-2.5">
-          {!reviewPending.pending && (
+          {!warning && (
             <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
           )}
           <div className="text-right">
@@ -261,11 +259,12 @@ function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
               className="block font-mono text-3xl font-bold leading-none tabular-nums"
               style={{ color: heat(company.score) }}
             >
-              {company.score}%<span className="sr-only"> cooked</span>
+              {displayScore(company, true)}
+              <span className="sr-only">{isPercentile(company) ? " cooked" : " raw points"}</span>
             </span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              {reviewPending.pending ? (
-                <span className="font-medium text-warning-foreground">{REVIEW_PENDING_BADGE}</span>
+              {warning ? (
+                <span className="font-medium text-warning-foreground">{warning}</span>
               ) : (
                 `${level.emoji} ${level.name}`
               )}
@@ -343,7 +342,7 @@ function CompareVerifiedSection({
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ember">
-            Verified cached comparison
+            Saved reports
           </p>
           <p className="mt-0.5 text-base font-semibold text-foreground">
             {sanitizeText(compareDeltaHeadline(resultA, resultB), 300)}
@@ -441,7 +440,12 @@ function CompareUnscoredFallback({
                   <p className="font-display text-xl font-bold tracking-[-0.015em]">
                     {sanitizeText(result.company.name, 120)}:{" "}
                     {result.score !== null && !result.incomplete
-                      ? cookedPercent(result.score)
+                      ? [
+                          displayScore(result),
+                          reportWarning(result, assessReviewPending(result).pending),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
                       : "Incomplete"}
                   </p>
                   <Link
@@ -484,14 +488,11 @@ function ComparePage() {
   const hasBothDomains = Boolean(data.domainA && data.domainB);
   const bothCached = Boolean(resultA && resultB);
 
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin.replace(/\/+$/, "")
-      : "https://boomerindex.com";
+  const origin = useSiteOrigin();
   const activeA = data.domainA ?? COMPARE_PRESETS[0]!.a;
   const activeB = data.domainB ?? COMPARE_PRESETS[0]!.b;
   const shareUrl = `${origin}${comparePagePath(activeA, activeB)}`;
-  const cardUrl = `${origin}/api/public/compare-card?a=${encodeURIComponent(activeA)}&b=${encodeURIComponent(activeB)}`;
+  const cardUrl = buildComparePageHead(activeA, activeB, resultA, resultB, origin).imageUrl ?? "";
 
   const navigatePair = (nextA: string, nextB: string) => {
     const cleanA = normalizePublicDomain(nextA);
@@ -516,7 +517,18 @@ function ComparePage() {
           onNavigatePair={navigatePair}
         />
 
-        {!hasBothDomains ? (
+        {compareFailed(data) ? (
+          <section role="alert" className="paper-sheet space-y-3 rounded-sm p-6 text-center">
+            <h2 className="font-semibold">Comparison temporarily unavailable</h2>
+            <p>We couldn't load both saved reports. Try again shortly.</p>
+            <a
+              href={comparePagePath(data.domainA ?? "", data.domainB ?? "")}
+              className="inline-block font-semibold underline"
+            >
+              Retry comparison
+            </a>
+          </section>
+        ) : !hasBothDomains ? (
           <section className="paper-sheet rounded-sm p-6 text-center">
             <p className="text-sm text-muted-foreground">
               Pick a rivalry preset above or enter two public company domains to view their cached

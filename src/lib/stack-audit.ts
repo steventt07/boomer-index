@@ -10,7 +10,8 @@ import {
   type TrustPolicyOptions,
 } from "./trust-policy";
 
-export const MAX_STACK_DOMAINS = 25;
+import { MAX_STACK_DOMAINS } from "./manifest.mjs";
+export { MAX_STACK_DOMAINS };
 
 export const STACK_PRESETS: ReadonlyArray<{
   label: string;
@@ -73,13 +74,19 @@ export type SharedSubprocessorRisk = {
 
 export type StackAuditScoredVendor = {
   scored: true;
+  rawScore: number | null;
+  scoreBasis: TrustPolicyEvaluation["scoreBasis"];
+  rankPool: TrustPolicyEvaluation["rankPool"];
+  unavailable: boolean;
   domain: string;
+  canonicalDomain?: string;
   companyName: string;
   pass: boolean;
   score: number | null;
   incomplete: boolean;
   verdict: string | null;
   breached: boolean;
+  reviewUnknown?: boolean;
   limitedEvidence?: boolean;
   reviewPending?: boolean;
   reviewPendingReasons?: string[];
@@ -147,20 +154,29 @@ function parseBoolParam(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
-export function parseStackDomains(input: string | readonly string[]): string[] {
+export function inspectStackDomains(input: string | readonly string[]) {
   const parts = Array.isArray(input)
     ? input.flatMap((chunk) => String(chunk).split(/[\s,;]+/))
     : String(input).split(/[\s,;]+/);
   const seen = new Set<string>();
   const out: string[] = [];
+  let invalid = 0;
   for (const part of parts) {
     const clean = normalizePublicDomain(part);
-    if (!clean || seen.has(clean)) continue;
+    if (!clean) {
+      if (part.trim()) invalid++;
+      continue;
+    }
+    if (seen.has(clean)) continue;
     seen.add(clean);
     out.push(clean);
-    if (out.length >= MAX_STACK_DOMAINS) break;
   }
-  return out;
+  return { domains: out, invalid };
+}
+
+// Bounded preview only. Decisions must validate coverage with inspectStackDomains.
+export function parseStackDomains(input: string | readonly string[]): string[] {
+  return inspectStackDomains(input).domains.slice(0, MAX_STACK_DOMAINS);
 }
 
 export function parseStackAuditPolicy(params: {
@@ -207,7 +223,9 @@ function formatMarkdownReport(audit: Omit<StackAuditResult, "markdownReport">): 
           .join(", ")
       : "";
     const scoreCell =
-      v.score !== null ? `${v.score}/100${scoreTags ? ` (${scoreTags})` : ""}` : "Unscored";
+      v.score !== null
+        ? `${v.score}${v.scoreBasis === "percentile" ? "%" : " raw points"}${scoreTags ? ` (${scoreTags})` : ""}`
+        : "Unscored";
     const verdictCell = v.verdict ?? (v.scored ? "Incomplete" : "Not cached");
     const statusCell = v.pass ? "PASS" : "FAIL";
     const notesCell = v.reasons.length
@@ -303,19 +321,29 @@ export function evaluateStackAudit(
     if (evaluation.pass) passCount += 1;
     else failCount += 1;
     if (evaluation.breached) breachedCount += 1;
-    if (typeof evaluation.score === "number" && Number.isFinite(evaluation.score)) {
+    if (
+      evaluation.scoreBasis === "percentile" &&
+      !evaluation.unavailable &&
+      typeof evaluation.score === "number" &&
+      Number.isFinite(evaluation.score)
+    ) {
       scoredWithNumCount += 1;
       scoreSum += evaluation.score;
       if (worstScore === null || evaluation.score > worstScore) {
         worstScore = evaluation.score;
-        worstDomain = evaluation.domain;
+        worstDomain = cleanDomain;
       }
     }
 
     const vendorList = entry.subprocessors?.vendors ?? [];
     vendors.push({
       scored: true,
-      domain: evaluation.domain,
+      scoreBasis: evaluation.scoreBasis,
+      rawScore: evaluation.rawScore,
+      rankPool: evaluation.rankPool,
+      unavailable: evaluation.unavailable,
+      domain: cleanDomain,
+      ...(evaluation.domain !== cleanDomain ? { canonicalDomain: evaluation.domain } : {}),
       companyName: evaluation.companyName,
       pass: evaluation.pass,
       score: evaluation.score,
@@ -324,7 +352,8 @@ export function evaluateStackAudit(
       breached: evaluation.breached,
       incidentLevel: evaluation.incidentLevel ?? "unknown",
       methodVersion: evaluation.methodVersion,
-      ...(entry.result.annualControl ? { limitedEvidence: true } : {}),
+      ...(evaluation.limitedEvidence ? { limitedEvidence: true } : {}),
+      ...(evaluation.reviewUnknown ? { reviewUnknown: true } : {}),
       ...(evaluation.reviewPending
         ? {
             reviewPending: true,

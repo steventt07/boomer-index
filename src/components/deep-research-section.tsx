@@ -1,3 +1,4 @@
+import { FEEDBACK_NOTICE } from "@/lib/visitor-data";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Loader2, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -156,7 +157,7 @@ function MonitoringPlanBuilder({
         >
           <div>
             <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-              Live Plan Quote
+              Estimated monthly price
             </p>
             <p className="mt-0.5 font-display text-4xl font-black tracking-tight text-foreground tabular-nums">
               ${quote.monthlyPriceUsd}
@@ -176,7 +177,7 @@ function MonitoringPlanBuilder({
             className="paper-btn-ink inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-sm px-4 py-2 text-xs font-semibold transition sm:w-auto"
           >
             <Zap className="size-3.5" aria-hidden="true" />
-            Start {quote.companyCount}-Co Monitor
+            Reserve monitoring for {quote.companyCount} companies
           </button>
         </div>
       </div>
@@ -198,8 +199,8 @@ function CreditTopupColumn({
           On-Demand Work Credit Packs
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Need just an audit? Buy non-expiring Work Credits on demand — no recurring subscription
-          required.
+          Choose a proposed credit pack to join the early access list. No charge or subscription
+          starts here.
         </p>
         <div className="mt-3 space-y-2">
           {CREDIT_TOPUP_PACKS.map((pack) => {
@@ -330,7 +331,12 @@ function ReservationCheckoutPanel({
           Dismiss
         </button>
       </div>
+      <p id="reservation-privacy" className="mt-3 text-xs text-muted-foreground">
+        We save your email, plan and target domain to notify you about access. No payment is taken.{" "}
+        {FEEDBACK_NOTICE}
+      </p>
       <form
+        aria-describedby="reservation-privacy"
         onSubmit={onSubmit}
         className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
       >
@@ -395,7 +401,7 @@ export function DeepResearchSection({
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [targetDomain, setTargetDomain] = useState("");
-  const [checkoutRequested, setCheckoutRequested] = useState(false);
+  const [reservationRequested, setReservationRequested] = useState(false);
 
   const submitReservation = useServerFn(sendFeedback);
   const quote = quoteMonitoringPlan({ companyCount, cadence });
@@ -451,7 +457,7 @@ export function DeepResearchSection({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-ember">
-                0 credits for routine tracking · On-demand Work Credits
+                Pricing preview · reservations only
               </p>
               <h2
                 id="deep-research-title"
@@ -460,10 +466,9 @@ export function DeepResearchSection({
                 Deep Research &amp; Continuous Monitoring
               </h2>
               <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-                Routine score tracking, Daily Hacks Radar alerts, and sub-processor breach
-                monitoring cost <b className="text-foreground">0 credits</b> on your plan. Spend
-                Work Credits only when you launch on-demand Ultra Deep Scans and remediation
-                playbooks.
+                Explore a free preview based on a saved report. These plans and prices are proposed.
+                Reserving a plan saves your request without starting monitoring, running paid
+                research or billing you.
               </p>
             </div>
 
@@ -503,7 +508,7 @@ export function DeepResearchSection({
               }}
               onStartMonitor={() => {
                 setSelectedPackId(null);
-                setCheckoutRequested(true);
+                setReservationRequested(true);
               }}
             />
 
@@ -511,12 +516,12 @@ export function DeepResearchSection({
               selectedPackId={selectedPackId}
               onSelectPack={(packId) => {
                 setSelectedPackId(packId);
-                setCheckoutRequested(true);
+                setReservationRequested(true);
               }}
             />
           </div>
 
-          {checkoutRequested && (
+          {reservationRequested && (
             <ReservationCheckoutPanel
               selectedPackId={selectedPackId}
               quote={quote}
@@ -527,7 +532,7 @@ export function DeepResearchSection({
               reserveResult={reserveResult}
               onEmailChange={setEmail}
               onTargetDomainChange={setTargetDomain}
-              onDismiss={() => setCheckoutRequested(false)}
+              onDismiss={() => setReservationRequested(false)}
               onSubmit={(e) => void submitReservationRequest(e)}
             />
           )}

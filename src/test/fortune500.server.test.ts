@@ -11,6 +11,20 @@ const mock = vi.hoisted(() => ({
   upsertCalls: [] as Array<{ rows: Array<Record<string, unknown>>; options: unknown }>,
 }));
 
+vi.mock("@/lib/ranking.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/ranking.server")>();
+  const { computeRankPool } = await import("@/lib/ranking");
+  return {
+    ...actual,
+    safeGetCachedRankPool: async () =>
+      computeRankPool(
+        mock.lookups.flatMap((row) => {
+          const parsed = actual.parseRankQueryRow(row);
+          return parsed ? [parsed] : [];
+        }),
+      ),
+  };
+});
 vi.mock("@/lib/logos.server", () => ({
   readBrandLogos: vi.fn(async () => new Map<string, string>()),
 }));

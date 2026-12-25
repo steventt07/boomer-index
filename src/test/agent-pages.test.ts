@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -17,7 +18,7 @@ import {
   skillMarkdown,
   WELL_KNOWN,
 } from "@/lib/agent-pages";
-import { MCP_TOOLS } from "@/lib/mcp-server";
+import { PUBLIC_MCP_TOOLS as MCP_TOOLS } from "@/lib/mcp-registry";
 import { AGENT_READ_NOTICE, CLAIM_GRANT } from "@/lib/roast-agents";
 import { SAMPLE_REPLIES, SAMPLE_ROASTS } from "@/lib/roasts-fixtures";
 import type { BoomerResult, Metric } from "@/lib/scoring";
@@ -38,7 +39,8 @@ const result = (more: Partial<BoomerResult> = {}): BoomerResult => ({
   industry: "Finance",
   score: 9,
   incomplete: false,
-  rankPool: { size: 500, methodVersion: "v10.10" },
+  methodVersion: CURRENT_METHOD_VERSION,
+  rankPool: { size: 500, methodVersion: CURRENT_METHOD_VERSION },
   researchedAt: "2026-12-10T10:00:00Z",
   cached: true,
   missingMetrics: [],

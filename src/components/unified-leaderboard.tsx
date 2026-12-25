@@ -1,3 +1,4 @@
+import { scoreWarning } from "@/lib/score-display";
 import { Download, LayoutGrid, List } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
@@ -9,7 +10,7 @@ import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import type { IndustryFilter } from "@/lib/industry-stats";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
 import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
-import { REVIEW_PENDING_BADGE, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
+import { THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 import { sanitizeText } from "@/lib/safe-text";
 
 type BoardView = "freshest" | "cooked" | "recent" | "industry";
@@ -32,11 +33,11 @@ function rowAriaLabel(row: LeaderboardRow, idx: number, tab: BoardView): string 
   const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
   const prefix = tab === "recent" ? "" : `Number ${idx + 1}: `;
   const status = level
-    ? row.reviewPending
-      ? `${cookedPercent(row.score!)}, ${REVIEW_PENDING_BADGE}`
+    ? scoreWarning(row)
+      ? `${cookedPercent(row.score!)}, ${scoreWarning(row)}`
       : `${cookedPercent(row.score!)}, level ${level.name}`
     : "Incomplete";
-  return `${prefix}${sanitizeText(row.name, 120)}, ${status}${row.thinEvidence ? `, ${THIN_EVIDENCE_TAG}` : ""}${row.limitedEvidence ? ", limited evidence" : ""}. Open saved breakdown.`;
+  return `${prefix}${sanitizeText(row.name, 120)}, ${status}${row.thinEvidence ? `, ${THIN_EVIDENCE_TAG}` : ""}. Open saved breakdown.`;
 }
 
 function LeaderboardControlsBar({
@@ -204,9 +205,9 @@ function LeaderboardListRow({
             >
               {row.score}%
             </span>
-            {row.reviewPending ? (
+            {scoreWarning(row) ? (
               <span className="block text-xs font-medium text-warning-foreground">
-                {REVIEW_PENDING_BADGE}
+                {scoreWarning(row)}
               </span>
             ) : (
               <span className="block text-xs text-muted-foreground">
@@ -279,9 +280,9 @@ function LeaderboardGridCard({
             >
               {row.score}%
             </span>
-            {row.reviewPending ? (
+            {scoreWarning(row) ? (
               <span className="mt-1 block max-w-[9.5rem] text-xs font-medium leading-tight text-warning-foreground">
-                {REVIEW_PENDING_BADGE}
+                {scoreWarning(row)}
               </span>
             ) : (
               <span className="mt-1 block text-xs text-muted-foreground">

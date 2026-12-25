@@ -1,3 +1,4 @@
+import { contextRequest } from "./boomer.server";
 // Server caller for context.dev site-map discovery (2 parallel GET /v1/web/urls calls, 1 credit each).
 // Failures/timeouts degrade neutrally with no URLs; 402/429 surfaces quota status.
 import {
@@ -65,7 +66,7 @@ async function fetchMapCall(
   key: string,
 ): Promise<MapCallOutcome> {
   try {
-    const res = await fetch(`${API}/web/urls?${params.toString()}`, {
+    const res = await contextRequest(`${API}/web/urls?${params.toString()}`, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${key}`,

@@ -1,3 +1,4 @@
+import { KeyedTtlCache } from "./server-cache";
 // Database reads for the home page line. Read-only: never scores, never calls a paid provider.
 import { CURRENT_METHOD_VERSION } from "./history";
 import { readCachedLookupsBatch } from "./leaderboard.server";
@@ -69,23 +70,101 @@ export async function readScoredCompanies(): Promise<ScoredCompanyWire[]> {
   });
 }
 
-/**
- * Which reports carry a warning. A few batches are read side by side, because one after another took
- * seconds. Never all at once, so big reports don't pile up in memory.
- */
-export async function readReportFlags(domains: readonly string[]): Promise<ReportFlags> {
-  const flags: ReportFlags = { pending: [], thin: [] };
+type Flag = { pending: boolean; thin: boolean; unknown: boolean; revision: string };
+const flagsByDomain = new KeyedTtlCache<Flag>({
+  scope: "report-flag",
+  ttlMs: 30 * 60_000,
+  staleTtlMs: 30 * 60_000,
+  maxEntries: 5000,
+});
+
+// Current-day timestamps are enough to detect a new report or changed feed
+// evidence in another worker. Switching UTC days rechecks time-based rules.
+// Local writes also invalidate the individual domain and the aggregate directly.
+export async function readFlagRevisions(now = Date.now()) {
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+  const since = new Date(now).toISOString().slice(0, 10) + "T00:00:00Z";
+  const saved = new Map<string, string>();
+  const incident = new Map<string, string>();
+  for (let start = 0; ; start += PAGE_SIZE) {
+    const page = await db
+      .from("lookups")
+      .select("domain,created_at")
+      .gte("created_at", since)
+      .order("domain")
+      .range(start, start + PAGE_SIZE - 1);
+    if (page.error || !page.data) throw new Error("Report revisions unavailable.");
+    for (const row of page.data) saved.set(row.domain, row.created_at);
+    if (page.data.length < PAGE_SIZE) break;
+  }
+  for (let start = 0; ; start += PAGE_SIZE) {
+    const page = await db
+      .from("feed_items")
+      .select("domain,updated_at")
+      .eq("source", "news")
+      .is("cve_id", null)
+      .gte("updated_at", since)
+      .order("updated_at")
+      .order("id")
+      .range(start, start + PAGE_SIZE - 1);
+    if (page.error || !page.data) throw new Error("Incident revisions unavailable.");
+    for (const row of page.data) if (row.domain) incident.set(row.domain, row.updated_at);
+    if (page.data.length < PAGE_SIZE) break;
+  }
+  return (domain: string) =>
+    since + "|" + (saved.get(domain) ?? "") + "|" + (incident.get(domain) ?? "");
+}
+
+export async function readReportFlags(
+  domains: readonly string[],
+  revision: (domain: string) => string = () => "",
+) {
+  const flags: ReportFlags = { pending: [], thin: [], unknown: [] };
   let next = 0;
   const readInTurn = async () => {
     while (next < domains.length) {
       const from = next;
       next += FLAG_BATCH;
-      const reports = await readCachedLookupsBatch(domains.slice(from, from + FLAG_BATCH));
-      for (const [domain, report] of reports) {
-        if (report.incomplete || report.score === null) continue;
-        if (assessReviewPending(report).pending) flags.pending.push(domain);
-        if (assessThinEvidence(report).thin) flags.thin.push(domain);
-      }
+      const batch = domains.slice(from, from + FLAG_BATCH);
+      const now = Date.now();
+      const need = batch.filter((domain) => {
+        const cached = flagsByDomain.peek(domain, now);
+        if (!cached) return true;
+        if (cached.revision === revision(domain)) return false;
+        flagsByDomain.invalidate(domain);
+        return true;
+      });
+      let shared: ReturnType<typeof readCachedLookupsBatch> | undefined;
+      const read = async (domain: string): Promise<Flag> => {
+        const reports = await (shared ??= readCachedLookupsBatch(need, { reviewOnly: true }));
+        const report = reports.get(domain);
+        if (!report || report.incomplete || report.score === null || report.feedUnavailable)
+          return { revision: revision(domain), pending: false, thin: false, unknown: true };
+        return {
+          revision: revision(domain),
+          pending: assessReviewPending(report).pending,
+          thin: assessThinEvidence(report).thin,
+          unknown: false,
+        };
+      };
+      const values = await Promise.all(
+        batch.map((domain) =>
+          flagsByDomain.getOrLoad(domain, () => read(domain), {
+            now,
+            allowStale: false,
+            shouldCache: (f) => !f.unknown,
+          }),
+        ),
+      );
+      values.forEach((flag, i) => {
+        const domain = batch[i]!;
+        if (flag.unknown || flag.revision !== revision(domain)) {
+          flags.unknown!.push(domain);
+          return;
+        }
+        if (flag.pending) flags.pending.push(domain);
+        if (flag.thin) flags.thin.push(domain);
+      });
     }
   };
   await Promise.all(Array.from({ length: FLAG_READERS }, readInTurn));

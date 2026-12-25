@@ -1,9 +1,16 @@
+import { clearAllServerCachesForTest, invalidateServerCaches } from "@/lib/server-cache";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DotKey } from "@/components/heat/strip";
 import type { BoomerResult } from "@/lib/scoring";
 
-const state = vi.hoisted(() => ({ running: 0, most: 0, asked: [] as string[], fail: false }));
+const state = vi.hoisted(() => ({
+  running: 0,
+  most: 0,
+  asked: [] as string[],
+  fail: false,
+  changed: "",
+}));
 
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 vi.mock("@/lib/leaderboard.server", () => ({
@@ -22,14 +29,15 @@ vi.mock("@/lib/leaderboard.server", () => ({
           score: domain.startsWith("none") ? null : 10,
           incomplete: false,
           researchedAt: "2026-12-20T00:00:00Z",
-          pendingBreachAlert: domain.startsWith("open")
-            ? {
-                headline: `${domain} confirms data breach`,
-                date: "2026-12-01",
-                sourceLabel: "News",
-                sourceUrl: `https://news.example/${domain}`,
-              }
-            : null,
+          pendingBreachAlert:
+            domain.startsWith("open") || domain === state.changed
+              ? {
+                  headline: `${domain} confirms data breach`,
+                  date: "2026-12-01",
+                  sourceLabel: "News",
+                  sourceUrl: `https://news.example/${domain}`,
+                }
+              : null,
           metrics: [],
         } as unknown as BoomerResult,
       ]),
@@ -42,7 +50,10 @@ const domains = Array.from({ length: 691 }, (_, i) =>
 );
 
 describe("which companies are still being checked", () => {
-  beforeEach(() => Object.assign(state, { running: 0, most: 0, asked: [], fail: false }));
+  beforeEach(() => clearAllServerCachesForTest());
+  beforeEach(() =>
+    Object.assign(state, { running: 0, most: 0, asked: [], fail: false, changed: "" }),
+  );
 
   it("reads every report once, a few batches at a time", async () => {
     const { readReportFlags } = await import("@/lib/scored-companies.server");
@@ -53,6 +64,31 @@ describe("which companies are still being checked", () => {
     expect(flags.thin).toHaveLength(domains.filter((d) => !d.startsWith("none")).length);
   });
 
+  it("only rechecks the changed domain on a local write", async () => {
+    const { readReportFlags } = await import("@/lib/scored-companies.server");
+    await readReportFlags(["ok1.com", "ok2.com"]);
+    state.asked = [];
+    invalidateServerCaches({ scopes: ["report-flag"], key: "ok1.com" });
+    await readReportFlags(["ok1.com", "ok2.com"]);
+    expect(state.asked).toEqual(["ok1.com"]);
+  });
+  it("replaces one domain's level immediately after pending and resolved revisions", async () => {
+    const { readReportFlags } = await import("@/lib/scored-companies.server");
+    const input = ["ok1.com", "ok2.com"];
+    const rev = new Map<string, string>();
+    const read = () => readReportFlags(input, (d) => rev.get(d) ?? "initial");
+    expect((await read()).pending).toEqual([]);
+    state.asked = [];
+    state.changed = "ok1.com";
+    rev.set("ok1.com", "second");
+    expect((await read()).pending).toEqual(["ok1.com"]);
+    expect(state.asked).toEqual(["ok1.com"]);
+    state.asked = [];
+    state.changed = "";
+    rev.set("ok1.com", "third");
+    expect((await read()).pending).toEqual([]);
+    expect(state.asked).toEqual(["ok1.com"]);
+  });
   it("fails as a whole, so a gap is never taken for a finished check", async () => {
     const { readReportFlags } = await import("@/lib/scored-companies.server");
     state.fail = true;

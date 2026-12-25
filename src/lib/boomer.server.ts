@@ -1,3 +1,11 @@
+import { currentPaidWindow, stopAutoScoreForDay } from "./provider-pause.server";
+import {
+  accountingUnavailable,
+  claimResearch,
+  reserveVisitor,
+  researchBusy,
+  researchSlot,
+} from "./lookup-guard.server";
 import { attachTrial, presentLookup, TRIAL_STATE_ID, trialIsActive } from "./scoring-trial.server";
 import { canonicalSourceUrl } from "./canonical-url";
 import { fetchGithubReleases, fetchOfficialRecords } from "./official-records.server";
@@ -31,7 +39,7 @@ import {
   rankBrandLogos,
   type BrandLogoCandidate,
 } from "./logos";
-import { canReuseMethod, CURRENT_METHOD_VERSION, BASELINE_METHOD_VERSION } from "./history";
+import { canReuseMethod, CURRENT_METHOD_VERSION } from "./history";
 import { recordScoreHistoryInBackground } from "./history.server";
 import {
   extractPriorOutages,
@@ -69,8 +77,6 @@ import {
 const API = "https://api.context.dev/v1";
 const CACHE_MS = 7 * 86_400_000;
 export const BRAND_CACHE_MS = 30 * 86_400_000;
-const PER_IP_HOUR = 5;
-const GLOBAL_DAY = 200;
 
 export type LookupResponse =
   { ok: true; result: BoomerResult } | { ok: false; code: string; message: string };
@@ -126,6 +132,45 @@ function parseJsonRecord(text: string): Record<string, unknown> | null {
   }
 }
 
+// Keep provider traffic and accounting labels at a single server boundary.
+// Only the endpoint category is logged, never domains, keys or request bodies.
+export async function contextRequest(url: string, init: RequestInit) {
+  const parsed = new URL(url);
+  if (parsed.origin !== new URL(API).origin || !parsed.pathname.startsWith("/v1/")) {
+    throw new Error("Invalid provider endpoint.");
+  }
+  const scope = currentPaidWindow();
+  if (scope) {
+    if (scope.paused) return new Response(null, { status: 429 });
+    if (Date.now() >= scope.deadline) throw new Error("Scheduled research window closed.");
+    init = {
+      ...init,
+      signal: init.signal ? AbortSignal.any([init.signal, scope.signal]) : scope.signal,
+    };
+  }
+  const response = await fetch(url, { ...init, redirect: "error" });
+  if (scope && (response.status === 402 || response.status === 429) && !scope.paused) {
+    await stopAutoScoreForDay(
+      scope.db,
+      "context.dev returned 402 or 429 (" + scope.purpose + ")",
+    ).catch(() => {
+      console.error("Scheduled research paused locally. Could not record provider limit.");
+    });
+  }
+  if (process.env["RESEARCH_USAGE_LOG"] === "1") {
+    const path = parsed.pathname.split("/").slice(2, 4);
+    const purpose = path[0] === "monitors" ? "monitors" : path.join("/");
+    console.info(
+      "[research]",
+      scope?.purpose ?? "interactive",
+      purpose,
+      init.method ?? "GET",
+      response.status,
+    );
+  }
+  return response;
+}
+
 export async function post(
   path: string,
   key: string,
@@ -134,7 +179,7 @@ export async function post(
   signal?: AbortSignal,
 ) {
   const timeoutSignal = AbortSignal.timeout(ms);
-  const res = await fetch(`${API}${path}`, {
+  const res = await contextRequest(`${API}${path}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -394,19 +439,41 @@ function countDatedFixRecords(
   return ids.size;
 }
 
+type LookupOptions = {
+  forceFresh?: boolean;
+  queueJob?: boolean;
+  refreshStale?: boolean;
+  refreshBrand?: boolean;
+};
+const visitorLookups = new Map<string, Promise<LookupResponse>>();
+
 export async function runLookup(
   rawInput: string,
   ip: string,
-  options: {
-    forceFresh?: boolean;
-    queueJob?: boolean;
-    refreshStale?: boolean;
-    refreshBrand?: boolean;
-  } = {},
+  options: LookupOptions = {},
 ): Promise<LookupResponse> {
-  const key = process.env["CONTEXT_DEV_API_KEY"];
-  if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
+  const input = normalizeInput(rawInput);
+  const slot = input.kind + ":" + input.value.toLowerCase() + ":" + !!options.refreshStale;
+  const share = !options.queueJob && !options.forceFresh && !options.refreshBrand;
+  const active = share && visitorLookups.get(slot);
+  if (active) return active;
+  const held: Array<() => Promise<void>> = [];
+  const work = lookupOnce(rawInput, ip, options, held)
+    .catch(() => accountingUnavailable)
+    .finally(async () => {
+      await Promise.all(held.map((release) => release()));
+      if (share) visitorLookups.delete(slot);
+    });
+  if (share) visitorLookups.set(slot, work);
+  return work;
+}
 
+async function lookupOnce(
+  rawInput: string,
+  ip: string,
+  options: LookupOptions,
+  held: Array<() => Promise<void>>,
+): Promise<LookupResponse> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const input = normalizeInput(rawInput);
   if (input.kind === "name" && (input.value.length < 3 || input.value.length > 30))
@@ -438,86 +505,90 @@ export async function runLookup(
     };
   };
 
-  // Cache: exact input alias → domain → result
+  // Direct saved domains take precedence over an old alias. Resolve stored
+  // aliases before using a provider key, including redirects between domains.
   let cachedDomain: string | null = input.kind === "domain" ? input.value : null;
-  if (!cachedDomain) {
-    const { data } = await supabaseAdmin
-      .from("lookup_aliases")
-      .select("domain")
-      .eq("input", aliasKey)
-      .maybeSingle();
-    cachedDomain = data?.domain ? normalizeDomainHost(data.domain) : null;
-  }
   const skipLookupCache = Boolean(options.forceFresh || options.refreshBrand);
-  if (!skipLookupCache && !cachedDomain && input.kind === "name") {
-    const { data } = await supabaseAdmin
-      .from("lookups")
-      .select("result")
-      .ilike("name", input.value.replace(/[%_\\]/g, ""))
-      .gte("created_at", freshSince)
-      .limit(1)
-      .maybeSingle();
-    if (data) {
-      const saved = data.result as unknown as BoomerResult;
-      const cached = await cachedResponse(saved, saved.company?.domain);
-      if (cached) return cached;
+  async function readCache() {
+    async function readDomain(domain: string) {
+      const { data, error } = await supabaseAdmin
+        .from("lookups")
+        .select("result, created_at")
+        .eq("domain", domain)
+        .gte("created_at", freshSince)
+        .maybeSingle();
+      if (error) return accountingUnavailable;
+      if (!data) return null;
+      return cachedResponse(data.result as unknown as BoomerResult, domain);
     }
-  }
-  if (!skipLookupCache && cachedDomain) {
-    const { data } = await supabaseAdmin
-      .from("lookups")
-      .select("result, created_at")
-      .eq("domain", cachedDomain)
-      .gte("created_at", freshSince)
-      .maybeSingle();
-    if (data) {
-      const saved = data.result as unknown as BoomerResult;
-      const cached = await cachedResponse(saved, cachedDomain);
-      if (cached) return cached;
+    if (input.kind === "domain" && !skipLookupCache) {
+      const direct = await readDomain(input.value);
+      if (direct) return direct;
     }
+    if (input.kind === "name" || !skipLookupCache) {
+      const { data, error } = await supabaseAdmin
+        .from("lookup_aliases")
+        .select("domain")
+        .eq("input", aliasKey)
+        .maybeSingle();
+      if (error) return accountingUnavailable;
+      if (data?.domain) {
+        cachedDomain = normalizeDomainHost(data.domain);
+        if (!skipLookupCache && (input.kind === "name" || cachedDomain !== input.value))
+          return readDomain(cachedDomain);
+      }
+    }
+    if (!skipLookupCache && !cachedDomain && input.kind === "name") {
+      const { data, error } = await supabaseAdmin
+        .from("lookups")
+        .select("result")
+        .ilike("name", input.value.replace(/[%_\\]/g, ""))
+        .gte("created_at", freshSince)
+        .limit(1)
+        .maybeSingle();
+      if (error) return accountingUnavailable;
+      if (data) {
+        const saved = data.result as unknown as BoomerResult;
+        return cachedResponse(saved, saved.company?.domain);
+      }
+    }
+    return null;
   }
+  const cached = await readCache();
+  if (cached) return cached;
 
-  // Rate limits (fresh visitor lookups only; queue jobs have their own daily cap)
+  const key = process.env["CONTEXT_DEV_API_KEY"];
+  if (!key) return { ok: false, code: "missing_api_key", message: "Backend not configured yet." };
+
+  const initialSlot = researchSlot(cachedDomain ? "domain:" + cachedDomain : aliasKey);
+  const release = await claimResearch(supabaseAdmin, initialSlot);
+  if (!release) return researchBusy;
+  held.push(release);
+  if (!skipLookupCache) {
+    // A different worker could have finished between the first read and
+    // acquiring this lease. Recheck before reserving a visitor slot.
+    const completed = await readCache();
+    if (completed) return completed;
+    if (cachedDomain && researchSlot("domain:" + cachedDomain) !== initialSlot) {
+      return researchBusy;
+    }
+  }
+  const started = Date.now();
   if (!options.queueJob) {
-    const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
-    const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
-    const [ipCount, dayCount] = await Promise.all([
-      supabaseAdmin
-        .from("lookup_log")
-        .select("id", { count: "exact", head: true })
-        .eq("ip", ip)
-        .gte("created_at", hourAgo),
-      supabaseAdmin
-        .from("lookup_log")
-        .select("id", { count: "exact", head: true })
-        .gte("created_at", dayAgo),
-    ]);
-    if ((ipCount.count ?? 0) >= PER_IP_HOUR)
-      return {
-        ok: false,
-        code: "rate_limited",
-        message: "Easy, chef — 5 fresh lookups per hour. Cached companies still load instantly.",
-      };
-    if ((dayCount.count ?? 0) >= GLOBAL_DAY)
-      return {
-        ok: false,
-        code: "rate_limited",
-        message:
-          "We've hit today's research budget. Try again tomorrow — cached results still work.",
-      };
-    await supabaseAdmin.from("lookup_log").insert({ ip });
+    const denied = await reserveVisitor(supabaseAdmin, ip);
+    if (denied) return denied;
   }
-
   try {
     // 1. Resolve company before launching paid research so canonical name, stock ticker, and cache hits avoid wasted credits.
     let priorLookupResult: Partial<BoomerResult> | null = null;
     let cachedBrand: BrandSnapshot | null = null;
     if (cachedDomain) {
-      const { data: existingForBrand } = await supabaseAdmin
+      const { data: existingForBrand, error: brandReadError } = await supabaseAdmin
         .from("lookups")
         .select("result")
         .eq("domain", cachedDomain)
         .maybeSingle();
+      if (brandReadError) return accountingUnavailable;
       priorLookupResult =
         (existingForBrand?.result as unknown as Partial<BoomerResult> | null) ?? null;
       if (!options.refreshBrand) {
@@ -563,6 +634,12 @@ export async function runLookup(
         };
       }
       domain = normalizeDomainHost(brand.domain);
+      const canonicalSlot = researchSlot("domain:" + domain);
+      if (canonicalSlot !== initialSlot) {
+        const releaseDomain = await claimResearch(supabaseAdmin, canonicalSlot);
+        if (!releaseDomain) return researchBusy;
+        held.push(releaseDomain);
+      }
       title = brand.title?.trim() || domain;
       logo = await pickBrandLogo(brand.logos);
       industryFields = industryStorage(brand.industries?.eic);
@@ -584,12 +661,13 @@ export async function runLookup(
 
       // Cache may exist under the resolved domain
       if (!skipLookupCache) {
-        const { data: hit } = await supabaseAdmin
+        const { data: hit, error: hitError } = await supabaseAdmin
           .from("lookups")
-          .select("result")
+          .select("result, created_at")
           .eq("domain", domain)
           .gte("created_at", freshSince)
           .maybeSingle();
+        if (hitError) return accountingUnavailable;
         if (hit) {
           const rawHit = hit.result as unknown as BoomerResult;
           const cached = await cachedResponse(rawHit, domain);
@@ -599,13 +677,16 @@ export async function runLookup(
               industry,
               ...(rawHit.company ? { company: { ...rawHit.company, brandSnapshot } } : {}),
             };
-            await supabaseAdmin
-              .from("lookups")
-              .update({
-                result: saved as never,
-                ...industryFields,
-              })
-              .eq("domain", domain);
+            // A metadata refresh must never overwrite a newer score.
+            if (hit.created_at)
+              await supabaseAdmin
+                .from("lookups")
+                .update({
+                  result: saved as never,
+                  ...industryFields,
+                })
+                .eq("domain", domain)
+                .eq("created_at", hit.created_at);
             return { ok: true, result: { ...cached.result, industry } };
           }
         }
@@ -614,11 +695,12 @@ export async function runLookup(
         priorLookupResult = null;
       }
       if (!priorLookupResult) {
-        const { data: existingByDomain } = await supabaseAdmin
+        const { data: existingByDomain, error: canonicalError } = await supabaseAdmin
           .from("lookups")
           .select("result")
           .eq("domain", domain)
           .maybeSingle();
+        if (canonicalError) return accountingUnavailable;
         priorLookupResult =
           (existingByDomain?.result as unknown as Partial<BoomerResult> | null) ?? null;
       }
@@ -699,7 +781,7 @@ export async function runLookup(
     if (answers.status === "rejected" || (answers.status === "fulfilled" && !answers.value.ok)) {
       console.error(
         "web/answers failed",
-        answers.status === "fulfilled" ? answers.value.status : answers.reason,
+        answers.status === "fulfilled" ? answers.value.status : "request failed",
       );
       if (articles.length === 0)
         return {
@@ -781,6 +863,30 @@ export async function runLookup(
       hygienePromise,
     ]);
 
+    // Retain the inputs available before enrichment for the private historical
+    // trial. No repeat provider calls or reuse of prior-release score totals.
+    const trialOfficial = {
+      ...official,
+      changelog: researchChangelogUrl ? changelog : null,
+      statusPage: researchStatusPageUrl ? statusPage : null,
+      github: rawGithub,
+      agentic:
+        agenticOfficial || rawGithub?.agentic
+          ? {
+              ...(agenticOfficial ?? {}),
+              ...(rawGithub?.agentic?.openApiUrl && !agenticOfficial?.openApiUrl
+                ? { openApiUrl: rawGithub.agentic.openApiUrl, openApiSourceLabel: "GitHub org" }
+                : {}),
+              ...(rawGithub?.agentic?.mcpServerUrl && !agenticOfficial?.mcpServerUrl
+                ? { mcpServerUrl: rawGithub.agentic.mcpServerUrl, mcpSourceLabel: "GitHub org" }
+                : {}),
+            }
+          : null,
+      security: securityOfficial,
+      subprocessorBreaches,
+      hygiene: hygieneOfficial,
+    };
+
     const resolvedGithub = resolveGithubEvidence({
       liveGithub: rawGithub,
       outcome: githubOutcome,
@@ -823,6 +929,14 @@ export async function runLookup(
           ).catch(() => [])
         : [];
     if (ghAdvisories.length) {
+      const existing = trialOfficial.cves ?? [];
+      if (
+        rawGithub?.org &&
+        existing.filter((c) => c.fixDate && typeof c.daysToFix === "number").length < 3
+      ) {
+        const ids = new Set(existing.map((c) => c.id));
+        trialOfficial.cves = [...existing, ...ghAdvisories.filter((c) => !ids.has(c.id))];
+      }
       official.cves = mergeVendorAdvisoryFixes(official.cves ?? [], ghAdvisories, now);
     }
 
@@ -998,9 +1112,9 @@ export async function runLookup(
     const githubSdkLabel = github?.asOfDate ? `GitHub, as of ${github.asOfDate}` : "GitHub";
     const hasKnownSdkOrCli = Boolean(
       agenticOfficial?.sdkOrCliUrl ||
-        github?.agentic?.sdkOrCliUrl ||
-        discoverySdkDocsUrl ||
-        researchHasSdkOrCli,
+      github?.agentic?.sdkOrCliUrl ||
+      discoverySdkDocsUrl ||
+      researchHasSdkOrCli,
     );
     const sdkDocsProbeHostsSet = new Set<string>(agenticDeveloperHosts);
     if (agenticOfficial?.llmsTxtUrl && isUrl(agenticOfficial.llmsTxtUrl)) {
@@ -1235,7 +1349,7 @@ export async function runLookup(
     };
 
     const scored = buildScore(researchForScoring, articlesForScoring, now, official, title, domain);
-    const baseline: BoomerResult = {
+    const current: BoomerResult = {
       company: { name: title, domain, logo, brandSnapshot },
       industry,
       ...scored,
@@ -1243,17 +1357,18 @@ export async function runLookup(
       ...(foundingYear ? { foundingYear } : {}),
       researchedAt: new Date(now).toISOString(),
       cached: false,
-      methodVersion: BASELINE_METHOD_VERSION,
+      methodVersion: CURRENT_METHOD_VERSION,
       evidenceSnapshots,
       ...(discoveryRes?.summary ? { discovery: discoveryRes.summary } : {}),
       ...(vendorAdvisorySummary ? { vendorAdvisories: vendorAdvisorySummary } : {}),
     };
 
-    const { data: existingLookup } = await supabaseAdmin
+    const { data: existingLookup, error: existingError } = await supabaseAdmin
       .from("lookups")
       .select("score, incomplete, result")
       .eq("domain", domain)
       .maybeSingle();
+    if (existingError) return accountingUnavailable;
     const existingRow = existingLookup as {
       score?: number | null;
       incomplete?: boolean | null;
@@ -1276,18 +1391,31 @@ export async function runLookup(
 
     // Only fresh lookups record a pair. A missing trial clock never blocks public scoring.
     let recording = false;
+    let windowStart: string | null = null;
     try {
       const state = await supabaseAdmin
         .from("feed_state")
         .select("last_ingest_at")
         .eq("id", TRIAL_STATE_ID)
         .maybeSingle();
-      if (!state.error) recording = trialIsActive(state.data?.last_ingest_at, now);
+      if (!state.error) {
+        windowStart = state.data?.last_ingest_at ?? null;
+        recording = trialIsActive(windowStart, now);
+      }
     } catch {
       console.warn("Scoring trial clock unavailable. Public scoring unaffected.");
     }
+    const window = currentPaidWindow();
+    if (window?.paused)
+      return {
+        ok: false,
+        code: "provider_quota",
+        message: "The provider paused scheduled research.",
+      };
+    if (window && Date.now() >= window.deadline)
+      return { ok: false, code: "research_failed", message: "Scheduled research time expired." };
     const stored = attachTrial(
-      baseline,
+      current,
       {
         domain,
         now,
@@ -1299,6 +1427,16 @@ export async function runLookup(
       },
       prevResult,
       recording,
+      {
+        domain,
+        now,
+        research,
+        news: Array.isArray(articles) ? articles : [],
+        official: trialOfficial,
+        verified: hibpBreaches,
+        reports: feedHacks,
+      },
+      windowStart,
     );
     if (prevHasRealScore && (stored.incomplete || stored.score === null)) {
       console.warn(
@@ -1312,7 +1450,9 @@ export async function runLookup(
     }
 
     const storedRawScore = stored.incomplete ? null : (stored.rawScore ?? stored.score);
-    const savedLookup = await supabaseAdmin.from("lookups").upsert({
+    // Retry the same payload while the domain lease is held. A write failure
+    // must never cause this job to purchase the research a second time.
+    const payload = {
       domain,
       result: { ...stored, score: storedRawScore, rawScore: storedRawScore } as never,
       created_at: stored.researchedAt,
@@ -1322,8 +1462,26 @@ export async function runLookup(
       incomplete: stored.incomplete,
       scored_at: stored.researchedAt,
       ...industryFields,
-    });
-    if (!savedLookup.error) {
+    };
+    let persisted = false;
+    for (let attempt = 0; attempt < 3 && Date.now() - started < 270_000; attempt++) {
+      try {
+        const { error } = await supabaseAdmin.from("lookups").upsert(payload);
+        if (!error) {
+          persisted = true;
+          break;
+        }
+      } catch {
+        // Transient transport errors can occur after a successful commit.
+      }
+    }
+    if (!persisted)
+      return {
+        ok: false,
+        code: "save_failed",
+        message: "Research finished but the report could not be saved.",
+      };
+    {
       const restated = Boolean(existingRow && prevMethodVersion !== CURRENT_METHOD_VERSION);
       recordScoreHistoryInBackground(stored, { restated });
       invalidateServerCaches({
@@ -1333,23 +1491,22 @@ export async function runLookup(
           "fortune500",
           "cohorts",
           "supply-chain",
+          "supplier-directory",
           "rank-pool",
           "scored-companies",
+          "report-flags",
           "lookup",
         ],
       });
-      invalidateServerCaches({ scopes: ["subprocessors"], key: domain });
+      invalidateServerCaches({ scopes: ["subprocessors", "report-flag"], key: domain });
     }
     const rankPool = await safeGetCachedRankPool();
     return {
       ok: true,
-      result: applyRankToResult(
-        presentLookup(stored, feedHacks, now, feedRead !== null),
-        rankPool,
-      ),
+      result: applyRankToResult(presentLookup(stored, feedHacks, now, feedRead !== null), rankPool),
     };
-  } catch (e) {
-    console.error("lookup failed", e);
+  } catch {
+    console.error("Lookup failed.");
     return {
       ok: false,
       code: "upstream_error",

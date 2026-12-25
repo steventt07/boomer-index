@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { describe, expect, it } from "vitest";
 import type { BoomerResult } from "@/lib/scoring";
 import {
@@ -19,7 +20,8 @@ function makeResult(domain: string, score: number, breached = false): BoomerResu
     industry: "Tech/Cloud",
     score,
     incomplete: false,
-    methodVersion: "v8-hygiene-kev",
+    methodVersion: CURRENT_METHOD_VERSION,
+    rankPool: { asOf: new Date().toISOString(), size: 101, methodVersion: CURRENT_METHOD_VERSION },
     researchedAt: "2026-12-09T18:00:00Z",
     cached: true,
     missingMetrics: [],
@@ -182,12 +184,29 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
     const writtenOutputs: string[] = [];
     const logs: string[] = [];
 
+    const asOf = new Date().toISOString();
+    const evidence = {
+      scored: true,
+      unavailable: false,
+      incomplete: false,
+      breached: false,
+      incidentLevel: "none",
+      scoreBasis: "percentile",
+      methodVersion: "fixture",
+      rankPool: { size: 100, methodVersion: "fixture", asOf },
+    };
     const passRun = await runBoomerGate({
       config,
       fetchImpl: async () =>
         Response.json({
           ok: true,
-          policy: { blockActiveCritical: true },
+          generatedAt: asOf,
+          policy: {
+            allowIncomplete: false,
+            blockActiveCritical: true,
+            blockBreached: true,
+            maxScore: 55,
+          },
           overallPass: true,
           requestedCount: 2,
           passCount: 2,
@@ -195,8 +214,8 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
           worstScore: 22,
           breachedCount: 0,
           vendors: [
-            { domain: "stripe.com", score: 14, pass: true, reasons: [] },
-            { domain: "okta.com", score: 22, pass: true, reasons: [] },
+            { ...evidence, domain: "stripe.com", score: 14, pass: true, reasons: [] },
+            { ...evidence, domain: "okta.com", score: 22, pass: true, reasons: [] },
           ],
           markdownReport: "### Boomer Index Stack Audit (PASS)",
         }),
@@ -218,7 +237,13 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
       fetchImpl: async () =>
         Response.json({
           ok: true,
-          policy: { blockActiveCritical: true },
+          generatedAt: asOf,
+          policy: {
+            allowIncomplete: false,
+            blockActiveCritical: true,
+            blockBreached: true,
+            maxScore: 55,
+          },
           overallPass: false,
           requestedCount: 2,
           passCount: 1,
@@ -226,7 +251,7 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
           worstScore: 88,
           breachedCount: 1,
           vendors: [
-            { domain: "stripe.com", score: 14, pass: true, reasons: [] },
+            { ...evidence, domain: "stripe.com", score: 14, pass: true, reasons: [] },
             { domain: "okta.com", score: 88, pass: false, reasons: ["Exceeds maxScore"] },
           ],
           markdownReport: "### FAIL",
@@ -266,14 +291,21 @@ describe("GitHub Action CLI gate (scripts/boomer-gate.mjs)", () => {
         sentBodies.push(String(init?.body ?? ""));
         return Response.json({
           ok: true,
-          policy: { blockActiveCritical: true },
+          generatedAt: asOf,
+          policy: { allowIncomplete: false, blockActiveCritical: true, maxScore: 60 },
           overallPass: true,
           requestedCount: 3,
           passCount: 3,
           stackScore: 19,
           worstScore: 24,
           breachedCount: 0,
-          vendors: [],
+          vendors: ["supabase.com", "stripe.com", "anthropic.com"].map((domain) => ({
+            ...evidence,
+            score: 19,
+            domain,
+            pass: true,
+            reasons: [],
+          })),
           markdownReport: "### PASS",
         });
       },

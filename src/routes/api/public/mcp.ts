@@ -7,9 +7,9 @@ import {
 import { runLiveHygieneAudit } from "@/lib/hygiene.server";
 import {
   handleMcpJsonRpc,
+  unavailableTool,
   MCP_PROTOCOL_VERSION,
-  MCP_TOOLS,
-  ROAST_MCP_TOOLS,
+  PUBLIC_MCP_TOOLS,
 } from "@/lib/mcp-server";
 import { crowdCall, listRoasts, showRoast, submitRoast } from "@/lib/roast-agents.server";
 import { runStackAudit } from "@/lib/stack-audit.server";
@@ -30,8 +30,8 @@ export const Route = createFileRoute("/api/public/mcp")({
             protocolVersion: MCP_PROTOCOL_VERSION,
             endpoint: `${origin}/api/public/mcp`,
             // post_roast writes. Each roast tool says in its annotations whether it does.
-            readOnly: false,
-            tools: [...MCP_TOOLS, ...ROAST_MCP_TOOLS],
+            readOnly: PUBLIC_MCP_TOOLS.every((tool) => tool.annotations.readOnlyHint),
+            tools: PUBLIC_MCP_TOOLS,
           },
           {
             status: 200,
@@ -62,8 +62,8 @@ export const Route = createFileRoute("/api/public/mcp")({
           const response = await handleMcpJsonRpc(
             body,
             {
-              readCachedLookup: getCachedCompanyLookup,
-              readSubprocessors: getCachedSubprocessors,
+              readCachedLookup: (domain) => getCachedCompanyLookup(domain, false),
+              readSubprocessors: (domain) => getCachedSubprocessors(domain, false),
               readVendorBlastRadius,
               readVulnerabilityFeed: getCachedVulnerabilityFeed,
               runStackAudit,
@@ -83,8 +83,8 @@ export const Route = createFileRoute("/api/public/mcp")({
           }
 
           return Response.json(response, {
-            status: 200,
-            headers: PUBLIC_CORS_HEADERS,
+            status: unavailableTool(response) ? 503 : 200,
+            headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" },
           });
         } catch {
           const id =

@@ -16,15 +16,15 @@ export const getXDesk = createServerFn({ method: "GET" })
   .handler(async ({ context }) => (await server()).readDesk(context.userId));
 export const queueForX = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => input.parse(d))
+  .validator((d) => input.parse(d))
   .handler(async ({ data, context }) => (await server()).queueRoast(context.userId, data.id));
 export const unqueueFromX = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => input.parse(d))
+  .validator((d) => input.parse(d))
   .handler(async ({ data, context }) => (await server()).unqueue(context.userId, data.id));
 export const retryOnX = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => input.parse(d))
+  .validator((d) => input.parse(d))
   .handler(async ({ data, context }) => (await server()).retry(context.userId, data.id));
 /** `url` is where to go on X. Null when it is already done, on a dev server. */
 export const connectX = createServerFn({ method: "POST" })
@@ -32,7 +32,7 @@ export const connectX = createServerFn({ method: "POST" })
   .handler(async ({ context }) => (await server()).connectX(context.userId));
 export const finishConnectX = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
-  .inputValidator((d) => signIn.parse(d))
+  .validator((d) => signIn.parse(d))
   .handler(async ({ data, context }) => (await server()).finishConnectX(context.userId, data));
 export const disconnectX = createServerFn({ method: "POST" })
   .middleware([requireRoaster])

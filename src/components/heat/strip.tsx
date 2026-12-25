@@ -39,7 +39,15 @@ type Peek = { index: number; pinned: boolean };
  * nothing jumps when the answer arrives.
  */
 export function DotKey({ flags, failed }: { flags: ReportFlags | null; failed: boolean }) {
-  const now = flags ? (flags.pending.length ? "known" : "none") : failed ? "failed" : "waiting";
+  const now = flags
+    ? flags.pending.length
+      ? "known"
+      : flags.unknown?.length
+        ? "failed"
+        : "none"
+    : failed
+      ? "failed"
+      : "waiting";
   return (
     <span className="bi-key">
       <span data-on={now === "known" ? "" : undefined}>
@@ -71,7 +79,8 @@ export function Strip({
   const TOTAL = companies.length;
   const LAST = TOTAL - 1;
   const pending = useMemo(() => new Set(flags?.pending), [flags]);
-  const isPending = (company: Company) => (flags ? pending.has(company.domain) : null);
+  const isPending = (company: Company) =>
+    flags && !flags.unknown?.includes(company.domain) ? pending.has(company.domain) : null;
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
   const stage = useRef<HTMLDivElement>(null);
@@ -395,7 +404,8 @@ export function Strip({
         </div>
         <p id="strip-keys" className="sr-only">
           Arrow keys move one company. Page Up and Page Down jump a level. Plus zooms in and minus
-          zooms out. Enter opens the company. The same list is in the table below.
+          zooms out. Enter opens the company. Choose Table beside the search field for the full
+          list.
         </p>
 
         {shown && place && (
@@ -422,8 +432,10 @@ export function Strip({
                   {checking
                     ? "Still checking"
                     : checking === false
-                      ? levelFor(shown.score).name
-                      : ""}
+                      ? shown.limited
+                        ? "Limited evidence"
+                        : levelFor(shown.score).name
+                      : "Review unavailable"}
                 </span>
               </span>
               <Link ref={go} to="/c/$domain" params={{ domain: shown.domain }} className="bi-link">

@@ -1068,6 +1068,24 @@ describe("syncPageMonitors cron reconciler", () => {
     ]);
   });
 
+  it("checks the shared provider stop again after listing and before any remote edit", async () => {
+    process.env["CONTEXT_MONITORS_ENABLED"] = "1";
+    const nowMs = Date.UTC(2026, 11, 16, 18);
+    state.lookups = [
+      makeLookupRow("okta.com", { advisoryPageUrl: "https://trust.okta.com/advisories" }),
+    ];
+    const list = vi.fn(async () => {
+      state.autoScoreDaily = [
+        { day: "2026-12-16", stopped_at: "2026-12-16T18:00:00.000Z", stop_reason: "quota" },
+      ];
+      return Response.json({ data: [] });
+    });
+    globalThis.fetch = list as typeof fetch;
+    const result = await syncPageMonitors({ nowMs });
+    expect(result.reason).toBe("provider_pause");
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
   it("skips sync when auto_score_daily is paused and pauses on 402/429", async () => {
     process.env["CONTEXT_MONITORS_ENABLED"] = "true";
     const nowMs = Date.UTC(2026, 11, 16, 18, 0, 0);

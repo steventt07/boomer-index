@@ -492,7 +492,7 @@ describe("v10.10 read-time percentile rank spread", () => {
     );
     expect(rankedBreached.score).toBe(100);
     expect(rankedBreached.rawScore).toBe(breached.score);
-    expect(displayVerdict(rankedBreached).level?.name).toBe("Boomer");
+    expect(displayVerdict(rankedBreached)).toMatchObject({ pending: true, level: null });
     expect(displayVerdict(rankedBreached, { pending: false, reasons: [], details: [] }).label).toBe(
       "Boomer",
     );

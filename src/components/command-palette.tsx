@@ -1,5 +1,5 @@
 import { Compass, GitCompareArrows, History, Monitor, Moon, Sparkles, Sun } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import {
   Command,
@@ -54,21 +54,6 @@ export function CommandPalette({
     if (!next) setInput("");
     onOpenChange(next);
   };
-
-  const handleShortcut = useEffectEvent(() => {
-    handleOpenChange(!open);
-  });
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        handleShortcut();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   const companies = useMemo(
     () =>

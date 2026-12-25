@@ -1,5 +1,5 @@
 import { metricEvidence, unscoredLabel } from "@/lib/metric-evidence";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -12,10 +12,10 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { HeatCompany } from "@/components/heat/company";
 import { SiteFooter, SiteHeader } from "@/components/heat/parts";
-import { ResultView } from "@/components/result-view";
+import { getCompanyDependencies } from "@/lib/company-page.functions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { CompanyPageData } from "@/lib/company-page.functions";
@@ -24,7 +24,25 @@ import { heat } from "@/lib/levels";
 import { checkDomainPublicSignals } from "@/lib/public-signals.functions";
 import { sanitizeJsonValue, sanitizeMultilineText, sanitizeText } from "@/lib/safe-text";
 
-type CompanyBlastRadius = NonNullable<CompanyPageData["blastRadius"]>;
+const ResultView = lazy(() =>
+  import("@/components/result-view").then((m) => ({ default: m.ResultView })),
+);
+type CompanyBlastRadius = NonNullable<Awaited<ReturnType<typeof getCompanyDependencies>>>;
+function Dependencies({ domain }: { domain: string }) {
+  const query = useQuery({
+    queryKey: ["company-dependencies", domain],
+    queryFn: () => getCompanyDependencies({ data: { domain } }),
+  });
+  if (query.isError)
+    return (
+      <button type="button" className="bi-textbutton" onClick={() => void query.refetch()}>
+        Retry dependency report
+      </button>
+    );
+  return query.data && query.data.totalAffected > 0 ? (
+    <CompanyBlastRadiusSection blastRadius={query.data} />
+  ) : null;
+}
 type SignalsAudit = Extract<
   Awaited<ReturnType<typeof checkDomainPublicSignals>>,
   { ok: true }
@@ -303,7 +321,7 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
 
 function UnscoredDomainView({
   domain,
-  message,
+  code,
   signalsError,
   isPending,
   signalsAudit,
@@ -312,7 +330,7 @@ function UnscoredDomainView({
   onCopyFix,
 }: {
   domain: string;
-  message: string;
+  code: "invalid_domain" | "not_found" | "service_unavailable";
   signalsError: string | null;
   isPending: boolean;
   signalsAudit: SignalsAudit | null;
@@ -320,28 +338,42 @@ function UnscoredDomainView({
   onRunSignals: () => void;
   onCopyFix: (id: string, text: string) => void;
 }) {
-  // The saved-page reader uses this wording when the database itself did not answer.
-  const unavailable = /unavailable/i.test(message);
+  if (code === "invalid_domain")
+    return (
+      <>
+        <h1 className="bi-display bi-notyet">Invalid company domain</h1>
+        <Link to="/" className="bi-link">
+          Search companies
+        </Link>
+      </>
+    );
+  if (code === "service_unavailable")
+    return (
+      <>
+        <h1 className="bi-display bi-notyet">Try again soon</h1>
+        <p>The saved report is temporarily unavailable.</p>
+        <button className="bi-solid" type="button" onClick={() => window.location.reload()}>
+          Retry report
+        </button>
+      </>
+    );
   return (
     <div className="max-w-3xl space-y-8">
       <div>
-        <h1 className="bi-display bi-notyet">
-          {unavailable ? "Try again soon" : "Not checked yet"}
-        </h1>
+        <h1 className="bi-display bi-notyet">Not checked yet</h1>
         <p className="mt-5 text-xl font-semibold break-words">{sanitizeText(domain, 253)}</p>
         <p className="mt-2 text-lg">
-          {unavailable
-            ? "We can’t load this page right now. That is our problem, not theirs."
-            : "We have no saved result for this website. We can look it up now, which takes about 30 seconds. Opening this page never starts a lookup by itself."}
+          We have no saved result for this website. A fresh lookup takes about 30 seconds and only
+          starts when you request one.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-2">
           <Link
             to="/"
-            search={{ company: domain }}
+            search={{ find: domain }}
             className="bi-solid inline-flex items-center gap-2"
           >
             <Search className="size-4" aria-hidden="true" />
-            Look it up
+            Open lookup form
           </Link>
           <button
             type="button"
@@ -436,7 +468,6 @@ export function CompanyReportPage({ data }: { data: CompanyPageData }) {
   if (!data.lookup.ok) {
     return (
       <div className="bi">
-        {jsonLd}
         <SiteHeader>
           <Link to="/" className="bi-textbutton bi-wide-only">
             All companies
@@ -445,7 +476,7 @@ export function CompanyReportPage({ data }: { data: CompanyPageData }) {
         <main className="bi-below bi-unscored">
           <UnscoredDomainView
             domain={data.domain}
-            message={data.lookup.message}
+            code={data.lookup.code}
             signalsError={signalsError}
             isPending={signalsMutation.isPending}
             signalsAudit={signalsAudit}
@@ -464,19 +495,19 @@ export function CompanyReportPage({ data }: { data: CompanyPageData }) {
       {jsonLd}
       <main>
         <HeatCompany result={data.lookup.result} roasts={data.roasts}>
-          <ResultView
-            r={data.lookup.result}
-            loading={false}
-            onSelect={(domain) => void navigate({ to: "/c/$domain", params: { domain } })}
-            onCompare={() => void navigate({ to: "/compare", search: { a: data.domain } })}
-            onAddToStack={(domain) =>
-              void navigate({ to: "/", search: { stack: domain }, hash: "developers" })
-            }
-            onRefreshStale={(domain) => void navigate({ to: "/", search: { company: domain } })}
-          />
-          {data.blastRadius && data.blastRadius.totalAffected > 0 && (
-            <CompanyBlastRadiusSection blastRadius={data.blastRadius} />
-          )}
+          <Suspense fallback={<p role="status">Loading the full report…</p>}>
+            <ResultView
+              r={data.lookup.result}
+              loading={false}
+              onSelect={(domain) => void navigate({ to: "/c/$domain", params: { domain } })}
+              onCompare={() => void navigate({ to: "/compare", search: { a: data.domain } })}
+              onAddToStack={(domain) =>
+                void navigate({ to: "/", search: { stack: domain }, hash: "developers" })
+              }
+              onRefreshStale={(domain) => void navigate({ to: "/", search: { company: domain } })}
+            />
+            <Dependencies domain={data.domain} />
+          </Suspense>
           <p className="bi-dev">
             For developers:{" "}
             <a href={`/api/public/v1/score?domain=${encodeURIComponent(data.domain)}`}>

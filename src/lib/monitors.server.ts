@@ -1,3 +1,5 @@
+import { contextRequest } from "./boomer.server";
+import { canStartPaidBatch } from "./provider-pause.server";
 // Server-only Context.dev page monitor sync (cron drain) and signed webhook receiver.
 // Never exposes or logs CONTEXT_DEV_API_KEY, webhook.secret, full signatures, or full payloads.
 import { upsertScoreQueueWithPriorityFallback } from "./backfill.server";
@@ -228,7 +230,7 @@ export async function listBoomerMonitors(key: string): Promise<{
       const params = new URLSearchParams({ tags: MONITOR_SHARED_TAG, limit: "100" });
       if (cursor) params.set("cursor", cursor);
 
-      const res = await fetch(`${CONTEXT_API}/monitors?${params.toString()}`, {
+      const res = await contextRequest(`${CONTEXT_API}/monitors?${params.toString()}`, {
         method: "GET",
         headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
         signal: AbortSignal.timeout(MONITOR_API_TIMEOUT_MS),
@@ -272,7 +274,7 @@ export async function fetchMonitorById(
   monitorId: string,
   key: string,
 ): Promise<MonitorAuthRecord | null> {
-  const res = await fetch(`${CONTEXT_API}/monitors/${encodeURIComponent(monitorId)}`, {
+  const res = await contextRequest(`${CONTEXT_API}/monitors/${encodeURIComponent(monitorId)}`, {
     method: "GET",
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
     signal: AbortSignal.timeout(MONITOR_API_TIMEOUT_MS),
@@ -308,7 +310,7 @@ async function createRemoteMonitor(
   key: string,
 ): Promise<{ ok: boolean; quota: boolean; limitExceeded: boolean; status: number }> {
   try {
-    const res = await fetch(`${CONTEXT_API}/monitors`, {
+    const res = await contextRequest(`${CONTEXT_API}/monitors`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,
@@ -346,7 +348,7 @@ async function updateRemoteMonitor(
   key: string,
 ): Promise<{ ok: boolean; quota: boolean; status: number }> {
   try {
-    const res = await fetch(`${CONTEXT_API}/monitors/${encodeURIComponent(monitorId)}`, {
+    const res = await contextRequest(`${CONTEXT_API}/monitors/${encodeURIComponent(monitorId)}`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${key}`,
@@ -372,7 +374,7 @@ async function deleteRemoteMonitor(
   key: string,
 ): Promise<{ ok: boolean; quota: boolean; status: number }> {
   try {
-    const res = await fetch(`${CONTEXT_API}/monitors/${encodeURIComponent(monitorId)}`, {
+    const res = await contextRequest(`${CONTEXT_API}/monitors/${encodeURIComponent(monitorId)}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
       signal: AbortSignal.timeout(MONITOR_API_TIMEOUT_MS),
@@ -514,7 +516,7 @@ export async function readEligibleMonitorTargets(
 
 /** Reconciles Context.dev page monitors during scheduled cron maintenance (<=10 creates/deletes per run). */
 export async function syncPageMonitors(
-  opts: { nowMs?: number; webhookUrl?: string } = {},
+  opts: { nowMs?: number; webhookUrl?: string; deadline?: number } = {},
 ): Promise<MonitorSyncSummary> {
   if (isMonitorsDisabled()) {
     return emptySyncSummary("disabled", true);
@@ -528,7 +530,7 @@ export async function syncPageMonitors(
   const webhookUrl = opts.webhookUrl ?? CONTEXT_MONITOR_WEBHOOK_URL;
   const leased = await withLease<MonitorSyncSummary>(
     "page-monitors-sync",
-    120,
+    180,
     async (supabase) => {
       const today = new Date(nowMs).toISOString().slice(0, 10);
       const { data: dailyRow, error: dailyError } = await supabase
@@ -594,8 +596,13 @@ export async function syncPageMonitors(
         errors: 0,
       };
 
+      // A separate worker may have exhausted the provider quota during reconciliation.
+      const canMutate = () =>
+        canStartPaidBatch(supabase, opts.deadline ?? Infinity, MONITOR_API_TIMEOUT_MS, opts.nowMs);
       for (const monitor of plan.toDelete) {
+        if (Date.now() + MONITOR_API_TIMEOUT_MS > (opts.deadline ?? Infinity)) break;
         if (!hasBoomerMonitorTag(monitor.tags)) continue;
+        if (!(await canMutate())) return { ...summary, reason: "provider_pause" };
         const res = await deleteRemoteMonitor(monitor.id, key);
         if (res.quota) {
           await stopAutoScoreForDay(
@@ -609,7 +616,9 @@ export async function syncPageMonitors(
       }
 
       for (const item of plan.toUpdate) {
+        if (Date.now() + MONITOR_API_TIMEOUT_MS > (opts.deadline ?? Infinity)) break;
         if (!hasBoomerMonitorTag(item.existing.tags)) continue;
+        if (!(await canMutate())) return { ...summary, reason: "provider_pause" };
         const res = await updateRemoteMonitor(item.existing.id, item.patch, key);
         if (res.quota) {
           await stopAutoScoreForDay(
@@ -623,6 +632,8 @@ export async function syncPageMonitors(
       }
 
       for (const desired of plan.toCreate) {
+        if (Date.now() + MONITOR_API_TIMEOUT_MS > (opts.deadline ?? Infinity)) break;
+        if (!(await canMutate())) return { ...summary, reason: "provider_pause" };
         const res = await createRemoteMonitor(buildCreateMonitorPayload(desired, webhookUrl), key);
         if (res.quota) {
           await stopAutoScoreForDay(

@@ -17,23 +17,25 @@ Frontier (0-20, fresh), Plugged In (21-40, warming up), On Hold (41-60, simmerin
 Everything below is the detail.
 
 ## Scoring Methodology (`v10.10-rank-rate-of-change`)
-- **Review-pending & thin-evidence trust flags**: Unreviewed recent SEC 8-K Item 1.05 filings (5y), direct breach reports (3y), or >=3 overdue/undated CISA KEVs replace verdict labels with `Incident review pending` (`reviewPending`, `reviewPendingReasons`) and exclude them from the Freshest board. Scorecards with `<3` scored pillars set `thinEvidence: true` (`Thin evidence`).
+- **Review-pending & thin-evidence trust flags**: Unreviewed recent SEC 8-K Item 1.05 filings (5y), direct breach reports (3y), or >=3 overdue/undated CISA KEVs replace verdict labels with `Incident review pending` (`reviewPending`, `reviewPendingReasons`) and exclude them from the Freshest board. Scorecards with fewer than three observed metrics set `thinEvidence: true` (`Thin evidence`).
 - **Limited evidence**: Identifies a matched annual disclosure of implemented controls (`annualControl`). The filing earns no credit for a trust page, disclosure program or certification.
 - **Tool tiers (24%)**: Currently `No data` (used weight `0%`) pending a within-category benchmark source. Excluded from scoring and reweighted across the available metrics with the 2x cap.
 - **Security posture (24%)**: Combines disclosure, certifications and trust transparency with severity-weighted confirmed direct incidents. History points halve every 365 days and expire after 1,825 days.
 - **Rate of change (20%)**: 50/50 average of shipping acceleration (distinct UTC release days in last 90d vs prior 90d across changelog feeds/pages and GitHub org releases; R+P<2 -> 100, P=0 & R>0 -> 10, R/P >=1.5 -> 10, >=1.1 -> 30, >=0.9 -> 50, >=0.5 -> 70, <0.5 -> 90) and pre-AI vs post-AI founding year via context.dev (`founded_year >= 2022` -> 15, `< 2022` -> 85, missing/unmatched -> 100). Always scored (never `No data`).
-- Default CI checks hold scores above 60, incomplete results and urgent active critical incidents. Use blockBreached=true to add the five-year incident rule.
+- Read `result.scoreBasis` before quoting a number. Only `percentile` uses a percentage. Include `rankPool.size`, `rankPool.asOf` and the method. Label `singleton`, `legacy` and `unavailable` numbers as raw points. An incomplete score is null. History and projections use raw points.
+- Describe observed, assumed and unavailable metrics from `evidence.coverage`. Its `inputs` include effective weights and defaulted components. Omit the level if `reviewPending`, `reviewUnknown` or `limitedEvidence` is true.
+- Default CI checks require a current percentile at or below 60 and no urgent active critical incident. Use blockBreached=true to add the five-year incident rule. A missing single report returns 404. Stack audits accept confirmed misses unless failOnUnscored=true. A required read failure or stale ranking returns 503 and prevents approval. A completed rejection returns 422 when strictStatus=true. Always inspect pass or overallPass.
 - **Email & web hygiene (6.4%)**: Passive public DoH DNS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit), RFC 9116 `/.well-known/security.txt`, and optional Cloudflare Radar Post-Quantum TLS + mobile PageSpeed Insights audits.
 - **Remediation (5.6%)**: Uses three or more dated releases for normal lag scoring (blending with `25 + kevPenalty` when >50% of the sample lacks a dated fix); `<3` dated fixes with overdue or undated CISA KEVs score `clamp(25 + kevPenalty)` before the small-sample fallback. Otherwise one or two verified fixes carry up to 1.87% or 3.73% (5.6/3% per dated fix). Without dates, verified patch status can carry up to 0.93% per issue and 1.87% max. Reduce those weights by twice the usable share when fewer than half are usable. See `src/lib/remediation.ts`.
-- **Metric evidence** is reported in `evidence.metricStates`. Scored and provisional metrics have numbers. Partial means evidence without a score, and none means no evidence. Both unscored states carry zero weight.
+- **Metric evidence** is reported in `evidence.metricStates`. Scored, provisional and assumed metrics have numbers. An assumed metric uses only defaults. Partial means evidence without a score, and none means no evidence. Both unscored states carry zero weight.
 - **Time to deployment (6.4%)**: GitHub org releases + changelog Atom/RSS cadence.
 - **Reliability (5.6%)**: Public status page feed outages (2y window).
 - **Agentic readiness (8%)**: Checklist scored over all five checks totaling 100 (`100 × (1 − found / 100)`): MCP server (35, MCP Registry, GitHub, & Manufact display-only score), Public API (25), OpenAPI (15, APIs.guru & GitHub), official SDK/CLI (15, verified GitHub org repos, company developer/docs hosts, & `llms.txt` links), and owned-domain `/llms.txt` (10), blended 65/35 with Is Agentic (Vercel/Ora, apex or stronger developer subdomain; missing Is Agentic is not blended). Unknown/unchecked checklist items stay marked `unknown` and carry their full penalty (count against the score); `No data` applies only when there are no checklist checks and no Is Agentic report. Higher = more cooked.
 - **Reweighting cap & percentile rank**: Missing non-security metrics scale up proportionally, capped at 2x base weight (Rate of change caps at 40%, Agentic at 16%, Hygiene & Deployment at 12.8%, Vulnerabilities & Reliability at 11.2%) with overflow routed to Security posture. With only Tool tiers missing and all 7 other metrics present, weights scale by `100/76`. Final displayed scores are computed at read time as each complete v10.10 company's 0-100 percentile rank among complete v10.10 companies (ties share average position; `rawScore` is stored and recorded in history).
 
-## Why Public Metrics (Verification Guarantees)
+## Public evidence
 - **Every signal cites a public URL**: Unsourced claims are dropped before scoring; missing non-security whole metrics stay `No data`, never a penalty. Within the Agentic checklist and Rate of change, unknown items count against the score.
-- **Zero self-reporting bias**: Derived from regulatory filings, live exploitation feeds, passive DNS, and public registries rather than vendor questionnaires.
+- **Evidence sources** include public company disclosures, regulatory filings, incident reports, passive DNS and public registries.
 - **Zero intrusive probing**: Only passive DNS-over-HTTPS, standard `/.well-known/security.txt`, published `/llms.txt` files and standard public SDK/CLI docs pages on owned developer/docs hosts, and public read-only APIs/feeds — no port scans or fuzzing.
 - **Deterministic & open-source**: Fixed `v10.10-rank-rate-of-change` weights (24/24/20/8/6.4/6.4/5.6/5.6) and rules in public `src/lib/scoring-v10.ts` and `src/lib/scoring.ts` with read-time percentile ranking (`src/lib/ranking.ts`), deterministic evidence confidence (`High`, `Moderate`, `Limited`), `reviewPending`, and `thinEvidence` flags.
 
@@ -61,10 +63,16 @@ Everything below is the detail.
 
 ## Stateless Streamable HTTP MCP Server
 - Endpoint: `POST /api/public/mcp` (JSON-RPC 2.0) | Discovery: `GET /api/public/mcp`
-- Tools:
+- Read tools require no key.
   - `lookup_company_score({ domain })`
   - `verify_domain_trust({ domain, maxScore?, blockBreached?, blockActiveCritical?, blockCriticalSubprocessor?, allowIncomplete? })`
   - `get_subprocessor_blast_radius({ vendor, maxHops? })`
   - `list_daily_hacks({ limit?, industry? })`
   - `audit_vendor_stack({ domains, maxScore?, blockBreached?, blockActiveCritical?, blockCriticalSubprocessor?, failOnUnscored? })`
   - `check_domain_hygiene({ domain })`
+  - `list_roasts({ sort?, domain?, author?, cursor? })`
+  - `read_roast({ id })`
+  - `get_crowd_call({ domain })`
+- One write tool publishes public opinion under the account owner's name.
+  - `post_roast({ text, domain?, flair?, call?, link?, replyTo? })`
+- Show the exact text to the account owner and wait for approval. Pass the bearer key in the Authorization header only. Check whether an uncertain send was published before retrying. Opinions never affect the scores. See https://boomerindex.com/auth.md for access and revocation.

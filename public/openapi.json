@@ -3,21 +3,40 @@
   "info": {
     "title": "Boomer Index Public API",
     "version": "1.0.0",
-    "description": "Database-only and zero-credit passive public endpoints for Boomer Index v10.10-rank-rate-of-change scorecards (higher = more cooked; levels: Frontier 0-20 fresh, Plugged In 21-40 warming up, On Hold 41-60 simmering, Reply All 61-80 burning, Boomer 81-100 fully cooked; the score is an index, not a measured share; displayed score is the read-time 0-100 percentile rank among complete v10.10 companies with rawScore stored and returned; base weights: Tool tiers 24% [currently No data pending a within-category benchmark source], Security 24%, Rate of change 20%, Agentic 8%, Hygiene 6.4%, Deployment 6.4%, Vulnerabilities 5.6%, Reliability 5.6%; missing metrics reweight proportionally with the 2x cap and overflow to Security; unknown Rate of change halves count as 100; unknown Agentic checklist checks carry their full penalty) with evidence.metricStates (scored, provisional, partial, none), deterministic evidence confidence, reviewPending/reviewPendingReasons & thinEvidence flags, primary-source provenance, live public signal checks, README SVG badges, CI/agent trust guardrails, and N-hop sub-processor blast radius graphs. Zero infrastructure probing and never triggers paid research. Roasts are separate: jokes and opinions by visitors, never evidence, and they never change a score. Reading them needs no key. Posting or deleting one is the only thing that needs a key, which an agent gets from its person by following https://boomerindex.com/auth.md."
+    "description": "Boomer Index v10.10-rank-rate-of-change explains public evidence for a company. Higher percentiles mean further behind. Public reads use saved reports or passive checks. Community opinions never affect scores. Publishing and deleting a letter require authorization. MCP post_roast requires a bearer key and approval of the exact text."
   },
-  "servers": [{ "url": "https://boomerindex.com", "description": "Production" }],
+  "servers": [
+    {
+      "url": "https://boomerindex.com",
+      "description": "Production"
+    }
+  ],
   "paths": {
     "/api/public/badge": {
       "get": {
         "summary": "Live SVG score badge for READMEs",
         "parameters": [
-          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "domain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "SVG badge", "content": { "image/svg+xml": {} } },
+          "200": {
+            "description": "SVG badge",
+            "content": {
+              "image/svg+xml": {}
+            }
+          },
           "400": {
             "description": "Invalid domain SVG fallback",
-            "content": { "image/svg+xml": {} }
+            "content": {
+              "image/svg+xml": {}
+            }
           }
         }
       }
@@ -26,19 +45,37 @@
       "get": {
         "summary": "Live 1200x630 SVG scorecard preview (or unscored fallback)",
         "parameters": [
-          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "domain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "theme",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "enum": ["light", "dark"], "default": "light" }
+            "schema": {
+              "type": "string",
+              "enum": ["light", "dark"],
+              "default": "light"
+            }
           }
         ],
         "responses": {
-          "200": { "description": "SVG scorecard image", "content": { "image/svg+xml": {} } },
+          "200": {
+            "description": "SVG scorecard image",
+            "content": {
+              "image/svg+xml": {}
+            }
+          },
           "400": {
             "description": "Invalid domain SVG fallback",
-            "content": { "image/svg+xml": {} }
+            "content": {
+              "image/svg+xml": {}
+            }
           }
         }
       }
@@ -47,20 +84,45 @@
       "get": {
         "summary": "Side-by-side 1200x630 VS comparison SVG card for two domains",
         "parameters": [
-          { "name": "a", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "b", "in": "query", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "a",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "b",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "theme",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "enum": ["light", "dark"], "default": "light" }
+            "schema": {
+              "type": "string",
+              "enum": ["light", "dark"],
+              "default": "light"
+            }
           }
         ],
         "responses": {
-          "200": { "description": "VS comparison SVG card", "content": { "image/svg+xml": {} } },
+          "200": {
+            "description": "VS comparison SVG card",
+            "content": {
+              "image/svg+xml": {}
+            }
+          },
           "400": {
             "description": "Missing or invalid domain fallback SVG",
-            "content": { "image/svg+xml": {} }
+            "content": {
+              "image/svg+xml": {}
+            }
           }
         }
       }
@@ -69,10 +131,22 @@
       "get": {
         "summary": "RSS 2.0 feed of recent daily hacks and exploited CVEs",
         "parameters": [
-          { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "industry",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "RSS 2.0 XML feed", "content": { "application/rss+xml": {} } }
+          "200": {
+            "description": "RSS 2.0 XML feed",
+            "content": {
+              "application/rss+xml": {}
+            }
+          }
         }
       }
     },
@@ -80,28 +154,66 @@
       "get": {
         "summary": "JSON Feed v1.1 of recent daily hacks and exploited CVEs",
         "parameters": [
-          { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "industry",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "JSON Feed v1.1 document",
-            "content": { "application/feed+json": {} }
+            "content": {
+              "application/feed+json": {}
+            }
           }
         }
       }
     },
     "/api/public/v1/score": {
       "get": {
-        "summary": "Read cached company scorecard (ranked score, rawScore, rankPool), 8-metric evidence citations, reviewPending/thinEvidence flags, and confidence provenance",
+        "summary": "Read a saved report with its score basis, peer group, effective weights and evidence flags",
         "parameters": [
-          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "domain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
-            "description": "Cached scorecard JSON with reviewPending, reviewPendingReasons, and thinEvidence"
+            "description": "Only percentile scores use a percent sign. For other numeric results show raw points and the reason the score is unranked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scorecard"
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid domain" },
-          "404": { "description": "Domain not scored yet" }
+          "400": {
+            "description": "Invalid domain"
+          },
+          "404": {
+            "description": "Domain not scored yet"
+          },
+          "503": {
+            "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -109,61 +221,134 @@
       "get": {
         "summary": "Free live multi-registry public signals check (DoH DNS, security.txt, Is Agentic, Manufact MCP, Official MCP Registry, APIs.guru + cached summary, 0 credits)",
         "parameters": [
-          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "domain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Live public signal check results with 0 paid credits" },
-          "400": { "description": "Invalid domain" }
+          "200": {
+            "description": "Live public signal check results with 0 paid credits"
+          },
+          "400": {
+            "description": "Invalid domain"
+          }
         }
       }
     },
     "/api/public/v1/verify": {
       "get": {
-        "summary": "Evaluate CI/CD and agentic trust guardrails with evidence confidence and primary-source provenance",
+        "summary": "Verify a saved report against a maximum percentile and incident policy",
         "parameters": [
-          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "domain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "maxScore",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "default": 60 }
+            "schema": {
+              "type": "integer",
+              "default": 60,
+              "minimum": 0,
+              "maximum": 100
+            },
+            "description": "Maximum permitted current percentile, inclusive. Earlier methods and single-member pools cannot pass."
           },
           {
             "name": "blockBreached",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
             "name": "blockActiveCritical",
             "in": "query",
             "description": "Hold when a reviewed, active critical incident directly affects the vendor.",
             "required": false,
-            "schema": { "type": "boolean", "default": true }
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           },
           {
             "name": "blockCriticalSubprocessor",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
             "name": "allowIncomplete",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
             "name": "strictStatus",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
-          "200": { "description": "Trust policy evaluation result" },
-          "404": { "description": "Domain not scored yet" },
-          "422": { "description": "Policy failed (only when strictStatus=true)" }
+          "200": {
+            "description": "Completed decision. Inspect pass before authorizing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verification"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved report for this domain. No approval was issued."
+          },
+          "422": {
+            "description": "Completed rejection with strictStatus=true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verification"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid domain."
+          },
+          "503": {
+            "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -171,13 +356,22 @@
       "get": {
         "summary": "Free live passive DoH DNS (DMARC, SPF, CAA, DNSSEC) and RFC 9116 security.txt hygiene audit with remediation snippets",
         "parameters": [
-          { "name": "domain", "in": "query", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "domain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "Live passive hygiene score, parsed DNS/security.txt records, and copy-paste fixes"
           },
-          "400": { "description": "Invalid domain" }
+          "400": {
+            "description": "Invalid domain"
+          }
         }
       }
     },
@@ -185,17 +379,31 @@
       "get": {
         "summary": "N-hop transitive sub-processor supply-chain blast radius",
         "parameters": [
-          { "name": "vendor", "in": "query", "required": false, "schema": { "type": "string" } },
+          {
+            "name": "vendor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "hops",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "default": 4 }
+            "schema": {
+              "type": "integer",
+              "default": 4
+            }
           }
         ],
         "responses": {
-          "200": { "description": "Overview or vendor blast radius graph" },
-          "404": { "description": "Vendor has no mapped supply-chain dependencies" }
+          "200": {
+            "description": "Overview or vendor blast radius graph"
+          },
+          "404": {
+            "description": "Vendor has no mapped supply-chain dependencies"
+          }
         }
       }
     },
@@ -203,74 +411,226 @@
       "get": {
         "summary": "Batch-audit up to 25 vendor domains and compute shared sub-processor concentration",
         "parameters": [
-          { "name": "domains", "in": "query", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "domains",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "maxScore",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "default": 60 }
+            "schema": {
+              "type": "integer",
+              "default": 60,
+              "minimum": 0,
+              "maximum": 100
+            },
+            "description": "Maximum permitted current percentile, inclusive. Earlier methods and single-member pools cannot pass."
           },
           {
             "name": "blockBreached",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
             "name": "blockActiveCritical",
             "in": "query",
             "description": "Hold when a reviewed, active critical incident directly affects the vendor.",
             "required": false,
-            "schema": { "type": "boolean", "default": true }
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
           },
           {
             "name": "blockCriticalSubprocessor",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
             "name": "failOnUnscored",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
             "name": "strictStatus",
             "in": "query",
             "required": false,
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "allowIncomplete",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
-          "200": { "description": "Stack audit result with Markdown report" },
-          "400": { "description": "No valid domains provided" },
-          "422": { "description": "Stack audit failed (only when strictStatus=true)" }
-        }
+          "200": {
+            "description": "Completed decision. Inspect overallPass and reconcile all requested domains with vendors.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackAudit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No valid domains provided"
+          },
+          "422": {
+            "description": "Completed rejection with strictStatus=true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackAudit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "description": "Provide up to 25 unique domains. A confirmed missing report is permitted unless failOnUnscored is true. A failed required read always prevents approval. Set strictStatus=true to return HTTP 422 for a completed rejection."
       },
       "post": {
         "summary": "Batch-audit up to 25 vendor domains via JSON body",
         "responses": {
-          "200": { "description": "Stack audit result with Markdown report" },
-          "400": { "description": "Invalid request payload" },
-          "422": { "description": "Stack audit failed (only when strictStatus=true)" }
-        }
+          "200": {
+            "description": "Completed decision. Inspect overallPass and reconcile all requested domains with vendors.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackAudit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request payload"
+          },
+          "422": {
+            "description": "Completed rejection with strictStatus=true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackAudit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackRequest"
+              }
+            }
+          }
+        },
+        "description": "Provide up to 25 unique domains. A confirmed missing report is permitted unless failOnUnscored is true. A failed required read always prevents approval. Set strictStatus=true to return HTTP 422 for a completed rejection."
       }
     },
     "/api/public/v1/leaderboard": {
       "get": {
         "summary": "Bulk research dataset JSON of scored companies and industry averages",
         "parameters": [
-          { "name": "industry", "in": "query", "required": false, "schema": { "type": "string" } },
+          {
+            "name": "industry",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "limit",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "default": 100 }
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["least", "most", "recent"],
+              "default": "least"
+            }
           }
         ],
         "responses": {
-          "200": { "description": "Scored companies array and industry averages" }
+          "200": {
+            "description": "Current percentiles, unranked reports in a separate group and comparable averages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leaderboard"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -283,28 +643,38 @@
             "name": "sort",
             "in": "query",
             "required": false,
-            "schema": { "type": "string", "enum": ["hot", "new"], "default": "hot" }
+            "schema": {
+              "type": "string",
+              "enum": ["hot", "new"],
+              "default": "hot"
+            }
           },
           {
             "name": "domain",
             "in": "query",
             "required": false,
             "description": "Only this company, like ibm.com.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "author",
             "in": "query",
             "required": false,
             "description": "Only this person's roasts.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "cursor",
             "in": "query",
             "required": false,
             "description": "nextCursor from the page before.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -316,13 +686,21 @@
                   "type": "object",
                   "required": ["ok", "notice", "roasts", "nextCursor"],
                   "properties": {
-                    "ok": { "const": true },
-                    "notice": { "type": "string" },
+                    "ok": {
+                      "const": true
+                    },
+                    "notice": {
+                      "type": "string"
+                    },
                     "roasts": {
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/Roast" }
+                      "items": {
+                        "$ref": "#/components/schemas/Roast"
+                      }
                     },
-                    "nextCursor": { "type": ["string", "null"] }
+                    "nextCursor": {
+                      "type": ["string", "null"]
+                    }
                   }
                 }
               }
@@ -331,13 +709,21 @@
           "400": {
             "description": "Something in the query is wrong",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "503": {
             "description": "Roasts are not open yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -346,30 +732,50 @@
         "operationId": "postRoast",
         "summary": "Post a roast or a reply for the person behind the key",
         "description": "It shows up under that person's name and says which agent wrote it. It counts toward the person's own limits, plus at most 10 posts a day by all of their agents. The call is shown but not counted in the crowd's call.",
-        "security": [{ "agentKey": [] }],
+        "security": [
+          {
+            "agentKey": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": { "schema": { "$ref": "#/components/schemas/NewRoast" } }
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRoast"
+              }
+            }
           }
         },
         "responses": {
           "201": {
             "description": "Posted",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/PostedRoast" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostedRoast"
+                }
+              }
             }
           },
           "202": {
             "description": "Saved, but a person will look at it before it is public. Do not post it again",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/PostedRoast" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostedRoast"
+                }
+              }
             }
           },
           "400": {
             "description": "Something in the body is wrong",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "401": {
@@ -377,56 +783,95 @@
             "headers": {
               "WWW-Authenticate": {
                 "description": "Points at /.well-known/oauth-protected-resource.",
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "403": {
             "description": "The person is banned, or has not picked a name",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
             "description": "The company has no score, or the roast to reply to is gone",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "409": {
             "description": "The same text was already posted today",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "413": {
             "description": "The body is over 8 KB",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "422": {
             "description": "The text breaks a house rule. The message says which",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "429": {
             "description": "A limit was reached",
             "headers": {
-              "Retry-After": { "description": "Seconds to wait.", "schema": { "type": "integer" } }
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
             },
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "503": {
             "description": "Roasts are not open yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -441,7 +886,10 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string", "format": "uuid" }
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -453,12 +901,20 @@
                   "type": "object",
                   "required": ["ok", "notice", "roast", "replies"],
                   "properties": {
-                    "ok": { "const": true },
-                    "notice": { "type": "string" },
-                    "roast": { "$ref": "#/components/schemas/Roast" },
+                    "ok": {
+                      "const": true
+                    },
+                    "notice": {
+                      "type": "string"
+                    },
+                    "roast": {
+                      "$ref": "#/components/schemas/Roast"
+                    },
                     "replies": {
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/Roast" }
+                      "items": {
+                        "$ref": "#/components/schemas/Roast"
+                      }
                     }
                   }
                 }
@@ -468,19 +924,31 @@
           "400": {
             "description": "That is not an id",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
             "description": "There is no such roast",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "503": {
             "description": "Roasts are not open yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -488,13 +956,20 @@
       "delete": {
         "operationId": "deleteRoast",
         "summary": "Delete a roast this same agent posted",
-        "security": [{ "agentKey": [] }],
+        "security": [
+          {
+            "agentKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string", "format": "uuid" }
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -502,14 +977,25 @@
             "description": "Deleted",
             "content": {
               "application/json": {
-                "schema": { "type": "object", "properties": { "ok": { "const": true } } }
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
               }
             }
           },
           "400": {
             "description": "That is not an id",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "401": {
@@ -517,29 +1003,47 @@
             "headers": {
               "WWW-Authenticate": {
                 "description": "Points at /.well-known/oauth-protected-resource.",
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "403": {
             "description": "The person is banned",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
             "description": "This agent did not post a roast with that id",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "503": {
             "description": "Roasts are not open yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -555,7 +1059,9 @@
             "in": "query",
             "required": true,
             "description": "Like ibm.com.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -566,21 +1072,33 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ok": { "const": true },
-                    "company": { "$ref": "#/components/schemas/RoastCompany" },
+                    "ok": {
+                      "const": true
+                    },
+                    "company": {
+                      "$ref": "#/components/schemas/RoastCompany"
+                    },
                     "crowd": {
                       "type": "object",
                       "properties": {
-                        "cooked": { "type": "integer" },
-                        "cooking": { "type": "integer" },
-                        "votes": { "type": "integer" },
+                        "cooked": {
+                          "type": "integer"
+                        },
+                        "cooking": {
+                          "type": "integer"
+                        },
+                        "votes": {
+                          "type": "integer"
+                        },
                         "cookedPercent": {
                           "type": ["integer", "null"],
                           "description": "Null until there are 5 votes."
                         }
                       }
                     },
-                    "note": { "type": "string" }
+                    "note": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -589,19 +1107,31 @@
           "400": {
             "description": "Not a domain",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "404": {
             "description": "The company has no score yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           },
           "503": {
             "description": "Roasts are not open yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
             }
           }
         }
@@ -619,7 +1149,9 @@
                 "type": "object",
                 "required": ["type"],
                 "properties": {
-                  "type": { "const": "service_auth" },
+                  "type": {
+                    "const": "service_auth"
+                  },
                   "client_name": {
                     "type": "string",
                     "minLength": 2,
@@ -640,19 +1172,40 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "registration_type": { "const": "service_auth" },
-                    "claim_token": { "type": "string" },
-                    "claim_token_expires": { "type": "string", "format": "date-time" },
+                    "registration_type": {
+                      "const": "service_auth"
+                    },
+                    "claim_token": {
+                      "type": "string"
+                    },
+                    "claim_token_expires": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "claim": {
                       "type": "object",
                       "properties": {
-                        "user_code": { "type": "string" },
-                        "verification_uri": { "type": "string", "format": "uri" },
-                        "expires_in": { "type": "integer" },
-                        "interval": { "type": "integer" }
+                        "user_code": {
+                          "type": "string"
+                        },
+                        "verification_uri": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "expires_in": {
+                          "type": "integer"
+                        },
+                        "interval": {
+                          "type": "integer"
+                        }
                       }
                     },
-                    "post_claim_scopes": { "type": "array", "items": { "type": "string" } }
+                    "post_claim_scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               }
@@ -661,22 +1214,39 @@
           "400": {
             "description": "invalid_request or unsupported_identity_type",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/OAuthError" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
             }
           },
           "429": {
             "description": "rate_limited",
             "headers": {
-              "Retry-After": { "description": "Seconds to wait.", "schema": { "type": "integer" } }
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
             },
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/OAuthError" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
             }
           },
           "503": {
             "description": "temporarily_unavailable: roasts are not open yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/OAuthError" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
             }
           }
         }
@@ -694,8 +1264,12 @@
                 "type": "object",
                 "required": ["grant_type", "claim_token"],
                 "properties": {
-                  "grant_type": { "const": "urn:workos:agent-auth:grant-type:claim" },
-                  "claim_token": { "type": "string" }
+                  "grant_type": {
+                    "const": "urn:workos:agent-auth:grant-type:claim"
+                  },
+                  "claim_token": {
+                    "type": "string"
+                  }
                 }
               }
             },
@@ -704,8 +1278,12 @@
                 "type": "object",
                 "required": ["grant_type", "claim_token"],
                 "properties": {
-                  "grant_type": { "const": "urn:workos:agent-auth:grant-type:claim" },
-                  "claim_token": { "type": "string" }
+                  "grant_type": {
+                    "const": "urn:workos:agent-auth:grant-type:claim"
+                  },
+                  "claim_token": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -719,13 +1297,19 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "access_token": { "type": "string" },
-                    "token_type": { "const": "Bearer" },
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "token_type": {
+                      "const": "Bearer"
+                    },
                     "expires_in": {
                       "const": 0,
                       "description": "0 means it works until someone removes it."
                     },
-                    "scope": { "const": "roasts.write" }
+                    "scope": {
+                      "const": "roasts.write"
+                    }
                   }
                 }
               }
@@ -734,13 +1318,21 @@
           "400": {
             "description": "authorization_pending, slow_down, expired_token, access_denied, invalid_grant, unsupported_grant_type or invalid_request",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/OAuthError" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
             }
           },
           "503": {
             "description": "temporarily_unavailable: roasts are not open yet",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/OAuthError" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
             }
           }
         }
@@ -757,37 +1349,73 @@
               "schema": {
                 "type": "object",
                 "required": ["token"],
-                "properties": { "token": { "type": "string" } }
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
               }
             },
             "application/json": {
               "schema": {
                 "type": "object",
                 "required": ["token"],
-                "properties": { "token": { "type": "string" } }
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
               }
             }
           }
         },
-        "responses": { "200": { "description": "Done, or there was nothing to do" } }
+        "responses": {
+          "200": {
+            "description": "Done, or there was nothing to do"
+          }
+        }
       }
     },
     "/api/public/mcp": {
       "get": {
         "summary": "Discover Boomer Index MCP server tools. All only read, except post_roast",
-        "responses": { "200": { "description": "MCP tool catalog" } }
+        "responses": {
+          "200": {
+            "description": "MCP tool catalog"
+          }
+        }
       },
       "post": {
         "summary": "Streamable HTTP JSON-RPC 2.0 MCP endpoint. Only post_roast needs a key, in the Authorization header",
-        "responses": { "200": { "description": "JSON-RPC 2.0 response" } }
+        "responses": {
+          "200": {
+            "description": "JSON-RPC 2.0 response"
+          },
+          "503": {
+            "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "description": "Get names, input schemas and readOnlyHint annotations with tools/list. Read tools require no key. Only post_roast publishes an opinion. Require approval of the exact text and send the bearer key in the Authorization header. Check publication before retrying an uncertain send."
       }
     },
     "/api/public/health": {
       "get": {
         "summary": "Lightweight database readiness and latency check",
         "responses": {
-          "200": { "description": "Service and database healthy" },
-          "503": { "description": "Database degraded or unreachable" }
+          "200": {
+            "description": "Service and database healthy"
+          },
+          "503": {
+            "description": "Database degraded or unreachable"
+          }
         }
       }
     }
@@ -804,9 +1432,15 @@
       "RoastCompany": {
         "type": "object",
         "properties": {
-          "domain": { "type": "string" },
-          "name": { "type": "string" },
-          "score": { "type": ["number", "null"] }
+          "domain": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "type": ["number", "null"]
+          }
         }
       },
       "Roast": {
@@ -829,11 +1463,23 @@
           "postedAt"
         ],
         "properties": {
-          "id": { "type": "string", "format": "uuid" },
-          "url": { "type": "string", "format": "uri" },
-          "replyTo": { "type": ["string", "null"] },
-          "company": { "$ref": "#/components/schemas/RoastCompany" },
-          "author": { "type": "string" },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "replyTo": {
+            "type": ["string", "null"]
+          },
+          "company": {
+            "$ref": "#/components/schemas/RoastCompany"
+          },
+          "author": {
+            "type": "string"
+          },
           "agent": {
             "type": ["string", "null"],
             "description": "The AI agent that wrote it for the author, or null."
@@ -842,26 +1488,52 @@
             "type": "string",
             "enum": ["hot-take", "trust-me-bro", "receipts", "cope", "eulogy"]
           },
-          "call": { "enum": ["cooked", "cooking", null] },
-          "text": { "type": "string" },
-          "link": { "type": ["string", "null"] },
+          "call": {
+            "enum": ["cooked", "cooking", null]
+          },
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": ["string", "null"]
+          },
           "reactions": {
             "type": "object",
             "properties": {
-              "burn": { "type": "integer" },
-              "fax": { "type": "integer" },
-              "cap": { "type": "integer" }
+              "burn": {
+                "type": "integer"
+              },
+              "fax": {
+                "type": "integer"
+              },
+              "cap": {
+                "type": "integer"
+              }
             }
           },
-          "replies": { "type": "integer" },
-          "scoreWhenPosted": { "type": ["number", "null"] },
-          "postedAt": { "type": "string", "format": "date-time" }
+          "replies": {
+            "type": "integer"
+          },
+          "scoreWhenPosted": {
+            "type": ["number", "null"]
+          },
+          "postedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "NewRoast": {
         "type": "object",
         "required": ["text"],
-        "anyOf": [{ "required": ["domain"] }, { "required": ["replyTo"] }],
+        "anyOf": [
+          {
+            "required": ["domain"]
+          },
+          {
+            "required": ["replyTo"]
+          }
+        ],
         "properties": {
           "domain": {
             "type": "string",
@@ -882,7 +1554,11 @@
             "enum": ["cooked", "cooking"],
             "description": "Shown, but not counted. Replies have none."
           },
-          "link": { "type": "string", "format": "uri", "description": "One https link." },
+          "link": {
+            "type": "string",
+            "format": "uri",
+            "description": "One https link."
+          },
           "replyTo": {
             "type": "string",
             "format": "uuid",
@@ -893,17 +1569,27 @@
       "PostedRoast": {
         "type": "object",
         "properties": {
-          "ok": { "const": true },
-          "held": { "type": "boolean" },
-          "message": { "type": "string" },
-          "roast": { "$ref": "#/components/schemas/Roast" }
+          "ok": {
+            "const": true
+          },
+          "held": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "roast": {
+            "$ref": "#/components/schemas/Roast"
+          }
         }
       },
       "Error": {
         "type": "object",
         "required": ["ok", "code", "message"],
         "properties": {
-          "ok": { "const": false },
+          "ok": {
+            "const": false
+          },
           "code": {
             "type": "string",
             "enum": [
@@ -923,13 +1609,493 @@
               "invalid_key"
             ]
           },
-          "message": { "type": "string" }
+          "message": {
+            "type": "string"
+          }
         }
       },
       "OAuthError": {
         "type": "object",
         "required": ["error"],
-        "properties": { "error": { "type": "string" }, "error_description": { "type": "string" } }
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "error_description": {
+            "type": "string"
+          }
+        }
+      },
+      "ScoreBasis": {
+        "type": "string",
+        "enum": ["percentile", "singleton", "legacy", "incomplete", "unavailable"],
+        "description": "Only a current percentile is suitable for a percentile threshold. A single peer or an earlier method is unranked. Missing required data prevents approval."
+      },
+      "RankPool": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "methodVersion": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["size", "methodVersion", "asOf"]
+      },
+      "Coverage": {
+        "type": "object",
+        "properties": {
+          "observed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "assumed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unavailable": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["observed", "assumed", "unavailable"]
+                },
+                "weight": {
+                  "type": "number",
+                  "description": "Effective weight in percentage points."
+                },
+                "defaults": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Scorecard": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "canonicalDomain": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "score": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "scoreBasis": {
+                "$ref": "#/components/schemas/ScoreBasis"
+              },
+              "rawScore": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "methodVersion": {
+                "type": ["string", "null"]
+              },
+              "rankPool": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RankPool"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "researchedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "coverage": {
+                "$ref": "#/components/schemas/Coverage"
+              },
+              "metricStates": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": ["scored", "provisional", "assumed", "partial", "none"]
+                }
+              }
+            }
+          },
+          "reviewPending": {
+            "type": "boolean"
+          },
+          "reviewUnknown": {
+            "type": "boolean"
+          },
+          "limitedEvidence": {
+            "type": "boolean"
+          },
+          "thinEvidence": {
+            "type": "boolean"
+          }
+        },
+        "required": ["domain", "result", "evidence"]
+      },
+      "Verification": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "scoreBasis": {
+            "$ref": "#/components/schemas/ScoreBasis"
+          },
+          "rawScore": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "methodVersion": {
+            "type": ["string", "null"]
+          },
+          "rankPool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RankPool"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewPending": {
+            "type": "boolean"
+          },
+          "reviewUnknown": {
+            "type": "boolean"
+          },
+          "limitedEvidence": {
+            "type": "boolean"
+          },
+          "thinEvidence": {
+            "type": "boolean"
+          },
+          "requestedDomain": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Canonical domain of the saved report."
+          },
+          "pass": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unavailable": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "coverage": {
+                "$ref": "#/components/schemas/Coverage"
+              },
+              "metricStates": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": ["scored", "provisional", "assumed", "partial", "none"]
+                }
+              }
+            }
+          }
+        },
+        "required": ["domain", "pass", "scoreBasis", "rankPool", "reasons"]
+      },
+      "StackVendor": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "scoreBasis": {
+            "$ref": "#/components/schemas/ScoreBasis"
+          },
+          "rawScore": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "methodVersion": {
+            "type": ["string", "null"]
+          },
+          "rankPool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RankPool"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewPending": {
+            "type": "boolean"
+          },
+          "reviewUnknown": {
+            "type": "boolean"
+          },
+          "limitedEvidence": {
+            "type": "boolean"
+          },
+          "thinEvidence": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "canonicalDomain": {
+            "type": "string",
+            "description": "Included when the saved report uses a different domain."
+          },
+          "scored": {
+            "type": "boolean"
+          },
+          "pass": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["domain", "scored", "pass"]
+      },
+      "StackAudit": {
+        "type": "object",
+        "properties": {
+          "overallPass": {
+            "type": "boolean"
+          },
+          "requestedCount": {
+            "type": "integer"
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackVendor"
+            }
+          },
+          "markdownReport": {
+            "type": "string"
+          }
+        },
+        "required": ["overallPass", "requestedCount", "vendors"]
+      },
+      "Leaderboard": {
+        "type": "object",
+        "properties": {
+          "methodVersion": {
+            "type": "string"
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "score": {
+                  "type": ["number", "null"],
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "scoreBasis": {
+                  "$ref": "#/components/schemas/ScoreBasis"
+                },
+                "rawScore": {
+                  "type": ["number", "null"],
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "methodVersion": {
+                  "type": ["string", "null"]
+                },
+                "rankPool": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RankPool"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reviewPending": {
+                  "type": "boolean"
+                },
+                "reviewUnknown": {
+                  "type": "boolean"
+                },
+                "limitedEvidence": {
+                  "type": "boolean"
+                },
+                "thinEvidence": {
+                  "type": "boolean"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "verdict": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "unranked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "score": {
+                  "type": ["number", "null"],
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "scoreBasis": {
+                  "$ref": "#/components/schemas/ScoreBasis"
+                },
+                "rawScore": {
+                  "type": ["number", "null"],
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "methodVersion": {
+                  "type": ["string", "null"]
+                },
+                "rankPool": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RankPool"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reviewPending": {
+                  "type": "boolean"
+                },
+                "reviewUnknown": {
+                  "type": "boolean"
+                },
+                "limitedEvidence": {
+                  "type": "boolean"
+                },
+                "thinEvidence": {
+                  "type": "boolean"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "verdict": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "industryAverages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": ["methodVersion", "companies", "unranked"]
+      },
+      "StackRequest": {
+        "type": "object",
+        "properties": {
+          "domains": {
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 25,
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "string",
+                "description": "Comma-separated domains."
+              }
+            ]
+          },
+          "maxScore": {
+            "type": "integer",
+            "default": 60,
+            "minimum": 0,
+            "maximum": 100
+          },
+          "blockBreached": {
+            "type": "boolean",
+            "default": false
+          },
+          "blockActiveCritical": {
+            "type": "boolean",
+            "default": true
+          },
+          "blockCriticalSubprocessor": {
+            "type": "boolean",
+            "default": false
+          },
+          "failOnUnscored": {
+            "type": "boolean",
+            "default": false
+          },
+          "strictStatus": {
+            "type": "boolean",
+            "default": false
+          },
+          "allowIncomplete": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": ["domains"]
       }
     }
   }

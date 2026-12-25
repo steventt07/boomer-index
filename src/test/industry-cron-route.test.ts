@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/api/public/jobs/drain-score-queue";
 
 const jobs = vi.hoisted(() => ({
+  diagnostics: vi.fn(async () => ({ ok: true, queue: { stuckRunning: 3 } })),
+  cleanup: vi.fn(async () => "cleared"),
   auth: vi.fn(async (_request: Request): Promise<Response | null> => null),
   backfill: vi.fn(async (_limit: number) => ({
     checked: 25,
@@ -22,6 +24,8 @@ const jobs = vi.hoisted(() => ({
   snapshot: vi.fn(async () => ({ inserted: 0, skipped: 0, ran: false })),
   repairRestated: vi.fn(async () => ({ updated: 0, ran: false })),
 }));
+vi.mock("@/lib/job-status.server", () => ({ readJobStatus: jobs.diagnostics }));
+vi.mock("@/lib/address-retention.server", () => ({ forgetOldAddresses: jobs.cleanup }));
 vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (config: unknown) => config }));
 vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: jobs.auth }));
 vi.mock("@/lib/backfill.server", () => ({ ensureBackfillRequeueOnce: jobs.ensureBackfill }));
@@ -43,6 +47,8 @@ const handler = (
 ).server.handlers.POST;
 afterEach(() => {
   vi.clearAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("industry backfill scheduled callback", () => {
@@ -62,12 +68,16 @@ describe("industry backfill scheduled callback", () => {
       uncategorized: 2,
       failed: 1,
     });
-    expect(jobs.drain).toHaveBeenCalledWith({ afterDrain: expect.any(Function) });
-    expect(jobs.backfill).toHaveBeenCalledWith(25);
+    expect(jobs.drain).toHaveBeenCalledWith({
+      deadline: expect.any(Number),
+      afterDrain: expect.any(Function),
+    });
+    expect(jobs.cleanup).toHaveBeenCalledOnce();
+    expect(jobs.backfill).toHaveBeenCalledWith(25, expect.any(Number));
     expect(jobs.syncMonitors).toHaveBeenCalledOnce();
     expect(jobs.snapshot).toHaveBeenCalledOnce();
-    expect(jobs.snapshot.mock.invocationCallOrder[0]).toBeGreaterThan(
-      jobs.logos.mock.invocationCallOrder[0] ?? 0,
+    expect(jobs.snapshot.mock.invocationCallOrder[0]).toBeLessThan(
+      jobs.drain.mock.invocationCallOrder[0] ?? 0,
     );
   });
   it("runs one-time priority backfill requeue before draining when migration is ready", async () => {
@@ -90,6 +100,7 @@ describe("industry backfill scheduled callback", () => {
       failed: 0,
     });
     expect(jobs.drain).not.toHaveBeenCalled();
+    expect(jobs.snapshot).toHaveBeenCalledOnce();
   });
   it("runs maintenance after draining companies when spare budget is available", async () => {
     jobs.drain.mockImplementationOnce(async (options?: { afterDrain?: () => Promise<void> }) => {
@@ -111,7 +122,7 @@ describe("industry backfill scheduled callback", () => {
       uncategorized: 2,
       failed: 1,
     });
-    expect(jobs.backfill).toHaveBeenCalledWith(25);
+    expect(jobs.backfill).toHaveBeenCalledWith(25, expect.any(Number));
     expect(jobs.syncMonitors).toHaveBeenCalledOnce();
     expect(jobs.snapshot).toHaveBeenCalledOnce();
   });
@@ -135,7 +146,8 @@ describe("industry backfill scheduled callback", () => {
     expect(jobs.backfill).not.toHaveBeenCalled();
     expect(jobs.logos).not.toHaveBeenCalled();
     expect(jobs.syncMonitors).not.toHaveBeenCalled();
-    expect(jobs.snapshot).not.toHaveBeenCalled();
+    expect(jobs.snapshot).toHaveBeenCalledOnce();
+    expect(jobs.repairRestated).toHaveBeenCalledOnce();
   });
   it("rejects untrusted callers before any paid work", async () => {
     jobs.auth.mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
@@ -176,5 +188,46 @@ describe("industry backfill scheduled callback", () => {
     expect(log).toHaveBeenCalledWith("Page monitor sync failed; auto-scoring is unaffected.");
     expect(log).not.toHaveBeenCalledWith(expect.stringContaining("secret monitor details"));
     log.mockRestore();
+  });
+});
+
+describe("private operational checks", () => {
+  const request = () => new Request("https://example.test/api/public/jobs/drain-score-queue");
+  const get = () =>
+    (
+      Route as unknown as {
+        server: { handlers: { GET: (ctx: { request: Request }) => Promise<Response> } };
+      }
+    ).server.handlers.GET({ request: request() });
+  it("checks the cron credential before reading anything", async () => {
+    jobs.auth.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect((await get()).status).toBe(401);
+    expect(jobs.diagnostics).not.toHaveBeenCalled();
+  });
+  it("returns authenticated data or a redacted failure without caching either", async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(await res.json()).toEqual({ ok: true, queue: { stuckRunning: 3 } });
+    jobs.diagnostics.mockRejectedValueOnce(new Error("sensitive database details"));
+    const failed = await get();
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get("cache-control")).toContain("no-store");
+    expect(await failed.text()).not.toContain("sensitive");
+    expect(jobs.drain).not.toHaveBeenCalled();
+  });
+  it("runs history before expensive work even with no provider and barely any remaining time", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", undefined);
+    vi.useFakeTimers();
+    jobs.snapshot.mockImplementationOnce(async () => {
+      vi.setSystemTime(Date.now() + 135_000);
+      return { inserted: 0, skipped: 0, ran: true };
+    });
+    await handler({ request: request() });
+    expect(jobs.snapshot).toHaveBeenCalledOnce();
+    expect(jobs.cleanup).toHaveBeenCalledOnce();
+    expect(jobs.backfill).not.toHaveBeenCalled();
+    expect(jobs.logos).not.toHaveBeenCalled();
+    expect(jobs.syncMonitors).not.toHaveBeenCalled();
   });
 });

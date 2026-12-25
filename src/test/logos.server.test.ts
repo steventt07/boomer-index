@@ -60,7 +60,11 @@ vi.mock("@/integrations/supabase/client.server", () => {
       this.pendingUpdate = patch;
       return this;
     }
+    maybeSingle() {
+      return Promise.resolve({ data: null, error: null });
+    }
     eq(column: string, value: string) {
+      if (this.table === "auto_score_daily") return this;
       if (this.table === "lookups" && column === "domain" && this.pendingUpdate) {
         mock.lookupUpdates.push({ domain: value, logo: this.pendingUpdate.logo });
         this.pendingUpdate = null;

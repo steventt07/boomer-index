@@ -1,3 +1,4 @@
+import { observeHold } from "@/lib/gate-observations.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup, getCachedSubprocessors } from "@/lib/cached-reads.server";
 import {
@@ -29,10 +30,7 @@ export const Route = createFileRoute("/api/public/v1/verify")({
         }
 
         try {
-          const [lookup, subprocessors] = await Promise.all([
-            getCachedCompanyLookup(domain),
-            getCachedSubprocessors(domain).catch(() => null),
-          ]);
+          const lookup = await getCachedCompanyLookup(domain, false);
           if (!lookup.ok) {
             return Response.json(
               {
@@ -43,10 +41,14 @@ export const Route = createFileRoute("/api/public/v1/verify")({
                 message: lookup.message,
                 reportUrl: `${url.origin}${canonicalCompanyPath(domain)}`,
               },
-              { status: 404, headers: PUBLIC_CORS_HEADERS },
+              { status: 404, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
             );
           }
 
+          const subprocessors = await getCachedSubprocessors(
+            lookup.result.company.domain,
+            false,
+          ).catch(() => null);
           const policy = parseTrustPolicyParams({
             maxScore: url.searchParams.get("maxScore"),
             blockBreached: url.searchParams.get("blockBreached"),
@@ -55,23 +57,37 @@ export const Route = createFileRoute("/api/public/v1/verify")({
             allowIncomplete: url.searchParams.get("allowIncomplete"),
           });
           const evaluation = evaluateTrustPolicy(lookup.result, subprocessors, policy, url.origin);
+          observeHold(evaluation);
+          if (evaluation.unavailable) {
+            return Response.json(
+              {
+                ...evaluation,
+                ok: false,
+                code: "service_unavailable",
+                message: evaluation.reasons.join(" "),
+              },
+              { status: 503, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
+            );
+          }
           const strictStatus = url.searchParams.get("strictStatus") === "true";
 
           return Response.json(
             {
               ok: true,
               cached: true,
+              requestedDomain: domain,
               ...evaluation,
             },
             {
               status: strictStatus && !evaluation.pass ? 422 : 200,
               headers: {
                 ...PUBLIC_CORS_HEADERS,
-                "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
+                "Cache-Control": "no-store",
               },
             },
           );
         } catch {
+          observeHold();
           return Response.json(
             {
               ok: false,
