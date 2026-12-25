@@ -6,6 +6,8 @@ import { AGENT_POSTS_PER_DAY, AGENTS_PER_PERSON } from "./roasts";
 import { CONTACT_EMAIL, GOVERNING_LAW, OPERATOR, X_HANDLE } from "./site";
 
 export const LEGAL_UPDATED = "2026-12-25T00:00:00Z";
+/** How long we keep the internet addresses we save. address-retention.server.ts clears them. */
+export const ADDRESS_DAYS = 30;
 
 /** A paragraph, or a list. Links are written as [words](/address). */
 export type LegalBlock = string | readonly string[];
@@ -75,14 +77,14 @@ export const PRIVACY: LegalPage = {
       title: "When you look up a company",
       blocks: [
         "If we already have a recent report, you just get it. If we don’t, we send what you typed to context.dev, which finds public facts about the company. We don’t tell them who asked. The finished report is public, and so is the fact that we have one, but not that you asked for it.",
-        "Each new report costs us money, so we save the internet address that asked for one and the time. That is how we stop one visitor from using up the day’s budget. We don’t save which company it was for next to it.",
+        `Each new report costs us money, so we save the internet address that asked for one and the time. That is how we stop one visitor from using up the day’s budget. We don’t save which company it was for next to it. We delete the address and the time after ${ADDRESS_DAYS} days.`,
       ],
     },
     {
       id: "feedback",
       title: "When you send feedback",
       blocks: [
-        "We keep your message, your email if you add it, and your internet address, which we use to stop spam. We read it, and so may an automated helper that sorts messages for us. We only use your email to answer you.",
+        `We keep your message, your email if you add it, and your internet address, which we use to stop spam. We delete the address after ${ADDRESS_DAYS} days. We read your message, and so may an automated helper that sorts messages for us. We only use your email to answer you.`,
       ],
     },
     {
@@ -136,8 +138,8 @@ export const PRIVACY: LegalPage = {
       blocks: [
         [
           "Your account and everything you posted: until you delete it.",
-          "Feedback: until we no longer need it, or until you ask us to delete it.",
-          "The internet addresses that asked for new reports: we have no set date for clearing these out yet. You can ask us to delete yours.",
+          "Your feedback, and your email with it: until we no longer need it, or until you ask us to delete it.",
+          `The internet address we save when you ask for a new report or send feedback: ${ADDRESS_DAYS} days.`,
           "Visit counts and server records: as long as Lovable and Cloudflare keep them.",
           "Backups can hold deleted information for a little longer, until they are replaced.",
         ],

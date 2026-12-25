@@ -3,7 +3,14 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LegalText } from "@/components/heat/legal";
 import { legalMarkdown, pageAtMarkdown } from "@/lib/agent-pages";
-import { legalPieces, NOT_OPEN_NOTE, PRIVACY, TERMS, type LegalPage } from "@/lib/legal";
+import {
+  ADDRESS_DAYS,
+  legalPieces,
+  NOT_OPEN_NOTE,
+  PRIVACY,
+  TERMS,
+  type LegalPage,
+} from "@/lib/legal";
 import { legalHead } from "@/lib/roast-seo";
 import { AGENT_POSTS_PER_DAY, AGENTS_PER_PERSON } from "@/lib/roasts";
 import { Route as Privacy } from "@/routes/privacy";
@@ -80,4 +87,9 @@ it("quotes the real limits for agents", () => {
     .join(" ");
   expect(account).toContain(`you can have ${AGENTS_PER_PERSON}`);
   expect(account).toContain(`post ${AGENT_POSTS_PER_DAY} times a day`);
+});
+
+it("gives the same number of days everywhere it mentions saved addresses", () => {
+  const days = lines(PRIVACY).flatMap((line) => line.match(/\d+ days/g) ?? []);
+  expect(days).toEqual(Array(3).fill(`${ADDRESS_DAYS} days`));
 });
