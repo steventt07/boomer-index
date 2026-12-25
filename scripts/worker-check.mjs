@@ -183,7 +183,29 @@ async function references() {
   });
   assert.equal((await toolBody(denied)).code, "key_required");
 }
+async function health() {
+  // PostgREST can reject estimated or planned counts even when the table is readable.
+  const initial = worker.dbRequests.length;
+  const response = await render("/api/public/health");
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).checks.database.ok, true);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(worker.dbRequests.slice(initial), [
+    { table: "lookups", method: "HEAD", select: "domain", limit: "1", count: null },
+  ]);
+  worker.faults.add("lookups");
+  try {
+    const down = await render("/api/public/health");
+    assert.equal(down.status, 503);
+    assert.equal((await down.json()).checks.database.ok, false);
+    assert.equal(down.headers.get("cache-control"), "no-store");
+  } finally {
+    worker.faults.delete("lookups");
+  }
+}
+
 async function healthy() {
+  await health();
   await seo();
   await references();
   for (const domain of ["acme.example", "alias.example"]) {

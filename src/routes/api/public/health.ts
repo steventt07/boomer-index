@@ -16,16 +16,19 @@ export const Route = createFileRoute("/api/public/health")({
 
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const controller = new AbortController();
           const timeoutPromise = new Promise<{ error: Error }>((resolve) => {
-            timer = setTimeout(
-              () => resolve({ error: new Error("Health probe timed out") }),
-              HEALTH_TIMEOUT_MS,
-            );
+            timer = setTimeout(() => {
+              controller.abort();
+              resolve({ error: new Error("Health probe timed out") });
+            }, HEALTH_TIMEOUT_MS);
           });
+          // Only check readability. PostgREST can disable row count estimates.
           const queryPromise = supabaseAdmin
             .from("lookups")
-            .select("domain", { head: true, count: "estimated" })
-            .limit(1);
+            .select("domain", { head: true })
+            .limit(1)
+            .abortSignal(controller.signal);
           const result = await Promise.race([queryPromise, timeoutPromise]);
           dbOk = !result.error;
         } catch {
