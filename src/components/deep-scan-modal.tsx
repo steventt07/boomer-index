@@ -1,3 +1,4 @@
+import { FEEDBACK_NOTICE } from "@/lib/visitor-data";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -25,12 +26,7 @@ import {
 } from "@/lib/deep-scan";
 import { sendFeedback } from "@/lib/feedback.functions";
 import { cookedLevel, heat } from "@/lib/levels";
-import {
-  assessReviewPending,
-  assessThinEvidence,
-  REVIEW_PENDING_BADGE,
-  THIN_EVIDENCE_TAG,
-} from "@/lib/review-pending";
+import { assessThinEvidence, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
@@ -53,7 +49,7 @@ function downloadMarkdown(filename: string, content: string) {
 
 function requestButtonLabel(open: boolean, monetizationEnabled: boolean): string {
   if (open) return monetizationEnabled ? "Hide Request Form" : "Hide Form";
-  return monetizationEnabled ? "Request Ultra Scan" : "Join Early Access";
+  return monetizationEnabled ? "Request Ultra access" : "Join Early Access";
 }
 
 function DossierScoreHeader({
@@ -68,13 +64,13 @@ function DossierScoreHeader({
   markdownContent: string;
 }) {
   const hasScore = result.score !== null && !result.incomplete;
-  const reviewPending = assessReviewPending(result);
+
   const thinEvidence = assessThinEvidence(result);
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/70 p-3.5 sm:grid-cols-3">
       <div>
         <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          Current Score
+          Current raw score
         </p>
         {hasScore && result.score !== null ? (
           <>
@@ -82,10 +78,8 @@ function DossierScoreHeader({
               className="mt-0.5 font-display text-3xl font-bold tabular-nums"
               style={{ color: heat(result.score) }}
             >
-              {result.score}%
-              <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                {reviewPending.pending ? REVIEW_PENDING_BADGE : cookedLevel(result.score).short}
-              </span>
+              {result.rawScore ?? result.score}/100
+              <span className="ml-1.5 text-xs font-normal text-muted-foreground">raw points</span>
             </p>
             {thinEvidence.thin && (
               <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
@@ -99,17 +93,17 @@ function DossierScoreHeader({
       </div>
       <div>
         <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          Simulated After Fixes
+          Simulated raw score
         </p>
         {simulation.projectedScore !== null ? (
           <p
             className="mt-0.5 font-display text-3xl font-bold tabular-nums"
             style={{ color: heat(simulation.projectedScore) }}
           >
-            {simulation.projectedScore}%
+            {simulation.projectedScore}/100
             {simulation.delta > 0 && (
               <span className="ml-1.5 rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-xs font-semibold text-fresh">
-                −{simulation.delta} pts
+                −{simulation.delta} raw points
               </span>
             )}
           </p>
@@ -297,7 +291,7 @@ function UltraComparisonTabPanel({ monetizationEnabled }: { monetizationEnabled:
     <div className="space-y-2.5 rounded-xl border border-border bg-background p-4 text-xs text-muted-foreground">
       <p className="text-sm font-semibold text-foreground">
         {monetizationEnabled
-          ? "Free Fast Score vs. Paid Ultra Deep Research (100 Work Credits)"
+          ? `Ultra Deep Research preview · proposed price of ${WORK_CREDIT_COSTS.deepScan} Work Credits`
           : "Free Fast Score vs. Ultra Deep Research"}
       </p>
       <ul className="list-disc space-y-1.5 pl-5">
@@ -358,12 +352,12 @@ function DeepScanRequestFooter({
         <div className="text-xs">
           <p className="font-semibold text-foreground">
             {monetizationEnabled
-              ? `Run Ultra Deep Research for ${safeCompanyName} · ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39)`
+              ? `Reserve Ultra Deep Research for ${safeCompanyName}`
               : `Want a full Ultra Deep Research dossier for ${safeCompanyName}?`}
           </p>
           <p className="text-muted-foreground">
             {monetizationEnabled
-              ? "Run an on-demand Ultra Deep Research scan with live sub-processor blast radius and grounded Claim Ledger."
+              ? "Request early access. No scan runs and no payment is taken."
               : "On-demand Ultra Deep Scans are in private preview. Leave your email for early access."}
           </p>
         </div>
@@ -377,25 +371,35 @@ function DeepScanRequestFooter({
         </button>
       </div>
       {requestOpen && (
-        <form onSubmit={onSubmit} className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input
-            type="email"
-            required
-            value={requestEmail}
-            onChange={(e) => onEmailChange(e.target.value)}
-            placeholder="you@company.com (for report delivery)"
-            aria-label="Work email for Deep Research report delivery"
-            className="min-h-11 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm"
-          />
-          <button
-            type="submit"
-            disabled={requestSubmitting}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ember px-4 py-2 text-xs font-semibold text-accent-foreground transition hover:opacity-90 disabled:opacity-50"
+        <>
+          <p id="research-privacy" className="mt-3 text-xs text-muted-foreground">
+            We save your email and company domain to notify you about early access.{" "}
+            {FEEDBACK_NOTICE}
+          </p>
+          <form
+            aria-describedby="research-privacy"
+            onSubmit={onSubmit}
+            className="mt-3 flex flex-col gap-2 sm:flex-row"
           >
-            {requestSubmitting && <Loader2 className="size-3.5 animate-spin" />}
-            Submit Request
-          </button>
-        </form>
+            <input
+              type="email"
+              required
+              value={requestEmail}
+              onChange={(e) => onEmailChange(e.target.value)}
+              placeholder="you@company.com (for early access)"
+              aria-label="Work email for Deep Research early access"
+              className="min-h-11 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm"
+            />
+            <button
+              type="submit"
+              disabled={requestSubmitting}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ember px-4 py-2 text-xs font-semibold text-accent-foreground transition hover:opacity-90 disabled:opacity-50"
+            >
+              {requestSubmitting && <Loader2 className="size-3.5 animate-spin" />}
+              Submit Request
+            </button>
+          </form>
+        </>
       )}
       {requestResult?.ok && (
         <p role="status" className="mt-2 text-xs font-medium text-fresh">
@@ -500,7 +504,7 @@ export function DeepScanModal({
     { id: "playbook", label: `Fix Playbook (${report.playbook.actions.length})` },
     { id: "ledger", label: `Claim Ledger (${report.dossier.claimLedger.length})` },
     { id: "subprocessors", label: "Sub-processor Blast Radius" },
-    { id: "ultra", label: "What Ultra Adds" },
+    { id: "ultra", label: "Planned Ultra features" },
   ];
 
   return (
@@ -514,7 +518,7 @@ export function DeepScanModal({
             </span>
             <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
               {monetizationEnabled
-                ? `Ultra scan cost: ${WORK_CREDIT_COSTS.deepScan} Work Credits ($39 single or Plan)`
+                ? `Proposed price · ${WORK_CREDIT_COSTS.deepScan} Work Credits (proposed $39 per scan)`
                 : "Ultra Deep Scans · Early Access"}
             </span>
           </div>

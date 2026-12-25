@@ -301,7 +301,8 @@ export function TopNav({
               type="button"
               onClick={onOpenPalette}
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 px-2.5 text-xs text-muted-foreground transition hover:border-foreground/25 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
-              aria-label="Open command search (Command+K)"
+              aria-label="Open command search (⌘K or Ctrl+K)"
+              aria-keyshortcuts="Meta+K Control+K"
             >
               <Search className="size-3.5" aria-hidden="true" />
               <kbd className="hidden font-mono text-[10px] sm:inline">⌘K</kbd>

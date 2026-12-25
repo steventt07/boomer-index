@@ -3,6 +3,8 @@
 import { CURRENT_METHOD_VERSION } from "./history";
 import type { BoomerResult } from "./scoring";
 
+export { RANK_POOL_CACHE_TTL_MS } from "./gate-snapshot.mjs";
+
 export type RankInputRow = {
   domain: string;
   score: number | null;
@@ -17,6 +19,7 @@ export type RankPoolEntry = {
 };
 
 export type RankPool = {
+  asOf?: string;
   methodVersion: string;
   size: number;
   entries: ReadonlyArray<RankPoolEntry>;
@@ -155,9 +158,37 @@ export function resolveDisplayedScore(
   };
 }
 
+export function scoreBasis(
+  result: Pick<BoomerResult, "methodVersion" | "score" | "incomplete" | "rankPool">,
+): NonNullable<BoomerResult["scoreBasis"]> {
+  if (result.incomplete || result.score === null) return "incomplete";
+  if (result.methodVersion !== CURRENT_METHOD_VERSION) return "legacy";
+  if (
+    !result.rankPool ||
+    result.rankPool.methodVersion !== CURRENT_METHOD_VERSION ||
+    !Number.isSafeInteger(result.rankPool.size) ||
+    result.rankPool.size < 1 ||
+    !Number.isFinite(result.score) ||
+    result.score < 0 ||
+    result.score > 100
+  )
+    return "unavailable";
+  return result.rankPool.size >= 2 ? "percentile" : "singleton";
+}
+
+export function comparableScores(a: BoomerResult, b: BoomerResult) {
+  return (
+    scoreBasis(a) === "percentile" &&
+    scoreBasis(b) === "percentile" &&
+    a.rankPool?.size === b.rankPool?.size &&
+    a.rankPool?.asOf === b.rankPool?.asOf
+  );
+}
+
 export function applyRankToResult(result: BoomerResult, pool: RankPool | null): BoomerResult {
-  if (result.incomplete || result.methodVersion !== CURRENT_METHOD_VERSION) {
-    return result;
+  const { rankPool: _previousPool, ...saved } = result;
+  if (saved.incomplete || saved.methodVersion !== CURRENT_METHOD_VERSION) {
+    return { ...saved, scoreBasis: scoreBasis(saved) };
   }
   const raw =
     typeof result.rawScore === "number" && Number.isFinite(result.rawScore)
@@ -165,9 +196,9 @@ export function applyRankToResult(result: BoomerResult, pool: RankPool | null): 
       : typeof result.score === "number" && Number.isFinite(result.score)
         ? result.score
         : null;
-  if (raw === null) return result;
-  if (!pool) {
-    return { ...result, rawScore: raw };
+  if (raw === null) return { ...saved, scoreBasis: "incomplete" };
+  if (!pool || pool.methodVersion !== CURRENT_METHOD_VERSION) {
+    return { ...saved, score: raw, rawScore: raw, scoreBasis: "unavailable" };
   }
 
   const resolved = resolveDisplayedScore(
@@ -176,7 +207,7 @@ export function applyRankToResult(result: BoomerResult, pool: RankPool | null): 
       score: result.score,
       rawScore: raw,
       incomplete: result.incomplete,
-      methodVersion: result.methodVersion,
+      methodVersion: saved.methodVersion,
     },
     pool,
   );
@@ -184,7 +215,9 @@ export function applyRankToResult(result: BoomerResult, pool: RankPool | null): 
     ...result,
     score: resolved.score,
     rawScore: raw,
+    scoreBasis: resolved.ranked ? "percentile" : "singleton",
     rankPool: {
+      ...(pool.asOf ? { asOf: pool.asOf } : {}),
       size: resolved.poolSize,
       methodVersion: pool.methodVersion,
     },

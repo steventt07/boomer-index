@@ -10,11 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run format:check
+        env:
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: npm run typecheck
       - run: npm test
+      - run: npm run test:db
       - run: npm run build
+      - run: npm run test:worker
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser

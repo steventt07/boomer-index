@@ -177,9 +177,15 @@ export function mismatchNote(score: number | null, answers: readonly Answer[]): 
  * The score is a rank among companies scored the same way. Ties share a place, so we say "about".
  * Scores from an older method were never ranked, and we say that instead.
  */
-export function rankLine(result: Pick<BoomerResult, "score" | "incomplete" | "rankPool">) {
+export function rankLine(
+  result: Pick<BoomerResult, "score" | "incomplete" | "rankPool" | "scoreBasis">,
+) {
   if (result.incomplete || result.score === null) return null;
-  if (!result.rankPool || result.rankPool.size < 2) {
+  if (result.scoreBasis === "unavailable")
+    return "This is the raw score. The ranking is temporarily unavailable.";
+  if (result.scoreBasis === "singleton" || (result.rankPool && result.rankPool.size < 2))
+    return "This is the raw score. There are too few comparable companies to rank it.";
+  if (!result.rankPool) {
     return "This score uses an older method, so we can’t say where it ranks yet.";
   }
   const score = Math.round(result.score);

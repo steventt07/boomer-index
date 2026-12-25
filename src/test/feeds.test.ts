@@ -24,13 +24,37 @@ const item = (overrides: Partial<StoredFeedItem>): StoredFeedItem => ({
 
 describe("public feed mapping", () => {
   it("skips every explicitly excluded project or foundation vendor", () => {
-    const vendors = ["Linux", "Apache", "PHP Group", "WordPress", "Drupal", "OSGeo", "ISC", "OpenBSD", "ProFTPD", "UnrealIRCd", "Project MONAI", "TYPO3", "Idunno", "GPUStack"];
-    for (const vendor of vendors) expect(resolveVendor(vendor)).toEqual({ companyName: vendor, domain: null, skipped: true });
+    const vendors = [
+      "Linux",
+      "Apache",
+      "PHP Group",
+      "WordPress",
+      "Drupal",
+      "OSGeo",
+      "ISC",
+      "OpenBSD",
+      "ProFTPD",
+      "UnrealIRCd",
+      "Project MONAI",
+      "TYPO3",
+      "Idunno",
+      "GPUStack",
+    ];
+    for (const vendor of vendors)
+      expect(resolveVendor(vendor)).toEqual({ companyName: vendor, domain: null, skipped: true });
   });
 
   it("maps only allowlisted company domains and never guesses unknown vendors", () => {
-    expect(resolveVendor("Cisco")).toEqual({ companyName: "Cisco", domain: "cisco.com", skipped: false });
-    expect(resolveVendor("Unlisted Example Labs")).toEqual({ companyName: "Unlisted Example Labs", domain: null, skipped: false });
+    expect(resolveVendor("Cisco")).toEqual({
+      companyName: "Cisco",
+      domain: "cisco.com",
+      skipped: false,
+    });
+    expect(resolveVendor("Unlisted Example Labs")).toEqual({
+      companyName: "Unlisted Example Labs",
+      domain: null,
+      skipped: false,
+    });
   });
 
   it("keeps news only when a known company and a security word are both in the title", () => {
@@ -42,8 +66,18 @@ describe("public feed mapping", () => {
   it("dedupes CISA and news by domain, keeping the latest and counting the rest", () => {
     const rows = dedupeFeedItems([
       item({}),
-      item({ cve_id: "CVE-2026-0002", headline: "Older CVE", published_on: "2026-11-01", source_url: "https://nvd.nist.gov/vuln/detail/CVE-2026-0002" }),
-      item({ cve_id: null, headline: "Latest disclosed breach", published_on: "2026-12-03", source_url: "https://news.example.com/cisco" }),
+      item({
+        cve_id: "CVE-2026-0002",
+        headline: "Older CVE",
+        published_on: "2026-11-01",
+        source_url: "https://nvd.nist.gov/vuln/detail/CVE-2026-0002",
+      }),
+      item({
+        cve_id: null,
+        headline: "Latest disclosed breach",
+        published_on: "2026-12-03",
+        source_url: "https://news.example.com/cisco",
+      }),
     ]);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ headline: "Latest disclosed breach", moreCount: 2 });
@@ -53,7 +87,10 @@ describe("public feed mapping", () => {
 describe("automatic score cap configuration", () => {
   it("defaults to 1000 per UTC day and never exceeds 1000", () => {
     expect(autoScoreDailyCap(undefined)).toBe(1000);
-    expect(autoScoreDailyCap("abc")).toBe(1000);
+    expect(autoScoreDailyCap("   ")).toBe(1000);
+    expect(autoScoreDailyCap("0x10")).toBe(0);
+    expect(autoScoreDailyCap("-5")).toBe(0);
+    expect(autoScoreDailyCap("abc")).toBe(0);
     expect(autoScoreDailyCap("1200")).toBe(1000);
     expect(autoScoreDailyCap("1000")).toBe(1000);
   });
@@ -62,7 +99,7 @@ describe("automatic score cap configuration", () => {
     expect(autoScoreDailyCap("600")).toBe(600);
     expect(autoScoreDailyCap("12")).toBe(12);
     expect(autoScoreDailyCap("0")).toBe(0);
-    expect(autoScoreDailyCap("1.5")).toBe(1000);
+    expect(autoScoreDailyCap("1.5")).toBe(0);
   });
 });
 

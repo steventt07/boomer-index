@@ -7,6 +7,8 @@ import {
   deriveRestatedPoints,
   deriveRestatedRows,
   historyRowFromResult,
+  historyWeights,
+  readHistoryComponents,
   methodShift,
   reconcileLatestPoint,
   scoreHistoryQueryKey,
@@ -146,6 +148,22 @@ describe("historyRowFromResult", () => {
     expect(legacyRow.weights.toolTiers).toBe(0);
     expect(legacyRow.rateOfChange).toBeNull();
     expect(legacyRow.weights.rateOfChange).toBe(0);
+  });
+  it("round trips all eight components, preserving zero and leaving older observations unknown", () => {
+    const row = historyRowFromResult(result, "scored", result.researchedAt);
+    const saved = readHistoryComponents({ ...row, weights: historyWeights(row) });
+    for (const key of keys) {
+      expect(saved.scores[key]).toBe(row[key]);
+      expect(saved.weights[key]).toBe(row.weights[key]);
+    }
+    const legacy = readHistoryComponents({ ...row, weights: { security: 100 } });
+    expect(legacy.scores).toMatchObject({
+      toolTiers: null,
+      rateOfChange: null,
+      hygiene: null,
+      security: 0,
+    });
+    expect(legacy.weights).toMatchObject({ toolTiers: null, security: 100 });
   });
   it("forces incomplete overall scores to null", () => {
     expect(

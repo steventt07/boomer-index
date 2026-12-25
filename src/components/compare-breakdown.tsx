@@ -35,10 +35,7 @@ function CompareMetricScoreColumn({
     <div className="space-y-1">
       <div className="flex items-baseline justify-between text-xs">
         <span className="truncate text-muted-foreground">{sanitizeText(companyName, 120)}</span>
-        <span
-          className="shrink-0 font-mono font-semibold tabular-nums"
-          style={score !== null ? { color: heat(score) } : undefined}
-        >
+        <span className="shrink-0 font-mono font-semibold tabular-nums">
           {score !== null ? `${score}%` : unscoredLabel(metric)}
           {metric && metricEvidence(metric) === "provisional" && " · Limited sample"}
         </span>

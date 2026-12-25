@@ -1,16 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
-import type { CachedLookupResponse } from "./leaderboard.server";
+import type { CompanyPageData } from "./company-page.functions";
+type ReportRead = CompanyPageData["lookup"];
 import { normalizePublicDomain } from "./trust-policy";
 
 export type ComparePageData = {
   domainA: string | null;
   domainB: string | null;
-  lookupA: CachedLookupResponse | null;
-  lookupB: CachedLookupResponse | null;
+  lookupA: ReportRead | null;
+  lookupB: ReportRead | null;
 };
 
 export const getComparePageData = createServerFn({ method: "GET" })
-  .inputValidator((data: { a?: string | undefined; b?: string | undefined }) => ({
+  .validator((data: { a?: string | undefined; b?: string | undefined }) => ({
     a: typeof data?.a === "string" ? data.a.trim().slice(0, 253) : undefined,
     b: typeof data?.b === "string" ? data.b.trim().slice(0, 253) : undefined,
   }))
@@ -23,11 +24,11 @@ export const getComparePageData = createServerFn({ method: "GET" })
     }
 
     const { getCachedCompanyLookup } = await import("./cached-reads.server");
-    const safeRead = (domain: string | null): Promise<CachedLookupResponse | null> =>
+    const safeRead = (domain: string | null): Promise<ReportRead | null> =>
       domain
-        ? getCachedCompanyLookup(domain).catch((): CachedLookupResponse => ({
+        ? getCachedCompanyLookup(domain, false).catch((): ReportRead => ({
             ok: false,
-            code: "not_found",
+            code: "service_unavailable",
             message: "Cached lookup unavailable right now.",
           }))
         : Promise.resolve(null);
@@ -41,3 +42,19 @@ export const getComparePageData = createServerFn({ method: "GET" })
       lookupB,
     };
   });
+
+export function compareFailed(data: ComparePageData) {
+  return [data.lookupA, data.lookupB].some(
+    (read) => read && !read.ok && read.code === "service_unavailable",
+  );
+}
+
+export function compareHeaders(data: ComparePageData | undefined): Record<string, string> {
+  if (!data || (!data.domainA && !data.domainB)) return {};
+  if (data.lookupA?.ok && data.lookupB?.ok) return { "Cache-Control": "no-cache, must-revalidate" };
+  return {
+    "X-Robots-Tag": "noindex",
+    "Cache-Control": "no-store",
+    ...(compareFailed(data) ? { "X-Report-Status": "503", "Retry-After": "60" } : {}),
+  };
+}

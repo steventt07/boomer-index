@@ -1,6 +1,8 @@
 # Boomer Index scoring trial
 
-Public scores, rankings, badges and default CI checks use **v10.8-partial-evidence**. The original v9 versus v10 comparison continues privately on its original dates. Trial observations keep their original method and inputs. Evaluate the v10.1 documented-controls expansion, v10.2 KEV/review-pending fixes, and v10.3 vendor advisory/site-map evidence separately.
+Public scores and default checks use **v10.10-rank-rate-of-change**. The private trial compares `v9-ecosystem-signals` with `v10-incident-response`. Both arms use the [original six-metric rules and input adapter](src/lib/trial-v9/compare.ts) pinned to revision `a4423cd-v1`. Founding year and newer scoring rules remain outside both arms.
+
+Historical writes may have used later scoring inputs. The [offline report](src/lib/trial-report.ts) excludes rows with missing or mismatched method, input revision or capture window. Inspect `excluded.count` and `excluded.dates` before interpreting results. An empty eligible set cannot establish a winner. Keep the original export unchanged and evaluate each window independently. No date range should be assumed usable without inspecting the export.
 
 ## How the annual evidence is reviewed
 
@@ -8,14 +10,14 @@ Public scores, rankings, badges and default CI checks use **v10.8-partial-eviden
 
 [The public scoring step](src/lib/control-review.server.ts) uses this evidence only when control evidence would be missing or a reviewed citation was excluded. The security metric keeps all 35 unverified control points (13 for disclosure, 14 for certifications, 8 for trust transparency). All other metrics and the existing missing-data rules are retained. The filing carries no incident penalty. A confirmed incident or active alert is independent. The API returns the source under `result.annualControl` and sets evidence confidence to limited.
 
-Fresh v10.8 scores retain the annual control review and verified-source filtering. The original v9 and v10 pair is saved independently. Never infer a new score from evidence text in older snapshots.
+Fresh public scores retain the annual control review and verified-source filtering. The original v9 and v10 pair is saved independently. Never infer a new score from evidence text in older snapshots.
 
 ## Public remediation fallback
 
-[The v10.8 overlay](src/lib/remediation.ts) runs after the paired comparison and control review, including after the trial ends. Preserve existing lag, blended and KEV-only scores. For otherwise unscored remediation, count each CVE once.
+[The remediation overlay](src/lib/remediation.ts) runs after the paired comparison and control review, including after the trial ends. Preserve existing lag, blended and KEV-only scores. For otherwise unscored remediation, count each CVE once.
 
-- One or two dated releases use the normal verified open share and median lag penalty. The maximum weight is five percentage points per dated release.
-- With no dated fixes, score 100 times the open fraction of verified statuses. Require a recent explicit open record (within 30 days), an affirmative fixed version in the assigning authority's record, or published patched versions for every package in a verified repository advisory. Never infer lag from these statuses. An unresolved conflict contributes nothing. Cap the weight at 2.5 percentage points per verified status and 5 points total.
+- One or two dated releases use the normal verified open share and median lag penalty. The maximum weight per dated release is one third of the vulnerability metric’s base weight.
+- With no dated fixes, score 100 times the open fraction of verified statuses. Require a recent explicit open record (within 30 days), an affirmative fixed version in the assigning authority's record, or published patched versions for every package in a verified repository advisory. Never infer lag from these statuses. An unresolved conflict contributes nothing. Cap each verified status at one sixth of the base weight and all statuses together at one third. With the current 5.6% weight these caps are roughly 0.93 and 1.87 percentage points.
 - Multiply the applicable cap by the smaller of 1 and twice the share of the sample that contributed. Scale the other metrics' capped weights proportionally into the remaining space. Security is still mandatory.
 - Numbered small samples are provisional. Partial evidence and no data are both unscored. No additional provider requests are made.
 
@@ -23,7 +25,7 @@ Fresh v10.8 scores retain the annual control review and verified-source filterin
 
 The default maximum remains 60. Incomplete scores and confirmed active critical direct incidents trigger a hold. An unresolved report alone cannot confirm direct impact. A critical incident can remain urgent after it ages out of the numeric score. Public reads show the incident watch independently of the number.
 
-The score API returns the saved number in `result.score` and its method in `result.methodVersion`. The temporary `scorePreview` field is retired. A null score means there was insufficient evidence. A legacy score that lacks matching research stays unscored until a successful refresh. An incomplete refresh preserves an existing complete record.
+The score API reports `result.scoreBasis`, `result.methodVersion`, `result.rankPool` and `result.rawScore`. Only `percentile` allows `result.score` to be compared with the default threshold. A missing or stale ranking produces a retryable hold. The temporary `scorePreview` field is retired. A null score means there was insufficient evidence. A legacy score remains unranked until refreshed. An incomplete refresh preserves an existing complete record.
 
 For verification, stack audits and MCP, use `blockBreached=true` to opt into the five-year incident rule, including v9 flags. Use `blockActiveCritical=false` to opt out of the separate urgent hold. The GitHub Action equivalents are `block-breached` and `block-active-critical`. Explicit settings override the new defaults. Actions pinned to older commits retain the defaults in those commits. The independent subprocessor and uncached-domain options are unchanged. Use `fail-on-unscored: "true"` to block missing domains as well.
 
@@ -70,7 +72,7 @@ Example only, using a fictional vendor.
 
 The UTC start time is the existing service-only `feed_state.last_ingest_at` value for `boomer_v10_trial`. Capture runs from that instant up to, but excluding, 30 days later. A missing clock disables capture. The final snapshot remains available after the window closes. Incident updates continue independently.
 
-The service-only lookup JSON contains `_trial.latest`, the reviewed event ledger, the methodology annotation and up to 96 compact observations from the last 31 days per domain. Retention is applied on fresh writes. Capture a private export before data ages out. Public result adapters omit the stored comparison, trial decisions and raw revision keys. Do not serve these exports from the public directory.
+The service-only lookup JSON contains `_trial.latest`, the reviewed event ledger, the methodology annotation and compact observations from the recording window. Later writes preserve earlier observations, including entries from unverified revisions. Exact retries for the same timestamp and revision replace their matching entry. Export the original data privately before analysis. Public result adapters omit the stored comparison, trial decisions and raw revision keys. Do not serve these exports from the public directory.
 
 Run the following read-only query in the existing private database console and export its rows as a JSON array.
 

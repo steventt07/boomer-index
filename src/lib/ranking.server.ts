@@ -1,10 +1,12 @@
 // Cached read-time percentile rank pool for Boomer Index v10.10.
 // Strictly DB-read-only: never calls paid lookup APIs or context.dev.
+import { freshPool } from "./gate-snapshot.mjs";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { computeRankPool, type RankInputRow, type RankPool } from "./ranking";
 import { KeyedTtlCache } from "./server-cache";
 
-export const RANK_POOL_CACHE_TTL_MS = 60_000;
+import { RANK_POOL_CACHE_TTL_MS } from "./ranking";
+export { RANK_POOL_CACHE_TTL_MS };
 const RANK_POOL_STALE_TTL_MS = 5 * 60_000;
 const PAGE_SIZE = 1000;
 
@@ -54,19 +56,23 @@ export async function readRankPool(): Promise<RankPool> {
       )
       .eq("incomplete", false)
       .not("score", "is", null)
+      .not("scored_at", "is", null)
       .order("domain", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
-    if (page.error) {
+    if (page.error || !Array.isArray(page.data)) {
       throw new Error("Rank pool is unavailable right now.");
     }
-    const batch = (page.data ?? []) as unknown as RawRankQueryRow[];
+    const batch = page.data as unknown as RawRankQueryRow[];
     for (const raw of batch) {
       const parsed = parseRankQueryRow(raw);
       if (parsed) rows.push(parsed);
     }
     if (batch.length < PAGE_SIZE) break;
   }
-  return computeRankPool(rows, CURRENT_METHOD_VERSION);
+  return {
+    ...computeRankPool(rows, CURRENT_METHOD_VERSION),
+    asOf: new Date(Date.now()).toISOString(),
+  };
 }
 
 export function getCachedRankPool(): Promise<RankPool> {
@@ -75,8 +81,21 @@ export function getCachedRankPool(): Promise<RankPool> {
 
 export async function safeGetCachedRankPool(): Promise<RankPool | null> {
   try {
-    return await getCachedRankPool();
+    const pool = await getCachedRankPool();
+    return freshPool(pool.asOf) ? pool : null;
   } catch {
     return null;
   }
+}
+
+/** The private probe never warms a cold cache or queries individual vendors. */
+export function rankPoolState(now = Date.now()) {
+  const pool = rankPoolCache.peek(CURRENT_METHOD_VERSION, now);
+  const ageMs = pool?.asOf ? now - Date.parse(pool.asOf) : null;
+  return {
+    asOf: pool?.asOf ?? null,
+    size: pool?.size ?? null,
+    state:
+      ageMs === null ? "cold" : ageMs < 0 || ageMs >= RANK_POOL_CACHE_TTL_MS ? "stale" : "fresh",
+  };
 }

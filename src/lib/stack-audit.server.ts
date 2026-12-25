@@ -1,10 +1,11 @@
+import { observeHold } from "@/lib/gate-observations.server";
 import { readCachedLookupsBatch } from "./leaderboard.server";
-import { readSubprocessorsBatch, type PublicSubprocessors } from "./subprocessors.server";
-import type { BoomerResult } from "./scoring";
+import { readSubprocessorsBatch } from "./subprocessors.server";
 import {
   evaluateStackAudit,
   parseStackAuditPolicy,
-  parseStackDomains,
+  inspectStackDomains,
+  MAX_STACK_DOMAINS,
   type StackAuditEntryInput,
   type StackAuditResult,
 } from "./stack-audit";
@@ -23,7 +24,20 @@ export async function runStackAudit(
   policyParams: StackAuditPolicyInput = {},
   origin = "https://boomerindex.com",
 ): Promise<{ ok: true; audit: StackAuditResult } | { ok: false; code: string; message: string }> {
-  const domains = parseStackDomains(rawDomains);
+  const { domains, invalid } = inspectStackDomains(rawDomains);
+  if (invalid || domains.length > MAX_STACK_DOMAINS) {
+    return {
+      ok: false,
+      code: "invalid_domains",
+      message: invalid
+        ? "Remove invalid domains before running the audit."
+        : "Too many domains (" +
+          domains.length +
+          "). Split the list into groups of " +
+          MAX_STACK_DOMAINS +
+          " or fewer.",
+    };
+  }
   if (!domains.length) {
     return {
       ok: false,
@@ -33,19 +47,42 @@ export async function runStackAudit(
   }
 
   const policy = parseStackAuditPolicy(policyParams);
-  const [lookupsMap, subprocessorsMap] = await Promise.all([
-    readCachedLookupsBatch(domains).catch(() => new Map<string, BoomerResult>()),
-    readSubprocessorsBatch(domains).catch(() => new Map<string, PublicSubprocessors>()),
-  ]);
+  const lookupsMap = await readCachedLookupsBatch(domains, { resolveAliases: true }).catch(
+    () => null,
+  );
+  if (!lookupsMap) {
+    observeHold();
+    return {
+      ok: false,
+      code: "service_unavailable",
+      message: "Saved scores or company aliases are temporarily unavailable.",
+    };
+  }
+  const canonical = [...new Set([...lookupsMap.values()].map((report) => report.company.domain))];
+  const subprocessorsMap = canonical.length
+    ? await readSubprocessorsBatch(canonical).catch(() => null)
+    : new Map();
+  if (!subprocessorsMap && policy.blockCriticalSubprocessor) {
+    observeHold();
+    return {
+      ok: false,
+      code: "service_unavailable",
+      message: "The required supplier check is unavailable.",
+    };
+  }
+  const entries: StackAuditEntryInput[] = domains.map((domain) => {
+    const result = lookupsMap.get(domain) ?? null;
+    return {
+      domain,
+      result,
+      subprocessors: result ? (subprocessorsMap?.get(result.company.domain) ?? null) : null,
+    };
+  });
 
-  const entries: StackAuditEntryInput[] = domains.map((domain) => ({
-    domain,
-    result: lookupsMap.get(domain) ?? null,
-    subprocessors: subprocessorsMap.get(domain) ?? null,
-  }));
-
-  return {
-    ok: true,
-    audit: evaluateStackAudit(entries, policy, origin),
-  };
+  const audit = evaluateStackAudit(entries, policy, origin);
+  for (const v of audit.vendors) if (v.scored) observeHold(v);
+  const missing = audit.vendors.find((v) => v.scored && v.unavailable);
+  if (missing)
+    return { ok: false, code: "service_unavailable", message: missing.reasons.join(" ") };
+  return { ok: true, audit };
 }

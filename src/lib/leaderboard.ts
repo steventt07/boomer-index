@@ -9,6 +9,11 @@ export type LeaderboardRow = {
   score: number | null;
   incomplete: boolean;
   scoredAt: string;
+  reviewUnknown?: boolean;
+  methodVersion?: string | null;
+  scoreBasis?: BoomerResult["scoreBasis"];
+  rankPool?: BoomerResult["rankPool"];
+  rawScore?: number | null;
   limitedEvidence?: boolean;
   reviewPending?: boolean;
   reviewPendingReasons?: string[];
@@ -18,6 +23,7 @@ export type LeaderboardRow = {
 };
 
 export type LeaderboardData = {
+  unranked?: LeaderboardRow[];
   leastCooked: LeaderboardRow[];
   mostCooked: LeaderboardRow[];
   recent: LeaderboardRow[];
@@ -62,6 +68,7 @@ export function toLeaderboardRow(
     score: complete ? row.score : null,
     incomplete: !complete,
     scoredAt: row.scored_at ?? "",
+    ...(res?.feedUnavailable ? { reviewUnknown: true } : {}),
     ...(row.control_filing || res?.annualControl ? { limitedEvidence: true } : {}),
     ...(review?.pending ? { reviewPending: true, reviewPendingReasons: review.reasons } : {}),
     ...(thin?.thin ? { thinEvidence: true, scoredMetrics: thin.scoredMetrics } : {}),

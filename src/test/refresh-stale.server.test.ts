@@ -31,6 +31,7 @@ vi.mock("@/lib/history.server", () => ({
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
+    rpc: async () => ({ data: true, error: null }),
     from: (table: string) => {
       const chain = {
         select: () => chain,
@@ -74,6 +75,7 @@ afterEach(() => {
 describe("runLookup with refreshStale", () => {
   it(`keeps cached result without spending credits or quota when methodVersion is already ${CURRENT_METHOD_VERSION}`, async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-database-only");
     const fetchMock = vi.fn(() => {
       throw new Error(`Should not fetch for current ${CURRENT_METHOD_VERSION} cache`);
     });
@@ -102,6 +104,7 @@ describe("runLookup with refreshStale", () => {
 
   it(`bypasses stale cache, enforces lookup_log rate limits, and saves ${CURRENT_METHOD_VERSION} when cached method is older`, async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-database-only");
     const fetchMock = vi.fn(
       async (url: string | URL | Request) =>
         new Response(
@@ -145,6 +148,7 @@ describe("runLookup with refreshStale", () => {
 
   it("scores a verified high impact incident with controls and retires the old floor", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-database-only");
     vi.mocked(findHibpBreachesForDomain).mockResolvedValueOnce([
       {
         name: "Acme2026",

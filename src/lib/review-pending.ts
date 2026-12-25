@@ -1,3 +1,5 @@
+import { PENDING_LABEL, reportWarning } from "./score-display";
+import { evidenceCoverage } from "./metric-evidence";
 // Pure review-pending and thin-evidence evaluators. Browser-safe: no network, no I/O.
 import { canonicalSourceUrl, dedupeSourceUrls } from "./canonical-url";
 import { classifyIncident, isIncidentSubject } from "./incidents";
@@ -12,7 +14,7 @@ const THREE_YEARS_MS = 3 * 365 * DAY_MS;
 const CATALOG_MATCH_WINDOW_MS = 180 * DAY_MS;
 const KEV_CATALOG_URL = "https://www.cisa.gov/known-exploited-vulnerabilities-catalog";
 
-export const REVIEW_PENDING_BADGE = "Incident review pending";
+export const REVIEW_PENDING_BADGE = PENDING_LABEL;
 export const REVIEW_PENDING_LINE =
   "We've got receipts we haven't finished reading. Score may move once these are reviewed.";
 export const THIN_EVIDENCE_TAG = "Thin evidence";
@@ -407,7 +409,7 @@ export function assessReviewPending(result: BoomerResult, nowMs?: number): Revie
 
 export function assessThinEvidence(result: Pick<BoomerResult, "metrics">): ThinEvidenceAssessment {
   const metrics = result.metrics ?? [];
-  const scoredMetrics = metrics.filter((m) => !m.noData && m.score !== null).length;
+  const scoredMetrics = evidenceCoverage(metrics).observed;
   const totalMetrics = Math.max(Object.keys(WEIGHTS).length, metrics.length);
   const thin = scoredMetrics < THIN_EVIDENCE_MIN_METRICS;
   return {
@@ -433,13 +435,7 @@ export function displayVerdict(
     return { label: "Incomplete", shortLabel: "Incomplete", pending: false, level: null };
   }
   const level = cookedLevel(result.score);
-  if (review.pending) {
-    return {
-      label: REVIEW_PENDING_BADGE,
-      shortLabel: REVIEW_PENDING_BADGE,
-      pending: true,
-      level,
-    };
-  }
+  const warning = reportWarning(result, review.pending);
+  if (warning) return { label: warning, shortLabel: warning, pending: review.pending, level: null };
   return { label: level.name, shortLabel: level.short, pending: false, level };
 }

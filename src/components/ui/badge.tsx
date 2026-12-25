@@ -80,4 +80,4 @@ function Badge({ className, variant, size, radius, asChild = false, ...props }: 
   );
 }
 
-export { Badge, badgeVariants, type BadgeProps };
+export { Badge, type BadgeProps };

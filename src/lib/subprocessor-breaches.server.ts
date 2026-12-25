@@ -1,3 +1,4 @@
+import { latestIncidents } from "./domain-pages.server";
 import type { Database } from "@/integrations/supabase/types";
 import { extractHibpBreachDate } from "./daily-hacks";
 import type { BoomerResult } from "./scoring";
@@ -10,8 +11,6 @@ import {
 } from "./subprocessors";
 
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
-const DAY_MS = 86_400_000;
-const FIVE_YEARS_DAYS = 1825;
 const PAGE_SIZE = 1000;
 const BATCH_SIZE = 200;
 
@@ -125,8 +124,6 @@ export async function readSubprocessorBreachesForScoring(
       string,
       Array<{ headline: string; published_on: string; source_url: string; product?: string | null }>
     >();
-    const cutoff5y = new Date(now - FIVE_YEARS_DAYS * DAY_MS).toISOString().slice(0, 10);
-    const today = new Date(now).toISOString().slice(0, 10);
 
     for (let offset = 0; offset < resolvedDomains.length; offset += BATCH_SIZE) {
       const batch = resolvedDomains.slice(offset, offset + BATCH_SIZE);
@@ -137,21 +134,13 @@ export async function readSubprocessorBreachesForScoring(
           .in("domain", batch)
           .order("domain")
           .limit(batch.length),
-        db
-          .from("feed_items")
-          .select("domain, headline, cve_id, product, published_on, source_url")
-          .in("domain", batch)
-          .eq("source", "news")
-          .gte("published_on", cutoff5y)
-          .lte("published_on", today)
-          .order("published_on", { ascending: false })
-          .limit(batch.length * 5),
+        latestIncidents(db, batch, now, 5).catch(() => null),
       ]);
       if (!lookupsRes.error && lookupsRes.data) {
         lookupRows.push(...lookupsRes.data);
       }
-      if (!feedRes.error && feedRes.data) {
-        for (const row of feedRes.data) {
+      if (feedRes) {
+        for (const row of feedRes) {
           if (!row.domain || row.cve_id !== null) continue;
           const dateHint = extractHibpBreachDate(row.headline) ?? row.published_on;
           const bucket = feedHacksByDomain.get(row.domain) ?? [];
@@ -159,7 +148,7 @@ export async function readSubprocessorBreachesForScoring(
             headline: row.headline,
             published_on: dateHint,
             source_url: row.source_url,
-            product: row.product,
+            product: row.product ?? null,
           });
           feedHacksByDomain.set(row.domain, bucket);
         }

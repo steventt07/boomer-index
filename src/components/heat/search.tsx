@@ -1,4 +1,13 @@
-import { useId, useMemo, useState, type KeyboardEvent, type RefObject } from "react";
+import { ADDRESS_NOTICE } from "@/lib/visitor-data";
+import {
+  useId,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { normalizePublicDomain } from "@/lib/manifest.mjs";
 import type { RecentSearch } from "@/lib/recent-searches";
 import { sanitizeText } from "@/lib/safe-text";
 import { filterSearchSuggestions, type SearchCandidate } from "@/lib/search-suggestions";
@@ -16,6 +25,9 @@ export function Search({
   inputRef,
   onQueryChange,
   onPick,
+  viewControls,
+  directoryUnavailable,
+  onOpen,
   onLookup,
   onClearRecent,
 }: {
@@ -25,6 +37,9 @@ export function Search({
   busy: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onQueryChange: (next: string) => void;
+  viewControls: ReactNode;
+  directoryUnavailable: boolean;
+  onOpen: (domain: string) => void;
   onPick: (item: SearchCandidate, from: DOMRect | null) => void;
   onLookup: (query: string) => void;
   onClearRecent: () => void;
@@ -34,6 +49,9 @@ export function Search({
   const [active, setActive] = useState(-1);
   const typed = query.trim();
   const byDomain = useMemo(() => new Map(index.map((item) => [item.domain, item])), [index]);
+  const domain = normalizePublicDomain(typed);
+  const saved = domain ? byDomain.get(domain)?.hasLookup : false;
+  const direct = domain && (saved || directoryUnavailable) ? domain : null;
   const showingRecent = typed === "";
   const matches = useMemo(() => {
     if (typed) return filterSearchSuggestions(index, typed, 6);
@@ -66,6 +84,11 @@ export function Search({
   const onSubmit = () => {
     const chosen = listed[active];
     if (chosen) return pick(chosen);
+    if (direct) {
+      setOpen(false);
+      onOpen(direct);
+      return;
+    }
     const same = typed.toLowerCase().replace(/^www\./, "");
     const exact = matches.find((m) => m.domain === same || m.name.toLowerCase() === same);
     if (typed && exact) return pick(exact);
@@ -84,7 +107,10 @@ export function Search({
         if (!busy) onSubmit();
       }}
     >
-      <label htmlFor={`${id}-field`}>Find a company</label>
+      <div className="bi-search-heading">
+        <label htmlFor={`${id}-field`}>Find a company</label>
+        {viewControls}
+      </div>
       <div className="bi-search-row">
         <input
           ref={inputRef}
@@ -121,7 +147,16 @@ export function Search({
           {busy ? "Checking" : "Check"}
         </button>
       </div>
-      <div className="bi-search-list" hidden={!listed.length && !(open && typed.length > 1)}>
+      {direct && (
+        <a href={"/c/" + direct} className="bi-direct bi-link">
+          {saved ? "Open full report for " : "Check for a saved report for "}
+          {direct}
+        </a>
+      )}
+      <div
+        className="bi-search-list"
+        hidden={!listed.length && !(open && !busy && !direct && typed.length > 1)}
+      >
         {showingRecent && listed.length > 0 && (
           <p>
             You looked at these
@@ -157,14 +192,19 @@ export function Search({
                 {item.score !== null
                   ? `${item.score}% cooked`
                   : item.hasLookup
-                    ? "No score yet"
+                    ? item.tag === "Saved · unranked"
+                      ? item.tag
+                      : "No score yet"
                     : "New: about 30 seconds"}
               </span>
             </li>
           ))}
         </ul>
         {typed.length > 1 && !listed.length && (
-          <p>Not checked yet. Press Check and we will look it up. It takes about 30 seconds.</p>
+          <p>
+            Press Check to look up this company. A new lookup takes about 30 seconds.{" "}
+            {ADDRESS_NOTICE}
+          </p>
         )}
       </div>
     </form>

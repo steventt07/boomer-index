@@ -17,6 +17,7 @@ export type CohortLookup = {
   name: string | null;
   logo: string | null;
   score: number | null;
+  unranked?: boolean;
   incomplete: boolean | null;
   scored_at: string | null;
   method_version?: string | null;
@@ -39,6 +40,7 @@ export type CohortRow = {
   name: string;
   logo: string | null;
   score: number | null;
+  unranked?: boolean;
   scoredAt: string | null;
   limitedEvidence?: boolean;
 };
@@ -228,6 +230,7 @@ export function buildCohortRows(
         logo: lookup?.logo ?? null,
         score: complete ? lookup!.score : null,
         scoredAt: lookup?.scored_at ?? null,
+        ...(lookup?.unranked ? { unranked: true } : {}),
         ...(lookup?.control_filing ? { limitedEvidence: true } : {}),
       };
     });

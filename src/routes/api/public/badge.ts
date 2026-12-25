@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/public/badge")({
             headers: {
               ...PUBLIC_CORS_HEADERS,
               "Content-Type": "image/svg+xml; charset=utf-8",
-              "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600",
+              "Cache-Control": "public, no-cache, must-revalidate",
             },
           });
         } catch {

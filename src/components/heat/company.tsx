@@ -1,3 +1,7 @@
+import { evidenceCoverage } from "@/lib/metric-evidence";
+import { scoreBasis } from "@/lib/ranking";
+import { reportWarning } from "@/lib/score-display";
+import { CURRENT_METHOD_SHORT } from "@/lib/history";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { displayCompanyName } from "@/lib/company-display";
@@ -59,10 +63,14 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
   const score = result.incomplete ? null : result.score;
   const level = score === null ? null : levelFor(score);
   const thin = assessThinEvidence(result);
+  const coverage = evidenceCoverage(result.metrics);
+  const ranked = scoreBasis(result) === "percentile";
+  const checked = displayDate(result.researchedAt);
+  const warning = reportWarning(result, review.pending);
   const answers = plainAnswers(result, review);
   // Pages with reports still being checked have more to say up top, so they get two reasons.
   const why = plainWhy(result, review.pending ? 2 : 3);
-  const mismatch = mismatchNote(score, answers);
+  const mismatch = ranked ? mismatchNote(score, answers) : null;
   const rank = rankLine(result);
   const name = nameOf(result);
   return (
@@ -91,7 +99,11 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
         {score !== null && level ? (
           <>
             <p className="bi-score bi-display">
-              <span className="bi-number">{score}%</span> <span className="bi-cooked">cooked</span>
+              <span className="bi-number">
+                {score}
+                {ranked ? "%" : ""}
+              </span>{" "}
+              <span className="bi-cooked">{ranked ? "cooked" : "raw points"}</span>
             </p>
             <div
               className="bi-art"
@@ -103,7 +115,7 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
                 } as React.CSSProperties
               }
             >
-              {!thin.thin && <Ambient kind={level.id} className="bi-art-heat" />}
+              {!warning && !thin.thin && <Ambient kind={level.id} className="bi-art-heat" />}
             </div>
           </>
         ) : (
@@ -121,13 +133,35 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
             <>
               <p className="bi-verdict-level bi-display">
                 {/* The level name stays off until every report is checked. */}
-                {review.pending ? <a href="#waiting">{reviewHeadline(review)}</a> : level!.name}
+                {review.pending ? (
+                  <a href="#waiting">{reviewHeadline(review)}</a>
+                ) : (
+                  (warning ?? level!.name)
+                )}
               </p>
               <p>
                 {rank}
                 {review.pending && ` ${reviewLine(review)}`}
                 {thin.thin &&
                   ` We could only check ${thin.scoredMetrics} of ${thin.totalMetrics} areas, so treat this as a first guess.`}
+              </p>
+              <p className="bi-report-meta">
+                {ranked && result.rankPool && (
+                  <>
+                    Percentile among {result.rankPool.size.toLocaleString("en-US")} companies scored
+                    with {CURRENT_METHOD_SHORT}.{" "}
+                  </>
+                )}
+                {checked && (
+                  <>
+                    Checked <time dateTime={result.researchedAt}>{checked}</time> UTC.{" "}
+                  </>
+                )}
+                {coverage.observed} observed · {coverage.assumed} based on defaults ·{" "}
+                {coverage.unavailable} unavailable.{" "}
+                <a className="bi-link" href="/#methodology">
+                  How this score works
+                </a>
               </p>
             </>
           )}
@@ -233,6 +267,7 @@ const PART_HELP: Record<AnswerId, string> = {
 
 function Evidence({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
   const checked = displayDate(result.researchedAt);
+  const coverage = evidenceCoverage(result.metrics);
   return plainAnswers(result, review).map((answer) => (
     <section key={answer.id} className="bi-part" aria-labelledby={`part-${answer.id}`}>
       <div className="bi-part-head">
@@ -247,6 +282,7 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
           // Tool tiers has no source yet, so it only shows up once it has data.
           if (key === "toolTiers" && (!metric || metric.noData)) return null;
           const facts = plainFacts(result, key);
+          const input = coverage.inputs.find((i) => i.key === key);
           const missing = !metric || metric.noData || metric.score === null;
           return (
             <li key={key} className="bi-check">
@@ -262,6 +298,14 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
                 )}
               </div>
               <p className="bi-check-meta">
+                {input && (
+                  <span>
+                    {Number(input.weight.toFixed(1))}% effective weight
+                    {input.defaults.length
+                      ? " · Default used for " + input.defaults.join(", ")
+                      : ""}
+                  </span>
+                )}
                 {checked && (
                   <span>
                     Checked <time dateTime={result.researchedAt}>{checked}</time>
@@ -310,7 +354,7 @@ function Share({ result, review }: { result: BoomerResult; review: ReviewPending
   const level = levelFor(score);
   const label = review.pending
     ? reviewHeadline(review)
-    : `${level.name}: ${level.state.toLowerCase()}`;
+    : (reportWarning(result, false) ?? `${level.name}: ${level.state.toLowerCase()}`);
 
   useEffect(() => {
     const el = canvas.current;
@@ -389,17 +433,26 @@ export function HeatCompany({
   const score = result.incomplete ? null : result.score;
   const pending = score !== null && review.pending;
   const details = useRef<HTMLDetailsElement>(null);
+  const [opened, setOpened] = useState(false);
   useEffect(() => {
     // Links to a metric land inside the full report, so open it for them.
-    const open = () => {
-      const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
-      if (!target || !details.current?.contains(target)) return;
+    const observer = new MutationObserver(() => scrollToMetric());
+    function scrollToMetric() {
+      if (!details.current || !location.hash.startsWith("#metric-")) return;
       details.current.open = true;
-      target.scrollIntoView();
+      setOpened(true);
+      const target = document.getElementById(location.hash.slice(1));
+      if (target && details.current.contains(target)) {
+        observer.disconnect();
+        target.scrollIntoView();
+      } else observer.observe(details.current, { childList: true, subtree: true });
+    }
+    scrollToMetric();
+    window.addEventListener("hashchange", scrollToMetric);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("hashchange", scrollToMetric);
     };
-    open();
-    window.addEventListener("hashchange", open);
-    return () => window.removeEventListener("hashchange", open);
   }, []);
   return (
     <>
@@ -420,15 +473,26 @@ export function HeatCompany({
         />
       )}
       {pending && <StillChecking result={result} review={review} />}
-      <Scale score={score} named={!pending} />
+      <Scale
+        score={scoreBasis(result) === "percentile" ? score : null}
+        named={!reportWarning(result, pending)}
+      />
       <Evidence result={result} review={review} />
       <NotChecked />
-      {score !== null && <Share result={result} review={review} />}
-      <details ref={details} className="bi-all">
+      {score !== null && scoreBasis(result) === "percentile" && (
+        <Share result={result} review={review} />
+      )}
+      <details
+        ref={details}
+        className="bi-all"
+        onToggle={(event) => {
+          if (event.currentTarget.open) setOpened(true);
+        }}
+      >
         <summary>See all the details</summary>
         <div className="bi-below">
           {mentionsAgencyDate(result) && <p className="bi-agency">{AGENCY_DATE_NOTE}</p>}
-          {children}
+          {opened && children}
         </div>
       </details>
     </>

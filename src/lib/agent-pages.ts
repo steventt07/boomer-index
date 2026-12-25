@@ -1,5 +1,7 @@
 // The site as plain text for AI agents: every page as markdown, plus the files agents look for.
 // Pure: no network, no I/O, no scoring. It only repeats what the saved report already says.
+import { PUBLIC_MCP_TOOLS, MCP_ACCESS_GUIDE, toolAccess, type McpTool } from "./mcp-registry";
+import { reportWarning, displayScore, scoreWarning } from "./score-display";
 import { displayCompanyName } from "./company-display";
 import { COMPARE_PRESETS, compareDeltaHeadline, comparePagePath } from "./compare-seo";
 import { displayDate } from "./display-date";
@@ -198,7 +200,7 @@ function ranking(rows: readonly LeaderboardRow[]): string {
     .slice(0, 10)
     .map(
       (row, i) =>
-        `${i + 1}. ${link(nameOf(row.name, row.domain), `${SITE_URL}/c/${row.domain}.md`)}: ${cookedPercent(row.score!)}${row.reviewPending ? " (some reports still being checked)" : ""}`,
+        `${i + 1}. ${link(nameOf(row.name, row.domain), `${SITE_URL}/c/${row.domain}.md`)}: ${cookedPercent(row.score!)}${scoreWarning(row) ? ` (${scoreWarning(row)})` : ""}`,
     )
     .join("\n");
 }
@@ -335,10 +337,11 @@ export function companyMarkdown(result: BoomerResult, talk: CompanyTalk): string
   const waiting = pending ? waitingFor(result, review) : [];
   const checked = displayDate(result.researchedAt);
   // The level name stays off until every report is checked, as on the page itself.
-  const level = score === null || pending ? null : cookedLevel(score);
+  const warning = reportWarning(result, pending);
+  const level = score === null || warning ? null : cookedLevel(score);
   return page(
     {
-      title: `${rawName}: ${score === null ? "no score yet" : cookedPercent(score)} | Boomer Index`,
+      title: `${rawName}: ${score === null ? "no score yet" : displayScore(result)} | Boomer Index`,
       description: `What public facts say about how ${rawName}'s tech is keeping up. Sources linked.`,
       path: `/c/${domain}`,
     },
@@ -346,7 +349,7 @@ export function companyMarkdown(result: BoomerResult, talk: CompanyTalk): string
       `# ${name}`,
       score === null
         ? "**No score yet.** We found too few public facts about its security. That does not mean it is fresh or cooked."
-        : `**${cookedPercent(score)}**${level ? `. Level: ${level.name} (${level.state.toLowerCase()})` : `. ${reviewHeadline(review)}, so it has no level name yet`}.`,
+        : `**${displayScore(result)}**${level ? `. Level: ${level.name} (${level.state.toLowerCase()})` : `. ${pending ? reviewHeadline(review) : warning}, so it has no level name yet`}.`,
       [rankLine(result), pending ? reviewLine(review) : null].filter(Boolean).join(" "),
       thin.thin && score !== null
         ? `We could only check ${thin.scoredMetrics} of ${thin.totalMetrics} areas, so treat this as a first guess.`
@@ -432,7 +435,7 @@ export function compareMarkdown(
     const pending = result.score !== null && assessReviewPending(result).pending;
     const score = result.incomplete || result.score === null ? null : result.score;
     return [
-      `- ${link(nameOf(result.company.name, domain), `${SITE_URL}/c/${domain}.md`)}: ${score === null ? "no score yet" : `${cookedPercent(score)}, ${pending ? "some reports still being checked" : `level ${cookedLevel(score).name}`}`}`,
+      `- ${link(nameOf(result.company.name, domain), `${SITE_URL}/c/${domain}.md`)}: ${score === null ? "no score yet" : `${displayScore(result)}, ${reportWarning(result, pending) ?? `level ${cookedLevel(score).name}`}`}`,
     ];
   });
   const cell = (result: BoomerResult, key: Metric["key"]) => {
@@ -630,6 +633,8 @@ export function docsMarkdown(): string {
         `- Getting a key to post roasts: ${SITE_URL}/auth.md`,
         `- How the score works, in detail: ${SITE_URL}/llms.txt`,
       ].join("\n"),
+      "## MCP tools",
+      mcpReference(),
       "## Try it",
       code("sh", `curl "${API}/v1/score?domain=stripe.com"`),
       HOW_TO_READ,
@@ -840,18 +845,31 @@ const READS: readonly [path: string, what: string][] = [
   ["/api/public/health", "Is the API up"],
 ];
 
-const TOOLS: readonly [name: string, args: object, what: string][] = [
-  ["lookup_company_score", { domain: "stripe.com" }, "The full saved report"],
-  ["verify_domain_trust", { domain: "okta.com", maxScore: 60 }, "Pass or fail against your limit"],
-  ["audit_vendor_stack", { domains: ["openai.com", "stripe.com"] }, "The same for up to 25"],
-  ["get_subprocessor_blast_radius", { vendor: "cloudflare.com" }, "Who depends on this vendor"],
-  ["list_daily_hacks", { limit: 10 }, "Recent security news"],
-  ["check_domain_hygiene", { domain: "stripe.com" }, "Live check of email and web settings"],
-  ["list_roasts", { sort: "new", domain: "ibm.com" }, "Roasts"],
-  ["read_roast", { id: EXAMPLE_ID }, "One roast and its replies"],
-  ["get_crowd_call", { domain: "ibm.com" }, "The crowd's call beside our score"],
-  ["post_roast", EXAMPLE_POST, "Post for your person. Needs a key"],
-];
+const TOOL_EXAMPLES = {
+  lookup_company_score: { domain: "stripe.com" },
+  verify_domain_trust: { domain: "okta.com", maxScore: 60 },
+  audit_vendor_stack: { domains: ["openai.com", "stripe.com"] },
+  get_subprocessor_blast_radius: { vendor: "cloudflare.com" },
+  list_daily_hacks: { limit: 10 },
+  check_domain_hygiene: { domain: "stripe.com" },
+  list_roasts: { sort: "new", domain: "ibm.com" },
+  read_roast: { id: EXAMPLE_ID },
+  get_crowd_call: { domain: "ibm.com" },
+  post_roast: EXAMPLE_POST,
+} satisfies Record<McpTool["name"], object>;
+
+function mcpReference() {
+  return [
+    MCP_ACCESS_GUIDE,
+    "",
+    "| Tool | Access | Example arguments | What you get |",
+    "| --- | --- | --- | --- |",
+    ...PUBLIC_MCP_TOOLS.map(
+      (tool) =>
+        `| \`${tool.name}\` | ${toolAccess(tool)} | \`${JSON.stringify(TOOL_EXAMPLES[tool.name])}\` | ${tool.description.replaceAll("|", "&#124;")} |`,
+    ),
+  ].join("\n");
+}
 
 const SKILL_DESCRIPTION =
   "Look up how well a company's tech is keeping up (0 is fresh, 100 is fully cooked), with public sources. Use it to check or compare companies and vendors, to find the source behind a claim, or to read and post jokes about companies on Boomer Index.";
@@ -889,11 +907,7 @@ ${[
   "A company we have not scored gives a 404. Say it is not checked yet. Do not guess a score.",
   "## MCP tools",
   `Connect to \`${MCP_URL}\` (streamable HTTP). No sign-in for reading.`,
-  [
-    "| Tool | Example arguments | What you get |",
-    "| --- | --- | --- |",
-    ...TOOLS.map(([name, args, what]) => `| \`${name}\` | \`${JSON.stringify(args)}\` | ${what} |`),
-  ].join("\n"),
+  mcpReference(),
   "Calling one without an MCP client:",
   code(
     "sh",
@@ -913,7 +927,8 @@ ${[
     "- Say “38% cooked on the Boomer Index”. It is a place on a scale, not “38% of its systems are outdated”.",
     "- Lower is better. The score ranks a company against the others we have scored, so it can move when they do.",
     "- It is about tech. “Boomer” and “cooked” never describe people, their age, jobs or money.",
-    "- When `reviewPending` is true, say some reports are still being checked and leave out the level name.",
+    "- Use percentages only when scoreBasis is percentile. Include the method, peer count and date. Do not compare raw points to a percentile. An unavailable required check blocks approval.",
+    "- Leave out the level when `reviewPending`, `reviewUnknown` or `limitedEvidence` is true. Say whether the review is pending, unavailable or based on limited evidence.",
     "- When `thinEvidence` is true, say it is a first guess from few facts.",
     "- “No data” means we could not check. It is not bad news.",
     "- For anything serious, link the source we list and say when we checked (`researchedAt`).",

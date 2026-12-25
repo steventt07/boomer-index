@@ -28,7 +28,7 @@ export type ScoredCompany = {
   seed: number;
 };
 
-export type ReportFlags = { pending: string[]; thin: string[] };
+export type ReportFlags = { pending: string[]; thin: string[]; unknown?: string[] };
 
 export function packCompany(row: {
   domain: string;

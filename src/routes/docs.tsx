@@ -1,3 +1,4 @@
+import { useSiteOrigin } from "@/hooks/use-site-origin";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -20,13 +21,16 @@ import {
   CURRENT_METHOD_SHORT,
   CURRENT_METHOD_VERSION,
 } from "@/lib/history";
-import { MCP_TOOLS } from "@/lib/mcp-server";
+import { PUBLIC_MCP_TOOLS } from "@/lib/mcp-registry";
+import { McpToolReference } from "@/components/mcp-tool-reference";
 import {
   PUBLIC_METRICS_GUARANTEES,
   PUBLIC_SIGNAL_CATEGORIES,
   PUBLIC_SIGNAL_SOURCES,
   PUBLIC_SOURCE_COUNT,
 } from "@/lib/public-metrics";
+import { METHODOLOGY_ROWS } from "@/lib/methodology";
+import { WEIGHTS } from "@/lib/scoring";
 import { normalizePublicDomain } from "@/lib/trust-policy";
 import { sanitizeRawPreview, sanitizeText } from "@/lib/safe-text";
 
@@ -36,7 +40,7 @@ type EndpointSpec = {
   id: string;
   method: "GET" | "GET / POST" | "POST / GET";
   path: string;
-  tag: "DB-only" | "Passive DNS" | "Live free";
+  tag: "DB-only" | "Passive DNS" | "Live free" | "Discovery";
   format: "json" | "svg" | "xml";
   summary: string;
   buildPath: (domain: string, compareDomain: string) => string;
@@ -169,74 +173,12 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     id: "mcp",
     method: "POST / GET",
     path: "/api/public/mcp",
-    tag: "DB-only",
+    tag: "Discovery",
     format: "json",
-    summary: "Stateless Streamable HTTP JSON-RPC 2.0 MCP server exposing 6 public tools.",
+    summary: `Discover ${PUBLIC_MCP_TOOLS.length} MCP tools and their access requirements. This example only reads the catalog.`,
     buildPath: () => "/api/public/mcp",
   },
 ];
-
-const METHODOLOGY_ROWS = [
-  {
-    pillar: "Tool tiers",
-    weight: "24%",
-    sources: "None connected yet",
-    rules:
-      "Currently No data (used weight 0%) pending a within-category benchmark source. Excluded from scoring and reweighted across the available metrics with the 2× cap.",
-  },
-  {
-    pillar: "Security posture",
-    weight: "24%",
-    sources: "HIBP, SEC EDGAR 8-K Item 1.05, Disclose.io, FedRAMP, Security press, Sub-processors",
-    rules:
-      "Controls contribute up to 35 points. Confirmed direct incidents contribute up to 65 points. Unverified claims and supplier-only incidents carry no direct history points.",
-  },
-  {
-    pillar: "Rate of change",
-    weight: "20%",
-    sources: "Changelog feeds/pages, GitHub org releases, context.dev company search (founded_year)",
-    rules:
-      "50/50 average (rounded; always scored, never No data). Shipping acceleration compares distinct UTC release days in (now-90d, now] (R) vs (now-180d, now-90d] (P): R+P<2 → 100 (unknown), P=0 & R>0 → 10, R/P ≥1.5 → 10, ≥1.1 → 30, ≥0.9 → 50, ≥0.5 → 70, <0.5 → 90. Pre-AI vs post-AI: founded_year ≥2022 → 15, <2022 → 85, missing/unmatched → 100.",
-  },
-  {
-    pillar: "Email & web hygiene",
-    weight: "6.4%",
-    sources:
-      "Cloudflare & Google DoH DNS, RFC 9116 /.well-known/security.txt, optional Cloudflare Radar PQC & mobile PageSpeed",
-    rules:
-      "Passive check normalized across observed checks: DMARC (35: reject 0, quarantine 10, none 25, missing 35), SPF (25: -all 0, ~all 8, permissive 20, missing 25), security.txt (15: valid 0, incomplete 7, expired 12, missing 15), CAA (15), DNSSEC AD bit (10), plus optional Post-Quantum TLS (10) and Web Speed (10).",
-  },
-  {
-    pillar: "Vulnerabilities fixed",
-    weight: "5.6%",
-    sources:
-      "CISA KEV, Cloudflare Zero Wire, cve.now, NVD (mitre CNA map), CVE.org, OSV.dev, GHSA, CSAF, FIRST EPSS",
-    rules:
-      "Three dated fixes establish a normal sample. When more than half are unknown, the score blends measured lag with the KEV baseline. Below three, overdue or undated KEVs take precedence. Otherwise one or two verified fixes receive reduced weight (5.6/3% ≈ 1.87% per dated fix). Without dates, verified patch status can contribute up to 1.87%.",
-  },
-  {
-    pillar: "Time to deployment",
-    weight: "6.4%",
-    sources: "GitHub org Atom/REST releases, declared changelog feeds/pages",
-    rules:
-      "Measured median release gap in last 180d (>=3 releases): <=3d 10, <=10d 20, <=21d 30, <=45d 40, <=120d 65, slower 85.",
-  },
-  {
-    pillar: "Reliability",
-    weight: "5.6%",
-    sources: "Declared status-page feeds, availability outage reports",
-    rules:
-      "Starts at 30. +15 per deduplicated 2y outage (max +60), −15 credit for operating a public status page.",
-  },
-  {
-    pillar: "Agentic readiness",
-    weight: "8%",
-    sources:
-      "APIs.guru, official MCP Registry, Manufact catalog (display-only score), Is Agentic (Vercel/Ora, apex + developer subdomains), /llms.txt (including SDK/CLI links), verified GitHub repos & company developer/docs hosts",
-    rules:
-      "Higher = more cooked. Checklist is scored over all five checks totaling 100: 100 × (1 − found / 100) using MCP server 35, Public API 25, OpenAPI docs 15, official SDK/CLI 15, and owned-domain llms.txt 10 (apex, developer/docs hosts, or verified alias domains). Unchecked/unknown items remain labeled unknown and carry their full penalty (counts against score). No data applies only when there are no checklist checks at all and no Is Agentic report. Blends 65/35 with Is Agentic readiness when a Vercel/Ora scan exists (using a developer-host report if better when the apex scan is missing or weak); when missing, no Is Agentic score is invented or blended.",
-  },
-] as const;
 
 export const Route = createFileRoute("/docs")({
   staticData: { sitemap: true },
@@ -422,13 +364,12 @@ function DocsHeroInputs({
         Developer Docs &amp; Scoring Methodology
       </h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-        Grounded across {PUBLIC_SOURCE_COUNT} independent public sources with zero vendor
-        questionnaires or infrastructure probing. Every API endpoint, SVG badge, RSS/JSON threat
-        feed, and MCP tool is zero-auth, CORS-enabled, and strictly read-only or live passive checks
-        — never spending paid credits.
+        The index draws on {PUBLIC_SOURCE_COUNT} public sources. Reading reports, feeds, badges and
+        public checks is free and requires no key. Posting a roast requires authorization. Community
+        opinions never affect a score.
       </p>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="text-xs font-medium text-foreground">
           Primary test domain
           <input
@@ -485,7 +426,12 @@ function EndpointResultPreview({ result, specPath }: { result: LiveTryState; spe
           HTTP {result.status ?? 200}
           {typeof result.durationMs === "number" ? ` · ${result.durationMs}ms` : ""}
         </p>
-        <pre className="max-h-56 overflow-auto font-code text-[11px] leading-relaxed text-muted-foreground">
+        <pre
+          tabIndex={0}
+          role="region"
+          aria-label={`Response from ${specPath}`}
+          className="max-h-56 max-w-full overflow-auto font-code text-[11px] leading-relaxed text-muted-foreground"
+        >
           {sanitizeRawPreview(result.bodyText, 20_000)}
         </pre>
       </div>
@@ -524,7 +470,7 @@ function EndpointExplorerSection({
         </p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
         {ENDPOINTS.map((spec) => {
           const builtPath = spec.buildPath(domain, compareDomain);
           const fullUrl = `${origin}${builtPath}`;
@@ -534,7 +480,7 @@ function EndpointExplorerSection({
           return (
             <article
               key={spec.id}
-              className="paper-clipping flex flex-col justify-between rounded-sm p-4"
+              className="paper-clipping flex min-w-0 max-w-full flex-col justify-between rounded-sm p-4"
             >
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -549,9 +495,11 @@ function EndpointExplorerSection({
                     {spec.tag}
                   </Badge>
                 </div>
-                <h3 className="mt-2 font-mono text-sm font-bold text-foreground">{spec.path}</h3>
+                <h3 className="mt-2 min-w-0 [overflow-wrap:anywhere] font-mono text-sm font-bold text-foreground">
+                  {spec.path}
+                </h3>
                 <p className="mt-1 text-xs text-muted-foreground">{spec.summary}</p>
-                <p className="mt-2 truncate rounded-xs border border-border/70 bg-background/70 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
+                <p className="mt-2 [overflow-wrap:anywhere] rounded-xs border border-border/70 bg-background/70 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
                   {builtPath}
                 </p>
               </div>
@@ -638,6 +586,7 @@ function QuickstartSnippetsSection({
                 <button
                   key={lang}
                   type="button"
+                  aria-pressed={snippetLang === lang}
                   onClick={() => onLangChange(lang)}
                   className={`rounded-xs px-2.5 py-1 text-xs font-semibold transition ${
                     snippetLang === lang
@@ -664,7 +613,12 @@ function QuickstartSnippetsSection({
               )}
               {copied ? "Copied" : "Copy"}
             </button>
-            <pre className="paper-well overflow-x-auto rounded-sm p-4 pr-24 font-code text-xs leading-relaxed text-muted-foreground">
+            <pre
+              tabIndex={0}
+              role="region"
+              aria-label={`${snippetLang} example`}
+              className="paper-well max-w-full overflow-x-auto rounded-sm p-4 pt-12 font-code text-xs leading-relaxed text-muted-foreground"
+            >
               {snippets[snippetLang]}
             </pre>
           </div>
@@ -685,7 +639,7 @@ function McpToolsSection({ origin }: { origin: string }) {
                 id="mcp-ref-heading"
                 className="font-display text-xl font-bold tracking-[-0.015em]"
               >
-                Streamable HTTP MCP Tools ({MCP_TOOLS.length})
+                Streamable HTTP MCP Tools ({PUBLIC_MCP_TOOLS.length})
               </h2>
               <p className="text-xs text-muted-foreground">
                 Endpoint: <code className="font-mono text-foreground">{origin}/api/public/mcp</code>{" "}
@@ -694,14 +648,7 @@ function McpToolsSection({ origin }: { origin: string }) {
             </div>
             <Code2 className="size-5 text-ember" aria-hidden="true" />
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {MCP_TOOLS.map((tool) => (
-              <div key={tool.name} className="paper-clipping rounded-xs p-3.5">
-                <p className="font-mono text-xs font-bold text-ember">{tool.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{tool.description}</p>
-              </div>
-            ))}
-          </div>
+          <McpToolReference columns />
         </FramePanel>
       </Frame>
     </section>
@@ -730,7 +677,7 @@ function PublicMetricsProofSection() {
             </span>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {PUBLIC_METRICS_GUARANTEES.map((g) => (
               <div key={g.id} className="paper-clipping rounded-xs p-3.5">
                 <p className="font-sans text-xs font-bold text-foreground">{g.title}</p>
@@ -739,7 +686,7 @@ function PublicMetricsProofSection() {
             ))}
           </div>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {PUBLIC_SIGNAL_CATEGORIES.map((cat) => {
               const items = PUBLIC_SIGNAL_SOURCES.filter((s) => s.category === cat.id);
               return (
@@ -839,7 +786,7 @@ function MethodologySpecSection() {
               SEC 8-K Item 1.05 filings (5y), direct breach reports (3y), or 3+ overdue/undated CISA
               KEVs replace the cooked verdict with <code>Incident review pending</code> (
               <code>reviewPending</code>, <code>reviewPendingReasons</code>). Scorecards with fewer
-              than 3 scored pillars carry <code>thinEvidence: true</code>.
+              than 3 observed pillars carry <code>thinEvidence: true</code>.
             </p>
             <p>
               <strong>Limited evidence.</strong> A reviewed Form 10-K can establish eligibility when
@@ -854,26 +801,38 @@ function MethodologySpecSection() {
               critical incidents. Set <code>blockBreached=true</code> to also enforce the five-year
               incident rule, including earlier v9 flags. To disable the active hold explicitly, set{" "}
               <code>blockActiveCritical=false</code>. Use <code>failOnUnscored=true</code> to block
-              domains entirely absent from a stack audit.
+              confirmed missing domains in a stack audit. Earlier methods and singleton pools cannot
+              pass a percentile check. A required read failure or a ranking at least a minute old
+              returns <code>503</code> with <code>no-store</code>. Retry before deciding.
             </p>
             <p>
               Read <code>result.score</code> and <code>result.methodVersion</code> from the score
-              API. <code>evidence.metricStates</code> distinguishes scored, provisional, partial and
-              absent (none) records. Earlier scorecards keep their original calculation until
-              refreshed.
+              API. Check <code>result.scoreBasis</code> and <code>result.rankPool</code> before
+              comparing scores. <code>evidence.coverage</code> counts observed, assumed and
+              unavailable metrics and lists their effective weights. A score based entirely on
+              defaults is marked <code>assumed</code>. Earlier scorecards retain their original
+              method.
             </p>
             <p>
               <strong>Limited sample.</strong> One or two verified release dates contribute at most
-              2.33% or 4.67% respectively (7/3% per dated fix). Without dates we measure the share
-              of verified issues still open, up to 1.17% per issue and 2.33% total (one third of the
-              7% base weight). If fewer than half the sample is usable, multiply that weight by
-              twice the usable fraction. A fixed version confirms patch availability only. Research
-              claims and advisory dates alone cannot establish a fix.
+              {(WEIGHTS.vulnerabilities / 3).toFixed(2)}% or{" "}
+              {((2 * WEIGHTS.vulnerabilities) / 3).toFixed(2)}% respectively. Without dates we
+              measure the share of verified issues still open, up to{" "}
+              {(WEIGHTS.vulnerabilities / 6).toFixed(2)}% per issue and{" "}
+              {(WEIGHTS.vulnerabilities / 3).toFixed(2)}% total (one third of the{" "}
+              {WEIGHTS.vulnerabilities}% base weight). If fewer than half the sample is usable,
+              multiply that weight by twice the usable fraction. A fixed version confirms patch
+              availability only. Research claims and advisory dates alone cannot establish a fix.
             </p>
           </section>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Scoring weights, sources and rules"
+            className="mt-4 max-w-full overflow-x-auto"
+          >
+            <table className="w-full min-w-[42rem] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">
                   <th className="py-2.5 pr-4 font-semibold">Pillar</th>
@@ -896,23 +855,31 @@ function MethodologySpecSection() {
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
-            <strong className="text-foreground">Missing metrics, 2× cap &amp; percentile rank.</strong>{" "}
+            <strong className="text-foreground">
+              Missing metrics, 2× cap &amp; percentile rank.
+            </strong>{" "}
             Weights are fixed (
-            <span className="font-mono">24% / 24% / 20% / 8% / 6.4% / 6.4% / 5.6% / 5.6%</span>). Tool
-            tiers is 24% base weight but currently <code className="font-mono">No data</code> pending
-            a within-category benchmark source. Rate of change always produces a score (unknown
-            halves count as 100). Unscored metrics with sources show{" "}
-            <code className="font-mono">Partial evidence</code>. Those without evidence show{" "}
-            <code className="font-mono">No data</code>. Neither contributes points. After
-            reserving any limited sample weight, available weights scale proportionally up to{" "}
+            <span className="font-mono">
+              {Object.values(WEIGHTS)
+                .map((w) => w + "%")
+                .join(" / ")}
+            </span>
+            ). Tool tiers has {WEIGHTS.toolTiers}% base weight but currently{" "}
+            <code className="font-mono">No data</code> pending a within-category benchmark source.
+            Rate of change always produces a score (unknown halves count as 100). Unscored metrics
+            with sources show <code className="font-mono">Partial evidence</code>. Those without
+            evidence show <code className="font-mono">No data</code>. Neither contributes points.
+            After reserving any limited sample weight, available weights scale proportionally up to{" "}
             <strong className="text-foreground">2× base weight</strong> per non-security pillar
-            (Rate of change caps at <strong className="text-foreground">40%</strong>, Agentic
-            readiness at <strong className="text-foreground">16%</strong>), and any overflow routes
-            back to Security posture. Missing Security posture makes the report{" "}
-            <strong className="text-foreground">Incomplete</strong>. Displayed v10.10 scores are
-            computed at read time as the 0–100 percentile rank among complete v10.10 companies
-            (ties share average position; raw weighted scores stay stored in{" "}
-            <code className="font-mono">rawScore</code> and score history).
+            (Rate of change caps at{" "}
+            <strong className="text-foreground">{WEIGHTS.rateOfChange * 2}%</strong>, Agentic
+            readiness at <strong className="text-foreground">{WEIGHTS.agentic * 2}%</strong>), and
+            any overflow routes back to Security posture. Missing Security posture makes the report{" "}
+            <strong className="text-foreground">Incomplete</strong>. When two or more companies have
+            complete {CURRENT_METHOD_SHORT} scores, their positions become percentiles. Ties share
+            the average position. Raw points stay in <code className="font-mono">rawScore</code> and
+            score history. Earlier scores and companies without comparable peers stay unranked. The
+            trust gate requires a current percentile and holds on unavailable data.
           </p>
         </FramePanel>
       </Frame>
@@ -936,10 +903,7 @@ function DocsPage() {
 
   const domain = normalizePublicDomain(rawDomain) ?? "stripe.com";
   const compareDomain = normalizePublicDomain(rawCompareDomain) ?? "paypal.com";
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin.replace(/\/+$/, "")
-      : "https://boomerindex.com";
+  const origin = useSiteOrigin();
 
   const copyText = async (id: string, value: string) => {
     try {
@@ -1018,7 +982,7 @@ function DocsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <DocsTopNav />
-      <main className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto min-w-0 max-w-5xl [overflow-wrap:anywhere] [&_section]:min-w-0 [&_div]:min-w-0 [&_label]:min-w-0 [&_input]:min-w-0 space-y-10 px-4 py-8 sm:px-6 sm:py-10">
         <DocsHeroInputs
           rawDomain={rawDomain}
           rawCompareDomain={rawCompareDomain}

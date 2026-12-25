@@ -38,7 +38,7 @@ import { SITE_URL } from "./site";
 
 /** The saved report, or null when we have none. Throws when it could not be read. */
 async function savedReport(domain: string): Promise<BoomerResult | null> {
-  const lookup = await getCachedCompanyLookup(domain);
+  const lookup = await getCachedCompanyLookup(domain, false);
   return lookup.ok ? lookup.result : null;
 }
 
@@ -107,8 +107,14 @@ const MARKDOWN = "text/markdown; charset=utf-8";
 const OPEN = { "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" };
 const SHORT_CACHE = "public, max-age=60";
 
-const markdownResponse = (body: string, canonical: string, headers: Record<string, string>) =>
+const markdownResponse = (
+  body: string,
+  canonical: string,
+  headers: Record<string, string>,
+  status = 200,
+) =>
   new Response(body, {
+    status,
     headers: {
       ...OPEN,
       "Content-Type": MARKDOWN,
@@ -151,15 +157,45 @@ async function namedFile(pathname: string): Promise<Response | null> {
   return null;
 }
 
+async function companyFile(domain: string, explicit: boolean) {
+  const path = "/c/" + domain;
+  try {
+    const result = await savedReport(domain);
+    if (!result)
+      return markdownResponse(
+        unscoredMarkdown(domain),
+        path,
+        { ...NOINDEX, "Cache-Control": "no-store" },
+        404,
+      );
+    return markdownResponse(
+      companyMarkdown(result, await companyTalk(result)),
+      "/c/" + result.company.domain,
+      explicit ? NOINDEX : { "Cache-Control": "private, no-store" },
+    );
+  } catch {
+    return markdownResponse(
+      "Saved report temporarily unavailable. Please retry shortly.",
+      path,
+      { ...NOINDEX, "Cache-Control": "no-store", "Retry-After": "60" },
+      503,
+    );
+  }
+}
+
 /** The page at a `.md` address. */
 async function markdownFile(pathname: string, search: string): Promise<Response | null> {
   const page = pageAtMarkdown(pathname, search);
   if (!page) return null;
   try {
     // .md is also a country's domain, so /c/shop.com.md could be the page of shop.com.md itself.
-    if (page.kind === "company" && !(await savedReport(page.domain))) {
-      const itself = pageAt(pathname);
-      if (itself?.kind === "company" && (await savedReport(itself.domain))) return null;
+    if (page.kind === "company") {
+      const response = await companyFile(page.domain, true);
+      if (response.status === 404) {
+        const itself = pageAt(pathname);
+        if (itself?.kind === "company" && (await savedReport(itself.domain))) return null;
+      }
+      return response;
     }
     const body = await render(page);
     return body ? markdownResponse(body, pagePath(page), NOINDEX) : null;
@@ -180,7 +216,8 @@ export async function agentAnswer(request: Request): Promise<Response | null> {
     let answer = (await namedFile(pathname)) ?? (await markdownFile(pathname, search));
     if (!answer && prefersMarkdown(request.headers.get("accept"))) {
       const page = pageAt(pathname, search);
-      const body = page && (await render(page));
+      if (page?.kind === "company") answer = await companyFile(page.domain, false);
+      const body = !answer && page && (await render(page));
       // Some caches ignore Vary, and a cached copy here would reach people's browsers.
       if (body) {
         answer = markdownResponse(body, pagePath(page), { "Cache-Control": "private, no-store" });

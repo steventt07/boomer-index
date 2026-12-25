@@ -1,3 +1,4 @@
+import { displayScore, reportWarning, isPercentile } from "./score-display";
 // Pure share-card SVG, shields-style SVG badge, and Markdown generator. No network, no I/O.
 import { metricEvidence, unscoredLabel } from "./metric-evidence";
 import { companyPagePath } from "./company-seo";
@@ -125,6 +126,8 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
   const level = !r.incomplete && r.score !== null ? cookedLevel(r.score) : null;
   const review = level ? assessReviewPending(r) : { pending: false, reasons: [], details: [] };
   const thin = assessThinEvidence(r);
+  const warning = reportWarning(r, review.pending);
+  const ranked = isPercentile(r);
   const accent = level && r.score !== null ? heatHex(r.score) : palette.muted;
   const pillColor = review.pending ? "#b45309" : accent;
   const pillWidth = review.pending ? 284 : 276;
@@ -136,7 +139,7 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
     : r.methodVersion
       ? `scored under ${r.methodVersion}`
       : "scored under legacy method";
-  const footerMethod = escapeXml(truncateText(r.methodVersion ?? "legacy", 24));
+  const footerMethod = escapeXml(truncateText(r.methodVersion ?? "legacy", 34));
   const name = escapeXml(truncateText(r.company.name, 30));
   const domain = escapeXml(truncateText(r.company.domain, 42));
   const industry = escapeXml(truncateText(r.industry ?? "Uncategorized", 28));
@@ -145,16 +148,18 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
     truncateText(
       review.pending
         ? REVIEW_PENDING_LINE
-        : level
-          ? level.blurb
-          : "Public security data unavailable for an overall score.",
+        : warning
+          ? "See the evidence and review status in the full report."
+          : level
+            ? level.blurb
+            : "Public security data unavailable for an overall score.",
       56,
     ),
   );
   const verdict = escapeXml(
     level
-      ? review.pending
-        ? REVIEW_PENDING_BADGE
+      ? warning
+        ? warning
         : `${level.name} · ${level.state}`
       : "Incomplete: security data missing",
   );
@@ -162,18 +167,20 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
   const evidenceRaw = `${evidencePrefix}${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}`;
   const evidenceLine = escapeXml(truncateText(evidenceRaw, 52));
 
-  const explainer = escapeXml(COOKED_EXPLAINER);
+  const explainer = escapeXml(
+    ranked ? COOKED_EXPLAINER : "Raw points are separate from percentiles.",
+  );
   const methodLine = isCurrentMethod ? "" : escapeXml(truncateText(methodFooter, 44));
   const leftPanelSvg =
     level && r.score !== null
       ? `
-    <text x="-6" y="106" font-family="Inter,system-ui,sans-serif" font-size="${r.score === 100 ? 104 : 124}" font-weight="700" letter-spacing="-4" fill="${accent}">${r.score}%</text>
-    <text x="0" y="150" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">cooked</text>
-    ${review.pending ? "" : artImage(opts.art, level, 284, -34, 216)}
+    <text x="-6" y="106" font-family="Inter,system-ui,sans-serif" font-size="${r.score === 100 ? 104 : 124}" font-weight="700" letter-spacing="-4" fill="${accent}">${r.score}${ranked ? "%" : ""}</text>
+    <text x="0" y="150" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">${ranked ? "cooked" : "raw points"}</text>
+    ${warning ? "" : artImage(opts.art, level, 284, -34, 216)}
     <rect x="0" y="174" width="${pillWidth}" height="42" rx="21" fill="${pillColor}" />
     <text x="${pillWidth / 2}" y="201" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="19" font-weight="700" fill="#ffffff">${verdict}</text>
     <text x="0" y="244" font-family="Inter,system-ui,sans-serif" font-size="15.5" fill="${palette.muted}">${review.pending ? blurb : explainer}</text>
-    ${scaleSvg(0, 262, 480, r.score, palette.fg, palette.muted)}`
+    ${scaleSvg(0, 262, 480, warning ? null : r.score, palette.fg, palette.muted)}`
       : `
     <text x="0" y="62" font-family="Inter,system-ui,sans-serif" font-size="58" font-weight="700" fill="${palette.fg}">No score yet</text>
     <rect x="0" y="92" width="336" height="40" rx="20" fill="${palette.muted}" />
@@ -242,13 +249,12 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
   const level = scored ? cookedLevel(r.score!) : null;
   const review = scored ? assessReviewPending(r) : { pending: false, reasons: [], details: [] };
   const thin = assessThinEvidence(r);
+  const warning = reportWarning(r, review.pending);
   const rightText =
     scored && level
-      ? review.pending
-        ? `${cookedPercent(r.score!)} · ${REVIEW_PENDING_BADGE}`
-        : thin.thin
-          ? `${cookedPercent(r.score!)} · ${level.name} · ${THIN_EVIDENCE_TAG}`
-          : `${cookedPercent(r.score!)} · ${level.name}`
+      ? [displayScore(r), warning ?? level.name, ...(thin.thin ? [THIN_EVIDENCE_TAG] : [])].join(
+          " · ",
+        )
       : "Incomplete";
   const rightColor = scored ? (review.pending ? "#b45309" : heatHex(r.score!)) : "#6e6156";
   const leftWidth = 104;
@@ -340,12 +346,12 @@ export function buildSharePostText(r: BoomerResult): string {
     const review = assessReviewPending(r);
     const thin = assessThinEvidence(r);
     const tags = [
-      review.pending ? REVIEW_PENDING_BADGE : null,
+      reportWarning(r, review.pending),
       thin.thin ? `${THIN_EVIDENCE_TAG}: ${thin.scoredMetrics}/${thin.totalMetrics} metrics` : null,
     ].filter((tag): tag is string => tag !== null);
     const note = tags.length ? ` (${tags.join(" · ")})` : "";
-    const level = review.pending ? "" : ` Level: ${cookedLevel(r.score).name}.`;
-    return `${r.company.name}'s tech is ${cookedPercent(r.score)}${note} on the Boomer Index.${level} 0% is best. Public facts, with sources: boomerindex.com${path}`;
+    const level = reportWarning(r, review.pending) ? "" : ` Level: ${cookedLevel(r.score).name}.`;
+    return `${r.company.name}'s tech is ${displayScore(r)}${note} on the Boomer Index.${level} ${isPercentile(r) ? "0% is best." : "Lower is better."} Public facts, with sources: boomerindex.com${path}`;
   }
   return `${r.company.name} on the Boomer Index: incomplete (security data missing). Public signals with sources: boomerindex.com${path}`;
 }
@@ -361,13 +367,12 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
   const thin = assessThinEvidence(r);
   const verdict =
     scored && level
-      ? review.pending
-        ? REVIEW_PENDING_BADGE
-        : `${level.emoji} ${level.name}, ${level.state.toLowerCase()}`
+      ? (reportWarning(r, review.pending) ??
+        `${level.emoji} ${level.name}, ${level.state.toLowerCase()}`)
       : null;
   const headline =
     scored && verdict
-      ? `**${r.company.name}** (\`${r.company.domain}\`): **${cookedPercent(r.score!)}** (${verdict})`
+      ? `**${r.company.name}** (\`${r.company.domain}\`): **${displayScore(r)}** (${verdict})`
       : `**${r.company.name}** (\`${r.company.domain}\`): Incomplete`;
 
   const lines = r.metrics.map((m) => {
@@ -442,7 +447,12 @@ export function buildStackScoreCardSvg(
       const fillWidth = v.score !== null ? Math.max(8, Math.round((v.score / 100) * barWidth)) : 0;
       const barColor = v.score !== null ? heatHex(v.score) : palette.muted;
       const name = escapeXml(truncateText(v.companyName || v.domain, 22));
-      const scoreText = v.score !== null ? `${v.score}%` : "No score yet";
+      const scoreText =
+        v.score !== null
+          ? v.scored && v.scoreBasis === "percentile"
+            ? v.score + "%"
+            : v.score + " raw"
+          : "No score yet";
       const badgeText = v.pass ? "PASS" : "FAIL";
       const badgeColor = v.pass ? "#16a34a" : "#dc2626";
       return `
@@ -545,13 +555,17 @@ export function buildCompareCardSvg(
 
   const nameA = escapeXml(truncateText(primary.company.name, 20));
   const nameB = escapeXml(truncateText(secondary.company.name, 20));
-  const scoreA = levelA && primary.score !== null ? `${primary.score}%` : "—";
-  const scoreB = levelB && secondary.score !== null ? `${secondary.score}%` : "—";
+  const scoreA = levelA && primary.score !== null ? displayScore(primary, true) : "—";
+  const scoreB = levelB && secondary.score !== null ? displayScore(secondary, true) : "—";
   const verdictA = escapeXml(
-    levelA ? (reviewA.pending ? REVIEW_PENDING_BADGE : `cooked · ${levelA.name}`) : "No score yet",
+    levelA
+      ? (reportWarning(primary, reviewA.pending) ?? `cooked · ${levelA.name}`)
+      : "No score yet",
   );
   const verdictB = escapeXml(
-    levelB ? (reviewB.pending ? REVIEW_PENDING_BADGE : `cooked · ${levelB.name}`) : "No score yet",
+    levelB
+      ? (reportWarning(secondary, reviewB.pending) ?? `cooked · ${levelB.name}`)
+      : "No score yet",
   );
   const verdictColorA = reviewA.pending ? "#b45309" : accentA;
   const verdictColorB = reviewB.pending ? "#b45309" : accentB;

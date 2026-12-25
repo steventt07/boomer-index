@@ -102,6 +102,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
 
   return {
     supabaseAdmin: {
+      rpc: async () => ({ data: true, error: null }),
       from: (table: string) => new Query(table),
     },
   };

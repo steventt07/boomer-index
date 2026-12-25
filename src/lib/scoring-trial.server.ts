@@ -1,3 +1,4 @@
+import { trialComparison } from "./trial-v9/compare";
 import { withRemediation } from "./remediation";
 import { withReviewedControls } from "./control-review.server";
 import type { BoomerResult } from "./scoring";
@@ -20,10 +21,11 @@ import {
   SHADOW_METHOD_VERSION,
 } from "./history";
 
-type Comparison = ReturnType<typeof compareMethods>;
+type Comparison = ReturnType<typeof trialComparison>["latest"];
 type Observation = Omit<Comparison, "fixes" | "history"> & {
   fixes: Omit<Comparison["fixes"], "details">;
   historyPoints: number;
+  windowStart: string | null;
   evidence: string[];
 };
 export type TrialStore = {
@@ -55,7 +57,10 @@ function fromBaseline(result: BoomerResult, latest?: Comparison) {
     Number.isFinite(Date.parse(latest.at)) &&
     (latest.score === null ||
       (Number.isInteger(latest.score) && latest.score >= 0 && latest.score <= 100));
-  return publicV10(result, matches ? latest : undefined);
+  if (matches) return publicV10(result, latest);
+  // An unpaired stored score cannot be presented under any newer method.
+  const { methodVersion: _unapplied, ...empty } = publicV10(result);
+  return result.methodVersion ? { ...empty, methodVersion: result.methodVersion } : empty;
 }
 
 export function presentLookup(
@@ -96,12 +101,7 @@ export function presentLookup(
     result.methodVersion === "v10.9.4-unknown-hurts";
   const migrated =
     !isStoredV10 && Array.isArray(result.metrics) ? fromBaseline(result, _trial?.latest) : result;
-  const published = withReviewedControls(
-    migrated,
-    now,
-    false,
-    result.methodVersion !== SHADOW_METHOD_VERSION,
-  );
+  const published = withReviewedControls(migrated, now, false, false);
   const events = reconcileIncidents({
     domain,
     now,
@@ -118,6 +118,7 @@ export function presentLookup(
   return {
     ...published,
     incidentWatch: watch,
+    ...(!available ? { feedUnavailable: true } : {}),
     ...(pending
       ? {
           pendingBreachAlert: {
@@ -135,6 +136,8 @@ export function attachTrial(
   input: IncidentInputs,
   previous: Partial<Stored> | null,
   recording = true,
+  historicalInput: IncidentInputs = input,
+  windowStart: string | null = null,
 ): Stored {
   const prior = previous?._trial;
   const reportRevisions = [...new Set((input.reports ?? []).map(reportRevision))];
@@ -144,7 +147,7 @@ export function attachTrial(
       previous: previous?._incidentLedger ?? prior?.events ?? [],
       reviews: input.reviews ?? INCIDENT_REVIEWS,
     });
-    const latest = compareMethods(
+    const live = compareMethods(
       current,
       input.research ?? {},
       input.official ?? {},
@@ -152,13 +155,13 @@ export function attachTrial(
       input.now,
     );
     const reviewed = withReviewedControls(
-      publicV10(current, latest),
+      publicV10(current, live),
       input.now,
       previous?.incomplete === true || Boolean(previous?.annualControl),
     );
     const publishedRaw = withRemediation(
       reviewed,
-      latest.fixes,
+      live.fixes,
       input.official?.cves ?? [],
       input.now,
     );
@@ -174,29 +177,48 @@ export function attachTrial(
         ...(prior ? { _trial: prior } : {}),
       };
     }
+    let pair: ReturnType<typeof trialComparison>;
+    try {
+      pair = trialComparison(current, {
+        ...historicalInput,
+        previous: prior?.events ?? [],
+        reviews: historicalInput.reviews ?? INCIDENT_REVIEWS,
+      });
+    } catch {
+      console.warn("Private scoring observation unavailable. Public score unaffected.");
+      return {
+        ...published,
+        reportRevisions,
+        _incidentLedger: events,
+        ...(prior ? { _trial: prior } : {}),
+      };
+    }
+    const { latest, events: trialEvents } = pair;
     const { history, fixes, ...summary } = latest;
     const { details, ...fixStats } = fixes;
     const row: Observation = {
       ...summary,
       fixes: fixStats,
+      windowStart,
       historyPoints: history.points,
-      evidence: events
+      evidence: trialEvents
         .filter((e) => e.finding === "confirmed")
         .map((e) => JSON.stringify([e.id, e.reviewedOn, e.status, e.role, e.impact])),
     };
     // Retain paired observations, never impute historical data from old v9 totals.
     const observations = (prior?.observations ?? []).filter(
-      (r) => input.now - Date.parse(r.at) < 31 * DAY && r.at !== current.researchedAt,
+      (r) => r.at !== current.researchedAt || r.inputRevision !== latest.inputRevision,
     );
     observations.push(row);
     return {
       ...published,
       reportRevisions,
+      _incidentLedger: events,
       _trial: {
         annotation: SHADOW_METHOD_ANNOTATION,
         latest,
-        events,
-        observations: observations.slice(-96),
+        events: trialEvents,
+        observations,
       },
     };
   } catch {

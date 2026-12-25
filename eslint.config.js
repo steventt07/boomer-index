@@ -1,12 +1,35 @@
 import js from "@eslint/js";
-import eslintPluginPrettier from "eslint-plugin-prettier/recommended";
+import prettierConfig from "eslint-config-prettier";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".output", ".vinxi", ".oj-cache"] },
+  {
+    ignores: [
+      "dist",
+      ".output",
+      ".vinxi",
+      ".oj-cache",
+      ".wrangler",
+      ".claude/worktrees/**",
+      ".worktrees/**",
+      "src/routeTree.gen.ts",
+      "src/generated/**",
+      "drizzle/**",
+      "supabase/migrations/**",
+    ],
+  },
+  {
+    extends: [js.configs.recommended],
+    files: ["scripts/*.mjs", "src/lib/*.mjs", "eslint.config.js"],
+    languageOptions: { ecmaVersion: "latest", globals: globals.node },
+  },
+  {
+    files: ["scripts/browser-check.mjs"],
+    languageOptions: { globals: { window: "readonly", document: "readonly" } },
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],
@@ -36,5 +59,5 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
-  eslintPluginPrettier,
+  prettierConfig,
 );

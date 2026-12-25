@@ -62,28 +62,37 @@ describe("documented security controls", () => {
     expect(flagVendorFromResult(out, now).recentBreach).toBe(false);
     expect(assessEvidence(out)).toMatchObject({ confidence: "limited", label: "Limited evidence" });
     expect(withReviewedControls(out, now)).toEqual(out);
-    // Default maxScore is 60; with Rate of change unknown = 100, raw score is 61 so default holds, while maxScore 65 passes.
-    const defaultGate = evaluateTrustPolicy(out, null, parseTrustPolicyParams({}));
+    // Isolate the limit check with a known percentile in an eligible pool.
+    const ranked = {
+      ...out,
+      score: 61,
+      rankPool: {
+        asOf: new Date().toISOString(),
+        size: 101,
+        methodVersion: CURRENT_METHOD_VERSION,
+      },
+    };
+    const defaultGate = evaluateTrustPolicy(ranked, null, parseTrustPolicyParams({}));
     expect(defaultGate).toMatchObject({
       pass: false,
       breached: false,
       evidence: { confidence: "limited" },
     });
-    const gate = evaluateTrustPolicy(out, null, parseTrustPolicyParams({ maxScore: 65 }));
+    const gate = evaluateTrustPolicy(ranked, null, parseTrustPolicyParams({ maxScore: 65 }));
     expect(gate).toMatchObject({
       pass: true,
       breached: false,
       evidence: { confidence: "limited" },
     });
     const batch = evaluateStackAudit(
-      [{ domain: out.company.domain, result: out, subprocessors: null }],
+      [{ domain: out.company.domain, result: ranked, subprocessors: null }],
       parseStackAuditPolicy({ maxScore: 65 }),
       "https://example.test",
     );
     expect(batch.vendors[0]).toMatchObject({ pass: true, limitedEvidence: true });
     expect(batch.markdownReport).toContain("limited evidence");
     const urgent = {
-      ...out,
+      ...ranked,
       incidentWatch: { level: "urgent" as const, stale: false, asOf: "2026-12-16", incidents: [] },
     };
     expect(evaluateTrustPolicy(urgent, null, parseTrustPolicyParams({})).pass).toBe(false);

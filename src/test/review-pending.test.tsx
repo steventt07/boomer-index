@@ -498,6 +498,11 @@ describe("Fix 2: assessReviewPending", () => {
 
   it("never shows 'Fresh' across SVG cards, badges, share text, SEO, trust policy, MCP, and leaderboard while keeping score & threshold unchanged", async () => {
     const pendingFresh = makeResult({
+      rankPool: {
+        asOf: new Date().toISOString(),
+        size: 101,
+        methodVersion: CURRENT_METHOD_VERSION,
+      },
       score: 12,
       incidentWatch: {
         level: "review",

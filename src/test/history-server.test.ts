@@ -16,7 +16,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
   class Query {
     table: string;
     filters: Array<(row: Row) => boolean> = [];
-    orders: string[] = [];
+    orders: [string, boolean][] = [];
     columns: string[] = [];
     start = 0;
     end = Infinity;
@@ -41,14 +41,31 @@ vi.mock("@/integrations/supabase/client.server", () => {
       this.filters.push((row) => values.includes(String(row[key])));
       return this;
     }
-    order(key: string) {
-      this.orders.push(key);
+    or(expr: string) {
+      const [, date, domain] = /^snapshot_date\.gt\.([0-9-]+),domain\.gt\."(.+)"$/.exec(expr)!;
+      this.filters.push(
+        (row) =>
+          String(row["snapshot_date"]) > date! || String(row["domain"]).localeCompare(domain!) > 0,
+      );
+      return this;
+    }
+    gt(key: string, value: string) {
+      this.filters.push((row) => String(row[key]).localeCompare(value) > 0);
+      return this;
+    }
+    gte(key: string, value: string) {
+      this.filters.push((row) => String(row[key]) >= value);
+      return this;
+    }
+    order(key: string, opts?: { ascending: boolean }) {
+      this.orders.push([key, opts?.ascending !== false]);
       return this;
     }
     range(from: number, to: number) {
       this.start = from;
       this.end = to;
-      mock.pages.push({ table: this.table, from, to });
+      if (!this.columns.includes("points:score.sum()"))
+        mock.pages.push({ table: this.table, from, to });
       return this;
     }
     limit(n: number) {
@@ -67,6 +84,8 @@ vi.mock("@/integrations/supabase/client.server", () => {
     }
     pendingUpdate: Row | undefined;
     async execute() {
+      if (this.columns.includes("points:score.sum()"))
+        return { error: { code: "PGRST123" }, data: null };
       if (mock.failure === this.table) return { data: null, error: { message: "private detail" } };
       const table = (mock.tables[this.table] ??= []);
       let rows = table;
@@ -102,9 +121,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
       rows = rows
         .filter((row) => this.filters.every((filter) => filter(row)))
         .sort((a, b) => {
-          for (const key of this.orders) {
+          for (const [key, asc] of this.orders) {
             const compare = String(a[key]).localeCompare(String(b[key]));
-            if (compare) return compare;
+            if (compare) return asc ? compare : -compare;
           }
           return 0;
         })
@@ -347,6 +366,30 @@ describe("daily history snapshot", () => {
       ran: true,
     });
   });
+  it("reads one day plus missing domains, regardless of how many prior dates exist", async () => {
+    const end = Date.parse("2026-12-06");
+    mock.tables["score_history"] = Array.from({ length: 365 }, (_, i) =>
+      ["a.test", "b.test", "c.test", "d.test"].map((d) =>
+        history(d, new Date(end - (i + 1) * 86400000).toISOString().slice(0, 10), 40),
+      ),
+    ).flat();
+    mock.tables["score_history"].push(
+      history("gap.test", "2026-01-01", 40, "v1"),
+      history("gap.test", "2026-12-02", 40, "v2"),
+    );
+    mock.tables["lookups"] = ["a.test", "b.test", "gap.test", "fresh.test"].map((domain) => ({
+      domain,
+      result: result(domain),
+    }));
+    const { runDailyHistorySnapshot } = await import("@/lib/history.server");
+    await runDailyHistorySnapshot(new Date(end));
+    expect(mock.pages.filter((p) => p.table === "score_history")).toHaveLength(1);
+    expect(
+      mock.tables["score_history"].find(
+        (row) => row["domain"] === "gap.test" && row["snapshot_date"] === "2026-12-06",
+      )?.["method_version"],
+    ).toBe("v2");
+  });
   it("pages all lookups and previous history in 1000-row batches and skips rows lacking metrics", async () => {
     const domains = Array.from(
       { length: 1001 },
@@ -363,12 +406,12 @@ describe("daily history snapshot", () => {
       skipped: 1,
       ran: true,
     });
-    expect(mock.pages).toEqual(
-      expect.arrayContaining([
-        { table: "lookups", from: 1000, to: 1999 },
-        { table: "score_history", from: 1000, to: 1999 },
-      ]),
-    );
+    for (const table of ["lookups", "score_history"]) {
+      expect(mock.pages.filter((p) => p.table === table)).toEqual([
+        { table, from: 0, to: 999 },
+        { table, from: 0, to: 999 },
+      ]);
+    }
     expect(
       mock.tables["score_history"]
         ?.filter((row) => row["snapshot_date"] === "2026-12-06")
@@ -480,7 +523,9 @@ describe("history reads", () => {
       },
     ]);
     expect(mock.pages).toHaveLength(pageCount);
-    expect(mock.pages).toContainEqual({ table: "score_history", from: 1000, to: 1999 });
+    expect(mock.pages.filter((p) => p.table === "score_history")).toEqual(
+      Array(2).fill({ table: "score_history", from: 0, to: 999 }),
+    );
     expect(fetch).not.toHaveBeenCalled();
   });
   it("invalidates cached reads when a score is recorded", async () => {

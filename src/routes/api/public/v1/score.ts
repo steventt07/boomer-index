@@ -1,8 +1,6 @@
+import { publicScore } from "@/lib/public-score";
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup, getCachedSubprocessors } from "@/lib/cached-reads.server";
-import { companyCohortBadges } from "@/lib/company-badges";
-import { assessEvidence } from "@/lib/public-metrics";
-import { assessReviewPending, assessThinEvidence } from "@/lib/review-pending";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
 export const Route = createFileRoute("/api/public/v1/score")({
@@ -21,10 +19,7 @@ export const Route = createFileRoute("/api/public/v1/score")({
         }
 
         try {
-          const [lookup, subprocessors] = await Promise.all([
-            getCachedCompanyLookup(domain),
-            getCachedSubprocessors(domain).catch(() => null),
-          ]);
+          const lookup = await getCachedCompanyLookup(domain);
           if (!lookup.ok) {
             return Response.json(
               {
@@ -32,32 +27,22 @@ export const Route = createFileRoute("/api/public/v1/score")({
                 code: "not_found",
                 domain,
                 message: lookup.message,
-                searchUrl: `${url.origin}/?company=${encodeURIComponent(domain)}`,
+                searchUrl: `${url.origin}/?find=${encodeURIComponent(domain)}`,
               },
-              { status: 404, headers: PUBLIC_CORS_HEADERS },
+              { status: 404, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
             );
           }
 
-          const review = assessReviewPending(lookup.result);
-          const thin = assessThinEvidence(lookup.result);
+          const subprocessors = await getCachedSubprocessors(lookup.result.company.domain).catch(
+            () => null,
+          );
           return Response.json(
-            {
-              ok: true,
-              cached: true,
-              domain,
-              result: lookup.result,
-              reviewPending: review.pending,
-              reviewPendingReasons: review.reasons,
-              thinEvidence: thin.thin,
-              evidence: assessEvidence(lookup.result),
-              cohorts: companyCohortBadges(domain),
-              subprocessors,
-            },
+            { ok: true, cached: true, ...publicScore(domain, lookup.result, subprocessors) },
             {
               status: 200,
               headers: {
                 ...PUBLIC_CORS_HEADERS,
-                "Cache-Control": "public, max-age=300, s-maxage=1800, stale-while-revalidate=3600",
+                "Cache-Control": "no-store",
               },
             },
           );

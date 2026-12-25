@@ -1300,3 +1300,87 @@ body:has(.bi) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.bi-search-heading,
+.bi-view,
+.bi-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.bi-view {
+  gap: 0;
+}
+.bi-view button {
+  padding: 0 10px;
+  color: var(--quiet);
+}
+.bi-view button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px currentColor;
+  color: var(--ink);
+}
+.bi-direct {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+}
+.bi .bi-panel-notice {
+  margin: 16px var(--gutter);
+  color: var(--quiet);
+  font-size: 1rem;
+}
+.bi .bi-verdict .bi-report-meta {
+  margin-top: 0.75rem;
+  color: var(--quiet);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.bi-tablewrap section {
+  max-width: 900px;
+  padding-block: 24px;
+}
+.bi-tablewrap .bi-display {
+  margin-bottom: 12px;
+  font-size: clamp(1.5rem, 2.4vw, 2.25rem);
+}
+.bi-pager {
+  margin: 12px 0;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.bi-pager button {
+  min-height: 44px;
+}
+.bi-pager button:disabled {
+  color: var(--quiet);
+  text-decoration: none;
+  cursor: default;
+}
+.bi-table th,
+.bi-table td,
+.bi-table a {
+  overflow-wrap: anywhere;
+  padding-right: 6px;
+}
+@media (max-width: 580px) {
+  .bi-table {
+    table-layout: fixed;
+  }
+  .bi-table thead th:first-child {
+    width: 39%;
+  }
+  .bi-table thead button {
+    text-align: left;
+  }
+  .bi-search-heading,
+  .bi-pager {
+    font-size: 0.9375rem;
+  }
+  .bi-search li {
+    overflow-wrap: anywhere;
+  }
+}

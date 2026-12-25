@@ -69,10 +69,10 @@ describe("scheduled backfill drain lease", () => {
     );
     expect(db.rpc).toHaveBeenCalledWith(
       "acquire_job_lease",
-      expect.objectContaining({ p_name: "score-maintenance", p_seconds: 55 }),
+      expect.objectContaining({ p_name: "score-maintenance", p_seconds: 180 }),
     );
     expect(db.state.leases.has("score-drain-0")).toBe(false);
-    // Successful maintenance retains score-maintenance lease for its 55s cooldown TTL.
+    // Successful maintenance retains score-maintenance lease for its 180s cooldown TTL.
     expect(db.state.leases.has("score-maintenance")).toBe(true);
   });
 

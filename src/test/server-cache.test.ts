@@ -179,3 +179,105 @@ describe("KeyedTtlCache and scoped server cache invalidation", () => {
     expect(boardCache.size()).toBe(0);
   });
 });
+
+describe("replacement ownership and stale policy", () => {
+  const cacheOf = () =>
+    new KeyedTtlCache<string>({ scope: "lookup", ttlMs: 500, staleTtlMs: 50_000, maxEntries: 1 });
+  function pending() {
+    let finish!: (v: string) => void;
+    const promise = new Promise<string>((resolve) => {
+      finish = resolve;
+    });
+    return { load: () => promise, finish };
+  }
+  it.each(["older", "newer"])(
+    "keeps the new load when the %s request resolves first",
+    async (first) => {
+      const cache = cacheOf(),
+        older = pending(),
+        newer = pending();
+      const p = cache.getOrLoad("a", older.load, { now: 0 });
+      const q = cache.getOrLoad("a", newer.load, { now: SHARE_LOAD_MS });
+      if (first === "older") {
+        older.finish("old");
+        await p;
+        expect(cache.peek("a", SHARE_LOAD_MS)).toBeNull();
+      }
+      newer.finish("new");
+      expect(await q).toBe("new");
+      older.finish("old");
+      expect(await p).toBe("old");
+      expect(cache.peek("a", SHARE_LOAD_MS)).toBe("new");
+    },
+  );
+  it.each(["clear", "key", "evict", "replacement error"])(
+    "does not let a superseded load repopulate after %s",
+    async (reason) => {
+      const cache = cacheOf(),
+        older = pending();
+      const p = cache.getOrLoad("a", older.load, { now: 0 });
+      const now = SHARE_LOAD_MS + 1;
+      if (reason === "replacement error") {
+        await expect(
+          cache.getOrLoad(
+            "a",
+            async () => {
+              throw Error("new failed");
+            },
+            { now },
+          ),
+        ).rejects.toThrow("new failed");
+      } else {
+        await cache.getOrLoad("a", async () => "new", { now });
+        if (reason === "clear") cache.clear();
+        if (reason === "key") cache.invalidate("a");
+        if (reason === "evict") await cache.getOrLoad("b", async () => "retained", { now });
+      }
+      older.finish("old");
+      expect(await p).toBe("old");
+      expect(cache.peek("a", now)).toBeNull();
+      if (reason === "evict") expect(cache.peek("b", now)).toBe("retained");
+    },
+  );
+  it.each([true, false])(
+    "shares one read while letting only the display use stale data, strict first %s",
+    async (strictFirst) => {
+      const cache = cacheOf();
+      await cache.getOrLoad("a", async () => "initial", { now: 0 });
+      const load = vi.fn(async () => {
+        throw Error("down");
+      });
+      const strict = () => cache.getOrLoad("a", load, { now: 501, allowStale: false });
+      const view = () => cache.getOrLoad("a", load, { now: 501, markStale: (v) => "stale " + v });
+      const results = await Promise.allSettled(
+        strictFirst ? [strict(), view()] : [view(), strict()],
+      );
+      expect(load).toHaveBeenCalledOnce();
+      expect(results[strictFirst ? 0 : 1]?.status).toBe("rejected");
+      expect(results[strictFirst ? 1 : 0]).toEqual({ status: "fulfilled", value: "stale initial" });
+      expect(cache.peek("a", 501)).toBe("initial");
+    },
+  );
+  it("a synchronous throw cannot wedge a key", async () => {
+    const cache = cacheOf();
+    await expect(
+      cache.getOrLoad("a", () => {
+        throw Error("before promise");
+      }),
+    ).rejects.toThrow("before promise");
+    expect(await cache.getOrLoad("a", async () => "recovered")).toBe("recovered");
+  });
+});
+
+it("revalidates a nested snapshot at its own expiry before the containing TTL ends", async () => {
+  const cache = new KeyedTtlCache<number>({ scope: "lookup", ttlMs: 30_000, staleTtlMs: 120_000 });
+  let expiry = 60_000;
+  const read = vi.fn(async () => expiry);
+  const get = (now: number) =>
+    cache.getOrLoad("vendor", read, { now, isFresh: (until, at) => at < until, allowStale: false });
+  expect(await get(50_000)).toBe(60_000);
+  expiry = 120_000;
+  expect(await get(59_999)).toBe(60_000);
+  expect(await Promise.all([get(60_000), get(60_000)])).toEqual([120_000, 120_000]);
+  expect(read).toHaveBeenCalledTimes(2);
+});
