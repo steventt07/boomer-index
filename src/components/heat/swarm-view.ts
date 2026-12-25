@@ -123,7 +123,7 @@ export class SwarmView {
   private initial(i: number) {
     this.cell(i, "#ffffff", (ctx) => {
       ctx.fillStyle = "#3a3a3a";
-      ctx.font = `700 ${CELL * 0.5}px Anybody, sans-serif`;
+      ctx.font = `700 ${CELL * 0.5}px Inter, sans-serif`;
       ctx.textAlign = "center";
       ctx.fillText(this.companies[i]!.name.slice(0, 1).toUpperCase(), 0, CELL * 0.18);
     });

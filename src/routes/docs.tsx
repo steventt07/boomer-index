@@ -485,7 +485,7 @@ function EndpointResultPreview({ result, specPath }: { result: LiveTryState; spe
           HTTP {result.status ?? 200}
           {typeof result.durationMs === "number" ? ` · ${result.durationMs}ms` : ""}
         </p>
-        <pre className="max-h-56 overflow-auto font-mono text-[11px] leading-relaxed text-muted-foreground">
+        <pre className="max-h-56 overflow-auto font-code text-[11px] leading-relaxed text-muted-foreground">
           {sanitizeRawPreview(result.bodyText, 20_000)}
         </pre>
       </div>
@@ -664,7 +664,7 @@ function QuickstartSnippetsSection({
               )}
               {copied ? "Copied" : "Copy"}
             </button>
-            <pre className="paper-well overflow-x-auto rounded-sm p-4 pr-24 font-mono text-xs leading-relaxed text-muted-foreground">
+            <pre className="paper-well overflow-x-auto rounded-sm p-4 pr-24 font-code text-xs leading-relaxed text-muted-foreground">
               {snippets[snippetLang]}
             </pre>
           </div>

@@ -179,7 +179,7 @@ function PassiveHygieneResultsCard({
                       {isCopied ? "Copied" : "Copy fix"}
                     </button>
                   </div>
-                  <pre className="overflow-x-auto rounded border border-border bg-card p-2 font-mono text-[10px] text-muted-foreground">
+                  <pre className="overflow-x-auto rounded border border-border bg-card p-2 font-code text-[10px] text-muted-foreground">
                     {sanitizeMultilineText(item.snippet, 1000)}
                   </pre>
                 </div>

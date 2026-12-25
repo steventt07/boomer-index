@@ -1,19 +1,5 @@
 /* Home and company pages. Everything is scoped to .bi, so other pages are untouched.
    Colour only ever means heat. All the rest is ink, paper and thin rules. */
-@font-face {
-  font-family: "Anybody";
-  src: url("./fonts/anybody.woff2") format("woff2");
-  font-weight: 100 900;
-  font-stretch: 50% 150%;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Hanken Grotesk";
-  src: url("./fonts/hanken-grotesk.woff2") format("woff2");
-  font-weight: 400 600;
-  font-display: swap;
-}
-
 .bi {
   --paper: #f7f7f7;
   --ink: #131313;
@@ -26,11 +12,8 @@
   overflow-x: clip;
   background: var(--paper);
   color: var(--ink);
-  font:
-    400 1.0625rem/1.45 "Hanken Grotesk",
-    ui-sans-serif,
-    system-ui,
-    sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.45;
 }
 .dark .bi {
   --paper: #101010;
@@ -44,32 +27,16 @@ body:has(.bi) {
 .dark body:has(.bi) {
   background: #101010;
 }
+/* One typeface, one width. Headings are bold and a little tighter, and that is all. */
 .bi-display {
-  font-family: "Anybody", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 640;
-  font-stretch: 100%;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 .bi :is(a, button, input, summary, [role="slider"]):focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
   border-radius: 2px;
-}
-/* Type that swells with heat. `--s` runs from 0 to 1. Small type starts sturdier and wider. */
-.bi {
-  --w0: 480;
-  --d0: 80%;
-}
-.bi-headline,
-.bi-score {
-  --w0: 300;
-  --d0: 58%;
-}
-.bi-hot,
-.bi-word > span {
-  font-weight: calc(var(--w0) + (900 - var(--w0)) * var(--s, 0));
-  font-stretch: calc(var(--d0) + (145% - var(--d0)) * var(--s, 0));
 }
 .bi-when-dark,
 .dark .bi-when-light {
@@ -105,7 +72,6 @@ body:has(.bi) {
 .bi-logo > span {
   background: #fff;
   color: #3a3a3a;
-  font-family: "Anybody", sans-serif;
 }
 .bi-logo-none,
 .dark .bi-logo-none {
@@ -130,9 +96,7 @@ body:has(.bi) {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  font-weight: 780;
-  font-stretch: 115%;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
 }
 .bi-textbutton {
   display: inline-flex;
@@ -200,11 +164,8 @@ body:has(.bi) {
   text-underline-offset: 4px;
 }
 
-/* Today's report, lists and tools live on below the new parts, in the same two typefaces. */
+/* Today's report, lists and tools live on below the new parts. */
 .bi-below {
-  --font-display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-editorial: var(--font-sans);
   /* The older parts used very small type. Lift it without touching the other pages. */
   --text-xs: 0.875rem;
   --text-sm: 1rem;
@@ -217,7 +178,6 @@ body:has(.bi) {
   font-size: 0.8125rem;
 }
 .bi-homefoot * {
-  font-family: "Hanken Grotesk", sans-serif;
   font-size: 1rem;
 }
 .bi-explore {
@@ -253,10 +213,9 @@ body:has(.bi) {
   justify-content: space-between;
   min-height: 88px;
   padding: 0 var(--gutter);
-  font-family: "Anybody", sans-serif;
   font-size: clamp(1.625rem, 2.7vw, 2.75rem);
-  font-weight: 640;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   cursor: pointer;
   list-style: none;
 }
@@ -304,9 +263,10 @@ body:has(.bi) {
 }
 .bi-headline {
   grid-column: 1 / -1;
-  margin-left: -0.03em;
-  /* The headline is 11 em wide, so this fills the page edge to edge. */
-  font-size: calc((100vw - 2 * var(--gutter)) / 11.05);
+  margin-left: -0.05em;
+  /* The headline is 10 em wide, so this fills the page edge to edge. */
+  font-size: calc((100vw - 2 * var(--gutter)) / 10);
+  letter-spacing: -0.04em;
   white-space: nowrap;
 }
 .bi-lead {
@@ -430,7 +390,7 @@ body:has(.bi) {
 }
 .bi-stage {
   position: relative;
-  height: clamp(240px, 40vh, 460px);
+  height: clamp(240px, 37vh, 460px);
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
@@ -781,25 +741,18 @@ body:has(.bi) {
   margin-left: -0.03em;
   font-size: var(--size);
   line-height: 0.76;
-  letter-spacing: calc(-0.035em * var(--s));
-}
-[data-first="1"] .bi-number {
-  margin-left: -0.01em;
-}
-[data-first="7"] .bi-number {
-  margin-left: 0;
+  letter-spacing: -0.05em;
 }
 .bi-cooked {
   display: block;
   margin-top: 0.22em;
   font-size: calc(var(--size) * 0.34);
   line-height: 0.9;
+  letter-spacing: -0.05em;
 }
 .bi-noscore {
   font-size: clamp(4rem, 15vw, 15rem);
-  line-height: 0.86;
-  font-weight: 460;
-  font-stretch: 82%;
+  line-height: 0.9;
 }
 .bi-noscore span {
   display: block;
@@ -838,6 +791,7 @@ body:has(.bi) {
   text-underline-offset: 6px;
 }
 .bi-verdict-level {
+  margin-bottom: 8px;
   font-size: clamp(1.875rem, 3vw, 2.75rem);
   line-height: 1.1;
 }
@@ -888,23 +842,16 @@ body:has(.bi) {
 .bi-answers dd {
   flex: none;
   font-size: clamp(1.75rem, 2.7vw, 2.875rem);
-  font-weight: 760;
-  font-stretch: 104%;
   line-height: 1.1;
 }
-
 .bi-answers dd .bi-display {
-  font: inherit;
-  font-stretch: inherit;
-  font-family: "Anybody", sans-serif;
+  line-height: inherit;
 }
 .bi-answers small {
   display: block;
   margin-top: 4px;
-  font:
-    400 clamp(1rem, 1.2vw, 1.25rem) / 1.35 "Hanken Grotesk",
-    sans-serif;
-  letter-spacing: 0;
+  font-size: clamp(1rem, 1.2vw, 1.25rem);
+  line-height: 1.35;
 }
 .bi-mismatch {
   grid-area: 6 / 1 / auto / -1;
@@ -1131,14 +1078,10 @@ body:has(.bi) {
     padding-top: 12px;
   }
   .bi-headline {
-    --w0: 460;
-    --d0: 76%;
-    font-size: calc((100vw - 2 * var(--gutter)) / 7.12);
-    line-height: 1;
+    font-size: calc((100vw - 2 * var(--gutter)) / 5.65);
   }
-  .bi-word:nth-child(2)::after {
-    content: "\a";
-    white-space: pre;
+  .bi-headline span {
+    display: block;
   }
   .bi-lead {
     margin: 12px 0 12px;
@@ -1171,7 +1114,6 @@ body:has(.bi) {
   }
   .bi-answers dd {
     font-size: min(1.375rem, 5.8vw);
-    font-stretch: 88%;
   }
   .bi-search input {
     font-size: 1.125rem;
