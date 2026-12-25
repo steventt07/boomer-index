@@ -645,7 +645,12 @@ describe("release evidence", () => {
 describe("seeded incident reviews register", () => {
   it("validates Okta, BeyondTrust, and UnitedHealth as direct confirmed incidents adding points, gives Snowflake 0 points, and omits Ivanti", () => {
     const checkNow = Date.parse("2026-12-16T18:00:00Z");
-    expect(INCIDENT_REVIEWS.some((entry) => entry.domain === "ivanti.com")).toBe(false);
+    // A thrown-out report may be listed; an Ivanti breach may not.
+    expect(
+      INCIDENT_REVIEWS.some(
+        (entry) => entry.domain === "ivanti.com" && entry.finding !== "rejected",
+      ),
+    ).toBe(false);
 
     for (const domainName of ["okta.com", "beyondtrust.com", "unitedhealthgroup.com"]) {
       const events = reconcileIncidents({
@@ -672,6 +677,22 @@ describe("seeded incident reviews register", () => {
     expect(snowflakeHist.confirmed).toBe(0);
     expect(snowflakeHist.points).toBe(0);
   });
+});
+
+it("shows a held review without adding points to the score", () => {
+  const at = Date.parse("2026-12-24T18:00:00Z");
+  const okta = INCIDENT_REVIEWS.find((entry) => entry.domain === "okta.com")!;
+  const points = (scoreHold?: boolean) =>
+    incidentHistory(
+      reconcileIncidents({
+        domain: "okta.com",
+        now: at,
+        reviews: [{ ...okta, ...(scoreHold ? { scoreHold } : {}) }],
+      }),
+      at,
+    );
+  expect(points().points).toBeGreaterThan(0);
+  expect(points(true)).toMatchObject({ confirmed: 0, points: 0 });
 });
 
 it("stops recording after 30 days, keeps the final comparison, and continues public incident updates", () => {

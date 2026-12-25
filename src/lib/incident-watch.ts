@@ -21,6 +21,8 @@ export type IncidentReview = {
   // Optional dated milestones. Absence never means that the incident is resolved.
   containedOn?: string;
   recoveredOn?: string;
+  /** Reviewed and shown, but adds no points until the scoring method says how to count it. */
+  scoreHold?: boolean;
 };
 export type Episode = IncidentReview & {
   firstSeen: string;
@@ -32,6 +34,8 @@ export type Watch = {
   asOf: string;
   stale: boolean;
   incidents: Episode[];
+  /** Links a person read and threw out. Kept so the same report is not flagged again. */
+  dismissed?: string[];
 };
 export type Report = {
   headline: string;
@@ -80,6 +84,13 @@ export function watchFor(events: Episode[], now: number, available = true): Watc
         b.reviewedOn.localeCompare(a.reviewedOn) ||
         a.id.localeCompare(b.id),
     );
+  const dismissed = [
+    ...new Set(
+      events
+        .filter((e) => e.finding === "rejected" && e.basis === "review")
+        .flatMap((e) => e.sources),
+    ),
+  ];
   const stale = incidents.some(
     (e) => needsAttention(e, now) && now - Date.parse(e.reviewedOn) > 7 * DAY,
   );
@@ -94,6 +105,7 @@ export function watchFor(events: Episode[], now: number, available = true): Watc
     asOf: dayOf(now),
     stale,
     incidents,
+    ...(dismissed.length ? { dismissed } : {}),
   };
 }
 const disputed =
