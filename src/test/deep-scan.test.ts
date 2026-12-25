@@ -248,7 +248,7 @@ describe("Fix Playbook, simulation & dossier sanitization", () => {
     const preview = buildPreviewDossier(sampleResult, null, 34);
     const md = renderDeepDossierMarkdown(preview);
     expect(md).toContain("# Boomer Index Deep Research Dossier: Acme Cloud (acme.test)");
-    expect(md).toContain("Peer Avg:** 34/100");
+    expect(md).toContain("Peer Avg:** 34% cooked");
     expect(md).toContain("## Ranked Fix Playbook");
     expect(md).toContain("https://www.sec.gov/Archives/edgar/data/1/8k.htm");
   });

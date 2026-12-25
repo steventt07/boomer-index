@@ -148,7 +148,7 @@ export function IndustryAverages({
                           className="font-mono font-semibold tabular-nums"
                           style={{ color: heat(group.average) }}
                         >
-                          {group.average.toFixed(1)}
+                          {group.average.toFixed(1)}%
                         </span>
                       </div>
                     </td>

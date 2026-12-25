@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
+import { LEVEL_ART } from "@/lib/level-art-data";
 import { buildScoreCardSvg, buildUnscoredCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/api/public/card")({
         const theme = url.searchParams.get("theme") === "dark" ? "dark" : "light";
 
         if (!domain) {
-          return new Response(buildUnscoredCardSvg("", { theme }), {
+          return new Response(buildUnscoredCardSvg("", { theme, art: LEVEL_ART[theme] }), {
             status: 400,
             headers: {
               ...PUBLIC_CORS_HEADERS,
@@ -27,8 +28,8 @@ export const Route = createFileRoute("/api/public/card")({
         try {
           const lookup = await getCachedCompanyLookup(domain);
           const svg = lookup.ok
-            ? buildScoreCardSvg(lookup.result, { theme })
-            : buildUnscoredCardSvg(domain, { theme });
+            ? buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme] })
+            : buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme] });
 
           return new Response(svg, {
             status: 200,
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/api/public/card")({
             },
           });
         } catch {
-          return new Response(buildUnscoredCardSvg(domain, { theme }), {
+          return new Response(buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme] }), {
             status: 503,
             headers: {
               ...PUBLIC_CORS_HEADERS,

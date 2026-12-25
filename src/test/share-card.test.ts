@@ -79,7 +79,7 @@ describe("share card & badge generation", () => {
 
     const light = buildScoreCardSvg(sampleResult, { theme: "light" });
     expect(light).toContain("Acme &amp; &quot;Sons&quot; &lt;Cloud&gt;");
-    expect(light).toContain(">26<");
+    expect(light).toContain(">26%<");
     expect(light).toContain("acme.test");
     expect(light).toContain("Security posture");
     expect(light).toContain("v7-subprocessor-hacks");
@@ -88,7 +88,7 @@ describe("share card & badge generation", () => {
 
     const dark = buildScoreCardSvg(sampleResult, { theme: "dark" });
     expect(dark).toContain("#171411");
-    expect(dark).toContain(">26<");
+    expect(dark).toContain(">26%<");
   });
 
   it("keeps score card left and right footer text compact without overlap on long method versions", () => {
@@ -162,7 +162,7 @@ describe("share card & badge generation", () => {
       [stripeLike, "scored under v4-signals"],
       [sampleResult, "scored under v7-subprocessor-hacks"],
     ] as const) {
-      const svg = buildScoreCardSvg(result, { omitEmoji: true });
+      const svg = buildScoreCardSvg(result);
       expect(svg).toContain(expectedMethod);
 
       const leftMatch = /<text x="88" y="562"[^>]*>([\s\S]*?)<\/text>/.exec(svg);
@@ -188,12 +188,12 @@ describe("share card & badge generation", () => {
   it("renders a compact SVG badge and sourced Markdown summary", () => {
     const badge = buildScoreBadgeSvg(sampleResult);
     expect(badge).toContain("<svg");
-    expect(badge).toContain("Boomer Index");
-    expect(badge).toContain("26/100 · Lightly toasted");
+    expect(badge).toContain("boomer index");
+    expect(badge).toContain("26% cooked · Plugged In");
 
     const md = buildMarkdownSummary(sampleResult, "https://boomerindex.com/");
-    expect(md).toContain('**Acme & "Sons" <Cloud>** (`acme.test`): **26/100**');
-    expect(md).toContain("- Security posture (45%): 18/100");
+    expect(md).toContain('**Acme & "Sons" <Cloud>** (`acme.test`): **26% cooked**');
+    expect(md).toContain("- Security posture (45%): 18%");
     expect(md).toContain("Evidence: **Moderate confidence**");
     expect(md).toContain("https://boomerindex.com/c/acme.test");
   });
@@ -247,7 +247,7 @@ describe("share card & badge generation", () => {
 
     const unscoredCard = buildUnscoredCardSvg("newco<test>.com", { theme: "dark" });
     expect(unscoredCard).toContain("<svg");
-    expect(unscoredCard).toContain("Unscored");
+    expect(unscoredCard).toContain("No score yet");
     expect(unscoredCard).not.toContain("<test>");
   });
 
@@ -302,5 +302,21 @@ describe("CSV serialization & formula neutralization", () => {
 
     const csv = buildRowsCsv(["Rank", "Company", "Formula"], [[1, "Acme, Inc.", "=1+1"]]);
     expect(csv).toBe('Rank,Company,Formula\r\n1,"Acme, Inc.",\'=1+1');
+  });
+
+  it("explains the cooked scale, names the level and embeds only safe pictures", () => {
+    const art = { toasted: "data:image/png;base64,AAAA" };
+    const svg = buildScoreCardSvg(sampleResult, { art });
+    expect(svg).toContain("Plugged In · Warming up");
+    expect(svg).toContain("Cooked means a company&apos;s tech is falling behind. 0% is best.");
+    expect(svg).toContain("0% Fresh");
+    expect(svg).toContain("100% Fully cooked");
+    expect(svg).toContain('href="data:image/png;base64,AAAA"');
+    expect(buildScoreCardSvg(sampleResult)).not.toContain("<image");
+    const unsafe = { toasted: 'https://evil.example/x.png" onload="x' };
+    expect(buildScoreCardSvg(sampleResult, { art: unsafe })).not.toContain("<image");
+    const unscored = buildScoreCardSvg({ ...sampleResult, score: null, incomplete: true }, { art });
+    expect(unscored).toContain("No score yet");
+    expect(unscored).not.toMatch(/\d+%<\/text>\s*<text[^>]*>cooked</);
   });
 });

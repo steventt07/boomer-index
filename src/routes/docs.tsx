@@ -244,7 +244,7 @@ export const Route = createFileRoute("/docs")({
     const title = `Public API, MCP Server and ${CURRENT_METHOD_SHORT} scoring — Boomer Index`;
     const description = `Interactive OpenAPI explorer, stateless Streamable HTTP MCP reference, free passive DNS/security.txt hygiene check, and complete ${CURRENT_METHOD_VERSION} scoring specification.`;
     const canonical = "https://boomerindex.com/docs";
-    const imageUrl = "https://boomerindex.com/og-broadsheet.png";
+    const imageUrl = "https://boomerindex.com/og-how-cooked.png";
     const imageAlt = "Boomer Index — Public API & Scoring Methodology";
     return {
       meta: [

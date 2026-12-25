@@ -24,8 +24,8 @@ function SearchSuggestionScore({ item }: { item: SearchCandidate }) {
   if (item.hasLookup && !item.incomplete && item.score !== null) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
-        <LevelArtwork level={cookedLevel(item.score)} size="xs" className="[&_img]:size-4" />
-        <span style={{ color: heat(item.score) }}>{item.score}</span>
+        <LevelArtwork level={cookedLevel(item.score)} size="3xs" />
+        <span style={{ color: heat(item.score) }}>{item.score}%</span>
         <span className="text-[10px] font-normal text-muted-foreground">Instant</span>
       </span>
     );
@@ -151,7 +151,7 @@ function QuickTryRow({
                   className="size-1.5 rounded-full"
                   style={{ backgroundColor: heat(item.score!) }}
                 />
-                {item.score}
+                {item.score}%
               </span>
             )}
           </button>
@@ -198,7 +198,7 @@ function RecentSearchesRow({
               className="font-mono text-[11px] font-semibold tabular-nums"
               style={{ color: heat(item.score) }}
             >
-              {item.score}
+              {item.score}%
             </span>
           )}
         </button>

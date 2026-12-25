@@ -4,7 +4,15 @@ import { companyPagePath } from "./company-seo";
 import { compareDeltaHeadline } from "./compare-seo";
 import { displayDate } from "./display-date";
 import { CURRENT_METHOD_VERSION } from "./history";
-import { cookedLevel } from "./levels";
+import {
+  BRAND_QUESTION,
+  COOKED_EXPLAINER,
+  COOKED_LEVELS,
+  cookedLevel,
+  cookedPercent,
+  type CookedLevel,
+  type CookedLevelId,
+} from "./levels";
 import { assessEvidence } from "./public-metrics";
 import {
   assessReviewPending,
@@ -36,6 +44,43 @@ export function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+/** Embedded level pictures (data URIs). Cards still work without them. */
+export type CardArt = Partial<Record<CookedLevelId, string>>;
+type CardOptions = { theme?: "light" | "dark"; art?: CardArt | undefined };
+
+function artImage(
+  art: CardArt | undefined,
+  level: CookedLevel,
+  x: number,
+  y: number,
+  size: number,
+) {
+  const href = art?.[level.id];
+  if (!href?.startsWith("data:image/png;base64,")) return "";
+  return `<image x="${x}" y="${y}" width="${size}" height="${size}" href="${href}" />`;
+}
+
+/** The cooked scale: five level colours, a marker, and words at both ends. */
+function scaleSvg(
+  x: number,
+  y: number,
+  width: number,
+  score: number | null,
+  fg: string,
+  muted: string,
+) {
+  const gap = 5;
+  const w = (width - gap * 4) / 5;
+  const segments = COOKED_LEVELS.map((l, i) => {
+    const here = score !== null && cookedLevel(score).id === l.id;
+    return `<rect x="${(i * (w + gap)).toFixed(1)}" y="0" width="${w.toFixed(1)}" height="12" rx="6" fill="${heatHex((l.min + l.max) / 2)}"${here || score === null ? "" : ' fill-opacity="0.4"'}${here ? ` stroke="${fg}" stroke-width="2.5"` : ""} />`;
+  }).join("");
+  return `<g transform="translate(${x}, ${y})">${segments}
+    <text x="0" y="36" font-family="Inter,system-ui,sans-serif" font-size="16" fill="${muted}">0% Fresh</text>
+    <text x="${width}" y="36" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="16" fill="${muted}">100% Fully cooked</text>
+  </g>`;
+}
+
 // sRGB hex interpolation matching 0=fresh (green) -> 50=medium (ember) -> 100=cooked (red)
 // so standalone SVG rasterizers (Canvas/Slack/GitHub) render identically to CSS.
 export function heatHex(score: number): string {
@@ -55,10 +100,7 @@ function truncateText(value: string, maxLen: number): string {
   return value.length <= maxLen ? value : `${value.slice(0, maxLen - 1)}…`;
 }
 
-export function buildScoreCardSvg(
-  r: BoomerResult,
-  opts: { theme?: "light" | "dark"; omitEmoji?: boolean } = {},
-): string {
+export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): string {
   const dark = opts.theme === "dark";
   const palette = dark
     ? {
@@ -85,7 +127,7 @@ export function buildScoreCardSvg(
   const thin = assessThinEvidence(r);
   const accent = level && r.score !== null ? heatHex(r.score) : palette.muted;
   const pillColor = review.pending ? "#b45309" : accent;
-  const pillWidth = review.pending ? 284 : 246;
+  const pillWidth = review.pending ? 284 : 276;
   const evidence = assessEvidence(r);
   const researchedDate = displayDate(r.researchedAt);
   const isCurrentMethod = r.methodVersion === CURRENT_METHOD_VERSION;
@@ -113,39 +155,32 @@ export function buildScoreCardSvg(
     level
       ? review.pending
         ? REVIEW_PENDING_BADGE
-        : opts.omitEmoji
-          ? level.name
-          : `${level.emoji} ${level.name}`
+        : `${level.name} · ${level.state}`
       : "Incomplete: security data missing",
   );
   const evidencePrefix = thin.thin ? `${THIN_EVIDENCE_TAG} · ` : "";
   const evidenceRaw = `${evidencePrefix}${evidence.label} · ${evidence.scoredMetrics}/${evidence.totalMetrics} metrics · ${evidence.signalCount} cited ${evidence.signalCount === 1 ? "signal" : "signals"}`;
   const evidenceLine = escapeXml(truncateText(evidenceRaw, 52));
 
+  const explainer = escapeXml(COOKED_EXPLAINER);
+  const methodLine = isCurrentMethod ? "" : escapeXml(truncateText(methodFooter, 44));
   const leftPanelSvg =
     level && r.score !== null
       ? `
-    <text x="0" y="112" font-family="Inter,system-ui,sans-serif" font-size="136" font-weight="700" fill="${accent}">${String(r.score)}</text>
-    <rect x="0" y="138" width="${pillWidth}" height="40" rx="20" fill="${pillColor}" />
-    <text x="${pillWidth / 2}" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="#ffffff">${verdict}</text>
-    <text x="0" y="214" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
-    ${
-      isCurrentMethod
-        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
-        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
-    }
-  `
+    <text x="-6" y="106" font-family="Inter,system-ui,sans-serif" font-size="${r.score === 100 ? 104 : 124}" font-weight="700" letter-spacing="-4" fill="${accent}">${r.score}%</text>
+    <text x="0" y="150" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">cooked</text>
+    ${review.pending ? "" : artImage(opts.art, level, 284, -34, 216)}
+    <rect x="0" y="174" width="${pillWidth}" height="42" rx="21" fill="${pillColor}" />
+    <text x="${pillWidth / 2}" y="201" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="19" font-weight="700" fill="#ffffff">${verdict}</text>
+    <text x="0" y="244" font-family="Inter,system-ui,sans-serif" font-size="15.5" fill="${palette.muted}">${review.pending ? blurb : explainer}</text>
+    ${scaleSvg(0, 262, 480, r.score, palette.fg, palette.muted)}`
       : `
-    <text x="0" y="78" font-family="Inter,system-ui,sans-serif" font-size="58" font-weight="700" fill="${palette.fg}">Incomplete</text>
-    <rect x="0" y="108" width="336" height="40" rx="20" fill="${palette.muted}" />
-    <text x="168" y="134" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="700" fill="#ffffff">${verdict}</text>
-    <text x="0" y="186" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
-    ${
-      isCurrentMethod
-        ? `<text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>`
-        : `<text x="0" y="248" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.ember}">${escapeXml(truncateText(methodFooter, 36))} <tspan fill="${palette.muted}">· 0 = fresh, 100 = cooked</tspan></text>`
-    }
-  `;
+    <text x="0" y="62" font-family="Inter,system-ui,sans-serif" font-size="58" font-weight="700" fill="${palette.fg}">No score yet</text>
+    <rect x="0" y="92" width="336" height="40" rx="20" fill="${palette.muted}" />
+    <text x="168" y="118" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="700" fill="#ffffff">${verdict}</text>
+    <text x="0" y="170" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">${blurb}</text>
+    <text x="0" y="244" font-family="Inter,system-ui,sans-serif" font-size="15.5" fill="${palette.muted}">${explainer}</text>
+    ${scaleSvg(0, 262, 480, null, palette.fg, palette.muted)}`;
 
   const compact8 = r.metrics.length > 7;
   const compact = r.metrics.length > 6;
@@ -163,11 +198,11 @@ export function buildScoreCardSvg(
       const valueText =
         m.noData || m.score === null
           ? unscoredLabel(m)
-          : String(m.score) + (metricEvidence(m) === "provisional" ? " · Limited" : "");
+          : `${m.score}%` + (metricEvidence(m) === "provisional" ? " · Limited" : "");
       return `
         <g transform="translate(650, ${y})">
           <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="600" fill="${palette.fg}">${label}</text>
-          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" font-weight="700" fill="${barColor}">${escapeXml(valueText)} <tspan font-weight="400" fill="${palette.muted}" font-size="13">(${escapeXml(weight)})</tspan></text>
+          <text x="420" y="0" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" font-weight="700" fill="${barColor}">${escapeXml(valueText)} <tspan font-weight="400" fill="${palette.muted}" font-size="13">(${escapeXml(weight)} weight)</tspan></text>
           <rect x="0" y="12" width="${barWidth}" height="10" rx="5" fill="${palette.track}" />
           ${fillWidth > 0 ? `<rect x="0" y="12" width="${fillWidth}" height="10" rx="5" fill="${barColor}" />` : ""}
         </g>
@@ -190,19 +225,19 @@ export function buildScoreCardSvg(
     ${leftPanelSvg}
   </g>
 
-  <line x1="600" y1="185" x2="600" y2="505" stroke="${palette.border}" stroke-width="1.5" />
+  <line x1="610" y1="185" x2="610" y2="505" stroke="${palette.border}" stroke-width="1.5" />
   ${barsSvg}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
   <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.muted}">${evidenceLine}</text>
   <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.fg}">
-    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${footerMethod} · ${escapeXml(researchedDate)} · boomerindex.com
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${methodLine || footerMethod} · ${escapeXml(researchedDate)}
   </text>
 </svg>`;
 }
 
 export function buildScoreBadgeSvg(r: BoomerResult): string {
-  const leftText = "Boomer Index";
+  const leftText = "boomer index";
   const scored = !r.incomplete && r.score !== null;
   const level = scored ? cookedLevel(r.score!) : null;
   const review = scored ? assessReviewPending(r) : { pending: false, reasons: [], details: [] };
@@ -210,10 +245,10 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
   const rightText =
     scored && level
       ? review.pending
-        ? `${r.score}/100 · ${REVIEW_PENDING_BADGE}`
+        ? `${cookedPercent(r.score!)} · ${REVIEW_PENDING_BADGE}`
         : thin.thin
-          ? `${r.score}/100 · ${level.name} · ${THIN_EVIDENCE_TAG}`
-          : `${r.score}/100 · ${level.name}`
+          ? `${cookedPercent(r.score!)} · ${level.name} · ${THIN_EVIDENCE_TAG}`
+          : `${cookedPercent(r.score!)} · ${level.name}`
       : "Incomplete";
   const rightColor = scored ? (review.pending ? "#b45309" : heatHex(r.score!)) : "#6e6156";
   const leftWidth = 104;
@@ -231,12 +266,12 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
 }
 
 export function buildUnscoredBadgeSvg(domain: string): string {
-  const leftText = "Boomer Index";
+  const leftText = "boomer index";
   const clean = domain
     .trim()
     .toLowerCase()
     .replace(/^www\./, "");
-  const rightText = clean ? `${clean} · Unscored` : "Unscored";
+  const rightText = clean ? `${clean} · No score yet` : "No score yet";
   const leftWidth = 104;
   const rightWidth = Math.max(96, rightText.length * 7.2 + 20);
   const totalWidth = Math.round(leftWidth + rightWidth);
@@ -251,10 +286,7 @@ export function buildUnscoredBadgeSvg(domain: string): string {
 </svg>`;
 }
 
-export function buildUnscoredCardSvg(
-  domain: string,
-  opts: { theme?: "light" | "dark" } = {},
-): string {
+export function buildUnscoredCardSvg(domain: string, opts: CardOptions = {}): string {
   const dark = opts.theme === "dark";
   const palette = dark
     ? {
@@ -278,21 +310,24 @@ export function buildUnscoredCardSvg(
     .toLowerCase()
     .replace(/^www\./, "");
   const label = clean ? escapeXml(truncateText(clean, 34)) : "Boomer Index";
-  const headline = clean ? "Unscored" : "Score any company at boomerindex.com";
-  const headlineSize = clean ? 68 : 42;
+  const headline = clean ? "No score yet" : BRAND_QUESTION;
+  const headlineSize = clean ? 68 : 60;
   const subline = clean
-    ? `Score any company at boomerindex.com — search ${label} live.`
-    : "Public signals across security, hygiene, patching, shipping, reliability and API readiness.";
+    ? `Look up ${label} at boomerindex.com.`
+    : "Look up any company at boomerindex.com.";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${label} Boomer Index score card">
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
   <text x="88" y="130" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="700" fill="${palette.fg}">${label}</text>
-  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">Public-signal software risk scorecard</text>
-  <text x="88" y="314" font-family="Inter,system-ui,sans-serif" font-size="${headlineSize}" font-weight="700" fill="${palette.fg}">${headline}</text>
-  <text x="88" y="368" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">${subline}</text>
+  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">How well a company&apos;s tech is keeping up, from public facts</text>
+  <text x="88" y="262" font-family="Inter,system-ui,sans-serif" font-size="${headlineSize}" font-weight="700" fill="${palette.fg}">${headline}</text>
+  <text x="88" y="306" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">${subline}</text>
+  ${COOKED_LEVELS.map((l, k) => artImage(opts.art, l, 88 + k * 227, 326, 116)).join("")}
+  <text x="88" y="478" font-family="Inter,system-ui,sans-serif" font-size="19" fill="${palette.fg}">${escapeXml(COOKED_EXPLAINER)}</text>
+  <text x="1112" y="478" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">0% Fresh to 100% Fully cooked</text>
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public signals only · DMARC/SPF/CAA · CISA KEV · SEC 8-K · HIBP</text>
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public facts only, with links</text>
   <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · boomerindex.com
   </text>
@@ -309,7 +344,8 @@ export function buildSharePostText(r: BoomerResult): string {
       thin.thin ? `${THIN_EVIDENCE_TAG}: ${thin.scoredMetrics}/${thin.totalMetrics} metrics` : null,
     ].filter((tag): tag is string => tag !== null);
     const note = tags.length ? ` (${tags.join(" · ")})` : "";
-    return `${r.company.name} scores ${r.score}/100${note} on the Boomer Index, from public signals with sources. Score yours: boomerindex.com${path}`;
+    const level = review.pending ? "" : ` Level: ${cookedLevel(r.score).name}.`;
+    return `${r.company.name}'s tech is ${cookedPercent(r.score)}${note} on the Boomer Index.${level} 0% is best. Public facts, with sources: boomerindex.com${path}`;
   }
   return `${r.company.name} on the Boomer Index: incomplete (security data missing). Public signals with sources: boomerindex.com${path}`;
 }
@@ -327,11 +363,11 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
     scored && level
       ? review.pending
         ? REVIEW_PENDING_BADGE
-        : `${level.emoji} ${level.name}`
+        : `${level.emoji} ${level.name}, ${level.state.toLowerCase()}`
       : null;
   const headline =
     scored && verdict
-      ? `**${r.company.name}** (\`${r.company.domain}\`): **${r.score}/100** (${verdict})`
+      ? `**${r.company.name}** (\`${r.company.domain}\`): **${cookedPercent(r.score!)}** (${verdict})`
       : `**${r.company.name}** (\`${r.company.domain}\`): Incomplete`;
 
   const lines = r.metrics.map((m) => {
@@ -339,7 +375,7 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
     const score =
       m.noData || m.score === null
         ? unscoredLabel(m)
-        : `${m.score}/100${metricEvidence(m) === "provisional" ? " · Limited sample" : ""}`;
+        : `${m.score}%${metricEvidence(m) === "provisional" ? " · Limited sample" : ""}`;
     const weight = `${Number.isInteger(m.usedWeight) ? m.usedWeight : m.usedWeight.toFixed(1)}%`;
     return `- ${label} (${weight}): ${score}`;
   });
@@ -394,7 +430,7 @@ export function buildStackScoreCardSvg(
 
   const statusColor = audit.overallPass ? "#16a34a" : "#dc2626";
   const statusLabel = audit.overallPass ? "POLICY PASS" : "POLICY FAIL";
-  const stackScoreDisplay = audit.stackScore !== null ? String(audit.stackScore) : "—";
+  const stackScoreDisplay = audit.stackScore !== null ? `${audit.stackScore}%` : "—";
   const scoreColor = audit.stackScore !== null ? heatHex(audit.stackScore) : palette.muted;
   const generatedDay = escapeXml(displayDate(audit.generatedAt));
 
@@ -406,7 +442,7 @@ export function buildStackScoreCardSvg(
       const fillWidth = v.score !== null ? Math.max(8, Math.round((v.score / 100) * barWidth)) : 0;
       const barColor = v.score !== null ? heatHex(v.score) : palette.muted;
       const name = escapeXml(truncateText(v.companyName || v.domain, 22));
-      const scoreText = v.score !== null ? `${v.score}/100` : "Unscored";
+      const scoreText = v.score !== null ? `${v.score}%` : "No score yet";
       const badgeText = v.pass ? "PASS" : "FAIL";
       const badgeColor = v.pass ? "#16a34a" : "#dc2626";
       return `
@@ -431,16 +467,16 @@ export function buildStackScoreCardSvg(
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
 
   <g transform="translate(88, 86)">
-    <text x="0" y="28" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">Vendor Stack Risk Audit</text>
+    <text x="0" y="28" font-family="Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">Vendor Stack Risk Audit</text>
     <text x="0" y="56" font-family="JetBrains Mono,ui-monospace,monospace" font-size="17" fill="${palette.muted}">${audit.requestedCount} vendors · maxScore &lt;= ${audit.policy.maxScore} · blockBreached=${audit.policy.blockBreached}</text>
   </g>
 
   <g transform="translate(88, 200)">
-    <text x="0" y="108" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="128" font-weight="700" fill="${scoreColor}">${escapeXml(stackScoreDisplay)}</text>
+    <text x="0" y="108" font-family="Inter,system-ui,sans-serif" font-size="128" font-weight="700" fill="${scoreColor}">${escapeXml(stackScoreDisplay)}</text>
     <rect x="0" y="138" width="216" height="40" rx="20" fill="${statusColor}" />
     <text x="108" y="164" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="700" fill="#ffffff">${statusLabel}</text>
     <text x="0" y="216" font-family="Inter,system-ui,sans-serif" font-size="17" fill="${palette.muted}">Worst: ${escapeXml(audit.worstDomain ? `${audit.worstDomain} (${audit.worstScore ?? "n/a"})` : "n/a")} · Breached: ${audit.breachedCount}</text>
-    <text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0 = fresh · 100 = fully cooked</text>
+    <text x="0" y="252" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">0% Fresh · 100% Fully cooked. Cooked means the tech is falling behind.</text>
   </g>
 
   <line x1="600" y1="185" x2="600" y2="505" stroke="${palette.border}" stroke-width="1.5" />
@@ -468,7 +504,7 @@ const COMPARE_METRIC_KEYS: readonly MetricKey[] = [
 export function buildCompareCardSvg(
   primary: BoomerResult,
   secondary: BoomerResult,
-  opts: { theme?: "light" | "dark" } = {},
+  opts: CardOptions = {},
 ): string {
   const dark = opts.theme === "dark";
   const palette = dark
@@ -509,23 +545,13 @@ export function buildCompareCardSvg(
 
   const nameA = escapeXml(truncateText(primary.company.name, 20));
   const nameB = escapeXml(truncateText(secondary.company.name, 20));
-  const domainA = escapeXml(truncateText(primary.company.domain, 28));
-  const domainB = escapeXml(truncateText(secondary.company.domain, 28));
-  const scoreA = levelA && primary.score !== null ? String(primary.score) : "—";
-  const scoreB = levelB && secondary.score !== null ? String(secondary.score) : "—";
+  const scoreA = levelA && primary.score !== null ? `${primary.score}%` : "—";
+  const scoreB = levelB && secondary.score !== null ? `${secondary.score}%` : "—";
   const verdictA = escapeXml(
-    levelA
-      ? reviewA.pending
-        ? REVIEW_PENDING_BADGE
-        : `${levelA.emoji} ${levelA.name}`
-      : "Incomplete",
+    levelA ? (reviewA.pending ? REVIEW_PENDING_BADGE : `cooked · ${levelA.name}`) : "No score yet",
   );
   const verdictB = escapeXml(
-    levelB
-      ? reviewB.pending
-        ? REVIEW_PENDING_BADGE
-        : `${levelB.emoji} ${levelB.name}`
-      : "Incomplete",
+    levelB ? (reviewB.pending ? REVIEW_PENDING_BADGE : `cooked · ${levelB.name}`) : "No score yet",
   );
   const verdictColorA = reviewA.pending ? "#b45309" : accentA;
   const verdictColorB = reviewB.pending ? "#b45309" : accentB;
@@ -552,11 +578,11 @@ export function buildCompareCardSvg(
     const label = escapeXml(METRIC_LABELS[key]);
     const txtA =
       valA !== null
-        ? String(valA) + (mA && metricEvidence(mA) === "provisional" ? " · Limited" : "")
+        ? `${valA}%` + (mA && metricEvidence(mA) === "provisional" ? " · Limited" : "")
         : unscoredLabel(mA);
     const txtB =
       valB !== null
-        ? String(valB) + (mB && metricEvidence(mB) === "provisional" ? " · Limited" : "")
+        ? `${valB}%` + (mB && metricEvidence(mB) === "provisional" ? " · Limited" : "")
         : unscoredLabel(mB);
 
     return `
@@ -575,11 +601,13 @@ export function buildCompareCardSvg(
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
 
-  <g transform="translate(88, 76)">
-    <text x="0" y="36" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${nameA}</text>
-    <text x="0" y="64" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" fill="${palette.muted}">${domainA}</text>
-    <text x="430" y="54" text-anchor="end" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="64" font-weight="700" fill="${accentA}">${scoreA}</text>
-    <text x="0" y="92" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${verdictColorA}">${verdictA}</text>
+  <g transform="translate(88, 56)">
+    ${levelA && !reviewA.pending ? artImage(opts.art, levelA, 0, 0, 116) : ""}
+    <g transform="translate(${levelA && !reviewA.pending && opts.art?.[levelA.id] ? 132 : 0}, 0)">
+      <text x="0" y="28" font-family="Inter,system-ui,sans-serif" font-size="25" font-weight="700" fill="${palette.fg}">${nameA}</text>
+      <text x="0" y="84" font-family="Inter,system-ui,sans-serif" font-size="54" font-weight="700" letter-spacing="-1.5" fill="${accentA}">${scoreA}</text>
+      <text x="0" y="110" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="${verdictColorA}">${verdictA}</text>
+    </g>
   </g>
 
   <g transform="translate(566, 94)">
@@ -587,11 +615,13 @@ export function buildCompareCardSvg(
     <text x="34" y="26" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" font-weight="700" fill="${palette.ember}">VS</text>
   </g>
 
-  <g transform="translate(682, 76)">
-    <text x="0" y="54" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="64" font-weight="700" fill="${accentB}">${scoreB}</text>
-    <text x="430" y="36" text-anchor="end" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${nameB}</text>
-    <text x="430" y="64" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="16" fill="${palette.muted}">${domainB}</text>
-    <text x="430" y="92" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" fill="${verdictColorB}">${verdictB}</text>
+  <g transform="translate(1112, 56)">
+    ${levelB && !reviewB.pending ? artImage(opts.art, levelB, -116, 0, 116) : ""}
+    <g transform="translate(${levelB && !reviewB.pending && opts.art?.[levelB.id] ? -132 : 0}, 0)">
+      <text x="0" y="28" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="25" font-weight="700" fill="${palette.fg}">${nameB}</text>
+      <text x="0" y="84" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="54" font-weight="700" letter-spacing="-1.5" fill="${accentB}">${scoreB}</text>
+      <text x="0" y="110" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="${verdictColorB}">${verdictB}</text>
+    </g>
   </g>
 
   <rect x="88" y="182" width="1024" height="36" rx="10" fill="${palette.panel}" />
@@ -600,9 +630,9 @@ export function buildCompareCardSvg(
   ${cellsSvg}
 
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.muted}">${escapeXml(displayDate(primary.researchedAt))} vs ${escapeXml(displayDate(secondary.researchedAt))} · 0 = fresh, 100 = cooked</text>
-  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="14" fill="${palette.fg}">
-    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodLabel)} · boomerindex.com
+  <text x="88" y="562" font-family="Inter,system-ui,sans-serif" font-size="15" fill="${palette.muted}">${escapeXml(COOKED_EXPLAINER)}</text>
+  <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="13" fill="${palette.fg}">
+    <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · ${escapeXml(methodLabel)} · ${escapeXml(displayDate(primary.researchedAt))} vs ${escapeXml(displayDate(secondary.researchedAt))}
   </text>
 </svg>`;
 }
@@ -610,7 +640,7 @@ export function buildCompareCardSvg(
 export function buildUnscoredCompareCardSvg(
   domainA: string,
   domainB: string,
-  opts: { theme?: "light" | "dark" } = {},
+  opts: CardOptions = {},
 ): string {
   const dark = opts.theme === "dark";
   const palette = dark
@@ -645,12 +675,14 @@ export function buildUnscoredCompareCardSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${headline} Boomer Index Comparison">
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
-  <text x="88" y="130" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">${headline}</text>
-  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">Head-to-head public-signal software risk comparison</text>
-  <text x="88" y="310" font-family="Space Grotesk,Inter,system-ui,sans-serif" font-size="60" font-weight="700" fill="${palette.muted}">Awaiting cached scores</text>
-  <text x="88" y="362" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">Compare Security posture, DMARC/SPF hygiene, CVE fix speed &amp; MCP readiness at boomerindex.com/compare.</text>
+  <text x="88" y="130" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">${headline}</text>
+  <text x="88" y="168" font-family="JetBrains Mono,ui-monospace,monospace" font-size="18" fill="${palette.muted}">Whose tech is more cooked?</text>
+  <text x="88" y="250" font-family="Inter,system-ui,sans-serif" font-size="60" font-weight="700" fill="${palette.muted}">No scores yet</text>
+  <text x="88" y="292" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">Look both up at boomerindex.com/compare.</text>
+  ${COOKED_LEVELS.map((l, k) => artImage(opts.art, l, 88 + k * 227, 320, 116)).join("")}
+  <text x="88" y="478" font-family="Inter,system-ui,sans-serif" font-size="19" fill="${palette.fg}">${escapeXml(COOKED_EXPLAINER)}</text>
   <line x1="88" y1="528" x2="1112" y2="528" stroke="${palette.border}" stroke-width="1.5" />
-  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public signals only · DMARC/SPF/CAA · CISA KEV · SEC 8-K · HIBP</text>
+  <text x="88" y="562" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.muted}">Public facts only, with links</text>
   <text x="1112" y="562" text-anchor="end" font-family="JetBrains Mono,ui-monospace,monospace" font-size="15" fill="${palette.fg}">
     <tspan fill="${palette.ember}" font-weight="700">Boomer Index</tspan> · boomerindex.com
   </text>

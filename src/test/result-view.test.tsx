@@ -254,8 +254,8 @@ describe("ResultView", () => {
     const card = document.getElementById("metric-vulnerabilities")!;
     expect(card).toHaveTextContent("Limited sample");
     expect(card).toHaveTextContent("weight 2.5%");
-    expect(within(card).getByText("0")).toBeInTheDocument();
-    expect(buildMarkdownSummary(result)).toContain("0/100 · Limited sample");
+    expect(within(card).getByText("0%")).toBeInTheDocument();
+    expect(buildMarkdownSummary(result)).toContain("0% · Limited sample");
   });
   it("shows the filing date, supporting link and limited-evidence notice", () => {
     const url = "https://www.sec.gov/Archives/edgar/data/1234/000000123426000001/R5.htm";
@@ -312,9 +312,9 @@ describe("ResultView", () => {
       },
     };
     render(<ResultView r={pendingFresh} onSelect={vi.fn()} loading={false} />);
-    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(screen.getByText("12%")).toBeInTheDocument();
     expect(screen.queryByText(/^Fresh$/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/🥬/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/🚀|Frontier/)).not.toBeInTheDocument();
     expect(document.querySelector('[data-level-artwork="fresh"]')).toBeNull();
     expect(screen.getAllByText("Incident review pending").length).toBeGreaterThanOrEqual(1);
     expect(
@@ -360,7 +360,7 @@ describe("ResultView", () => {
       />,
     );
 
-    expect(screen.getByText("26")).toBeInTheDocument();
+    expect(screen.getByText("26%")).toBeInTheDocument();
     expect(screen.getByText(CURRENT_METHOD_SHORT)).toBeInTheDocument();
     expect(screen.getByText("cached")).toBeInTheDocument();
     expect(screen.getByText("Moderate confidence")).toBeInTheDocument();
@@ -369,10 +369,10 @@ describe("ResultView", () => {
     const toastedArtwork = document.querySelector('[data-level-artwork="toasted"]');
     expect(toastedArtwork).toBeInTheDocument();
     expect(
-      toastedArtwork?.querySelector('img[src="/levels/toasted-light.png"]'),
+      toastedArtwork?.querySelector('img[src="/levels/plugged-in-light.png"]'),
     ).toBeInTheDocument();
     expect(
-      toastedArtwork?.querySelector('img[src="/levels/toasted-dark.png"]'),
+      toastedArtwork?.querySelector('img[src="/levels/plugged-in-dark.png"]'),
     ).toBeInTheDocument();
 
     // Overview metric links jump straight to each metric card
@@ -521,8 +521,8 @@ describe("ResultView", () => {
 
     const cookedArtwork = document.querySelector('[data-level-artwork="cooked"]');
     expect(cookedArtwork).toBeInTheDocument();
-    expect(cookedArtwork?.querySelector('img[src="/levels/cooked-light.png"]')).toBeInTheDocument();
-    expect(cookedArtwork?.querySelector('img[src="/levels/cooked-dark.png"]')).toBeInTheDocument();
+    expect(cookedArtwork?.querySelector('img[src="/levels/boomer-light.png"]')).toBeInTheDocument();
+    expect(cookedArtwork?.querySelector('img[src="/levels/boomer-dark.png"]')).toBeInTheDocument();
   });
 
   it("renders cohort membership badges and Official vs All evidence filter toggle on MetricCard", () => {

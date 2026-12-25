@@ -118,7 +118,7 @@ describe("CohortRankings", () => {
     );
 
     expect(screen.getByText("2 of 3 scored")).toBeInTheDocument();
-    expect(screen.getByText("avg 30")).toBeInTheDocument();
+    expect(screen.getByText("avg 30%")).toBeInTheDocument();
     const progressBar = screen.getByTestId("coverage-progress-bar");
     expect(progressBar).toHaveClass("bg-primary");
     expect(progressBar.getAttribute("style") ?? "").not.toContain("gradient-heat");
@@ -143,7 +143,7 @@ describe("CohortRankings", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /Fortune 500/i }));
     expect(screen.getByTestId("f500-summary")).toBeInTheDocument();
-    expect(screen.getByText("avg 38")).toBeInTheDocument();
+    expect(screen.getByText("avg 38%")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Amazon/i }));
     expect(onSelect).toHaveBeenCalledWith("amazon.com");
 
@@ -160,7 +160,7 @@ describe("CohortRankings", () => {
     // Switching back to Scored lets the band histogram filter rows and shows Export CSV
     fireEvent.click(screen.getByRole("button", { name: "Scored" }));
     expect(screen.getByRole("button", { name: "Export AI Labs CSV" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Fresh \(0–20\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Frontier \(0–20% cooked\)/i }));
     expect(screen.getByRole("button", { name: /Anthropic/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /OpenAI/i })).not.toBeInTheDocument();
   });

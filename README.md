@@ -1,6 +1,6 @@
 # Boomer Index
 
-**How cooked is their stack?** Type in a company and get a 0–100 score built from public signals, with a source behind every point. Higher means more cooked.
+**How cooked are they?** See which companies are ready for the AI age, and which are cooked. Type in a company and get a score from 0% cooked to 100% cooked, built from public signals, with a source behind every point. Cooked means a company's tech is falling behind. 0% is best.
 
 🔥 Live: **https://boomerindex.com** · 𝕏 **[@BoomerIndex](https://x.com/BoomerIndex)**
 
@@ -28,7 +28,7 @@ V10.3 added vendor security-advisory fix dates inside Vulnerabilities fixed and 
 
 ## What it does
 
-- **Company lookup.** Enter a name or domain (e.g. `okta.com` or `Okta`) to get a score, a "cooked level", and one card per metric that shows its score, the weight it actually used, and the sourced signals behind it. A signal without a source link is dropped.
+- **Company lookup.** Enter a name or domain (e.g. `okta.com` or `Okta`) to get a score ("38% cooked"), a level ("Plugged In"), and one card per metric that shows its score, the weight it actually used, and the sourced signals behind it. A signal without a source link is dropped.
 - **Leaderboard.** Saved scores, with industry filters and averages, cohort views (Fortune 500, AI Labs, YC companies), score histograms, and a CSV export.
 - **Daily Hacks Radar.** A feed of recently reported incidents, built from Have I Been Pwned, SEC Form 8-K Item 1.05 filings, and attributed security-press RSS.
 - **Score history.** A daily chart for each company with 1D/1W/1M/All changes, plus an index-wide composite line, 7-day movers, and a changelog of methodology versions so you can tell a method change from a real move.
@@ -37,7 +37,7 @@ V10.3 added vendor security-advisory fix dates inside Vulnerabilities fixed and 
 - **Deep Research & Work Credits.** Spreadjam-style monitoring plans (`0` credits for scheduled tracking and breach alerts) and on-demand Work Credit packs for `context.dev ultra` deep research dossiers, Claim Ledgers, and Fix Playbooks.
 - **Extras.** Compare mode, share cards, interactive Fix Playbook simulator & Markdown export, a command palette, dark mode, and an AI-written summary of sourced security signals across the scored Fortune 500 companies. The summary is cached and regenerated only on click when it goes stale.
 
-Cooked levels: 🥬 Fresh (0–20) · 🍞 Lightly toasted (21–40) · 🍲 Medium (41–60) · 🥩 Well done (61–80) · 🔥 Fully cooked (81–100).
+"Cooked" is the scale. These are the levels on it: 🚀 Frontier, fresh (0–20%) · 🔌 Plugged In, warming up (21–40%) · ☎️ On Hold, simmering (41–60%) · 📧 Reply All, burning (61–80%) · 📠 Boomer, fully cooked (81–100%). The score is an index, so "38% cooked" is a place on the scale, not a measured share. "Boomer" and "cooked" describe a company's technology, never people.
 
 ## How the score works
 

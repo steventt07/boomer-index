@@ -97,7 +97,7 @@ describe("DailyHacksFeed", () => {
 
     // Switch back to All and click scored vs unscored cards
     fireEvent.click(screen.getByRole("tab", { name: /^All/i }));
-    fireEvent.click(screen.getByRole("button", { name: /DoorDash, score 38/i }));
+    fireEvent.click(screen.getByRole("button", { name: /DoorDash, 38% cooked/i }));
     expect(onSelect).toHaveBeenCalledWith("doordash.com");
     fireEvent.click(
       screen.getByRole("button", { name: /Amgen \(amgen\.com\)\. Score company now/i }),

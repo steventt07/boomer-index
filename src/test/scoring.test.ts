@@ -253,7 +253,7 @@ describe("Boomer Index scoring", () => {
     // rawSec = 13 (w=24), rateOfChange = 100 (w=20), vulns = 0 (w=5.6), deploy = 20 (w=6.4), agentic = 25 (w=8); availWeight = 64
     // rawTotal = (24*13 + 20*100 + 6.4*20 + 8*25) / 64 = 2640 / 64 = 41.25 -> 81 + round(0.4125 * 19) = 89
     expect(oldWithStrongControls.score).toBe(89);
-    expect(cookedLevel(oldWithStrongControls.score!).name).toBe("Fully cooked");
+    expect(cookedLevel(oldWithStrongControls.score!).state).toBe("Fully cooked");
     expect(oldWithStrongControls.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
     // 2. Recent breach + partial controls ranks strictly higher than old breach + strong controls.

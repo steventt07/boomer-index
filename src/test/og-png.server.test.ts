@@ -153,7 +153,7 @@ describe("OG PNG score card endpoint and share copy", () => {
     });
     state.lookupByDomain.set("partial.test", { ok: true, result: incompleteResult });
 
-    const svg = buildScoreCardSvg(incompleteResult, { omitEmoji: true });
+    const svg = buildScoreCardSvg(incompleteResult);
     expect(svg).toContain("Incomplete: security data missing");
     expect(svg).toContain("scored under v7-subprocessor-hacks");
     expect(svg).not.toContain(CURRENT_METHOD_VERSION);
@@ -163,7 +163,7 @@ describe("OG PNG score card endpoint and share copy", () => {
       score: 34,
     });
     delete legacyResult.methodVersion;
-    const legacySvg = buildScoreCardSvg(legacyResult, { omitEmoji: true });
+    const legacySvg = buildScoreCardSvg(legacyResult);
     expect(legacySvg).toContain("scored under legacy method");
     expect(legacySvg).not.toContain(CURRENT_METHOD_VERSION);
 
@@ -207,10 +207,10 @@ describe("OG PNG score card endpoint and share copy", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const unscoredSvg = buildUnscoredCardSvg("unscored.test");
-    expect(unscoredSvg).toContain("Score any company at boomerindex.com");
+    expect(unscoredSvg).toContain("Look up unscored.test at boomerindex.com");
 
     const genericSvg = buildUnscoredCardSvg("");
-    expect(genericSvg).toContain("Score any company at boomerindex.com");
+    expect(genericSvg).toContain("Look up any company at boomerindex.com");
 
     const res = await handlers.GET({
       request: new Request("https://boomerindex.com/api/public/og/unscored.test.png"),
@@ -241,7 +241,7 @@ describe("OG PNG score card endpoint and share copy", () => {
 
     const scoredPost = buildSharePostText(scored);
     expect(scoredPost).toBe(
-      "Stripe scores 9/100 on the Boomer Index, from public signals with sources. Score yours: boomerindex.com/c/stripe.com",
+      "Stripe's tech is 9% cooked on the Boomer Index. Level: Frontier. 0% is best. Public facts, with sources: boomerindex.com/c/stripe.com",
     );
     const incompletePost = buildSharePostText(incomplete);
     expect(incompletePost).toContain("boomerindex.com/c/stripe.com");

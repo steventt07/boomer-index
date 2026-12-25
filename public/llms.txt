@@ -1,6 +1,8 @@
 # Boomer Index
 
-> Public-signal software risk index (0 = Fresh, 100 = Fully cooked) across Fortune 500, Y Combinator, and AI labs. Every claim cites a verifiable public source.
+> How cooked are they? A public-signal index of how well a company's tech is keeping up (0% cooked = fresh and best, 100% = fully cooked) across Fortune 500, Y Combinator, and AI labs. Every claim cites a verifiable public source.
+>
+> Levels: Frontier (0-20, fresh), Plugged In (21-40, warming up), On Hold (41-60, simmering), Reply All (61-80, burning), Boomer (81-100, fully cooked). The score is an index, not a measured share. "Cooked" and "Boomer" describe a company's technology only, never people or finances.
 
 ## Scoring Methodology (`v10.10-rank-rate-of-change`)
 - **Review-pending & thin-evidence trust flags**: Unreviewed recent SEC 8-K Item 1.05 filings (5y), direct breach reports (3y), or >=3 overdue/undated CISA KEVs replace verdict labels with `Incident review pending` (`reviewPending`, `reviewPendingReasons`) and exclude them from the Freshest board. Scorecards with `<3` scored pillars set `thinEvidence: true` (`Thin evidence`).

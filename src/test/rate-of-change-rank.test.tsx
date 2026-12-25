@@ -40,15 +40,18 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 
 vi.mock("@/lib/subprocessors.functions", () => ({
-  getSubprocessors: Object.assign(async () => ({
-    status: "not_found",
-    sourceUrl: null,
-    fetchedAt: null,
-    usedByCount: 0,
-    totalPenaltyPoints: 0,
-    summary: { total: 0, scored: 0, breached: 0, kev: 0, highRisk: 0 },
-    vendors: [],
-  }), { url: "/_fn/subprocessors" }),
+  getSubprocessors: Object.assign(
+    async () => ({
+      status: "not_found",
+      sourceUrl: null,
+      fetchedAt: null,
+      usedByCount: 0,
+      totalPenaltyPoints: 0,
+      summary: { total: 0, scored: 0, breached: 0, kev: 0, highRisk: 0 },
+      vendors: [],
+    }),
+    { url: "/_fn/subprocessors" },
+  ),
 }));
 
 vi.mock("@/lib/history.functions", () => ({
@@ -88,10 +91,7 @@ function makeChangelog(dates: string[], url = "https://acme.test/changelog"): Ch
   };
 }
 
-function makeGithub(
-  dates: string[],
-  repos?: GithubReleaseRecords["repos"],
-): GithubReleaseRecords {
+function makeGithub(dates: string[], repos?: GithubReleaseRecords["repos"]): GithubReleaseRecords {
   return {
     org: "acme",
     orgUrl: "https://github.com/acme",
@@ -205,7 +205,9 @@ describe("Shipping acceleration & Pre-AI/post-AI Rate of change", () => {
     expect(accel.priorDays).toBe(0);
     expect(accel.score).toBe(10);
     expect(accel.unknown).toBe(false);
-    expect(accel.signalText).toBe("Dated releases: 2 in the last 90 days vs 0 in the 90 days before");
+    expect(accel.signalText).toBe(
+      "Dated releases: 2 in the last 90 days vs 0 in the 90 days before",
+    );
   });
 
   it("scores all R/P ratio buckets accurately", () => {
@@ -428,7 +430,10 @@ describe("v10.10 read-time percentile rank spread", () => {
   it("applies breach floor to rawScore before ranking and records rawScore in history", () => {
     const breached = buildScore(
       {
-        security_program: { bug_bounty_or_vdp: true, trust_page_url: "https://breached.test/trust" },
+        security_program: {
+          bug_bounty_or_vdp: true,
+          trust_page_url: "https://breached.test/trust",
+        },
         breaches: [
           {
             date: daysAgoIso(30).slice(0, 10),
@@ -487,10 +492,10 @@ describe("v10.10 read-time percentile rank spread", () => {
     );
     expect(rankedBreached.score).toBe(100);
     expect(rankedBreached.rawScore).toBe(breached.score);
-    expect(displayVerdict(rankedBreached).level?.name).toBe("Fully cooked");
-    expect(
-      displayVerdict(rankedBreached, { pending: false, reasons: [], details: [] }).label,
-    ).toBe("Fully cooked");
+    expect(displayVerdict(rankedBreached).level?.name).toBe("Boomer");
+    expect(displayVerdict(rankedBreached, { pending: false, reasons: [], details: [] }).label).toBe(
+      "Boomer",
+    );
 
     const historyRow = historyRowFromResult(rankedBreached, "scored", daysAgoIso(0));
     expect(historyRow.score).toBe(breached.score);

@@ -78,7 +78,9 @@ export function buildDailyHacksRssXml(
       ].filter((t): t is string => Boolean(t && t.trim()));
 
       const scoreText =
-        typeof row.score === "number" ? ` Current Boomer Index score: ${row.score}/100.` : "";
+        typeof row.score === "number"
+          ? ` Now ${row.score}% cooked on the Boomer Index (0% is best).`
+          : "";
       const summary = `${row.companyName} (${row.domain ?? "unmatched"}) — ${row.headline}.${scoreText} View Boomer Index report: ${reportLink}`;
 
       return `    <item>

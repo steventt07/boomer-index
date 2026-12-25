@@ -1,9 +1,11 @@
 import type { CookedLevel } from "@/lib/levels";
 import { cn } from "@/lib/utils";
 
-export type LevelArtworkSize = "xs" | "sm" | "md" | "lg";
+export type LevelArtworkSize = "3xs" | "2xs" | "xs" | "sm" | "md" | "lg";
 
 const SIZE_CLASSES: Record<LevelArtworkSize, string> = {
+  "3xs": "size-4",
+  "2xs": "size-6",
   xs: "size-9",
   sm: "size-12 sm:size-14",
   md: "size-18 sm:size-20",
@@ -11,6 +13,8 @@ const SIZE_CLASSES: Record<LevelArtworkSize, string> = {
 };
 
 const SIZE_PX: Record<LevelArtworkSize, number> = {
+  "3xs": 16,
+  "2xs": 24,
   xs: 36,
   sm: 56,
   md: 80,
@@ -19,7 +23,7 @@ const SIZE_PX: Record<LevelArtworkSize, number> = {
 
 /**
  * Tactile 3D studio icon pairing light and dark transparent plates
- * for a company's Boomer Index cooked level.
+ * for a company's Boomer Index level.
  */
 export function LevelArtwork({
   level,
@@ -36,6 +40,9 @@ export function LevelArtwork({
 }) {
   const px = SIZE_PX[size];
   const sizeClass = SIZE_CLASSES[size];
+  const small = px <= 24;
+  const light = (small && level.artworkSmallLight) || level.artworkLight;
+  const dark = (small && level.artworkSmallDark) || level.artworkDark;
   const loading = eager ? "eager" : "lazy";
   const alt = decorative ? "" : level.artworkAlt;
 
@@ -46,7 +53,7 @@ export function LevelArtwork({
       className={cn("inline-flex shrink-0 items-center justify-center", className)}
     >
       <img
-        src={level.artworkLight}
+        src={light}
         alt={alt}
         width={px}
         height={px}
@@ -58,7 +65,7 @@ export function LevelArtwork({
         )}
       />
       <img
-        src={level.artworkDark}
+        src={dark}
         alt={alt}
         width={px}
         height={px}

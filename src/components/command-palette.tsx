@@ -24,7 +24,7 @@ import { setThemeMode } from "@/lib/theme";
 const SECTION_JUMPS = [
   { id: "#rankings", label: "Jump to Company Rankings (AI Labs, YC, Fortune 500)" },
   { id: "#index", label: "Jump to Index over time & Biggest movers" },
-  { id: "#board", label: "Jump to The board (Freshest / Cooked / Industries)" },
+  { id: "#board", label: "Jump to The board (Freshest / Most cooked / Industries)" },
   { id: "#feed", label: "Jump to Daily Hacks & Threat Radar" },
   { id: "#methodology", label: "Jump to How we score methodology" },
 ] as const;
@@ -147,7 +147,7 @@ export function CommandPalette({
                         className="shrink-0 font-mono text-xs font-bold tabular-nums"
                         style={{ color: heat(item.score) }}
                       >
-                        {item.score}
+                        {item.score}%
                       </span>
                     ) : (
                       <span className="shrink-0 text-xs text-muted-foreground">Incomplete</span>
@@ -182,7 +182,7 @@ export function CommandPalette({
                         className="shrink-0 font-mono text-xs font-bold tabular-nums"
                         style={{ color: heat(item.score) }}
                       >
-                        {item.score} · Instant
+                        {item.score}% · Instant
                       </span>
                     ) : item.hasLookup ? (
                       <span className="shrink-0 text-xs text-muted-foreground">Incomplete</span>

@@ -162,7 +162,7 @@ function StackAuditResultsPanel({
         <AlertDescription className="font-mono text-xs text-muted-foreground">
           Stack average:{" "}
           <strong className="text-foreground">
-            {auditData.stackScore !== null ? `${auditData.stackScore}/100` : "n/a"}
+            {auditData.stackScore !== null ? `${auditData.stackScore}% cooked` : "n/a"}
           </strong>{" "}
           · Worst:{" "}
           <strong className="text-foreground">

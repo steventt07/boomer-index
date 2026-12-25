@@ -97,7 +97,7 @@ describe("SubprocessorsCard", () => {
     expect(screen.getByText("CISA KEV (90d)")).toBeInTheDocument();
     expect(screen.getByText("Incomplete")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Stripe, score 25, Lightly toasted/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Stripe, 25% cooked, level Plugged In/i }));
     expect(onSelect).toHaveBeenCalledWith("stripe.com");
 
     expect(screen.queryByText("Vendor 11")).not.toBeInTheDocument();

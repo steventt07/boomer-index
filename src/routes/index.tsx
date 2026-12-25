@@ -29,7 +29,14 @@ import {
   maintainFeeds,
   refreshSecuritySummary,
 } from "@/lib/boomer.functions";
-import { COOKED_LEVELS, cookedLevel, heat } from "@/lib/levels";
+import {
+  BRAND_PROMISE,
+  BRAND_QUESTION,
+  COOKED_EXPLAINER,
+  COOKED_LEVELS,
+  cookedLevel,
+  heat,
+} from "@/lib/levels";
 import {
   PUBLIC_METRICS_GUARANTEES,
   PUBLIC_SIGNAL_CATEGORIES,
@@ -181,32 +188,31 @@ export const Route = createFileRoute("/")({
   },
   head: () => ({
     meta: [
-      { title: "Boomer Index — how cooked is their stack?" },
+      { title: "Boomer Index — how cooked are they?" },
       {
         name: "description",
-        content:
-          "Type a company, get a sourced 0–100 score of how cooked its software stack is. Public signals only.",
+        content: `${BRAND_PROMISE} ${COOKED_EXPLAINER} Public facts only.`,
       },
       { property: "og:title", content: "Boomer Index" },
       {
         property: "og:description",
-        content: "How cooked is their stack? Public signals, real sources.",
+        content: `${BRAND_QUESTION} ${BRAND_PROMISE}`,
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://boomerindex.com/" },
-      { property: "og:image", content: "https://boomerindex.com/og-broadsheet.png" },
+      { property: "og:image", content: "https://boomerindex.com/og-how-cooked.png" },
       { property: "og:image:type", content: "image/png" },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
-      { property: "og:image:alt", content: "Boomer Index — how cooked is their stack?" },
+      { property: "og:image:alt", content: "Boomer Index — how cooked are they?" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "Boomer Index" },
       {
         name: "twitter:description",
-        content: "How cooked is their stack? Public signals, real sources.",
+        content: `${BRAND_QUESTION} ${BRAND_PROMISE}`,
       },
-      { name: "twitter:image", content: "https://boomerindex.com/og-broadsheet.png" },
-      { name: "twitter:image:alt", content: "Boomer Index — how cooked is their stack?" },
+      { name: "twitter:image", content: "https://boomerindex.com/og-how-cooked.png" },
+      { name: "twitter:image:alt", content: "Boomer Index — how cooked are they?" },
     ],
     links: [{ rel: "canonical", href: "https://boomerindex.com/" }],
   }),
@@ -343,8 +349,11 @@ function HomeFrontpageHeader({
             Boomer <span className="text-ember">Index</span>
           </h1>
         </div>
-        <p className="mx-auto mt-2.5 max-w-lg font-sans text-sm text-muted-foreground sm:text-base">
-          How cooked is their stack? Public signals, real sources.
+        <p className="mx-auto mt-3 max-w-xl font-display text-xl font-bold text-foreground sm:text-2xl">
+          {BRAND_QUESTION}
+        </p>
+        <p className="mx-auto mt-1 max-w-xl font-sans text-sm text-muted-foreground sm:text-base">
+          {BRAND_PROMISE} {COOKED_EXPLAINER}
         </p>
 
         <div className="mt-3.5 inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-border/80 bg-muted/50 px-3 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
@@ -1408,14 +1417,17 @@ function CookedScale({ score }: { score?: number | null }) {
 
   return (
     <div>
-      <ol className="grid grid-cols-5 gap-1 sm:gap-1.5" aria-label="Cooked levels">
+      <ol
+        className="grid grid-cols-5 gap-1 sm:gap-1.5"
+        aria-label="The five levels, from fresh to fully cooked"
+      >
         {COOKED_LEVELS.map((l) => {
           const isActive = activeName === l.name;
           return (
             <li key={l.name} className="min-w-0">
               <button
                 type="button"
-                aria-label={`${l.name} (${l.min}–${l.max})`}
+                aria-label={`${l.name}: ${l.state}, ${l.min}–${l.max}% cooked`}
                 aria-pressed={pinned === l.name}
                 onMouseEnter={() => setHovered(l.name)}
                 onMouseLeave={() => setHovered(null)}
@@ -1450,7 +1462,7 @@ function CookedScale({ score }: { score?: number | null }) {
                   }}
                 />
                 <p
-                  className={`mt-1.5 truncate text-[10px] font-semibold leading-tight sm:text-[11px] ${
+                  className={`mt-1.5 text-[11px] font-semibold leading-tight sm:text-xs ${
                     isActive ? "text-foreground" : "text-muted-foreground"
                   }`}
                   title={l.name}
@@ -1458,8 +1470,11 @@ function CookedScale({ score }: { score?: number | null }) {
                   <span className="hidden sm:inline">{l.name}</span>
                   <span className="sm:hidden">{l.short}</span>
                 </p>
-                <p className="truncate font-mono text-[10px] text-muted-foreground">
-                  {l.min}–{l.max}
+                <p className="text-[10px] leading-tight text-muted-foreground sm:text-[11px]">
+                  {l.state}
+                </p>
+                <p className="font-mono text-[10px] text-muted-foreground">
+                  {l.min}–{l.max}%
                 </p>
               </button>
             </li>
@@ -1475,7 +1490,7 @@ function CookedScale({ score }: { score?: number | null }) {
                 {inspected.emoji} {inspected.name}
               </strong>
               <Badge variant="outline" size="xs" className="font-mono">
-                {inspected.min}–{inspected.max}
+                {inspected.min}–{inspected.max}% cooked
               </Badge>
             </div>
             <p className="mt-0.5 font-sans text-xs text-muted-foreground">{inspected.blurb}</p>
@@ -1676,7 +1691,11 @@ function HowWeScore() {
           ))}
         </div>
 
-        <p>Higher = more cooked. Every signal must link to a public source, or we drop it.</p>
+        <p>
+          {COOKED_EXPLAINER} The score is a place on a 0 to 100 scale, not a measured share: “38%
+          cooked” does not mean 38% of anything. Every signal must link to a public source, or we
+          drop it.
+        </p>
         <p>
           Reports, rankings and default automated checks use{" "}
           <a href="/docs#v10" className="font-medium text-foreground underline">
@@ -1687,7 +1706,10 @@ function HowWeScore() {
         </p>
         <p>
           The scale:{" "}
-          {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} ${l.min}–${l.max}`).join(" · ")}.
+          {COOKED_LEVELS.map((l) => `${l.emoji} ${l.name} (${l.state}) ${l.min}–${l.max}%`).join(
+            " · ",
+          )}
+          .
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {COOKED_LEVELS.map((l) => (
@@ -1702,7 +1724,7 @@ function HowWeScore() {
                 <span className="sm:hidden">{l.short}</span>
               </span>
               <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                {l.min}–{l.max}
+                {l.min}–{l.max}%
               </span>
             </div>
           ))}
@@ -1780,12 +1802,13 @@ function HowWeScore() {
         <p>
           Weights are fixed (24% / 24% / 20% / 8% / 6.4% / 6.4% / 5.6% / 5.6%). Tool tiers is
           currently <b className="text-foreground">No data</b> pending a benchmark source. If any
-          non-security metric has no public data, remaining available weights scale up proportionally
-          — capped at 2× any non-security metric&apos;s base weight (Rate of change caps at 40%,
-          Agentic at 16%), with any overflow routed to Security posture. Displayed v10.10 scores are
-          computed at read time as each company&apos;s 0–100 percentile rank among all complete
-          v10.10 companies (ties share their average rank position; raw weighted scores stay stored
-          and shown on each report and in history). No security data means no score at all.
+          non-security metric has no public data, remaining available weights scale up
+          proportionally — capped at 2× any non-security metric&apos;s base weight (Rate of change
+          caps at 40%, Agentic at 16%), with any overflow routed to Security posture. Displayed
+          v10.10 scores are computed at read time as each company&apos;s 0–100 percentile rank among
+          all complete v10.10 companies (ties share their average rank position; raw weighted scores
+          stay stored and shown on each report and in history). No security data means no score at
+          all.
         </p>
         <p>
           <b className="text-foreground">Daily hacks radar &amp; automatic rescoring.</b> Every feed

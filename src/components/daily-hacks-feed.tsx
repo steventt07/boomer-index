@@ -437,7 +437,7 @@ function RadarCardScoreStatus({ item, canLookup }: { item: PublicFeedRow; canLoo
             className="block font-mono text-base font-semibold tabular-nums opacity-60"
             style={{ color: heat(item.score) }}
           >
-            {item.score}
+            {item.score}%
           </span>
         )}
         <Badge variant="destructive-outline" size="xs" radius="full" className="mt-0.5">
@@ -454,7 +454,7 @@ function RadarCardScoreStatus({ item, canLookup }: { item: PublicFeedRow; canLoo
           className="block font-mono text-lg font-semibold tabular-nums"
           style={{ color: heat(item.score) }}
         >
-          {item.score}
+          {item.score}%
         </span>
         <span className="block text-xs text-muted-foreground">
           <span aria-hidden="true" className="mr-1">
@@ -490,7 +490,7 @@ function radarCardAction(
   if (item.score !== null) {
     return {
       onClick: () => onSelect(domain),
-      ariaLabel: `${safeName}, score ${item.score}. Open saved breakdown.`,
+      ariaLabel: `${safeName}, ${item.score}% cooked. Open saved breakdown.`,
     };
   }
   if (onLookup) {

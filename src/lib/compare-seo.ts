@@ -1,4 +1,4 @@
-import { cookedLevel } from "./levels";
+import { COOKED_EXPLAINER, cookedLevel, cookedPercent } from "./levels";
 import { assessReviewPending, REVIEW_PENDING_BADGE } from "./review-pending";
 import type { BoomerResult } from "./scoring";
 import { normalizePublicDomain } from "./trust-policy";
@@ -41,7 +41,7 @@ export function compareDeltaHeadline(a: BoomerResult, b: BoomerResult): string {
   }
   const diff = a.score - b.score;
   if (diff === 0) {
-    return `${a.company.name} and ${b.company.name} are tied at ${a.score}/100.`;
+    return `${a.company.name} and ${b.company.name} are tied at ${cookedPercent(a.score)}.`;
   }
   return diff < 0
     ? `${a.company.name} is ${Math.abs(diff)} pts fresher than ${b.company.name}.`
@@ -67,7 +67,7 @@ export function buildComparePageHead(
   const canonicalUrl = `${cleanOrigin}${canonicalPath}`;
   const cardA = cleanA ?? COMPARE_PRESETS[0]!.a;
   const cardB = cleanB ?? COMPARE_PRESETS[0]!.b;
-  const imageUrl = `${cleanOrigin}/api/public/compare-card?a=${encodeURIComponent(cardA)}&b=${encodeURIComponent(cardB)}`;
+  const imageUrl = `${cleanOrigin}/api/public/compare-card?a=${encodeURIComponent(cardA)}&b=${encodeURIComponent(cardB)}&d=2`;
 
   const nameA = primary?.company.name?.trim() || cleanA || COMPARE_PRESETS[0]!.a;
   const nameB = secondary?.company.name?.trim() || cleanB || COMPARE_PRESETS[0]!.b;
@@ -87,13 +87,13 @@ export function buildComparePageHead(
     const labelA = reviewA.pending ? REVIEW_PENDING_BADGE : levelA.name;
     const labelB = reviewB.pending ? REVIEW_PENDING_BADGE : levelB.name;
     const scoreTagA = reviewA.pending
-      ? `${primary.score}/100 · ${REVIEW_PENDING_BADGE}`
-      : `${primary.score}/100`;
+      ? `${cookedPercent(primary.score!)} · ${REVIEW_PENDING_BADGE}`
+      : cookedPercent(primary.score!);
     const scoreTagB = reviewB.pending
-      ? `${secondary.score}/100 · ${REVIEW_PENDING_BADGE}`
-      : `${secondary.score}/100`;
+      ? `${cookedPercent(secondary.score!)} · ${REVIEW_PENDING_BADGE}`
+      : cookedPercent(secondary.score!);
     title = `${nameA} (${scoreTagA}) vs ${nameB} (${scoreTagB}) — Boomer Index`;
-    description = `${compareDeltaHeadline(primary, secondary)} ${nameA}: ${primary.score}/100 (${labelA}) vs ${nameB}: ${secondary.score}/100 (${labelB}) from verified public signals.`;
+    description = `${compareDeltaHeadline(primary, secondary)} ${nameA}: ${cookedPercent(primary.score!)} (${labelA}) vs ${nameB}: ${cookedPercent(secondary.score!)} (${labelB}). ${COOKED_EXPLAINER}`;
   } else if (hasPair) {
     title = `${nameA} vs ${nameB} — Security & Risk Comparison — Boomer Index`;
     description = `Side-by-side public-signal risk comparison between ${cleanA} and ${cleanB} on Boomer Index.`;

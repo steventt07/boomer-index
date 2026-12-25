@@ -292,7 +292,8 @@ export function HistoryLineChart({
         </ol>
       )}
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-        Higher score = more cooked. <span className="text-cooked">Red = got more cooked</span>,{" "}
+        Higher means more cooked: the tech is falling behind.{" "}
+        <span className="text-cooked">Red = got more cooked</span>,{" "}
         <span className="text-fresh">green = got fresher.</span>
       </p>
     </>

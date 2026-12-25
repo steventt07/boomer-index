@@ -1,7 +1,7 @@
 import { GitCompareArrows, Share2, X } from "lucide-react";
 import { LevelArtwork } from "@/components/level-artwork";
 import { CompanyLogo } from "@/components/company-logo";
-import { cookedLevel, heat } from "@/lib/levels";
+import { cookedLevel, cookedPercent, heat } from "@/lib/levels";
 import {
   assessReviewPending,
   assessThinEvidence,
@@ -57,17 +57,13 @@ export function StickyReportBar({
           {scored ? (
             <>
               {!reviewPending.pending && (
-                <LevelArtwork
-                  level={cookedLevel(result.score!)}
-                  size="xs"
-                  className="[&_img]:size-6"
-                />
+                <LevelArtwork level={cookedLevel(result.score!)} size="2xs" />
               )}
               <span
                 className="shrink-0 rounded-full border border-border bg-card px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
                 style={{ color: heat(result.score!) }}
               >
-                {result.score}
+                {cookedPercent(result.score!)}
               </span>
               {reviewPending.pending && (
                 <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-warning-foreground">

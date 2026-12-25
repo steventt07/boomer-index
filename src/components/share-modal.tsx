@@ -27,6 +27,7 @@ import {
   buildScoreCardSvg,
   buildSharePostText,
   buildXShareIntentUrl,
+  type CardArt,
 } from "@/lib/share-card";
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -56,6 +57,7 @@ export function ShareModal({
   const [exportError, setExportError] = useState<string | null>(null);
   const [renderingPng, setRenderingPng] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
+  const [art, setArt] = useState<Record<"light" | "dark", CardArt>>();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -65,9 +67,23 @@ export function ShareModal({
     };
   }, []);
 
+  // The pictures are large, so load them only when somebody opens the dialog.
+  useEffect(() => {
+    if (!open || art) return;
+    let active = true;
+    import("@/lib/level-art-data")
+      .then((mod) => active && setArt(mod.LEVEL_ART))
+      .catch(() => {
+        /* the card still works without its picture */
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, art]);
+
   const cardSvg = useMemo(
-    () => buildScoreCardSvg(result, { theme: cardTheme }),
-    [result, cardTheme],
+    () => buildScoreCardSvg(result, { theme: cardTheme, art: art?.[cardTheme] }),
+    [result, cardTheme, art],
   );
   const previewSrc = useMemo(
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
@@ -170,9 +186,9 @@ export function ShareModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl bg-card text-foreground">
+      <DialogContent className="max-w-2xl bg-card text-foreground [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle className="font-display text-xl font-bold">
+          <DialogTitle className="pr-8 font-display text-xl font-bold">
             Share {safeCompanyName} scorecard
           </DialogTitle>
           <DialogDescription>
@@ -181,8 +197,8 @@ export function ShareModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-mono text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="min-w-0 break-all font-mono text-muted-foreground">
             Preview (1200×630) · boomerindex.com{pagePath}
           </span>
           <div className="inline-flex gap-1 rounded-lg border border-border bg-background p-0.5">

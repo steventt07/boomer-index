@@ -1,16 +1,23 @@
-// Cooked levels: pure, browser-safe. No network, no I/O.
+// Boomer Index levels: pure, browser-safe. No network, no I/O.
+// "Cooked" is the scale (0% = fresh, 100% = fully cooked). Frontier to Boomer are the levels on it.
+// The ids are older than the names. Saved data and links use them, so they never change.
 export type CookedLevelId = "fresh" | "toasted" | "medium" | "well-done" | "cooked";
 
 export type CookedLevel = {
   id: CookedLevelId;
   name: string;
   short: string;
+  /** The cooking state that goes with the level. */
+  state: string;
   emoji: string;
   min: number;
   max: number;
   blurb: string;
   artworkLight: string;
   artworkDark: string;
+  /** A simpler drawing for 24 px and below, where the full one is too busy. */
+  artworkSmallLight?: string;
+  artworkSmallDark?: string;
   artworkAlt: string;
 };
 
@@ -18,70 +25,81 @@ export type CookedLevel = {
 export const COOKED_LEVELS: readonly CookedLevel[] = [
   {
     id: "fresh",
-    name: "Fresh",
-    short: "Fresh",
-    emoji: "🥬",
+    name: "Frontier",
+    short: "Frontier",
+    state: "Fresh",
+    emoji: "🚀",
     min: 0,
     max: 20,
-    blurb: "Public signals look boring — in a good way.",
-    artworkLight: "/levels/fresh-light.png",
-    artworkDark: "/levels/fresh-dark.png",
-    artworkAlt:
-      "3D studio icon of a sleek dark-slate frosted emerald-glass server cube crowned by a glossy green leaf",
+    blurb: "Fresh. Public signals look boring, in a good way.",
+    artworkLight: "/levels/frontier-light.png",
+    artworkDark: "/levels/frontier-dark.png",
+    artworkAlt: "3D icon of a clean green rocket with a round window, flying up",
   },
   {
     id: "toasted",
-    name: "Lightly toasted",
-    short: "Toasted",
-    emoji: "🍞",
+    name: "Plugged In",
+    short: "Plugged In",
+    state: "Warming up",
+    emoji: "🔌",
     min: 21,
     max: 40,
-    blurb: "A few warm spots, nothing on fire.",
-    artworkLight: "/levels/toasted-light.png",
-    artworkDark: "/levels/toasted-dark.png",
-    artworkAlt:
-      "3D studio icon of a rounded golden-amber desktop toaster-computer with golden toast popping out and warm waves above",
+    blurb: "Warming up. A few warm spots, nothing on fire.",
+    artworkLight: "/levels/plugged-in-light.png",
+    artworkDark: "/levels/plugged-in-dark.png",
+    artworkSmallLight: "/levels/plugged-in-small-light.png",
+    artworkSmallDark: "/levels/plugged-in-small-dark.png",
+    artworkAlt: "3D icon of a lime green power plug meeting its socket with a warm glow",
   },
   {
     id: "medium",
-    name: "Medium",
-    short: "Medium",
-    emoji: "🍲",
+    name: "On Hold",
+    short: "On Hold",
+    state: "Simmering",
+    emoji: "☎️",
     min: 41,
     max: 60,
-    blurb: "Some real signals worth a look.",
-    artworkLight: "/levels/medium-light.png",
-    artworkDark: "/levels/medium-dark.png",
-    artworkAlt:
-      "3D studio icon of a retro CRT workstation simmering inside a cast-iron pot with glowing orange heat bands and billowing steam clouds",
+    blurb: "Simmering. Some real signals worth a look.",
+    artworkLight: "/levels/on-hold-light.png",
+    artworkDark: "/levels/on-hold-dark.png",
+    artworkAlt: "3D icon of an amber desk phone off the hook with steam rising from it",
   },
   {
     id: "well-done",
-    name: "Well done",
-    short: "Well done",
-    emoji: "🥩",
+    name: "Reply All",
+    short: "Reply All",
+    state: "Burning",
+    emoji: "📧",
     min: 61,
     max: 80,
-    blurb: "The public evidence is piling up.",
-    artworkLight: "/levels/well-done-light.png",
-    artworkDark: "/levels/well-done-dark.png",
+    blurb: "Burning. The public evidence is piling up.",
+    artworkLight: "/levels/reply-all-light.png",
+    artworkDark: "/levels/reply-all-dark.png",
     artworkAlt:
-      "3D studio icon of a dual-reel magnetic tape mainframe topped with a glowing scarlet emergency siren and billowing dark charcoal smoke",
+      "3D icon of an old orange computer overflowing with singed envelopes and dark smoke",
   },
   {
     id: "cooked",
-    name: "Fully cooked",
-    short: "Cooked",
-    emoji: "🔥",
+    name: "Boomer",
+    short: "Boomer",
+    state: "Fully cooked",
+    emoji: "📠",
     min: 81,
     max: 100,
-    blurb: "Every public signal points the same way.",
-    artworkLight: "/levels/cooked-light.png",
-    artworkDark: "/levels/cooked-dark.png",
-    artworkAlt:
-      "3D studio icon of a roaring crimson and gold fireball engulfing a melting cracked punch-card computer",
+    blurb: "Fully cooked. Every public signal points the same way.",
+    artworkLight: "/levels/boomer-light.png",
+    artworkDark: "/levels/boomer-dark.png",
+    artworkAlt: "3D icon of a red fax machine on fire with its long curl of paper burning",
   },
 ];
+
+/** Said once per page or card, for people who don't know the slang. */
+export const COOKED_EXPLAINER = "Cooked means a company's tech is falling behind. 0% is best.";
+export const BRAND_QUESTION = "How cooked are they?";
+export const BRAND_PROMISE = "See which companies are ready for the AI age, and which are cooked.";
+
+/** "38% cooked". The score is an index, so this is a reading on a scale, not a measured share. */
+export const cookedPercent = (score: number) => `${score}% cooked`;
 
 // 0 → green (hue 145), 100 → red (hue 27)
 export const heat = (s: number) =>
