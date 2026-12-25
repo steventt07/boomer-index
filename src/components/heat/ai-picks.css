@@ -1,0 +1,99 @@
+/* What AI picked. Loaded after the roast page styles, which give it its columns. */
+.bi-picks-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-block: 28px 56px;
+}
+.bi-picks-jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.bi-picks section {
+  scroll-margin-top: 24px;
+}
+.bi-picks .bi-table {
+  margin-top: 0;
+}
+.bi-picks .bi-table caption {
+  padding-bottom: 12px;
+  color: var(--quiet);
+  text-align: left;
+}
+.bi-picks .bi-table thead th {
+  position: static;
+  padding-block: 8px;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.bi-picks .bi-table tr > * + * {
+  width: 6.5em;
+  padding-left: 16px;
+}
+.bi-picks .bi-table tbody tr {
+  height: 44px;
+}
+.bi-picks .bi-table tbody a {
+  display: inline-flex;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.bi-picks .bi-table tbody a:hover {
+  text-decoration-thickness: 3px;
+}
+.bi-picks .bi-table td {
+  color: var(--ink);
+}
+.bi-picks details {
+  border-bottom: 1px solid var(--rule);
+}
+.bi-picks summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.bi-picks summary::-webkit-details-marker {
+  display: none;
+}
+.bi-picks summary::after {
+  content: "+";
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+.bi-picks details[open] summary::after {
+  content: "–";
+}
+.bi-picks-asked > li {
+  padding-block: 20px;
+  border-top: 1px solid var(--rule);
+}
+.bi-picks-asked h3 {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.bi-picks-asked dl {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  gap: 6px 16px;
+  margin-top: 10px;
+}
+.bi-picks-asked dt {
+  color: var(--quiet);
+}
+.bi-picks-asked dd + dd {
+  grid-column: 2;
+}
+@media (max-width: 479px) {
+  .bi-picks .bi-table tr > * + * {
+    width: 4.5em;
+    padding-left: 10px;
+  }
+}

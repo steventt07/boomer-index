@@ -65,6 +65,7 @@ const MENU = [
   ["/#supply-chain", "Who gets hurt if one is hacked"],
   ["/#developers", "Tools for developers"],
   ["/docs", "API docs"],
+  ["/ai-picks", "What AI tells people to buy"],
   ["/#methodology", "How we score"],
   ["/#feedback-title", "Send feedback"],
 ] as const;

@@ -1,5 +1,14 @@
 // The site as plain text for AI agents: every page as markdown, plus the files agents look for.
 // Pure: no network, no I/O, no scoring. It only repeats what the saved report already says.
+import {
+  AI_PICKS,
+  answersOf,
+  countPicks,
+  placeLabel,
+  reportDomain,
+  type PickRow,
+} from "./ai-picks";
+import { PICKS_PAGE } from "./ai-picks-words";
 import { displayCompanyName } from "./company-display";
 import { COMPARE_PRESETS, compareDeltaHeadline, comparePagePath } from "./compare-seo";
 import { displayDate } from "./display-date";
@@ -57,10 +66,12 @@ export type AgentPage =
   | { kind: "home" | "roasts" | "house-rules" | "agents" | "docs" }
   | { kind: "company"; domain: string }
   | { kind: "roast"; id: string }
-  | { kind: "compare"; a: string | null; b: string | null };
+  | { kind: "compare"; a: string | null; b: string | null }
+  | { kind: "ai-picks" };
 
 const FIXED = {
   "/": "home",
+  "/ai-picks": "ai-picks",
   "/roasts": "roasts",
   "/house-rules": "house-rules",
   "/agents": "agents",
@@ -923,6 +934,45 @@ ${[
 `;
 }
 
+// ---------- What AI picked ----------
+
+export function aiPicksMarkdown(): string {
+  const { path, title, description, lead, note, how, limits } = PICKS_PAGE;
+  const bullets = (lines: readonly string[]) => lines.map((line) => `- ${line}`).join("\n");
+  const row = ({ name, listed, first, best }: PickRow) => {
+    const domain = reportDomain(name);
+    const label = domain ? link(name, `${SITE_URL}/c/${domain}`) : name;
+    return `| ${label} | ${listed} | ${first} | ${placeLabel(best)} |`;
+  };
+  return page({ title: `${title} | Boomer Index`, description, path }, [
+    `# ${title}`,
+    lead,
+    note,
+    ...AI_PICKS.topics.flatMap((topic) => [
+      `## ${topic.title}`,
+      `Out of ${answersOf(topic).length} answers:`,
+      [
+        "| Company | Picked | Came first | Best place |",
+        "| --- | --- | --- | --- |",
+        ...countPicks(topic).map(row),
+      ].join("\n"),
+      ...topic.neverNamed.map((name) => `No answer mentions ${name} at all.`),
+      ...topic.questions.map(({ ask, claude, chatgpt }) =>
+        [
+          `**${ask}**`,
+          "",
+          ...claude.map((picks) => `- Claude: ${picks}`),
+          ...chatgpt.map((picks) => `- ChatGPT: ${picks}`),
+        ].join("\n"),
+      ),
+    ]),
+    "## How we asked",
+    bullets(how),
+    "## What this can’t tell you",
+    bullets(limits),
+  ]);
+}
+
 // ---------- Lists and discovery files ----------
 
 export function sitemapMarkdown(companies: readonly { domain: string; name: string }[]): string {
@@ -933,6 +983,7 @@ export function sitemapMarkdown(companies: readonly { domain: string; name: stri
     "## Pages",
     [
       at("/index.md", "Home"),
+      at("/ai-picks.md", "What AI tells people to buy"),
       at("/roasts.md", "Roasts"),
       at("/house-rules.md", "House rules"),
       at("/agents.md", "For AI agents"),
