@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
+import { forgetOldAddresses } from "@/lib/address-retention.server";
 import { ensureBackfillRequeueOnce } from "@/lib/backfill.server";
 import { drainScoreQueue } from "@/lib/feeds.server";
 import { fillMissingLogos } from "@/lib/logos.server";
@@ -16,6 +17,8 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
       POST: async ({ request }) => {
         const authFailure = await authenticateCronRequest(request);
         if (authFailure) return authFailure;
+        // First, because the rest can stop early when another run is busy or credits are paused.
+        await forgetOldAddresses();
         try {
           try {
             const backfill = await ensureBackfillRequeueOnce();

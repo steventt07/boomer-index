@@ -131,6 +131,16 @@ body:has(.bi) {
   color: var(--quiet);
   font-size: 1rem;
 }
+.bi-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+/* Tall enough to tap, without pushing the lines beside them apart. */
+.bi-footer-links a {
+  margin-block: -11px;
+  padding-block: 11px;
+}
 
 .bi-menu {
   position: relative;

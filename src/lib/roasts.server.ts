@@ -528,6 +528,23 @@ export async function deleteRoast(
   });
 }
 
+/**
+ * For good. `name` is what they typed to be sure, or null when they never picked one.
+ * A banned person has to ask us: signing up again with the same email would undo the ban.
+ */
+export async function deleteAccount(userId: string, name: string | null): Promise<Done> {
+  return acting(userId, anyone, async (store, me) => {
+    if (me.banned) return no("This account is banned, so please ask us to delete it.", "banned");
+    if (me.handle !== null && name?.trim().toLowerCase() !== me.handle) {
+      return no("That isn’t the name on this account.");
+    }
+    await store.deleteAccount(userId);
+    forgetRoasts();
+    crowdCache.clear();
+    return { ok: true };
+  });
+}
+
 export async function react(
   userId: string,
   id: string,

@@ -78,6 +78,10 @@ export const deleteRoast = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
   .inputValidator((d) => z.object({ id }).parse(d))
   .handler(async ({ data, context }) => (await server()).deleteRoast(context.userId, data.id));
+export const deleteAccount = createServerFn({ method: "POST" })
+  .middleware([requireRoaster])
+  .inputValidator((d) => z.object({ name: z.string().max(60).nullable() }).parse(d))
+  .handler(async ({ data, context }) => (await server()).deleteAccount(context.userId, data.name));
 export const reactToRoast = createServerFn({ method: "POST" })
   .middleware([requireRoaster])
   .inputValidator((d) => z.object({ id, kind: z.enum(REACTIONS), on: z.boolean() }).parse(d))

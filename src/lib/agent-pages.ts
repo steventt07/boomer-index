@@ -4,6 +4,7 @@ import { displayCompanyName } from "./company-display";
 import { COMPARE_PRESETS, compareDeltaHeadline, comparePagePath } from "./compare-seo";
 import { displayDate } from "./display-date";
 import type { LeaderboardRow } from "./leaderboard";
+import { LEGAL_UPDATED, NOT_OPEN_NOTE, type LegalPage } from "./legal";
 import { COOKED_EXPLAINER, COOKED_LEVELS, cookedLevel, cookedPercent } from "./levels";
 import { metricExplanation, unscoredLabel } from "./metric-evidence";
 import {
@@ -54,7 +55,7 @@ import { hostLabel } from "./url-host";
 // ---------- Which addresses have a markdown version ----------
 
 export type AgentPage =
-  | { kind: "home" | "roasts" | "house-rules" | "agents" | "docs" }
+  | { kind: "home" | "roasts" | "house-rules" | "agents" | "docs" | "terms" | "privacy" }
   | { kind: "company"; domain: string }
   | { kind: "roast"; id: string }
   | { kind: "compare"; a: string | null; b: string | null };
@@ -65,6 +66,8 @@ const FIXED = {
   "/house-rules": "house-rules",
   "/agents": "agents",
   "/docs": "docs",
+  "/terms": "terms",
+  "/privacy": "privacy",
 } as const;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -577,6 +580,25 @@ export function houseRulesMarkdown(open: boolean): string {
   );
 }
 
+// ---------- Terms and privacy ----------
+
+export function legalMarkdown(legal: LegalPage, open: boolean): string {
+  const { path, title, description, lead, parts } = legal;
+  const line = (text: string) => text.replaceAll("](/", `](${SITE_URL}/`);
+  return page({ title: `${title} | Boomer Index`, description, path }, [
+    `# ${title}`,
+    line(lead),
+    `Last changed ${displayDate(LEGAL_UPDATED)}.`,
+    ...parts.flatMap((part) => [
+      `## ${part.title}`,
+      part.accounts && !open ? NOT_OPEN_NOTE : "",
+      ...part.blocks.map((block) =>
+        typeof block === "string" ? line(block) : block.map((item) => `- ${line(item)}`).join("\n"),
+      ),
+    ]),
+  ]);
+}
+
 // ---------- Agents and docs ----------
 
 export function agentsMarkdown(open: boolean): string {
@@ -938,6 +960,8 @@ export function sitemapMarkdown(companies: readonly { domain: string; name: stri
       at("/agents.md", "For AI agents"),
       at("/docs.md", "API docs"),
       at("/compare.md", "Compare two companies"),
+      at("/terms.md", "Terms"),
+      at("/privacy.md", "Privacy"),
     ].join("\n"),
     "## For agents",
     [

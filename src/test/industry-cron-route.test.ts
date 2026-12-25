@@ -3,6 +3,7 @@ import { Route } from "@/routes/api/public/jobs/drain-score-queue";
 
 const jobs = vi.hoisted(() => ({
   auth: vi.fn(async (_request: Request): Promise<Response | null> => null),
+  forgetAddresses: vi.fn(async () => {}),
   backfill: vi.fn(async (_limit: number) => ({
     checked: 25,
     categorized: 22,
@@ -24,6 +25,7 @@ const jobs = vi.hoisted(() => ({
 }));
 vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (config: unknown) => config }));
 vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: jobs.auth }));
+vi.mock("@/lib/address-retention.server", () => ({ forgetOldAddresses: jobs.forgetAddresses }));
 vi.mock("@/lib/backfill.server", () => ({ ensureBackfillRequeueOnce: jobs.ensureBackfill }));
 vi.mock("@/lib/feeds.server", () => ({ drainScoreQueue: jobs.drain }));
 vi.mock("@/lib/logos.server", () => ({ fillMissingLogos: jobs.logos }));
@@ -90,6 +92,7 @@ describe("industry backfill scheduled callback", () => {
       failed: 0,
     });
     expect(jobs.drain).not.toHaveBeenCalled();
+    expect(jobs.forgetAddresses).toHaveBeenCalledOnce();
   });
   it("runs maintenance after draining companies when spare budget is available", async () => {
     jobs.drain.mockImplementationOnce(async (options?: { afterDrain?: () => Promise<void> }) => {
@@ -132,6 +135,7 @@ describe("industry backfill scheduled callback", () => {
       uncategorized: 0,
       failed: 0,
     });
+    expect(jobs.forgetAddresses).toHaveBeenCalledOnce();
     expect(jobs.backfill).not.toHaveBeenCalled();
     expect(jobs.logos).not.toHaveBeenCalled();
     expect(jobs.syncMonitors).not.toHaveBeenCalled();
@@ -145,6 +149,7 @@ describe("industry backfill scheduled callback", () => {
       }),
     });
     expect(response.status).toBe(401);
+    expect(jobs.forgetAddresses).not.toHaveBeenCalled();
     expect(jobs.drain).not.toHaveBeenCalled();
     expect(jobs.backfill).not.toHaveBeenCalled();
     expect(jobs.syncMonitors).not.toHaveBeenCalled();

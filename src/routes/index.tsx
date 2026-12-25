@@ -838,6 +838,18 @@ function HomeFooter({
           >
             How we score
           </a>
+          <a
+            href="/terms"
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            Terms
+          </a>
+          <a
+            href="/privacy"
+            className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
+          >
+            Privacy
+          </a>
           <Link
             to="/compare"
             className="inline-flex min-h-9 items-center px-1.5 transition hover:text-foreground"
@@ -1790,6 +1802,13 @@ function FeedbackForm() {
                 className="paper-well mt-1 w-full rounded-xl p-3 text-base outline-hidden focus:border-foreground sm:text-sm"
               />
             </label>
+            <p className="text-sm text-muted-foreground">
+              We only use your email to answer you. More on the{" "}
+              <a href="/privacy" className="underline underline-offset-4">
+                privacy page
+              </a>
+              .
+            </p>
             <button
               type="submit"
               disabled={pending}
