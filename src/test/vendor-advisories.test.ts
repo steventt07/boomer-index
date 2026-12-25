@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runLookup } from "@/lib/boomer.server";
 import { evidenceSummary, scoreVulnerabilities, type CveOfficialRecord } from "@/lib/scoring";
 import { compareMethods, remediationStats } from "@/lib/scoring-v10";
@@ -83,6 +83,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   clearVendorAdvisoryCaches();
   mock.officialRecords = { nvd: null, sec: null, kev: null, cves: [] };
   mock.githubReleases = null;
@@ -565,6 +566,12 @@ describe("fetchVendorAdvisories server helper", () => {
 });
 
 describe("runLookup end-to-end site-map + vendor advisories integration", () => {
+  // runLookup reads the real clock, and advisories older than three calendar years are ignored.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+
   it("runs discovery in parallel, applies agentic/advisory fallbacks, and persists summaries", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
     const fetchMock = vi.fn(async (url: string | URL | Request) => {
