@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { getScoredCompanies } from "@/lib/boomer.functions";
 import { levelFor } from "@/lib/heat";
 import type { LeaderboardRow } from "@/lib/leaderboard";
@@ -125,6 +125,7 @@ export function HeatHome({
   onOpen,
   onLookup,
   onClearRecent,
+  children,
 }: {
   wire: readonly ScoredCompanyWire[];
   /** What the server already knew when it sent the page. The latest is always asked for as well. */
@@ -141,6 +142,8 @@ export function HeatHome({
   onOpen: (domain: string) => void;
   onLookup: (query: string) => void;
   onClearRecent: () => void;
+  /** Sits between the line and its two ends. */
+  children?: ReactNode;
 }) {
   const strip = useRef<StripHandle>(null);
   const [table, setTable] = useState(false);
@@ -223,6 +226,8 @@ export function HeatHome({
           We can’t load the line right now. Search still works, and so do the lists below.
         </p>
       )}
+
+      {children}
 
       <div className="bi-fives">
         <Five title="Freshest five" rows={freshest} />

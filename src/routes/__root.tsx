@@ -11,6 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { RoasterProvider } from "@/components/heat/roasts/account";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -114,6 +115,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
       { rel: "manifest", href: "/site.webmanifest" },
+      { rel: "alternate", type: "text/markdown", href: "/index.md" },
       { rel: "alternate", type: "application/rss+xml", title: "Boomer Index Daily Hacks (RSS)", href: "/api/public/feed.xml" },
       { rel: "alternate", type: "application/feed+json", title: "Boomer Index Daily Hacks (JSON Feed)", href: "/api/public/feed.json" },
     ],
@@ -147,7 +149,9 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <RoasterProvider>
+        <Outlet />
+      </RoasterProvider>
     </QueryClientProvider>
   );
 }

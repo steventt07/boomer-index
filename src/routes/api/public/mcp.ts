@@ -5,7 +5,13 @@ import {
   getCachedVulnerabilityFeed,
 } from "@/lib/cached-reads.server";
 import { runLiveHygieneAudit } from "@/lib/hygiene.server";
-import { handleMcpJsonRpc, MCP_PROTOCOL_VERSION, MCP_TOOLS } from "@/lib/mcp-server";
+import {
+  handleMcpJsonRpc,
+  MCP_PROTOCOL_VERSION,
+  MCP_TOOLS,
+  ROAST_MCP_TOOLS,
+} from "@/lib/mcp-server";
+import { crowdCall, listRoasts, showRoast, submitRoast } from "@/lib/roast-agents.server";
 import { runStackAudit } from "@/lib/stack-audit.server";
 import { readVendorBlastRadius } from "@/lib/supply-chain.server";
 import { PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
@@ -23,8 +29,9 @@ export const Route = createFileRoute("/api/public/mcp")({
             protocol: "mcp-jsonrpc-2.0",
             protocolVersion: MCP_PROTOCOL_VERSION,
             endpoint: `${origin}/api/public/mcp`,
-            readOnly: true,
-            tools: MCP_TOOLS,
+            // post_roast writes. Each roast tool says in its annotations whether it does.
+            readOnly: false,
+            tools: [...MCP_TOOLS, ...ROAST_MCP_TOOLS],
           },
           {
             status: 200,
@@ -61,6 +68,12 @@ export const Route = createFileRoute("/api/public/mcp")({
               readVulnerabilityFeed: getCachedVulnerabilityFeed,
               runStackAudit,
               runLiveHygieneAudit,
+              roasts: {
+                list: (query) => listRoasts(query, request),
+                read: (id) => showRoast(id, request),
+                crowd: crowdCall,
+                post: (roast) => submitRoast(request, async () => ({ value: roast })),
+              },
             },
             origin,
           );

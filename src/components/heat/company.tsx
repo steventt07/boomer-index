@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { displayCompanyName } from "@/lib/company-display";
+import type { CompanyRoastData } from "@/lib/company-page.functions";
 import { displayDate } from "@/lib/display-date";
 import { heroVars, largeArt, LEVELS, levelFor, numberWidthEm } from "@/lib/heat";
 import { COOKED_EXPLAINER } from "@/lib/levels";
@@ -29,6 +30,7 @@ import { sanitizeText } from "@/lib/safe-text";
 import type { BoomerResult } from "@/lib/scoring";
 import { Ambient } from "./ambient";
 import { HeatLogo, SiteHeader } from "./parts";
+import { CompanyRoasts } from "./roasts/company-roasts";
 import { CARD, drawShareCard } from "./share-card";
 
 const nameOf = (result: BoomerResult) =>
@@ -373,8 +375,16 @@ function Share({ result, review }: { result: BoomerResult; review: ReviewPending
   );
 }
 
-/** The new company page. `children` is the full report, kept whole behind one button. */
-export function HeatCompany({ result, children }: { result: BoomerResult; children: ReactNode }) {
+/** The new company page. `roasts` are visitors' jokes, kept apart from our findings. `children` is the full report, kept whole behind one button. */
+export function HeatCompany({
+  result,
+  roasts,
+  children,
+}: {
+  result: BoomerResult;
+  roasts?: CompanyRoastData | null;
+  children: ReactNode;
+}) {
   const review = assessReviewPending(result);
   const score = result.incomplete ? null : result.score;
   const pending = score !== null && review.pending;
@@ -397,6 +407,18 @@ export function HeatCompany({ result, children }: { result: BoomerResult; childr
         result={result}
         review={pending ? review : { ...review, pending: false, details: [] }}
       />
+      {roasts && score !== null && (
+        <CompanyRoasts
+          key={result.company.domain}
+          company={{
+            domain: result.company.domain,
+            name: nameOf(result),
+            logo: result.company.logo,
+            score,
+          }}
+          initial={roasts}
+        />
+      )}
       {pending && <StillChecking result={result} review={review} />}
       <Scale score={score} named={!pending} />
       <Evidence result={result} review={review} />

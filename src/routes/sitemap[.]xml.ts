@@ -5,6 +5,8 @@ import { sitemapStaticPaths, sitemapXML, type SitemapEntry } from "@/lib/sitemap
 import { normalizePublicDomain } from "@/lib/trust-policy";
 
 const BASE_URL = "https://boomerindex.com";
+/** These say "not open yet" until roasts are. */
+const ROAST_PAGES = ["/roasts", "/house-rules"];
 
 export const Route = createFileRoute("/sitemap.xml")({
   staticData: { sitemap: false },
@@ -12,7 +14,11 @@ export const Route = createFileRoute("/sitemap.xml")({
     handlers: {
       GET: async () => {
         const router = await getRouterInstance();
-        const entries: SitemapEntry[] = sitemapStaticPaths(router).map((path) => ({ path }));
+        const { openRoastStore } = await import("@/lib/roast-stores.server");
+        const roasts = await openRoastStore().catch(() => null);
+        const entries: SitemapEntry[] = sitemapStaticPaths(router)
+          .filter((path) => roasts || !ROAST_PAGES.includes(path))
+          .map((path) => ({ path }));
 
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

@@ -30,6 +30,7 @@ import {
   maintainFeeds,
   refreshSecuritySummary,
 } from "@/lib/boomer.functions";
+import { getGrill, getRoastFeed } from "@/lib/roasts.functions";
 import {
   BRAND_PROMISE,
   BRAND_QUESTION,
@@ -65,6 +66,8 @@ import {
   MethodologyChangelog,
 } from "@/components/leaderboard-history";
 import { HeatHome } from "@/components/heat/home";
+import { ROAST_LINKS } from "@/components/heat/roasts/head";
+import { HomeRoasts } from "@/components/heat/roasts/home-roasts";
 import { HEAT_LINKS } from "@/components/heat/head";
 import { SiteHeader } from "@/components/heat/parts";
 import { CohortRankings } from "@/components/cohort-rankings";
@@ -137,6 +140,8 @@ function workspaceForHash(hash: string): {
   return null;
 }
 
+const ROASTS_OFF = { enabled: false } as const;
+
 const leaderboardQueryOptions = (industry: IndustryFilter = ALL_INDUSTRIES) =>
   queryOptions({
     queryKey: ["leaderboard", industry],
@@ -198,13 +203,16 @@ export const Route = createFileRoute("/")({
     };
   },
   loader: async ({ context }) => {
-    await Promise.all([
+    const [feed, grill] = await Promise.all([
+      getRoastFeed({ data: { sort: "hot" } }).catch(() => ROASTS_OFF),
+      getGrill().catch(() => ROASTS_OFF),
       context.queryClient.ensureQueryData(leaderboardQueryOptions()),
       context.queryClient.ensureQueryData(scoredCompaniesQueryOptions()),
       context.queryClient.ensureQueryData(vulnerabilityFeedQueryOptions()),
       context.queryClient.ensureQueryData(fortune500QueryOptions()),
       context.queryClient.ensureQueryData(cohortsQueryOptions()),
     ]);
+    return { feed, grill };
   },
   head: () => ({
     meta: [
@@ -234,7 +242,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:image", content: "https://boomerindex.com/og-how-cooked.png" },
       { name: "twitter:image:alt", content: "Boomer Index — how cooked are they?" },
     ],
-    links: [...HEAT_LINKS, { rel: "canonical", href: "https://boomerindex.com/" }],
+    links: [...HEAT_LINKS, ...ROAST_LINKS, { rel: "canonical", href: "https://boomerindex.com/" }],
   }),
   component: Index,
 });
@@ -942,6 +950,7 @@ function HomeMainContent({
   const { data: line } = useSuspenseQuery(scoredCompaniesQueryOptions());
   // The two ends always cover every company, whatever filter is set further down.
   const { data: ends } = useSuspenseQuery(leaderboardQueryOptions());
+  const roasts = Route.useLoaderData();
   return (
     <main>
       <SiteHeader />
@@ -959,7 +968,9 @@ function HomeMainContent({
         onOpen={onOpenPage}
         onLookup={onSubmitQuery}
         onClearRecent={() => clearRecentSearches()}
-      />
+      >
+        <HomeRoasts initial={roasts} />
+      </HeatHome>
 
       <div className="bi-below bi-explore">
         <h2 className="bi-display">Look closer</h2>

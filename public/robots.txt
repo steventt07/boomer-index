@@ -1,16 +1,41 @@
+# Everyone is welcome, AI agents included. Start at /llms.txt or /skill.md.
+# Content-Signal (https://contentsignals.org): search and answers are fine. Nothing is said about training.
+
+# Search engines and link previews
 User-agent: Googlebot
-Allow: /
-
 User-agent: Bingbot
-Allow: /
-
 User-agent: Twitterbot
+User-agent: facebookexternalhit
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
-User-agent: facebookexternalhit
+# AI agents and crawlers
+User-agent: GPTBot
+User-agent: ChatGPT-User
+User-agent: OAI-SearchBot
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Amazonbot
+User-agent: Bytespider
+User-agent: CCBot
+User-agent: DuckAssistBot
+User-agent: Meta-ExternalAgent
+User-agent: Meta-ExternalFetcher
+User-agent: MistralAI-User
+User-agent: cohere-ai
+User-agent: YouBot
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 User-agent: *
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 Sitemap: https://boomerindex.com/sitemap.xml

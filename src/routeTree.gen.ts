@@ -10,11 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as CompareRouteImport } from './routes/compare'
+import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as DocsRouteImport } from './routes/docs'
+import { Route as HouseRulesRouteImport } from './routes/house-rules'
+import { Route as ModRouteImport } from './routes/mod'
+import { Route as RoastsRouteImport } from './routes/roasts'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as CDomainRouteImport } from './routes/c.$domain'
 import { Route as CompanyDomainRouteImport } from './routes/company.$domain'
+import { Route as RoastIdRouteImport } from './routes/roast.$id'
+import { Route as UHandleRouteImport } from './routes/u.$handle'
 import { Route as ApiPublicBadgeRouteImport } from './routes/api/public/badge'
 import { Route as ApiPublicCardRouteImport } from './routes/api/public/card'
 import { Route as ApiPublicCompareCardRouteImport } from './routes/api/public/compare-card'
@@ -23,23 +30,36 @@ import { Route as ApiPublicFeedDotxmlRouteImport } from './routes/api/public/fee
 import { Route as ApiPublicFeedbackRouteImport } from './routes/api/public/feedback'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicMcpRouteImport } from './routes/api/public/mcp'
+import { Route as ApiPublicAgentIdentityRouteImport } from './routes/api/public/agent/identity'
 import { Route as ApiPublicJobsBackfillStatusRouteImport } from './routes/api/public/jobs/backfill-status'
 import { Route as ApiPublicJobsDrainScoreQueueRouteImport } from './routes/api/public/jobs/drain-score-queue'
 import { Route as ApiPublicJobsIngestFeedsRouteImport } from './routes/api/public/jobs/ingest-feeds'
+import { Route as ApiPublicJobsPostToXRouteImport } from './routes/api/public/jobs/post-to-x'
 import { Route as ApiPublicJobsRequeueBackfillRouteImport } from './routes/api/public/jobs/requeue-backfill'
+import { Route as ApiPublicOauth2RevokeRouteImport } from './routes/api/public/oauth2/revoke'
+import { Route as ApiPublicOauth2TokenRouteImport } from './routes/api/public/oauth2/token'
+import { Route as ApiPublicOgRoastChar123idChar125DotpngRouteImport } from './routes/api/public/og-roast.{$id}[.]png'
 import { Route as ApiPublicOgChar123domainChar125DotpngRouteImport } from './routes/api/public/og.{$domain}[.]png'
 import { Route as ApiPublicV1AuditRouteImport } from './routes/api/public/v1/audit'
 import { Route as ApiPublicV1BlastRadiusRouteImport } from './routes/api/public/v1/blast-radius'
+import { Route as ApiPublicV1CrowdRouteImport } from './routes/api/public/v1/crowd'
 import { Route as ApiPublicV1HygieneRouteImport } from './routes/api/public/v1/hygiene'
 import { Route as ApiPublicV1LeaderboardRouteImport } from './routes/api/public/v1/leaderboard'
+import { Route as ApiPublicV1RoastsRouteImport } from './routes/api/public/v1/roasts'
 import { Route as ApiPublicV1ScoreRouteImport } from './routes/api/public/v1/score'
 import { Route as ApiPublicV1SignalsRouteImport } from './routes/api/public/v1/signals'
 import { Route as ApiPublicV1VerifyRouteImport } from './routes/api/public/v1/verify'
 import { Route as ApiPublicWebhooksContextMonitorRouteImport } from './routes/api/public/webhooks/context-monitor'
+import { Route as ApiPublicV1RoastsIdRouteImport } from './routes/api/public/v1/roasts.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsRoute = AgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompareRoute = CompareRouteImport.update({
@@ -47,9 +67,29 @@ const CompareRoute = CompareRouteImport.update({
   path: '/compare',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsRoute = DocsRouteImport.update({
   id: '/docs',
   path: '/docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HouseRulesRoute = HouseRulesRouteImport.update({
+  id: '/house-rules',
+  path: '/house-rules',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModRoute = ModRouteImport.update({
+  id: '/mod',
+  path: '/mod',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoastsRoute = RoastsRouteImport.update({
+  id: '/roasts',
+  path: '/roasts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -65,6 +105,16 @@ const CDomainRoute = CDomainRouteImport.update({
 const CompanyDomainRoute = CompanyDomainRouteImport.update({
   id: '/company/$domain',
   path: '/company/$domain',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoastIdRoute = RoastIdRouteImport.update({
+  id: '/roast/$id',
+  path: '/roast/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UHandleRoute = UHandleRouteImport.update({
+  id: '/u/$handle',
+  path: '/u/$handle',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicBadgeRoute = ApiPublicBadgeRouteImport.update({
@@ -107,6 +157,11 @@ const ApiPublicMcpRoute = ApiPublicMcpRouteImport.update({
   path: '/api/public/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicAgentIdentityRoute = ApiPublicAgentIdentityRouteImport.update({
+  id: '/api/public/agent/identity',
+  path: '/api/public/agent/identity',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicJobsBackfillStatusRoute =
   ApiPublicJobsBackfillStatusRouteImport.update({
     id: '/api/public/jobs/backfill-status',
@@ -125,10 +180,31 @@ const ApiPublicJobsIngestFeedsRoute =
     path: '/api/public/jobs/ingest-feeds',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicJobsPostToXRoute = ApiPublicJobsPostToXRouteImport.update({
+  id: '/api/public/jobs/post-to-x',
+  path: '/api/public/jobs/post-to-x',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicJobsRequeueBackfillRoute =
   ApiPublicJobsRequeueBackfillRouteImport.update({
     id: '/api/public/jobs/requeue-backfill',
     path: '/api/public/jobs/requeue-backfill',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOauth2RevokeRoute = ApiPublicOauth2RevokeRouteImport.update({
+  id: '/api/public/oauth2/revoke',
+  path: '/api/public/oauth2/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicOauth2TokenRoute = ApiPublicOauth2TokenRouteImport.update({
+  id: '/api/public/oauth2/token',
+  path: '/api/public/oauth2/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicOgRoastChar123idChar125DotpngRoute =
+  ApiPublicOgRoastChar123idChar125DotpngRouteImport.update({
+    id: '/api/public/og-roast/{$id}.png',
+    path: '/api/public/og-roast/{$id}.png',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicOgChar123domainChar125DotpngRoute =
@@ -147,6 +223,11 @@ const ApiPublicV1BlastRadiusRoute = ApiPublicV1BlastRadiusRouteImport.update({
   path: '/api/public/v1/blast-radius',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicV1CrowdRoute = ApiPublicV1CrowdRouteImport.update({
+  id: '/api/public/v1/crowd',
+  path: '/api/public/v1/crowd',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicV1HygieneRoute = ApiPublicV1HygieneRouteImport.update({
   id: '/api/public/v1/hygiene',
   path: '/api/public/v1/hygiene',
@@ -155,6 +236,11 @@ const ApiPublicV1HygieneRoute = ApiPublicV1HygieneRouteImport.update({
 const ApiPublicV1LeaderboardRoute = ApiPublicV1LeaderboardRouteImport.update({
   id: '/api/public/v1/leaderboard',
   path: '/api/public/v1/leaderboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1RoastsRoute = ApiPublicV1RoastsRouteImport.update({
+  id: '/api/public/v1/roasts',
+  path: '/api/public/v1/roasts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicV1ScoreRoute = ApiPublicV1ScoreRouteImport.update({
@@ -178,14 +264,26 @@ const ApiPublicWebhooksContextMonitorRoute =
     path: '/api/public/webhooks/context-monitor',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicV1RoastsIdRoute = ApiPublicV1RoastsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiPublicV1RoastsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
   '/compare': typeof CompareRoute
+  '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
+  '/house-rules': typeof HouseRulesRoute
+  '/mod': typeof ModRoute
+  '/roasts': typeof RoastsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
+  '/roast/$id': typeof RoastIdRoute
+  '/u/$handle': typeof UHandleRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
   '/api/public/compare-card': typeof ApiPublicCompareCardRoute
@@ -194,27 +292,42 @@ export interface FileRoutesByFullPath {
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
+  '/api/public/agent/identity': typeof ApiPublicAgentIdentityRoute
   '/api/public/jobs/backfill-status': typeof ApiPublicJobsBackfillStatusRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/jobs/post-to-x': typeof ApiPublicJobsPostToXRoute
   '/api/public/jobs/requeue-backfill': typeof ApiPublicJobsRequeueBackfillRoute
+  '/api/public/oauth2/revoke': typeof ApiPublicOauth2RevokeRoute
+  '/api/public/oauth2/token': typeof ApiPublicOauth2TokenRoute
+  '/api/public/og-roast/{$id}.png': typeof ApiPublicOgRoastChar123idChar125DotpngRoute
   '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/crowd': typeof ApiPublicV1CrowdRoute
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
+  '/api/public/v1/roasts': typeof ApiPublicV1RoastsRouteWithChildren
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
   '/api/public/webhooks/context-monitor': typeof ApiPublicWebhooksContextMonitorRoute
+  '/api/public/v1/roasts/$id': typeof ApiPublicV1RoastsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
   '/compare': typeof CompareRoute
+  '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
+  '/house-rules': typeof HouseRulesRoute
+  '/mod': typeof ModRoute
+  '/roasts': typeof RoastsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
+  '/roast/$id': typeof RoastIdRoute
+  '/u/$handle': typeof UHandleRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
   '/api/public/compare-card': typeof ApiPublicCompareCardRoute
@@ -223,28 +336,43 @@ export interface FileRoutesByTo {
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
+  '/api/public/agent/identity': typeof ApiPublicAgentIdentityRoute
   '/api/public/jobs/backfill-status': typeof ApiPublicJobsBackfillStatusRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/jobs/post-to-x': typeof ApiPublicJobsPostToXRoute
   '/api/public/jobs/requeue-backfill': typeof ApiPublicJobsRequeueBackfillRoute
+  '/api/public/oauth2/revoke': typeof ApiPublicOauth2RevokeRoute
+  '/api/public/oauth2/token': typeof ApiPublicOauth2TokenRoute
+  '/api/public/og-roast/{$id}.png': typeof ApiPublicOgRoastChar123idChar125DotpngRoute
   '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/crowd': typeof ApiPublicV1CrowdRoute
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
+  '/api/public/v1/roasts': typeof ApiPublicV1RoastsRouteWithChildren
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
   '/api/public/webhooks/context-monitor': typeof ApiPublicWebhooksContextMonitorRoute
+  '/api/public/v1/roasts/$id': typeof ApiPublicV1RoastsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
   '/compare': typeof CompareRoute
+  '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
+  '/house-rules': typeof HouseRulesRoute
+  '/mod': typeof ModRoute
+  '/roasts': typeof RoastsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/c/$domain': typeof CDomainRoute
   '/company/$domain': typeof CompanyDomainRoute
+  '/roast/$id': typeof RoastIdRoute
+  '/u/$handle': typeof UHandleRoute
   '/api/public/badge': typeof ApiPublicBadgeRoute
   '/api/public/card': typeof ApiPublicCardRoute
   '/api/public/compare-card': typeof ApiPublicCompareCardRoute
@@ -253,29 +381,44 @@ export interface FileRoutesById {
   '/api/public/feedback': typeof ApiPublicFeedbackRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/mcp': typeof ApiPublicMcpRoute
+  '/api/public/agent/identity': typeof ApiPublicAgentIdentityRoute
   '/api/public/jobs/backfill-status': typeof ApiPublicJobsBackfillStatusRoute
   '/api/public/jobs/drain-score-queue': typeof ApiPublicJobsDrainScoreQueueRoute
   '/api/public/jobs/ingest-feeds': typeof ApiPublicJobsIngestFeedsRoute
+  '/api/public/jobs/post-to-x': typeof ApiPublicJobsPostToXRoute
   '/api/public/jobs/requeue-backfill': typeof ApiPublicJobsRequeueBackfillRoute
+  '/api/public/oauth2/revoke': typeof ApiPublicOauth2RevokeRoute
+  '/api/public/oauth2/token': typeof ApiPublicOauth2TokenRoute
+  '/api/public/og-roast/{$id}.png': typeof ApiPublicOgRoastChar123idChar125DotpngRoute
   '/api/public/og/{$domain}.png': typeof ApiPublicOgChar123domainChar125DotpngRoute
   '/api/public/v1/audit': typeof ApiPublicV1AuditRoute
   '/api/public/v1/blast-radius': typeof ApiPublicV1BlastRadiusRoute
+  '/api/public/v1/crowd': typeof ApiPublicV1CrowdRoute
   '/api/public/v1/hygiene': typeof ApiPublicV1HygieneRoute
   '/api/public/v1/leaderboard': typeof ApiPublicV1LeaderboardRoute
+  '/api/public/v1/roasts': typeof ApiPublicV1RoastsRouteWithChildren
   '/api/public/v1/score': typeof ApiPublicV1ScoreRoute
   '/api/public/v1/signals': typeof ApiPublicV1SignalsRoute
   '/api/public/v1/verify': typeof ApiPublicV1VerifyRoute
   '/api/public/webhooks/context-monitor': typeof ApiPublicWebhooksContextMonitorRoute
+  '/api/public/v1/roasts/$id': typeof ApiPublicV1RoastsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agents'
     | '/compare'
+    | '/connect'
     | '/docs'
+    | '/house-rules'
+    | '/mod'
+    | '/roasts'
     | '/sitemap.xml'
     | '/c/$domain'
     | '/company/$domain'
+    | '/roast/$id'
+    | '/u/$handle'
     | '/api/public/badge'
     | '/api/public/card'
     | '/api/public/compare-card'
@@ -284,27 +427,42 @@ export interface FileRouteTypes {
     | '/api/public/feedback'
     | '/api/public/health'
     | '/api/public/mcp'
+    | '/api/public/agent/identity'
     | '/api/public/jobs/backfill-status'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/jobs/post-to-x'
     | '/api/public/jobs/requeue-backfill'
+    | '/api/public/oauth2/revoke'
+    | '/api/public/oauth2/token'
+    | '/api/public/og-roast/{$id}.png'
     | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/crowd'
     | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
+    | '/api/public/v1/roasts'
     | '/api/public/v1/score'
     | '/api/public/v1/signals'
     | '/api/public/v1/verify'
     | '/api/public/webhooks/context-monitor'
+    | '/api/public/v1/roasts/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agents'
     | '/compare'
+    | '/connect'
     | '/docs'
+    | '/house-rules'
+    | '/mod'
+    | '/roasts'
     | '/sitemap.xml'
     | '/c/$domain'
     | '/company/$domain'
+    | '/roast/$id'
+    | '/u/$handle'
     | '/api/public/badge'
     | '/api/public/card'
     | '/api/public/compare-card'
@@ -313,27 +471,42 @@ export interface FileRouteTypes {
     | '/api/public/feedback'
     | '/api/public/health'
     | '/api/public/mcp'
+    | '/api/public/agent/identity'
     | '/api/public/jobs/backfill-status'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/jobs/post-to-x'
     | '/api/public/jobs/requeue-backfill'
+    | '/api/public/oauth2/revoke'
+    | '/api/public/oauth2/token'
+    | '/api/public/og-roast/{$id}.png'
     | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/crowd'
     | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
+    | '/api/public/v1/roasts'
     | '/api/public/v1/score'
     | '/api/public/v1/signals'
     | '/api/public/v1/verify'
     | '/api/public/webhooks/context-monitor'
+    | '/api/public/v1/roasts/$id'
   id:
     | '__root__'
     | '/'
+    | '/agents'
     | '/compare'
+    | '/connect'
     | '/docs'
+    | '/house-rules'
+    | '/mod'
+    | '/roasts'
     | '/sitemap.xml'
     | '/c/$domain'
     | '/company/$domain'
+    | '/roast/$id'
+    | '/u/$handle'
     | '/api/public/badge'
     | '/api/public/card'
     | '/api/public/compare-card'
@@ -342,28 +515,43 @@ export interface FileRouteTypes {
     | '/api/public/feedback'
     | '/api/public/health'
     | '/api/public/mcp'
+    | '/api/public/agent/identity'
     | '/api/public/jobs/backfill-status'
     | '/api/public/jobs/drain-score-queue'
     | '/api/public/jobs/ingest-feeds'
+    | '/api/public/jobs/post-to-x'
     | '/api/public/jobs/requeue-backfill'
+    | '/api/public/oauth2/revoke'
+    | '/api/public/oauth2/token'
+    | '/api/public/og-roast/{$id}.png'
     | '/api/public/og/{$domain}.png'
     | '/api/public/v1/audit'
     | '/api/public/v1/blast-radius'
+    | '/api/public/v1/crowd'
     | '/api/public/v1/hygiene'
     | '/api/public/v1/leaderboard'
+    | '/api/public/v1/roasts'
     | '/api/public/v1/score'
     | '/api/public/v1/signals'
     | '/api/public/v1/verify'
     | '/api/public/webhooks/context-monitor'
+    | '/api/public/v1/roasts/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgentsRoute: typeof AgentsRoute
   CompareRoute: typeof CompareRoute
+  ConnectRoute: typeof ConnectRoute
   DocsRoute: typeof DocsRoute
+  HouseRulesRoute: typeof HouseRulesRoute
+  ModRoute: typeof ModRoute
+  RoastsRoute: typeof RoastsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   CDomainRoute: typeof CDomainRoute
   CompanyDomainRoute: typeof CompanyDomainRoute
+  RoastIdRoute: typeof RoastIdRoute
+  UHandleRoute: typeof UHandleRoute
   ApiPublicBadgeRoute: typeof ApiPublicBadgeRoute
   ApiPublicCardRoute: typeof ApiPublicCardRoute
   ApiPublicCompareCardRoute: typeof ApiPublicCompareCardRoute
@@ -372,15 +560,22 @@ export interface RootRouteChildren {
   ApiPublicFeedbackRoute: typeof ApiPublicFeedbackRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicMcpRoute: typeof ApiPublicMcpRoute
+  ApiPublicAgentIdentityRoute: typeof ApiPublicAgentIdentityRoute
   ApiPublicJobsBackfillStatusRoute: typeof ApiPublicJobsBackfillStatusRoute
   ApiPublicJobsDrainScoreQueueRoute: typeof ApiPublicJobsDrainScoreQueueRoute
   ApiPublicJobsIngestFeedsRoute: typeof ApiPublicJobsIngestFeedsRoute
+  ApiPublicJobsPostToXRoute: typeof ApiPublicJobsPostToXRoute
   ApiPublicJobsRequeueBackfillRoute: typeof ApiPublicJobsRequeueBackfillRoute
+  ApiPublicOauth2RevokeRoute: typeof ApiPublicOauth2RevokeRoute
+  ApiPublicOauth2TokenRoute: typeof ApiPublicOauth2TokenRoute
+  ApiPublicOgRoastChar123idChar125DotpngRoute: typeof ApiPublicOgRoastChar123idChar125DotpngRoute
   ApiPublicOgChar123domainChar125DotpngRoute: typeof ApiPublicOgChar123domainChar125DotpngRoute
   ApiPublicV1AuditRoute: typeof ApiPublicV1AuditRoute
   ApiPublicV1BlastRadiusRoute: typeof ApiPublicV1BlastRadiusRoute
+  ApiPublicV1CrowdRoute: typeof ApiPublicV1CrowdRoute
   ApiPublicV1HygieneRoute: typeof ApiPublicV1HygieneRoute
   ApiPublicV1LeaderboardRoute: typeof ApiPublicV1LeaderboardRoute
+  ApiPublicV1RoastsRoute: typeof ApiPublicV1RoastsRouteWithChildren
   ApiPublicV1ScoreRoute: typeof ApiPublicV1ScoreRoute
   ApiPublicV1SignalsRoute: typeof ApiPublicV1SignalsRoute
   ApiPublicV1VerifyRoute: typeof ApiPublicV1VerifyRoute
@@ -396,6 +591,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agents': {
+      id: '/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/compare': {
       id: '/compare'
       path: '/compare'
@@ -403,11 +605,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CompareRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs': {
       id: '/docs'
       path: '/docs'
       fullPath: '/docs'
       preLoaderRoute: typeof DocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/house-rules': {
+      id: '/house-rules'
+      path: '/house-rules'
+      fullPath: '/house-rules'
+      preLoaderRoute: typeof HouseRulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mod': {
+      id: '/mod'
+      path: '/mod'
+      fullPath: '/mod'
+      preLoaderRoute: typeof ModRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/roasts': {
+      id: '/roasts'
+      path: '/roasts'
+      fullPath: '/roasts'
+      preLoaderRoute: typeof RoastsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -429,6 +659,20 @@ declare module '@tanstack/react-router' {
       path: '/company/$domain'
       fullPath: '/company/$domain'
       preLoaderRoute: typeof CompanyDomainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/roast/$id': {
+      id: '/roast/$id'
+      path: '/roast/$id'
+      fullPath: '/roast/$id'
+      preLoaderRoute: typeof RoastIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$handle': {
+      id: '/u/$handle'
+      path: '/u/$handle'
+      fullPath: '/u/$handle'
+      preLoaderRoute: typeof UHandleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/badge': {
@@ -487,6 +731,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/agent/identity': {
+      id: '/api/public/agent/identity'
+      path: '/api/public/agent/identity'
+      fullPath: '/api/public/agent/identity'
+      preLoaderRoute: typeof ApiPublicAgentIdentityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/backfill-status': {
       id: '/api/public/jobs/backfill-status'
       path: '/api/public/jobs/backfill-status'
@@ -508,11 +759,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsIngestFeedsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/post-to-x': {
+      id: '/api/public/jobs/post-to-x'
+      path: '/api/public/jobs/post-to-x'
+      fullPath: '/api/public/jobs/post-to-x'
+      preLoaderRoute: typeof ApiPublicJobsPostToXRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/requeue-backfill': {
       id: '/api/public/jobs/requeue-backfill'
       path: '/api/public/jobs/requeue-backfill'
       fullPath: '/api/public/jobs/requeue-backfill'
       preLoaderRoute: typeof ApiPublicJobsRequeueBackfillRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth2/revoke': {
+      id: '/api/public/oauth2/revoke'
+      path: '/api/public/oauth2/revoke'
+      fullPath: '/api/public/oauth2/revoke'
+      preLoaderRoute: typeof ApiPublicOauth2RevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/oauth2/token': {
+      id: '/api/public/oauth2/token'
+      path: '/api/public/oauth2/token'
+      fullPath: '/api/public/oauth2/token'
+      preLoaderRoute: typeof ApiPublicOauth2TokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/og-roast/{$id}.png': {
+      id: '/api/public/og-roast/{$id}.png'
+      path: '/api/public/og-roast/{$id}.png'
+      fullPath: '/api/public/og-roast/{$id}.png'
+      preLoaderRoute: typeof ApiPublicOgRoastChar123idChar125DotpngRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/og/{$domain}.png': {
@@ -536,6 +815,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1BlastRadiusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/crowd': {
+      id: '/api/public/v1/crowd'
+      path: '/api/public/v1/crowd'
+      fullPath: '/api/public/v1/crowd'
+      preLoaderRoute: typeof ApiPublicV1CrowdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/v1/hygiene': {
       id: '/api/public/v1/hygiene'
       path: '/api/public/v1/hygiene'
@@ -548,6 +834,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/v1/leaderboard'
       fullPath: '/api/public/v1/leaderboard'
       preLoaderRoute: typeof ApiPublicV1LeaderboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/roasts': {
+      id: '/api/public/v1/roasts'
+      path: '/api/public/v1/roasts'
+      fullPath: '/api/public/v1/roasts'
+      preLoaderRoute: typeof ApiPublicV1RoastsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/v1/score': {
@@ -578,16 +871,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksContextMonitorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/roasts/$id': {
+      id: '/api/public/v1/roasts/$id'
+      path: '/$id'
+      fullPath: '/api/public/v1/roasts/$id'
+      preLoaderRoute: typeof ApiPublicV1RoastsIdRouteImport
+      parentRoute: typeof ApiPublicV1RoastsRoute
+    }
   }
 }
 
+interface ApiPublicV1RoastsRouteChildren {
+  ApiPublicV1RoastsIdRoute: typeof ApiPublicV1RoastsIdRoute
+}
+
+const ApiPublicV1RoastsRouteChildren: ApiPublicV1RoastsRouteChildren = {
+  ApiPublicV1RoastsIdRoute: ApiPublicV1RoastsIdRoute,
+}
+
+const ApiPublicV1RoastsRouteWithChildren =
+  ApiPublicV1RoastsRoute._addFileChildren(ApiPublicV1RoastsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgentsRoute: AgentsRoute,
   CompareRoute: CompareRoute,
+  ConnectRoute: ConnectRoute,
   DocsRoute: DocsRoute,
+  HouseRulesRoute: HouseRulesRoute,
+  ModRoute: ModRoute,
+  RoastsRoute: RoastsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   CDomainRoute: CDomainRoute,
   CompanyDomainRoute: CompanyDomainRoute,
+  RoastIdRoute: RoastIdRoute,
+  UHandleRoute: UHandleRoute,
   ApiPublicBadgeRoute: ApiPublicBadgeRoute,
   ApiPublicCardRoute: ApiPublicCardRoute,
   ApiPublicCompareCardRoute: ApiPublicCompareCardRoute,
@@ -596,16 +914,24 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFeedbackRoute: ApiPublicFeedbackRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicMcpRoute: ApiPublicMcpRoute,
+  ApiPublicAgentIdentityRoute: ApiPublicAgentIdentityRoute,
   ApiPublicJobsBackfillStatusRoute: ApiPublicJobsBackfillStatusRoute,
   ApiPublicJobsDrainScoreQueueRoute: ApiPublicJobsDrainScoreQueueRoute,
   ApiPublicJobsIngestFeedsRoute: ApiPublicJobsIngestFeedsRoute,
+  ApiPublicJobsPostToXRoute: ApiPublicJobsPostToXRoute,
   ApiPublicJobsRequeueBackfillRoute: ApiPublicJobsRequeueBackfillRoute,
+  ApiPublicOauth2RevokeRoute: ApiPublicOauth2RevokeRoute,
+  ApiPublicOauth2TokenRoute: ApiPublicOauth2TokenRoute,
+  ApiPublicOgRoastChar123idChar125DotpngRoute:
+    ApiPublicOgRoastChar123idChar125DotpngRoute,
   ApiPublicOgChar123domainChar125DotpngRoute:
     ApiPublicOgChar123domainChar125DotpngRoute,
   ApiPublicV1AuditRoute: ApiPublicV1AuditRoute,
   ApiPublicV1BlastRadiusRoute: ApiPublicV1BlastRadiusRoute,
+  ApiPublicV1CrowdRoute: ApiPublicV1CrowdRoute,
   ApiPublicV1HygieneRoute: ApiPublicV1HygieneRoute,
   ApiPublicV1LeaderboardRoute: ApiPublicV1LeaderboardRoute,
+  ApiPublicV1RoastsRoute: ApiPublicV1RoastsRouteWithChildren,
   ApiPublicV1ScoreRoute: ApiPublicV1ScoreRoute,
   ApiPublicV1SignalsRoute: ApiPublicV1SignalsRoute,
   ApiPublicV1VerifyRoute: ApiPublicV1VerifyRoute,

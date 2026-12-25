@@ -463,7 +463,7 @@ export function CompanyReportPage({ data }: { data: CompanyPageData }) {
     <div className="bi" key={data.domain}>
       {jsonLd}
       <main>
-        <HeatCompany result={data.lookup.result}>
+        <HeatCompany result={data.lookup.result} roasts={data.roasts}>
           <ResultView
             r={data.lookup.result}
             loading={false}
