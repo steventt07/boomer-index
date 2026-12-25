@@ -13,7 +13,7 @@ import { CompanyLogo } from "@/components/company-logo";
 import { CompareMetricsGrid, CompareSubpillarsGrid } from "@/components/compare-breakdown";
 import { LevelArtwork } from "@/components/level-artwork";
 import { comparePagePath } from "@/lib/compare-seo";
-import { cookedLevel, heat } from "@/lib/levels";
+import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
 import {
   assessReviewPending,
   assessThinEvidence,
@@ -35,7 +35,7 @@ function deltaCopy(a: BoomerResult, b: BoomerResult): string {
     return "One or both companies lack enough public security data for a numeric delta.";
   }
   const diff = a.score - b.score;
-  if (diff === 0) return `${nameA} and ${nameB} are tied at ${a.score}.`;
+  if (diff === 0) return `${nameA} and ${nameB} are tied at ${cookedPercent(a.score)}.`;
   return diff < 0
     ? `${nameA} is ${Math.abs(diff)} pts fresher than ${nameB}.`
     : `${nameB} is ${diff} pts fresher than ${nameA}.`;
@@ -73,7 +73,7 @@ function CompareSuggestionList({
                   className="font-mono text-base font-bold tabular-nums"
                   style={{ color: heat(item.score!) }}
                 >
-                  {item.score}
+                  {item.score}%
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
@@ -225,7 +225,7 @@ function CompareCompanyCard({ company }: { company: BoomerResult }) {
               className="block font-mono text-2xl font-bold tabular-nums leading-none sm:text-3xl"
               style={{ color: heat(company.score) }}
             >
-              {company.score}
+              {company.score}%<span className="sr-only"> cooked</span>
             </span>
             <span className="block truncate text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
               {reviewPending.pending ? (
@@ -383,6 +383,7 @@ export function CompareView({
         <h3 className="font-display text-base font-bold tracking-[-0.01em]">
           8-metric breakdown (lower = fresher)
         </h3>
+        <p className="text-xs text-muted-foreground">{COOKED_EXPLAINER}</p>
         <CompareMetricsGrid primary={primary} secondary={secondary} />
       </div>
 

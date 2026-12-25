@@ -84,11 +84,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#f8f9fb", media: "(prefers-color-scheme: light)" },
       { name: "theme-color", content: "#0b0c10", media: "(prefers-color-scheme: dark)" },
-      { title: "Boomer Index — how cooked is their stack?" },
-      { name: "description", content: "A sourced 0–100 score of how cooked a company's software stack is, from public signals only." },
+      { title: "Boomer Index — how cooked are they?" },
+      {
+        name: "description",
+        content:
+          "See which companies are ready for the AI age, and which are cooked. Cooked means a company's tech is falling behind. 0% is best.",
+      },
       { name: "author", content: "Boomer Index" },
       { property: "og:title", content: "Boomer Index" },
-      { property: "og:description", content: "How cooked is their stack? Public signals, real sources." },
+      {
+        property: "og:description",
+        content:
+          "How cooked are they? See which companies are ready for the AI age, and which are cooked.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -104,6 +112,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap",
       },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
+      { rel: "manifest", href: "/site.webmanifest" },
       { rel: "alternate", type: "application/rss+xml", title: "Boomer Index Daily Hacks (RSS)", href: "/api/public/feed.xml" },
       { rel: "alternate", type: "application/feed+json", title: "Boomer Index Daily Hacks (JSON Feed)", href: "/api/public/feed.json" },
     ],

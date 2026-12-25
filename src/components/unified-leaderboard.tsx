@@ -8,7 +8,7 @@ import { buildRowsCsv, downloadTextFile } from "@/lib/export-data";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import type { IndustryFilter } from "@/lib/industry-stats";
 import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
-import { cookedLevel, heat } from "@/lib/levels";
+import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
 import { REVIEW_PENDING_BADGE, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 import { sanitizeText } from "@/lib/safe-text";
 
@@ -33,8 +33,8 @@ function rowAriaLabel(row: LeaderboardRow, idx: number, tab: BoardView): string 
   const prefix = tab === "recent" ? "" : `Number ${idx + 1}: `;
   const status = level
     ? row.reviewPending
-      ? `score ${row.score}, ${REVIEW_PENDING_BADGE}`
-      : `score ${row.score}, ${level.name}`
+      ? `${cookedPercent(row.score!)}, ${REVIEW_PENDING_BADGE}`
+      : `${cookedPercent(row.score!)}, level ${level.name}`
     : "Incomplete";
   return `${prefix}${sanitizeText(row.name, 120)}, ${status}${row.thinEvidence ? `, ${THIN_EVIDENCE_TAG}` : ""}${row.limitedEvidence ? ", limited evidence" : ""}. Open saved breakdown.`;
 }
@@ -202,7 +202,7 @@ function LeaderboardListRow({
               className="block font-mono text-lg font-semibold tabular-nums"
               style={{ color: heat(row.score) }}
             >
-              {row.score}
+              {row.score}%
             </span>
             {row.reviewPending ? (
               <span className="block text-xs font-medium text-warning-foreground">
@@ -277,7 +277,7 @@ function LeaderboardGridCard({
               className="block font-mono text-2xl font-bold tabular-nums leading-none"
               style={{ color: heat(row.score) }}
             >
-              {row.score}
+              {row.score}%
             </span>
             {row.reviewPending ? (
               <span className="mt-1 block max-w-[9.5rem] text-xs font-medium leading-tight text-warning-foreground">
@@ -457,7 +457,7 @@ export function UnifiedLeaderboard({
             The board
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Based on public signals from lookups run here. Lower is fresher.
+            {COOKED_EXPLAINER} Based on public signals from lookups run here.
           </p>
         </div>
         <IndustryFilterControl

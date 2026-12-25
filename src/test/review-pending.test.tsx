@@ -456,26 +456,26 @@ describe("Fix 2: assessReviewPending", () => {
       },
     });
 
-    const cardSvg = buildScoreCardSvg(pendingFresh, { omitEmoji: true });
+    const cardSvg = buildScoreCardSvg(pendingFresh);
     expect(cardSvg).toContain(REVIEW_PENDING_BADGE);
-    expect(cardSvg).not.toContain(">Fresh<");
+    expect(cardSvg).not.toMatch(/>Fresh<|Frontier/);
 
     const badgeSvg = buildScoreBadgeSvg(pendingFresh);
-    expect(badgeSvg).toContain(`12/100 · ${REVIEW_PENDING_BADGE}`);
-    expect(badgeSvg).not.toContain("Fresh");
+    expect(badgeSvg).toContain(`12% cooked · ${REVIEW_PENDING_BADGE}`);
+    expect(badgeSvg).not.toMatch(/Fresh|Frontier/);
 
     const sharePost = buildSharePostText(pendingFresh);
-    expect(sharePost).toContain("12/100");
+    expect(sharePost).toContain("12% cooked");
     expect(sharePost).toContain(REVIEW_PENDING_BADGE);
-    expect(sharePost).not.toContain("Fresh");
+    expect(sharePost).not.toMatch(/Fresh|Frontier/);
 
     const markdown = buildMarkdownSummary(pendingFresh);
-    expect(markdown).toContain(`**12/100** (${REVIEW_PENDING_BADGE})`);
-    expect(markdown).not.toContain("Fresh");
+    expect(markdown).toContain(`**12% cooked** (${REVIEW_PENDING_BADGE})`);
+    expect(markdown).not.toMatch(/Fresh|Frontier/);
 
     const seoHead = buildCompanyPageHead("acme.test", pendingFresh);
     expect(seoHead.title).toContain(REVIEW_PENDING_BADGE);
-    expect(seoHead.title).not.toContain("Fresh");
+    expect(seoHead.title).not.toMatch(/Fresh|Frontier/);
 
     const policy = evaluateTrustPolicy(pendingFresh, null, parseTrustPolicyParams({}));
     expect(policy.score).toBe(12);
@@ -549,7 +549,7 @@ describe("Fix 2: assessReviewPending", () => {
       />,
     );
     fireEvent.click(screen.getByRole("tab", { name: "Recently scored" }));
-    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(screen.getByText("12%")).toBeInTheDocument();
     expect(screen.getByText(REVIEW_PENDING_BADGE)).toBeInTheDocument();
     expect(screen.queryByText(/^Fresh$/)).not.toBeInTheDocument();
   });

@@ -109,7 +109,7 @@ export function DailyHacksBanner({
                   className="font-mono text-[10px] font-bold tabular-nums"
                   style={{ color: heat(item.score) }}
                 >
-                  {item.score}
+                  · {item.score}% cooked
                 </span>
               )}
             </button>

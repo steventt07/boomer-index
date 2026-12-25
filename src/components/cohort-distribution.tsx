@@ -62,7 +62,7 @@ export function CohortDistributionHistogram({
       <div
         className="mt-3 grid grid-cols-5 gap-1 sm:gap-2"
         role="group"
-        aria-label="Filter by cooked band"
+        aria-label="Filter by level"
       >
         {buckets.map((bucket) => {
           const active = activeBand === bucket.index;
@@ -76,7 +76,7 @@ export function CohortDistributionHistogram({
               type="button"
               disabled={disabled}
               aria-pressed={active}
-              aria-label={`${bucket.level.name} (${bucket.level.min}–${bucket.level.max}): ${bucket.count} companies (${bucket.pct}%)`}
+              aria-label={`${bucket.level.name} (${bucket.level.min}–${bucket.level.max}% cooked): ${bucket.count} companies (${bucket.pct}%)`}
               onClick={() => onSelectBand(active ? null : bucket.index)}
               className={`flex flex-col items-center rounded-lg border px-1 py-2 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-default disabled:opacity-45 sm:p-2 ${
                 active
@@ -102,7 +102,7 @@ export function CohortDistributionHistogram({
                 <span aria-hidden="true">{bucket.level.emoji} </span>
                 <span className="hidden sm:inline">{bucket.level.short}</span>
                 <span className="sm:hidden">
-                  {bucket.level.min}–{bucket.level.max}
+                  {bucket.level.min}–{bucket.level.max}%
                 </span>
               </span>
             </button>

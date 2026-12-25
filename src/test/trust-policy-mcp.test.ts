@@ -63,7 +63,7 @@ describe("trust policy and badge helpers", () => {
   it("evaluates maxScore, breached floor, incomplete scores, critical subprocessors, and evidence provenance", () => {
     const clean = evaluateTrustPolicy(makeSampleResult(), cleanSubs, parseTrustPolicyParams({}));
     expect(clean.pass).toBe(true);
-    expect(clean.verdict).toBe("Lightly toasted");
+    expect(clean.verdict).toBe("Plugged In");
     expect(clean.evidence).toMatchObject({
       confidence: "limited",
       scoredMetrics: 1,
@@ -112,7 +112,7 @@ describe("trust policy and badge helpers", () => {
   it("renders a safe SVG fallback badge for unscored domains", () => {
     const svg = buildUnscoredBadgeSvg("acme<test>.com");
     expect(svg).toContain("<svg");
-    expect(svg).toContain("Unscored");
+    expect(svg).toContain("No score yet");
     expect(svg).not.toContain("<test>");
   });
 });

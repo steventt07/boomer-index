@@ -1,0 +1,20 @@
+{
+  "name": "Boomer Index",
+  "short_name": "Boomer Index",
+  "description": "How cooked are they? See which companies are ready for the AI age, and which are cooked.",
+  "id": "/",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#f8f9fb",
+  "theme_color": "#0b0c10",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

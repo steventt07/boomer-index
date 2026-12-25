@@ -59,7 +59,7 @@ describe("compare SEO and VS SVG card helpers", () => {
     const b = makeResult("OpenAI", "openai.com", 32);
     expect(compareDeltaHeadline(a, b)).toBe("Anthropic is 18 pts fresher than OpenAI.");
     expect(compareDeltaHeadline(a, makeResult("Clone", "clone.com", 14))).toBe(
-      "Anthropic and Clone are tied at 14/100.",
+      "Anthropic and Clone are tied at 14% cooked.",
     );
     expect(compareDeltaHeadline(a, makeResult("Partial", "partial.com", null, true))).toContain(
       "lack enough public security data",
@@ -76,10 +76,10 @@ describe("compare SEO and VS SVG card helpers", () => {
       b,
       "https://boomerindex.com/",
     );
-    expect(head.title).toContain("Anthropic (14/100) vs OpenAI (32/100)");
+    expect(head.title).toContain("Anthropic (14% cooked) vs OpenAI (32% cooked)");
     expect(head.canonicalUrl).toBe("https://boomerindex.com/compare?a=anthropic.com&b=openai.com");
     expect(head.imageUrl).toBe(
-      "https://boomerindex.com/api/public/compare-card?a=anthropic.com&b=openai.com",
+      "https://boomerindex.com/api/public/compare-card?a=anthropic.com&b=openai.com&d=2",
     );
 
     const emptyHead = buildComparePageHead(null, null, null, null);
@@ -105,7 +105,7 @@ describe("compare SEO and VS SVG card helpers", () => {
     expect(Math.max(...ys) + 34).toBeLessThan(528);
 
     const fallback = buildUnscoredCompareCardSvg("acme<1>.test", "beta.test");
-    expect(fallback).toContain("Awaiting cached scores");
+    expect(fallback).toContain("No scores yet");
     expect(fallback).not.toContain("<1>");
   });
 });

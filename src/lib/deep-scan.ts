@@ -687,11 +687,11 @@ export function buildPreviewDossier(
   const breachedVendors = (subprocessors?.vendors ?? []).filter((v) => (v.hackPoints ?? 0) > 0);
   const scoreText =
     result.score !== null
-      ? `${result.score}/100`
+      ? `${result.score}% cooked`
       : "Incomplete (insufficient public security data)";
   const peerLine =
     peerAverage !== null && result.score !== null
-      ? ` Industry peer average sits at ${peerAverage}/100.`
+      ? ` Industry peer average sits at ${peerAverage}% cooked.`
       : "";
   const breachLine = result.autoCookedReason
     ? ` ${result.autoCookedReason}`
@@ -755,9 +755,9 @@ export function renderDeepDossierMarkdown(report: DeepScanReport): string {
   lines.push(`# Boomer Index Deep Research Dossier: ${report.companyName} (${report.domain})`);
   lines.push("");
   lines.push(
-    `- **Score:** ${report.score !== null ? `${report.score}/100` : "Incomplete"}` +
+    `- **Score:** ${report.score !== null ? `${report.score}% cooked` : "Incomplete"}` +
       (report.industry ? ` · **Industry:** ${report.industry}` : "") +
-      (report.peerAverage !== null ? ` · **Peer Avg:** ${report.peerAverage}/100` : ""),
+      (report.peerAverage !== null ? ` · **Peer Avg:** ${report.peerAverage}% cooked` : ""),
   );
   lines.push(
     `- **Methodology:** \`${report.methodVersion}\` · **Scan Mode:** \`${report.dossier.mode}\``,
@@ -775,7 +775,7 @@ export function renderDeepDossierMarkdown(report: DeepScanReport): string {
     lines.push("## Ranked Fix Playbook");
     lines.push("");
     lines.push(
-      `Projected score with all ${report.playbook.actions.length} fixes: **${report.playbook.projectedScore ?? "N/A"}/100** (−${report.playbook.totalPotentialDrop} pts).`,
+      `Projected score with all ${report.playbook.actions.length} fixes: **${report.playbook.projectedScore !== null ? `${report.playbook.projectedScore}% cooked` : "N/A"}** (−${report.playbook.totalPotentialDrop} pts).`,
     );
     lines.push("");
     lines.push("| Fix | Effort | Est. Score Drop | Details |");

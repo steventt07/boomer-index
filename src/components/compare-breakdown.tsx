@@ -39,7 +39,7 @@ function CompareMetricScoreColumn({
           className="shrink-0 font-mono font-semibold tabular-nums"
           style={score !== null ? { color: heat(score) } : undefined}
         >
-          {score !== null ? score : unscoredLabel(metric)}
+          {score !== null ? `${score}%` : unscoredLabel(metric)}
           {metric && metricEvidence(metric) === "provisional" && " · Limited sample"}
         </span>
       </div>

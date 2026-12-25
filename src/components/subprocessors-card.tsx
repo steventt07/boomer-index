@@ -45,7 +45,7 @@ function VendorScoreStatus({ vendor }: { vendor: SubprocessorVendorItem }) {
           className="block font-mono text-base font-semibold tabular-nums"
           style={{ color: heat(linked.score) }}
         >
-          {linked.score}
+          {linked.score}%
         </span>
         <span className="block text-[11px] text-muted-foreground">
           {cookedLevel(linked.score).short}
@@ -214,7 +214,7 @@ function SubprocessorsFoundBody({
             }
             const scoreLabel =
               !linked.incomplete && linked.score !== null
-                ? `score ${linked.score}, ${cookedLevel(linked.score).name}`
+                ? `${linked.score}% cooked, level ${cookedLevel(linked.score).name}`
                 : "incomplete score";
             return (
               <li key={`${vendor.name}:${linked.domain}`}>

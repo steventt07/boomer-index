@@ -23,7 +23,7 @@ import {
   type Fortune500Row,
   type Fortune500Sort,
 } from "@/lib/fortune500";
-import { cookedLevel, heat, type CookedLevel } from "@/lib/levels";
+import { cookedLevel, cookedPercent, heat, type CookedLevel } from "@/lib/levels";
 import { sanitizeText } from "@/lib/safe-text";
 
 type TabId = "ai-labs" | "yc" | "fortune500";
@@ -58,7 +58,7 @@ function CoverageCard({
         <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
           {averageScore !== null && (
             <span className="font-semibold" style={{ color: heat(averageScore) }}>
-              avg {averageScore}
+              avg {averageScore}%
             </span>
           )}
           <span className="text-muted-foreground">{pct}%</span>
@@ -231,7 +231,8 @@ function CohortFilterToolbar<TSort extends string>({
 }
 
 function rowStatusLabel(status: string, score: number | null): string {
-  if (status === "scored" && score !== null) return `Score ${score}, ${cookedLevel(score).name}`;
+  if (status === "scored" && score !== null)
+    return `${cookedPercent(score)}, level ${cookedLevel(score).name}`;
   if (status === "incomplete") return "Incomplete";
   if (status === "queued") return "Queued for scoring";
   return "Pending live lookup";
@@ -249,7 +250,7 @@ function RowScorePill({ status, score }: { status: string; score: number | null 
   if (status === "scored" && score !== null) {
     return (
       <span className="font-mono text-lg font-semibold tabular-nums" style={{ color: heat(score) }}>
-        {score}
+        {score}%
       </span>
     );
   }
@@ -974,7 +975,7 @@ export function CohortRankings({
                     className="bg-background font-mono font-semibold tabular-nums sm:text-xs"
                     style={{ color: heat(item.average) }}
                   >
-                    {item.average} mean
+                    {item.average}% mean
                   </Badge>
                 ) : (
                   <Badge

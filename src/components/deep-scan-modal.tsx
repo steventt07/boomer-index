@@ -82,7 +82,7 @@ function DossierScoreHeader({
               className="mt-0.5 font-display text-3xl font-bold tabular-nums"
               style={{ color: heat(result.score) }}
             >
-              {result.score}
+              {result.score}%
               <span className="ml-1.5 text-xs font-normal text-muted-foreground">
                 {reviewPending.pending ? REVIEW_PENDING_BADGE : cookedLevel(result.score).short}
               </span>
@@ -106,7 +106,7 @@ function DossierScoreHeader({
             className="mt-0.5 font-display text-3xl font-bold tabular-nums"
             style={{ color: heat(simulation.projectedScore) }}
           >
-            {simulation.projectedScore}
+            {simulation.projectedScore}%
             {simulation.delta > 0 && (
               <span className="ml-1.5 rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-xs font-semibold text-fresh">
                 −{simulation.delta} pts

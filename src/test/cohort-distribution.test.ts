@@ -6,11 +6,11 @@ describe("cohort distribution & band matching", () => {
     const dist = buildCohortDistribution([5, 18, 25, 38, 40, 52, 75, 92, null]);
     expect(dist.totalScored).toBe(8);
     expect(dist.buckets.map((b) => [b.level.name, b.count, b.pct])).toEqual([
-      ["Fresh", 2, 25],
-      ["Lightly toasted", 3, 38],
-      ["Medium", 1, 13],
-      ["Well done", 1, 13],
-      ["Fully cooked", 1, 13],
+      ["Frontier", 2, 25],
+      ["Plugged In", 3, 38],
+      ["On Hold", 1, 13],
+      ["Reply All", 1, 13],
+      ["Boomer", 1, 13],
     ]);
 
     expect(buildCohortDistribution([null, null]).totalScored).toBe(0);

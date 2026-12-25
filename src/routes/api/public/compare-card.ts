@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
+import { LEVEL_ART } from "@/lib/level-art-data";
 import { buildCompareCardSvg, buildUnscoredCompareCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
 
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/api/public/compare-card")({
           return new Response(
             buildUnscoredCompareCardSvg(domainA ?? "company-a", domainB ?? "company-b", {
               theme,
+              art: LEVEL_ART[theme],
             }),
             {
               status: 400,
@@ -38,8 +40,11 @@ export const Route = createFileRoute("/api/public/compare-card")({
 
           const svg =
             lookupA.ok && lookupB.ok
-              ? buildCompareCardSvg(lookupA.result, lookupB.result, { theme })
-              : buildUnscoredCompareCardSvg(domainA, domainB, { theme });
+              ? buildCompareCardSvg(lookupA.result, lookupB.result, {
+                  theme,
+                  art: LEVEL_ART[theme],
+                })
+              : buildUnscoredCompareCardSvg(domainA, domainB, { theme, art: LEVEL_ART[theme] });
 
           return new Response(svg, {
             status: 200,
@@ -50,14 +55,17 @@ export const Route = createFileRoute("/api/public/compare-card")({
             },
           });
         } catch {
-          return new Response(buildUnscoredCompareCardSvg(domainA, domainB, { theme }), {
-            status: 503,
-            headers: {
-              ...PUBLIC_CORS_HEADERS,
-              "Content-Type": "image/svg+xml; charset=utf-8",
-              "Cache-Control": "no-store",
+          return new Response(
+            buildUnscoredCompareCardSvg(domainA, domainB, { theme, art: LEVEL_ART[theme] }),
+            {
+              status: 503,
+              headers: {
+                ...PUBLIC_CORS_HEADERS,
+                "Content-Type": "image/svg+xml; charset=utf-8",
+                "Cache-Control": "no-store",
+              },
             },
-          });
+          );
         }
       },
     },

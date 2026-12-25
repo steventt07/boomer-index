@@ -57,27 +57,27 @@ describe("canonical company SEO helpers", () => {
   it("normalizes canonical company paths cleanly", () => {
     expect(companyPagePath("https://www.Stripe.com/pricing")).toBe("/c/stripe.com");
     expect(companyOgImagePath("stripe.com", scoredResult)).toBe(
-      "/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z",
+      "/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z&d=2",
     );
-    expect(companyOgImagePath("unknown.test", null)).toBe("/api/public/og/unknown.test.png");
+    expect(companyOgImagePath("unknown.test", null)).toBe("/api/public/og/unknown.test.png?d=2");
   });
 
   it("builds dynamic OG/Twitter PNG card metadata, canonical link, and Schema.org Report JSON-LD", () => {
     const scoredHead = buildCompanyPageHead("stripe.com", scoredResult, "https://boomerindex.com/");
-    expect(scoredHead.title).toBe("Stripe on the Boomer Index: 14/100 (Fresh)");
+    expect(scoredHead.title).toBe("Stripe: 14% cooked on the Boomer Index (Frontier)");
     expect(scoredHead.description).toBe(
       "What public signals show about Stripe's security, hygiene, patching, shipping, reliability and API readiness. Sources linked.",
     );
     expect(scoredHead.canonicalUrl).toBe("https://boomerindex.com/c/stripe.com");
     expect(scoredHead.imageUrl).toBe(
-      "https://boomerindex.com/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z",
+      "https://boomerindex.com/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z&d=2",
     );
     expect(scoredHead.meta.find((m) => m.property === "og:image")?.content).toBe(
-      "https://boomerindex.com/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z",
+      "https://boomerindex.com/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z&d=2",
     );
     expect(scoredHead.meta.find((m) => m.property === "og:image:type")?.content).toBe("image/png");
     expect(scoredHead.meta.find((m) => m.property === "og:image:alt")?.content).toBe(
-      "Stripe: Boomer Index 14/100, Fresh. Public-signal score, method v8-hygiene-kev",
+      "Stripe: 14% cooked, level Frontier. Cooked means a company's tech is falling behind. 0% is best. Public-signal score, method v8-hygiene-kev",
     );
     expect(scoredHead.meta.find((m) => m.property === "og:url")?.content).toBe(
       "https://boomerindex.com/c/stripe.com",
@@ -86,7 +86,7 @@ describe("canonical company SEO helpers", () => {
       "summary_large_image",
     );
     expect(scoredHead.meta.find((m) => m.name === "twitter:image")?.content).toBe(
-      "https://boomerindex.com/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z",
+      "https://boomerindex.com/api/public/og/stripe.com.png?v=v8-hygiene-kev_2026-12-09T12%3A00%3A00Z&d=2",
     );
     expect(scoredHead.meta.find((m) => m.property === "og:image:width")?.content).toBe("1200");
     expect(scoredHead.meta.find((m) => m.property === "og:image:height")?.content).toBe("630");
@@ -150,7 +150,7 @@ describe("canonical company SEO helpers", () => {
         ],
       },
     });
-    expect(pendingFreshHead.title).not.toContain("Fresh");
+    expect(pendingFreshHead.title).not.toMatch(/Fresh|Frontier/);
     expect(pendingFreshHead.title).toContain("Incident review pending");
     expect(pendingFreshHead.title).toContain("Thin evidence");
   });
@@ -162,13 +162,13 @@ describe("canonical company SEO helpers", () => {
       "https://boomerindex.com/",
     );
     expect(indexMeta.find((m) => m["property"] === "og:image")?.["content"]).toBe(
-      "https://boomerindex.com/og-broadsheet.png",
+      "https://boomerindex.com/og-how-cooked.png",
     );
     expect(indexMeta.find((m) => m["name"] === "twitter:card")?.["content"]).toBe(
       "summary_large_image",
     );
     expect(indexMeta.find((m) => m["name"] === "twitter:image")?.["content"]).toBe(
-      "https://boomerindex.com/og-broadsheet.png",
+      "https://boomerindex.com/og-how-cooked.png",
     );
 
     const docsHead = await DocsRoute.options.head?.({} as never);
@@ -177,13 +177,13 @@ describe("canonical company SEO helpers", () => {
       "https://boomerindex.com/docs",
     );
     expect(docsMeta.find((m) => m["property"] === "og:image")?.["content"]).toBe(
-      "https://boomerindex.com/og-broadsheet.png",
+      "https://boomerindex.com/og-how-cooked.png",
     );
     expect(docsMeta.find((m) => m["name"] === "twitter:card")?.["content"]).toBe(
       "summary_large_image",
     );
     expect(docsMeta.find((m) => m["name"] === "twitter:image")?.["content"]).toBe(
-      "https://boomerindex.com/og-broadsheet.png",
+      "https://boomerindex.com/og-how-cooked.png",
     );
   });
 });

@@ -1,4 +1,4 @@
-import { cookedLevel } from "./levels";
+import { COOKED_EXPLAINER, cookedLevel, cookedPercent } from "./levels";
 import {
   assessReviewPending,
   assessThinEvidence,
@@ -19,6 +19,8 @@ function cleanCompanyDomain(rawDomain: string): string {
 }
 
 export const companyPagePath = canonicalCompanyPath;
+
+const OG_DESIGN = 2;
 
 export function ogImageCacheKey(
   result: Pick<BoomerResult, "methodVersion" | "researchedAt"> &
@@ -48,7 +50,10 @@ export function companyOgImagePath(
 ): string {
   const clean = cleanCompanyDomain(rawDomain);
   const base = `/api/public/og/${encodeURIComponent(clean)}.png`;
-  return result ? `${base}?v=${encodeURIComponent(ogImageCacheKey(result))}` : base;
+  // Social sites cache by address, so a new card design needs a new address.
+  return result
+    ? `${base}?v=${encodeURIComponent(ogImageCacheKey(result))}&d=${OG_DESIGN}`
+    : `${base}?d=${OG_DESIGN}`;
 }
 
 export function serializeJsonLd(data: unknown): string {
@@ -83,7 +88,7 @@ export function buildCompanyPageHead(
 
   const title =
     level && result && verdictLabel
-      ? `${companyName} on the Boomer Index: ${result.score}/100 (${verdictLabel}${tagSuffix})`
+      ? `${companyName}: ${cookedPercent(result.score!)} on the Boomer Index (${verdictLabel}${tagSuffix})`
       : result
         ? `${companyName} on the Boomer Index: Incomplete`
         : `${cleanDomain} on the Boomer Index`;
@@ -93,7 +98,7 @@ export function buildCompanyPageHead(
 
   const imageAlt =
     level && result && verdictLabel
-      ? `${companyName}: Boomer Index ${result.score}/100, ${verdictLabel}${tagSuffix}. Public-signal score, method ${methodLabel}`
+      ? `${companyName}: ${cookedPercent(result.score!)}, level ${verdictLabel}${tagSuffix}. ${COOKED_EXPLAINER} Public-signal score, method ${methodLabel}`
       : result
         ? `${companyName}: Boomer Index incomplete (security data missing). Public-signal score, method ${methodLabel}`
         : `${cleanDomain} on the Boomer Index. Score any company at boomerindex.com`;

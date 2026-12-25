@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { ogImageCacheKey } from "@/lib/company-seo";
+import { LEVEL_ART } from "@/lib/level-art-data";
 import { renderSvgToPng } from "@/lib/og-png.server";
 import { buildScoreCardSvg, buildUnscoredCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
@@ -39,18 +40,18 @@ async function handleOgPngRequest(
     if (domain) {
       const lookup = await getCachedCompanyLookup(domain);
       if (lookup.ok) {
-        svg = buildScoreCardSvg(lookup.result, { theme, omitEmoji: true });
+        svg = buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme] });
         cacheKey = `og:${domain}:${ogImageCacheKey(lookup.result)}:${theme}`;
       } else {
-        svg = buildUnscoredCardSvg(domain, { theme });
+        svg = buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme] });
         cacheKey = `og:unscored:${domain}:${theme}`;
       }
     } else {
-      svg = buildUnscoredCardSvg("", { theme });
+      svg = buildUnscoredCardSvg("", { theme, art: LEVEL_ART[theme] });
       cacheKey = `og:unscored:generic:${theme}`;
     }
   } catch {
-    svg = buildUnscoredCardSvg(domain ?? "", { theme });
+    svg = buildUnscoredCardSvg(domain ?? "", { theme, art: LEVEL_ART[theme] });
     cacheKey = `og:fallback:${domain ?? "generic"}:${theme}`;
     cacheControl = "no-store";
   }

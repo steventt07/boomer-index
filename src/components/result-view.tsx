@@ -48,7 +48,7 @@ import {
   CURRENT_METHOD_VERSION,
 } from "@/lib/history";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
-import { cookedLevel, heat, type CookedLevel } from "@/lib/levels";
+import { COOKED_EXPLAINER, cookedLevel, heat, type CookedLevel } from "@/lib/levels";
 import { assessEvidence } from "@/lib/public-metrics";
 import {
   assessReviewPending,
@@ -262,7 +262,10 @@ function ResultHeroScore({
                 className="font-display text-[4.75rem] leading-none font-black tracking-[-0.03em] tabular-nums sm:text-[7.5rem]"
                 style={{ color: heat(r.score) }}
               >
-                {r.score}
+                {r.score}%
+                <span className="mt-1 block font-display text-2xl font-extrabold tracking-[-0.02em] text-foreground sm:text-3xl">
+                  cooked
+                </span>
               </div>
               {reviewPending.pending ? (
                 <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
@@ -284,7 +287,7 @@ function ResultHeroScore({
                     backgroundColor: "color-mix(in oklch, currentColor 8%, var(--card))",
                   }}
                 >
-                  <LevelLabel level={level} />
+                  Level: <LevelLabel level={level} />
                 </div>
               )}
             </div>
@@ -292,6 +295,7 @@ function ResultHeroScore({
           <p className="mt-2.5 font-sans text-sm text-muted-foreground">
             {reviewPending.pending ? REVIEW_PENDING_LINE : level.blurb}
           </p>
+          <p className="mt-1 text-sm font-medium text-foreground">{COOKED_EXPLAINER}</p>
           {!r.incomplete && r.rankPool && typeof r.rawScore === "number" && (
             <p className="mt-1.5 font-mono text-xs text-muted-foreground tabular-nums">
               {r.rankPool.size >= 2
@@ -422,14 +426,10 @@ function ResultHeroScore({
           aria-hidden="true"
           className="mt-1.5 flex justify-between font-mono text-[10px] text-muted-foreground"
         >
-          <span>0 · Fresh</span>
-          <span>20</span>
-          <span>40</span>
-          <span>60</span>
-          <span>80</span>
-          <span>100 · Cooked</span>
+          <span>0% Fresh</span>
+          <span>100% Fully cooked</span>
         </div>
-        <p className="sr-only">0 = fresh · 100 = fully cooked</p>
+        <p className="sr-only">0% is fresh. 100% is fully cooked.</p>
       </div>
     </div>
   );
@@ -448,8 +448,8 @@ function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
             <span className="text-xs font-medium text-foreground">
               {SHORT_METRIC_LABELS[m.key]}
             </span>
-            <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-              {fmtW(m.usedWeight)}
+            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-muted-foreground tabular-nums">
+              {fmtW(m.usedWeight)} weight
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">
@@ -460,7 +460,7 @@ function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
                 className="font-mono text-lg font-bold tabular-nums"
                 style={{ color: heat(m.score) }}
               >
-                {m.score}
+                {m.score}%
                 {metricEvidence(m) === "provisional" && (
                   <span className="ml-1 text-[10px] font-normal text-muted-foreground">
                     Limited sample
@@ -611,7 +611,7 @@ function DeepResearchBanner({
               </div>
               <p className="mt-1.5 font-display text-lg font-bold tracking-[-0.015em] text-foreground">
                 {playbook.totalPotentialDrop > 0 && playbook.projectedScore !== null
-                  ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}/100)`
+                  ? `Simulates −${playbook.totalPotentialDrop} pts (down to ${playbook.projectedScore}% cooked)`
                   : `Score remediation roadmap for ${sanitizeText(r.company.name, 120)}`}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -1222,7 +1222,7 @@ export function MetricCard({
             className="font-mono text-2xl font-bold tabular-nums"
             style={{ color: heat(m.score) }}
           >
-            {m.score}
+            {m.score}%
           </span>
         )}
       </div>

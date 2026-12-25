@@ -23,7 +23,7 @@ import {
   comparePagePath,
 } from "@/lib/compare-seo";
 import { companyPagePath } from "@/lib/company-seo";
-import { cookedLevel, heat } from "@/lib/levels";
+import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
 import {
   assessReviewPending,
   assessThinEvidence,
@@ -237,7 +237,7 @@ function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
   return (
     <Link
       to={companyPagePath(company.company.domain)}
-      className="paper-clipping flex items-center justify-between gap-3 rounded-sm p-4 transition hover:border-ember"
+      className="paper-clipping flex min-w-0 items-center justify-between gap-3 rounded-sm p-4 transition hover:border-ember"
     >
       <div className="flex min-w-0 items-center gap-3">
         <CompanyLogo src={company.company.logo} name={company.company.name} size="lg" />
@@ -261,7 +261,7 @@ function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
               className="block font-mono text-3xl font-bold leading-none tabular-nums"
               style={{ color: heat(company.score) }}
             >
-              {company.score}
+              {company.score}%<span className="sr-only"> cooked</span>
             </span>
             <span className="mt-1 block text-xs text-muted-foreground">
               {reviewPending.pending ? (
@@ -317,8 +317,12 @@ function CompareVerifiedSection({
     }
   };
 
-  const downloadCompareSvg = () => {
-    const svg = buildCompareCardSvg(resultA, resultB);
+  const downloadCompareSvg = async () => {
+    const art = await import("@/lib/level-art-data").then(
+      (mod) => mod.LEVEL_ART.light,
+      () => undefined,
+    );
+    const svg = buildCompareCardSvg(resultA, resultB, { art });
     const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -372,7 +376,7 @@ function CompareVerifiedSection({
           </button>
           <button
             type="button"
-            onClick={downloadCompareSvg}
+            onClick={() => void downloadCompareSvg()}
             className="paper-btn inline-flex min-h-9 items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold text-foreground transition"
           >
             <Download className="size-3.5" aria-hidden="true" />
@@ -390,6 +394,7 @@ function CompareVerifiedSection({
         <h2 className="font-display text-lg font-bold tracking-[-0.015em]">
           8-metric breakdown (lower = fresher)
         </h2>
+        <p className="text-sm text-muted-foreground">{COOKED_EXPLAINER}</p>
         <CompareMetricsGrid primary={resultA} secondary={resultB} />
       </div>
 
@@ -436,7 +441,7 @@ function CompareUnscoredFallback({
                   <p className="font-display text-xl font-bold tracking-[-0.015em]">
                     {sanitizeText(result.company.name, 120)}:{" "}
                     {result.score !== null && !result.incomplete
-                      ? `${result.score}/100`
+                      ? cookedPercent(result.score)
                       : "Incomplete"}
                   </p>
                   <Link

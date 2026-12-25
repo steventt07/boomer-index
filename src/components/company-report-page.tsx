@@ -188,8 +188,8 @@ function PassiveHygieneResultsCard({
             </Badge>
           ) : (
             <>
-              <span style={{ color: heat(score) }}>{score}</span>
-              <span className="ml-0.5 text-xs text-muted-foreground">/100</span>
+              <span style={{ color: heat(score) }}>{score}%</span>
+              <span className="ml-0.5 text-xs text-muted-foreground"> cooked</span>
             </>
           )}
         </div>
@@ -278,8 +278,8 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
         <div className="shrink-0 font-mono text-xl font-bold tabular-nums">
           {agenticScore !== null ? (
             <>
-              <span style={{ color: heat(agenticScore) }}>{agenticScore}</span>
-              <span className="ml-0.5 text-xs text-muted-foreground">/100</span>
+              <span style={{ color: heat(agenticScore) }}>{agenticScore}%</span>
+              <span className="ml-0.5 text-xs text-muted-foreground"> cooked</span>
             </>
           ) : (
             <Badge variant="secondary" size="xs" className="font-mono">
