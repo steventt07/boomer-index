@@ -33,15 +33,40 @@ export type StripHandle = {
 
 type Peek = { index: number; pinned: boolean };
 
+/**
+ * Says what an open dot means. Until we know which dots those are it says so, because a line of
+ * solid dots would look as if every company had been checked. All three notes share one spot, so
+ * nothing jumps when the answer arrives.
+ */
+export function DotKey({ flags, failed }: { flags: ReportFlags | null; failed: boolean }) {
+  const now = flags ? (flags.pending.length ? "known" : "none") : failed ? "failed" : "waiting";
+  return (
+    <span className="bi-key">
+      <span data-on={now === "known" ? "" : undefined}>
+        <span aria-hidden="true" className="bi-key-dot" />
+        Open dot: still checking some reports, so the score may move.
+      </span>
+      <span data-on={now === "waiting" ? "" : undefined}>
+        Finding the ones we’re still checking…
+      </span>
+      <span data-on={now === "failed" ? "" : undefined}>
+        We can’t show which ones we’re still checking right now.
+      </span>
+    </span>
+  );
+}
+
 export function Strip({
   ref,
   companies,
   flags,
+  flagsFailed,
 }: {
   ref: Ref<StripHandle>;
   companies: readonly Company[];
   /** Arrives a moment after the page. Until then no level is named, in case a report is unread. */
   flags: ReportFlags | null;
+  flagsFailed: boolean;
 }) {
   const TOTAL = companies.length;
   const LAST = TOTAL - 1;
@@ -324,11 +349,7 @@ export function Strip({
           {TOTAL} companies.{" "}
           <span className="bi-wide-only">Point at one, or pick a level to zoom in.</span>
           <span className="bi-phone-only">Tap one, or tap a level to zoom.</span>{" "}
-          {/* Room for the key is kept from the start, so nothing jumps when it arrives. */}
-          <span className="bi-key" data-ready={pending.size > 0 ? "" : undefined}>
-            <span aria-hidden="true" className="bi-key-dot" />
-            Open dot: still checking some reports, so the score may move.
-          </span>
+          <DotKey flags={flags} failed={flagsFailed} />
         </p>
         {zoomed && (
           <button type="button" className="bi-textbutton bi-zoomout" onClick={() => zoom(WHOLE)}>

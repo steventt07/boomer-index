@@ -9,6 +9,7 @@ import {
   getCachedLeaderboard,
   getCachedReportFlags,
   getCachedScoredCompanies,
+  peekReportFlags,
   getCachedVulnerabilityFeed,
 } from "./cached-reads.server";
 import { maintainPublicFeeds } from "./feeds.server";
@@ -50,7 +51,7 @@ export const getScoredCompanies = createServerFn({ method: "GET" })
   .handler(async ({ data }) =>
     data.part === "flags"
       ? { companies: null, flags: await getCachedReportFlags() }
-      : { companies: await getCachedScoredCompanies(), flags: null },
+      : { companies: await getCachedScoredCompanies(), flags: peekReportFlags() },
   );
 
 export const maintainFeeds = createServerFn({ method: "POST" }).handler(async () =>

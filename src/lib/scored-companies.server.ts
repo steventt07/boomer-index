@@ -10,6 +10,7 @@ import { packCompany, type ReportFlags, type ScoredCompanyWire } from "./scored-
 
 const PAGE_SIZE = 500;
 const FLAG_BATCH = 100;
+const FLAG_READERS = 3;
 const COLUMNS =
   "domain, name, logo, score, incomplete, method_version:result->>methodVersion, raw_score:result->>rawScore, control_filing:result->annualControl->>filedOn";
 
@@ -68,16 +69,25 @@ export async function readScoredCompanies(): Promise<ScoredCompanyWire[]> {
   });
 }
 
-/** Which reports carry a warning. Read a batch at a time so big reports never pile up in memory. */
+/**
+ * Which reports carry a warning. A few batches are read side by side, because one after another took
+ * seconds. Never all at once, so big reports don't pile up in memory.
+ */
 export async function readReportFlags(domains: readonly string[]): Promise<ReportFlags> {
   const flags: ReportFlags = { pending: [], thin: [] };
-  for (let i = 0; i < domains.length; i += FLAG_BATCH) {
-    const reports = await readCachedLookupsBatch(domains.slice(i, i + FLAG_BATCH));
-    for (const [domain, report] of reports) {
-      if (report.incomplete || report.score === null) continue;
-      if (assessReviewPending(report).pending) flags.pending.push(domain);
-      if (assessThinEvidence(report).thin) flags.thin.push(domain);
+  let next = 0;
+  const readInTurn = async () => {
+    while (next < domains.length) {
+      const from = next;
+      next += FLAG_BATCH;
+      const reports = await readCachedLookupsBatch(domains.slice(from, from + FLAG_BATCH));
+      for (const [domain, report] of reports) {
+        if (report.incomplete || report.score === null) continue;
+        if (assessReviewPending(report).pending) flags.pending.push(domain);
+        if (assessThinEvidence(report).thin) flags.thin.push(domain);
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: FLAG_READERS }, readInTurn));
   return flags;
 }

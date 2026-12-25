@@ -157,10 +157,11 @@ const scoredCompaniesQueryOptions = () =>
     // The line is one part of the page. If it can't load, the rest still should.
     queryFn: async () => {
       try {
-        return (await getScoredCompanies({ data: { part: "companies" } })).companies ?? [];
+        const { companies, flags } = await getScoredCompanies({ data: { part: "companies" } });
+        return { companies: companies ?? [], flags };
       } catch (error) {
         console.error("Company line read failed", error);
-        return [];
+        return { companies: [], flags: null };
       }
     },
     staleTime: 60_000,
@@ -938,14 +939,15 @@ function HomeMainContent({
   onOpenPage: (domain: string) => void;
   sectionNav: React.ReactNode;
 }) {
-  const { data: wire } = useSuspenseQuery(scoredCompaniesQueryOptions());
+  const { data: line } = useSuspenseQuery(scoredCompaniesQueryOptions());
   // The two ends always cover every company, whatever filter is set further down.
   const { data: ends } = useSuspenseQuery(leaderboardQueryOptions());
   return (
     <main>
       <SiteHeader />
       <HeatHome
-        wire={wire}
+        wire={line.companies}
+        knownFlags={line.flags}
         freshest={ends.leastCooked.slice(0, 5)}
         mostCooked={ends.mostCooked.slice(0, 5)}
         searchIndex={searchIndex}
