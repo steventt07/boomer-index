@@ -181,6 +181,10 @@ export type BoomerResult = {
     asOf?: string;
     size: number;
     methodVersion: string;
+    /** Global place among distinct displayed percentiles, available only for ranked reports. */
+    rank?: number;
+    companiesAtRank?: number;
+    totalRanks?: number;
   };
   foundingYear?: FoundingYearRecord | null;
   incomplete: boolean;

@@ -8,7 +8,7 @@ import { displayDate } from "@/lib/display-date";
 import { buildRowsCsv, downloadTextFile } from "@/lib/export-data";
 import { UNCATEGORIZED_LABEL } from "@/lib/industry";
 import type { IndustryFilter } from "@/lib/industry-stats";
-import type { LeaderboardData, LeaderboardRow } from "@/lib/leaderboard";
+import { withBoardRanks, type BoardPosition, type LeaderboardData } from "@/lib/leaderboard";
 import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
 import { THIN_EVIDENCE_TAG } from "@/lib/review-pending";
 import { sanitizeText } from "@/lib/safe-text";
@@ -22,16 +22,16 @@ const BOARD_TABS: ReadonlyArray<{ id: BoardView; label: string }> = [
   { id: "industry", label: "By industry" },
 ];
 
-function selectBoardRows(board: LeaderboardData, tab: BoardView): LeaderboardRow[] {
-  if (tab === "freshest") return board.leastCooked;
-  if (tab === "cooked") return board.mostCooked;
-  if (tab === "recent") return board.recent;
+function selectBoardRows(board: LeaderboardData, tab: BoardView): BoardPosition[] {
+  if (tab === "freshest") return withBoardRanks(board.leastCooked, "least");
+  if (tab === "cooked") return withBoardRanks(board.mostCooked, "most");
+  if (tab === "recent") return withBoardRanks(board.recent, "recent");
   return [];
 }
 
-function rowAriaLabel(row: LeaderboardRow, idx: number, tab: BoardView): string {
+function rowAriaLabel(row: BoardPosition): string {
   const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
-  const prefix = tab === "recent" ? "" : `Number ${idx + 1}: `;
+  const prefix = row.rank === null ? "" : `Number ${row.rank}: `;
   const status = level
     ? scoreWarning(row)
       ? `${cookedPercent(row.score!)}, ${scoreWarning(row)}`
@@ -148,14 +148,10 @@ function LeaderboardControlsBar({
 
 function LeaderboardListRow({
   row,
-  idx,
-  tab,
   loading,
   onSelect,
 }: {
-  row: LeaderboardRow;
-  idx: number;
-  tab: BoardView;
+  row: BoardPosition;
   loading: boolean;
   onSelect: (domain: string) => void;
 }) {
@@ -167,11 +163,11 @@ function LeaderboardListRow({
         type="button"
         disabled={loading}
         onClick={() => onSelect(row.domain)}
-        aria-label={rowAriaLabel(row, idx, tab)}
+        aria-label={rowAriaLabel(row)}
         className="grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2.5 p-3 text-left transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60 sm:gap-3 sm:p-3.5"
       >
         <span className="w-6 font-mono text-xs font-bold tabular-nums text-muted-foreground sm:w-7">
-          #{idx + 1}
+          {row.rank !== null && `#${row.rank}`}
         </span>
         <CompanyLogo src={row.logo} name={row.name} size="md" />
         <span className="min-w-0">
@@ -230,21 +226,17 @@ function LeaderboardListRow({
 
 function LeaderboardGridCard({
   row,
-  idx,
-  tab,
   loading,
   onSelect,
 }: {
-  row: LeaderboardRow;
-  idx: number;
-  tab: BoardView;
+  row: BoardPosition;
   loading: boolean;
   onSelect: (domain: string) => void;
 }) {
   const level = !row.incomplete && row.score !== null ? cookedLevel(row.score) : null;
   const date = displayDate(row.scoredAt);
   const rankBadgeClass =
-    idx < 3 && tab !== "recent"
+    row.rank !== null && row.rank <= 3
       ? "rounded bg-foreground/10 px-1.5 py-0.5 font-bold text-foreground"
       : undefined;
 
@@ -254,7 +246,7 @@ function LeaderboardGridCard({
         type="button"
         disabled={loading}
         onClick={() => onSelect(row.domain)}
-        aria-label={rowAriaLabel(row, idx, tab)}
+        aria-label={rowAriaLabel(row)}
         className="paper-clipping relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl p-4 pb-5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
@@ -266,8 +258,11 @@ function LeaderboardGridCard({
             {row.industry ? sanitizeText(row.industry, 100) : UNCATEGORIZED_LABEL}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase text-muted-foreground">
-            <span className={rankBadgeClass}>#{idx + 1}</span>
-            <span>· {date}</span>
+            {row.rank !== null && <span className={rankBadgeClass}>#{row.rank}</span>}
+            <span>
+              {row.rank !== null && "· "}
+              {date}
+            </span>
             {row.limitedEvidence && <span>· Limited evidence</span>}
             {row.thinEvidence && <span>· {THIN_EVIDENCE_TAG}</span>}
           </span>
@@ -313,7 +308,7 @@ function LeaderboardGridCard({
   );
 }
 
-function exportBoardCsv(board: LeaderboardData, tab: BoardView, rows: LeaderboardRow[]): void {
+function exportBoardCsv(board: LeaderboardData, tab: BoardView, rows: BoardPosition[]): void {
   if (tab === "industry") {
     const csv = buildRowsCsv(
       ["Industry", "Average Score", "Companies"],
@@ -324,8 +319,8 @@ function exportBoardCsv(board: LeaderboardData, tab: BoardView, rows: Leaderboar
   }
   const csv = buildRowsCsv(
     ["Rank", "Company", "Domain", "Industry", "Score", "Incomplete", "Researched Date (UTC)"],
-    rows.map((row, idx) => [
-      idx + 1,
+    rows.map((row) => [
+      row.rank,
       row.name,
       row.domain,
       row.industry ?? UNCATEGORIZED_LABEL,
@@ -352,7 +347,7 @@ function LeaderboardBody({
 }: {
   tab: BoardView;
   layout: "grid" | "list";
-  rows: LeaderboardRow[];
+  rows: BoardPosition[];
   board: LeaderboardData;
   industry: IndustryFilter;
   pending: boolean;
@@ -389,30 +384,16 @@ function LeaderboardBody({
       <ol
         className={`paper-sheet mt-5 divide-y divide-border overflow-hidden rounded-xl transition-opacity ${opacityClass}`}
       >
-        {rows.map((row, idx) => (
-          <LeaderboardListRow
-            key={row.domain}
-            row={row}
-            idx={idx}
-            tab={tab}
-            loading={loading}
-            onSelect={onSelect}
-          />
+        {rows.map((row) => (
+          <LeaderboardListRow key={row.domain} row={row} loading={loading} onSelect={onSelect} />
         ))}
       </ol>
     );
   }
   return (
     <ol className={`mt-5 grid gap-3 sm:grid-cols-2 transition-opacity ${opacityClass}`}>
-      {rows.map((row, idx) => (
-        <LeaderboardGridCard
-          key={row.domain}
-          row={row}
-          idx={idx}
-          tab={tab}
-          loading={loading}
-          onSelect={onSelect}
-        />
+      {rows.map((row) => (
+        <LeaderboardGridCard key={row.domain} row={row} loading={loading} onSelect={onSelect} />
       ))}
     </ol>
   );
@@ -458,7 +439,9 @@ export function UnifiedLeaderboard({
             The board
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {COOKED_EXPLAINER} Based on public signals from lookups run here.
+            {COOKED_EXPLAINER}{" "}
+            {(tab === "freshest" || tab === "cooked") &&
+              "Companies with the same percentage share a rank in this list."}
           </p>
         </div>
         <IndustryFilterControl

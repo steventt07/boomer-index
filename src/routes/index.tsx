@@ -1440,9 +1440,10 @@ function HowWeScore() {
           thirds and documented AI work for one third. Displayed weights are rounded.
         </p>
         <p>
-          The displayed score is a percentile among complete {CURRENT_METHOD_SHORT} reports. Tied
-          companies share the average rank. Earlier methods and companies with no comparable peers
-          show raw points. History also uses raw points.{" "}
+          The displayed score is a percentile among complete {CURRENT_METHOD_SHORT} reports.
+          Companies with the same percentage share a rank. After a tie for first, the next group
+          ranks second. Earlier methods and companies with no comparable peers show raw points.
+          History also uses raw points.{" "}
           <a href="/docs#v11" className="font-medium text-foreground underline">
             See the sources and calculations
           </a>

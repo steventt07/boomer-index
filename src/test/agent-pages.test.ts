@@ -290,7 +290,7 @@ describe("pages", () => {
       scoredAt: "",
     }));
     const page = homeMarkdown({ freshest: rows, mostCooked: [] });
-    expect(page).toContain("10. [Co 9](<https://boomerindex.com/c/co9.com.md>): 9% cooked");
+    expect(page).toContain("- #10 [Co 9](<https://boomerindex.com/c/co9.com.md>): 9% cooked");
     expect(page).not.toContain("co10.com");
     expect(homeMarkdown(null)).toContain("could not load the lists");
   });

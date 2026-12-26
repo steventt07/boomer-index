@@ -110,6 +110,7 @@ export async function readLeaderboard(
       incomplete: Boolean(row.incomplete),
       score: displayScore,
       ranked: resolved?.ranked === true,
+      place: resolved?.place,
       rawScore: resolved?.rawScore ?? parsed?.score ?? null,
       methodVersion: typeof row.method_version === "string" ? row.method_version : null,
     };
@@ -203,6 +204,7 @@ export async function readLeaderboard(
           ...(input.methodVersion === CURRENT_METHOD_VERSION
             ? {
                 rankPool: {
+                  ...input.place,
                   size: rankPool.size,
                   asOf: rankPool.asOf!,
                   methodVersion: CURRENT_METHOD_VERSION,

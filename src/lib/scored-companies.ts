@@ -1,4 +1,4 @@
-import { compareRankedScores } from "./ranking";
+import { compareRankedScores, placesByScore } from "./ranking";
 // The home page line: every scored company, kept small on the wire. Pure and browser-safe.
 import { displayCompanyName } from "./company-display";
 import { cookedLevel } from "./levels";
@@ -15,8 +15,9 @@ export const FLAG_LIMITED = 2;
 export type ScoredCompanyWire = readonly [string, string, string | null, number, number, number?];
 
 export type ScoredCompany = {
-  /** Place in the list, freshest first. */
+  /** Unique array index for map navigation, even when several companies share a rank. */
   index: number;
+  rank: number | null;
   domain: string;
   name: string;
   logo: string | null;
@@ -80,6 +81,7 @@ export function unpackCompanies(rows: readonly ScoredCompanyWire[]): ScoredCompa
   // stretch of the line. Spread it over that stretch, never past half way to the next score and never
   // into another level.
   const scores = [...new Set(list.map((row) => row.score))];
+  const ranks = placesByScore(list.map((row) => (row.older ? null : row.score)));
   const at = new Map(scores.map((score, i) => [score, i]));
   const tied = new Map<number, number>();
   for (const { score } of list) tied.set(score, (tied.get(score) ?? 0) + 1);
@@ -103,6 +105,7 @@ export function unpackCompanies(rows: readonly ScoredCompanyWire[]): ScoredCompa
     );
     const t = many > 1 ? nth / (many - 1) : 0.5;
     const place = many > 1 ? row.score - left + t * (left + right) : row.score;
-    return { ...row, index, place: Math.round(place * 100) / 100 };
+    const rank = row.older ? null : (ranks.get(row.score)?.rank ?? null);
+    return { ...row, index, rank, place: Math.round(place * 100) / 100 };
   });
 }

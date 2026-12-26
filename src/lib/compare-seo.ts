@@ -47,10 +47,6 @@ export function compareDeltaHeadline(a: BoomerResult, b: BoomerResult): string {
     return "A difference requires two current percentiles from the same comparison group.";
   const diff = a.score - b.score;
   if (diff === 0) {
-    if (a.rawScore != null && b.rawScore != null && a.rawScore !== b.rawScore) {
-      const first = a.rawScore < b.rawScore ? a : b;
-      return `Both display ${displayScore(a)}. ${sanitizeText(first.company.name, 120)} ranks ahead on raw points.`;
-    }
     return `${sanitizeText(a.company.name, 120)} and ${sanitizeText(b.company.name, 120)} are tied at ${displayScore(a)}.`;
   }
   return diff < 0

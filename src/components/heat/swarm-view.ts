@@ -490,4 +490,7 @@ export const describe = (c: ScoredCompany, total: number, pending: boolean | nul
           ? "Limited evidence"
           : levelFor(c.score).name
         : "Review unavailable"
-  }. ${c.index + 1} of ${total}.`.replace(", .", ".");
+  }.${c.rank === null ? "" : ` Rank ${c.rank}.`} Company ${c.index + 1} of ${total}.`.replace(
+    ", .",
+    ".",
+  );

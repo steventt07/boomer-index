@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { readLeaderboard } from "@/lib/leaderboard.server";
-import type { LeaderboardRow } from "@/lib/leaderboard";
+import { withBoardRanks, type BoardPosition } from "@/lib/leaderboard";
 import { scoreWarning } from "@/lib/score-display";
 import { companyCohortBadges } from "@/lib/company-badges";
 import { companyPagePath } from "@/lib/company-seo";
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
             sortParam === "most" || sortParam === "recent" ? sortParam : "least";
 
           const board = await readLeaderboard(industry, limit, sort);
-          const present = (row: LeaderboardRow) => ({
+          const present = (row: BoardPosition) => ({
             ...row,
             rankPoolSize: row.rankPool?.size ?? null,
             reviewPending: !!row.reviewPending,
@@ -42,12 +42,13 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
             cohorts: companyCohortBadges(row.domain).map((b) => b.cohort),
             reportUrl: url.origin + companyPagePath(row.domain),
           });
-          const companies = (
+          const companies = withBoardRanks(
             sort === "most"
               ? board.mostCooked
               : sort === "recent"
                 ? board.recent
-                : board.leastCooked
+                : board.leastCooked,
+            sort,
           ).map(present);
           return Response.json(
             {
@@ -59,7 +60,7 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
               industry,
               count: companies.length,
               companies,
-              unranked: (board.unranked ?? []).map(present),
+              unranked: (board.unranked ?? []).map((row) => present({ ...row, rank: null })),
               industryAverages: board.industryAverages,
             },
             {

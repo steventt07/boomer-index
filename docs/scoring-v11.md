@@ -1,6 +1,14 @@
 # Boomer Index v11
 
-The public method is `v11-ai-native`. Lower raw points are better. The headline number is a percentile among complete reports on this version. A rank of 1 is best and can display as 0%. Several different raw scores can display the same integer percentage.
+The public method is `v11-ai-native`. Lower raw points are better. The headline number is a percentile among complete reports on this version. To calculate percentiles, order the raw scores from lowest to highest, assign the midpoint of each exact tie and round the resulting percentiles to whole numbers.
+
+## Shared ranks
+
+Every company with the same displayed percentage shares one place. Each new percentage takes the next place, even if some percentages are absent. In a table starting with 0%, 0%, 0%, 1%, 3%, the ranks are #1, #1, #1, #2, #3. Raw points can order rows within a shared place. Scores, checks and history retain their original values.
+
+The global place is `rankPool.rank`. The number of companies sharing that place is `rankPool.companiesAtRank`, including the company itself. The number of distinct percentages is `rankPool.totalRanks`. Singletons and incompatible reports have no global place.
+
+On the leaderboard, `rank` starts at one in the selected direction after industry and review filters. The recent list and unranked reports have no list rank. A limit counts company rows and can end inside a group. The main table preserves global places across pages and name sorting. AI Labs and YC use their own sets of scored companies. Featured order and Fortune 500 numbers come from their original lists.
 
 ## What changed
 
@@ -35,7 +43,7 @@ The [remediation overlay](../src/lib/remediation.ts) keeps the previous absolute
 | Outcomes          | Unknown 0, use or test 10, vendor measurement 20, customer-published result 30             |
 | Outcome factor    | Respectively 0, 0.5, 0.75 or 1                                                             |
 
-The operating subtotal rounds once after weighting. The AI penalty is 50 minus half of the final credit. The raw score is `(2 × operating subtotal + AI penalty) / 3` to six decimal places. Rank using these raw points, sharing the midpoint for ties. A company with operations of 27, product grades 2/2/2, no model and three documented practices gets 67.5 product points, 71.5625 total credit and 22.739583 raw points.
+The operating subtotal rounds once after weighting. The AI penalty is 50 minus half of the final credit. The raw score is `(2 × operating subtotal + AI penalty) / 3` to six decimal places. Calculate percentiles using these raw points, sharing the midpoint for exact ties. A company with operations of 27, product grades 2/2/2, no model and three documented practices gets 67.5 product points, 71.5625 total credit and 22.739583 raw points.
 
 ## Coverage and history
 

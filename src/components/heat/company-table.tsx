@@ -76,15 +76,20 @@ export function CompanyTable({
       <p>
         {unranked
           ? "These reports use an earlier method or have too few peers. Their raw points are separate from the ranking."
-          : "Scores show each company’s percentile among peers scored with the same method."}
+          : "Companies with the same percentage share a rank. If three tie for first, the next group is second."}
       </p>
       {pager()}
-      <table className="bi-table">
+      <table className="bi-table" data-ranked={unranked ? undefined : ""}>
         <caption className="sr-only">
           {title} · page {current + 1} of {pages}
         </caption>
         <thead>
           <tr>
+            {!unranked && (
+              <th scope="col" className="bi-rank">
+                Rank
+              </th>
+            )}
             {COLUMNS.map(({ key, label }) => (
               <th
                 key={key}
@@ -98,7 +103,16 @@ export function CompanyTable({
                     setSort({ key, up: sort.key === key ? !sort.up : true });
                   }}
                 >
-                  {key === "score" && unranked ? "Raw points" : label}
+                  {key === "score" && unranked ? (
+                    "Raw points"
+                  ) : key === "score" ? (
+                    <>
+                      <span className="bi-score-long">{label}</span>
+                      <span className="bi-score-short">Score</span>
+                    </>
+                  ) : (
+                    label
+                  )}
                   <span aria-hidden="true">{sort.key === key ? (sort.up ? " ↑" : " ↓") : ""}</span>
                 </button>
               </th>
@@ -107,12 +121,28 @@ export function CompanyTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((c) => (
-            <tr key={c.domain}>
+          {rows.map((c, i) => (
+            <tr
+              key={c.domain}
+              data-rank-start={
+                !unranked && sort.key === "score" && i > 0 && c.rank !== rows[i - 1]?.rank
+                  ? ""
+                  : undefined
+              }
+            >
+              {!unranked && <td className="bi-rank">{c.rank === null ? "—" : `#${c.rank}`}</td>}
               <th scope="row">
                 <a href={`/c/${c.domain}`}>{c.name}</a>
               </th>
-              <td>{unranked ? c.score + "/100" : c.score + "% cooked"}</td>
+              <td>
+                {unranked ? (
+                  c.score + "/100"
+                ) : (
+                  <>
+                    {c.score}%<span className="bi-score-long"> cooked</span>
+                  </>
+                )}
+              </td>
               <td>
                 {scoreWarning({
                   reviewPending: pending.has(c.domain),

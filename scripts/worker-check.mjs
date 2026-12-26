@@ -208,6 +208,16 @@ async function healthy() {
   await health();
   await seo();
   await references();
+  const board = await (await render("/api/public/v1/leaderboard?sort=least&limit=12")).json();
+  assert.equal(board.companies.length, 12);
+  const percentages = [...new Set(board.companies.map((row) => row.score))];
+  assert.ok(percentages.length < board.companies.length, "The fixture should contain a tie");
+  for (const row of board.companies) {
+    assert.equal(row.rank, percentages.indexOf(row.score) + 1);
+    assert.equal(row.rankPool.rank, row.rank);
+    assert.ok(row.rankPool.companiesAtRank >= 1);
+  }
+  assert.ok(board.unranked.every((row) => row.rank === null));
   for (const domain of ["acme.example", "alias.example"]) {
     const scoreResponse = await render("/api/public/v1/score?domain=" + domain);
     assert.equal(scoreResponse.headers.get("cache-control"), "no-store");
@@ -221,6 +231,8 @@ async function healthy() {
     assert.equal(single.domain, "acme.example");
     assert.equal(single.pass, true);
     assert.equal(single.rankPool.size, 599);
+    assert.equal(single.rankPool.rank, 1);
+    assert.equal(score.result.rankPool.rank, 1);
     const audit = await runGate(domain, { blockCriticalSubprocessor: true });
     assert.equal(audit.exitCode, 0);
     assert.equal(audit.audit.vendors[0].domain, domain);
