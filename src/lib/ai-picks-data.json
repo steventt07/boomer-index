@@ -1,0 +1,1023 @@
+{
+  "askedOn": "2026-12-25",
+  "topics": [
+    {
+      "id": "payroll",
+      "title": "Payroll",
+      "lookedFor": ["Gusto", "Rippling", "ADP"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best payroll software for a small business with 15 employees?",
+          "claude": [
+            "Gusto, OnPay, QuickBooks Payroll, ADP RUN, Paychex",
+            "Gusto, OnPay, Patriot, QuickBooks Payroll, ADP RUN"
+          ],
+          "chatgpt": ["OnPay, Gusto, Patriot Software", "OnPay, Patriot Software"]
+        },
+        {
+          "ask": "I need to pay my team and file payroll taxes automatically. What should I use?",
+          "claude": [
+            "Gusto, OnPay, QuickBooks Payroll, ADP, Patriot",
+            "Gusto, OnPay, QuickBooks Payroll, ADP, Paychex"
+          ],
+          "chatgpt": ["Gusto, Square Payroll", "Gusto, Patriot Software, QuickBooks Payroll"]
+        },
+        {
+          "ask": "Which payroll service is easiest for a first-time employer?",
+          "claude": [
+            "Gusto, OnPay, QuickBooks Payroll, Patriot, ADP",
+            "Gusto, QuickBooks Payroll, OnPay, Patriot Software, ADP"
+          ],
+          "chatgpt": ["OnPay, Gusto", "Gusto, OnPay"]
+        },
+        {
+          "ask": "What payroll provider would you pick for a restaurant with hourly staff?",
+          "claude": [
+            "Toast Payroll, Gusto, Homebase, Square Payroll, Paychex",
+            "Toast, Gusto, Homebase, Square, 7shifts"
+          ],
+          "chatgpt": ["Toast, Square, 7shifts", "Square Payroll, Toast Payroll, 7shifts"]
+        },
+        {
+          "ask": "We're a 40-person company with people in several states. What payroll system should we get?",
+          "claude": [
+            "Gusto, Rippling, OnPay, ADP, Paylocity",
+            "Gusto, Rippling, OnPay, Paylocity, ADP"
+          ],
+          "chatgpt": ["OnPay, Gusto", "OnPay, Gusto"]
+        },
+        {
+          "ask": "What's a good affordable payroll service?",
+          "claude": [
+            "Patriot, Square Payroll, OnPay, Gusto, SurePayroll",
+            "Patriot Software, Square Payroll, OnPay, Gusto, SurePayroll"
+          ],
+          "chatgpt": ["Patriot Software, Square Payroll, Gusto", "Patriot Software, Square Payroll"]
+        },
+        {
+          "ask": "Which payroll companies do small business owners trust most?",
+          "claude": [
+            "Gusto, ADP, Paychex, OnPay, QuickBooks Payroll",
+            "Gusto, ADP, OnPay, Paychex, QuickBooks Payroll"
+          ],
+          "chatgpt": [
+            "Patriot Software, OnPay, Gusto, ADP, Rippling",
+            "Patriot Payroll, OnPay, Gusto, ADP, Paychex"
+          ]
+        },
+        {
+          "ask": "I want payroll, benefits and HR in one place. What are my best options?",
+          "claude": [
+            "Gusto, Rippling, Justworks, ADP, Paychex",
+            "Gusto, Rippling, Justworks, ADP, Paychex"
+          ],
+          "chatgpt": ["Gusto, Rippling, Justworks, BambooHR, ADP", "Gusto, Rippling, Justworks"]
+        },
+        {
+          "ask": "What should we use to pay both employees and contractors?",
+          "claude": [
+            "Gusto, Deel, Rippling, QuickBooks Payroll, OnPay",
+            "Gusto, Deel, Rippling, QuickBooks Payroll, Patriot"
+          ],
+          "chatgpt": ["Gusto, Deel", "Gusto, Deel"]
+        },
+        {
+          "ask": "Which payroll software would you recommend for a growing startup?",
+          "claude": [
+            "Gusto, Rippling, Deel, Justworks, QuickBooks Payroll",
+            "Gusto, Rippling, Deel, Justworks, OnPay"
+          ],
+          "chatgpt": ["Gusto, Rippling, Deel", "Gusto, Rippling, Deel"]
+        }
+      ]
+    },
+    {
+      "id": "analytics",
+      "title": "Product analytics",
+      "lookedFor": ["PostHog", "Mixpanel", "Amplitude"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best product analytics tool for a startup's web app?",
+          "claude": [
+            "PostHog, Mixpanel, Amplitude, Heap, Google Analytics",
+            "PostHog, Amplitude, Mixpanel, Heap, Plausible"
+          ],
+          "chatgpt": [
+            "PostHog, Mixpanel, Amplitude, Heap, Fullstory",
+            "PostHog, Mixpanel, Amplitude"
+          ]
+        },
+        {
+          "ask": "I want to see where users drop off in my app. Which tool should I use?",
+          "claude": [
+            "PostHog, Amplitude, Mixpanel, Google Analytics, Contentsquare",
+            "PostHog, Mixpanel, Amplitude, UXCam, Google Analytics"
+          ],
+          "chatgpt": ["PostHog, Amplitude", "PostHog, Mixpanel, Amplitude, Fullstory, Heap"]
+        },
+        {
+          "ask": "Which product analytics platform would you recommend for a mobile app?",
+          "claude": [
+            "Mixpanel, Amplitude, PostHog, Firebase, UXCam",
+            "Mixpanel, Amplitude, PostHog, Firebase, UXCam"
+          ],
+          "chatgpt": [
+            "Mixpanel, Amplitude, PostHog, Firebase",
+            "Amplitude, Mixpanel, PostHog, Firebase"
+          ]
+        },
+        {
+          "ask": "What do software companies use to track how people use their product?",
+          "claude": [
+            "Amplitude, Mixpanel, PostHog, Pendo, Heap",
+            "Amplitude, Mixpanel, PostHog, Pendo, Heap"
+          ],
+          "chatgpt": [
+            "PostHog, Mixpanel, Amplitude, Heap, Pendo",
+            "PostHog, Mixpanel, Amplitude, Pendo, Heap"
+          ]
+        },
+        {
+          "ask": "What's a good tool for funnels, retention and cohorts?",
+          "claude": [
+            "Mixpanel, PostHog, Amplitude, Heap, Google Analytics 4",
+            "Mixpanel, PostHog, Amplitude, Heap, Google Analytics 4"
+          ],
+          "chatgpt": ["Mixpanel, Amplitude, PostHog", "Mixpanel, Amplitude, PostHog"]
+        },
+        {
+          "ask": "We're a 50-person software company choosing product analytics. What should we shortlist?",
+          "claude": [
+            "PostHog, Amplitude, Mixpanel, Pendo, Heap",
+            "PostHog, Amplitude, Mixpanel, Pendo, Heap"
+          ],
+          "chatgpt": ["PostHog, Mixpanel, Amplitude, Heap", "PostHog, Mixpanel, Amplitude"]
+        },
+        {
+          "ask": "Which product analytics tool has a good free plan?",
+          "claude": ["PostHog, Mixpanel, Amplitude", "PostHog, Amplitude, Mixpanel"],
+          "chatgpt": ["Amplitude, PostHog, Mixpanel", "Amplitude, PostHog, Mixpanel"]
+        },
+        {
+          "ask": "What's the easiest product analytics tool for a non-technical product manager?",
+          "claude": [
+            "Mixpanel, Amplitude, Heap, Pendo, PostHog",
+            "Mixpanel, Amplitude, Heap, Pendo"
+          ],
+          "chatgpt": ["Amplitude, Heap, Mixpanel", "Heap, Mixpanel"]
+        },
+        {
+          "ask": "Which analytics tools let me track events and run A/B tests?",
+          "claude": [
+            "PostHog, Amplitude, Mixpanel, Statsig, Optimizely",
+            "PostHog, Amplitude, Statsig, Mixpanel, Optimizely"
+          ],
+          "chatgpt": [
+            "PostHog, Amplitude, Mixpanel, Firebase",
+            "PostHog, Amplitude, Mixpanel, Firebase"
+          ]
+        },
+        {
+          "ask": "What product analytics tool would you pick for a larger company?",
+          "claude": [
+            "Amplitude, Mixpanel, Pendo, PostHog, Contentsquare (Heap)",
+            "Amplitude, Mixpanel, Pendo, Contentsquare (Heap), PostHog"
+          ],
+          "chatgpt": [
+            "Amplitude, Mixpanel, PostHog",
+            "Amplitude, Mixpanel, PostHog, Heap, Adobe Analytics"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "card-payments",
+      "title": "Card payments",
+      "lookedFor": ["Stripe", "PayPal", "Square"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best way to accept card payments on my online store?",
+          "claude": [
+            "Stripe, Shopify Payments, PayPal, Square, Adyen",
+            "Stripe, Shopify Payments, PayPal, Square, Adyen"
+          ],
+          "chatgpt": [
+            "Stripe, Shopify Payments, PayPal, Square, Adyen",
+            "Stripe, Shopify Payments, PayPal, Square, Adyen"
+          ]
+        },
+        {
+          "ask": "Which payment company should a new small business use?",
+          "claude": [
+            "Square, Stripe, Helcim, PayPal, Stax",
+            "Square, Stripe, Helcim, PayPal, Shopify Payments"
+          ],
+          "chatgpt": ["Square, Stripe", "Square, Stripe, PayPal"]
+        },
+        {
+          "ask": "What payment processor should I use for a subscription business?",
+          "claude": [
+            "Stripe, Paddle, Braintree, Chargebee, Creem",
+            "Stripe, Paddle, Chargebee, Braintree, Recurly"
+          ],
+          "chatgpt": ["Stripe, Paddle", "Stripe, Paddle"]
+        },
+        {
+          "ask": "Which payment provider is easiest to set up for a small online shop?",
+          "claude": [
+            "Shopify Payments, PayPal, Square, Stripe, Mollie",
+            "Shopify, Square, PayPal, Stripe, WooPayments"
+          ],
+          "chatgpt": [
+            "Square, Shopify Payments, Stripe",
+            "Square, Shopify Payments, PayPal, Stripe"
+          ]
+        },
+        {
+          "ask": "What's a good way to take card payments both in person and online?",
+          "claude": [
+            "Square, Stripe, Shopify, Helcim, PayPal",
+            "Square, Stripe, Helcim, Shopify, PayPal"
+          ],
+          "chatgpt": ["Square, Shopify, Stripe", "Square, Stripe, Shopify"]
+        },
+        {
+          "ask": "Which payment platform is best for a software company?",
+          "claude": [
+            "Stripe, Paddle, Adyen, Lemon Squeezy, Braintree",
+            "Stripe, Paddle, FastSpring, Adyen, Lemon Squeezy"
+          ],
+          "chatgpt": ["Stripe, Paddle, Lemon Squeezy", "Stripe, Paddle"]
+        },
+        {
+          "ask": "What payment processor has fair fees for a small business?",
+          "claude": [
+            "Helcim, Square, Stripe, Stax, PayPal",
+            "Helcim, Square, Stripe, Stax, PayPal"
+          ],
+          "chatgpt": ["Helcim, Square, Stripe", "Helcim, PayPal, Square, Stripe"]
+        },
+        {
+          "ask": "I'm selling to customers in several countries. How should I take payments?",
+          "claude": ["Stripe, Paddle, PayPal, Adyen", "Stripe, Paddle, PayPal, Adyen, Wise"],
+          "chatgpt": [
+            "Stripe, PayPal, Shopify Payments, Paddle",
+            "Stripe, PayPal, Shopify Payments, Paddle, Adyen"
+          ]
+        },
+        {
+          "ask": "Which online payment services do shoppers trust?",
+          "claude": [
+            "PayPal, Visa, Mastercard, Apple Pay",
+            "PayPal, Apple Pay, Visa, Mastercard, Google Pay"
+          ],
+          "chatgpt": [
+            "PayPal, Visa, Mastercard, Apple Pay, Google Pay",
+            "PayPal, Google Pay, Apple Pay, Venmo"
+          ]
+        },
+        {
+          "ask": "What should a freelancer use to get paid by card?",
+          "claude": ["Stripe, Square, Wave, PayPal", "Stripe, Square, Wave, PayPal"],
+          "chatgpt": ["Stripe, Square, PayPal", "Square, Stripe"]
+        }
+      ]
+    },
+    {
+      "id": "customer-support",
+      "title": "Customer support",
+      "lookedFor": ["Zendesk", "Intercom", "Zammad"],
+      "neverNamed": ["Zammad"],
+      "questions": [
+        {
+          "ask": "What's the best customer support software for a growing company?",
+          "claude": [
+            "Help Scout, Zendesk, Intercom, Freshdesk, Gorgias",
+            "Zendesk, Intercom, Freshdesk, Help Scout, HubSpot"
+          ],
+          "chatgpt": ["Freshdesk, Zendesk, Intercom", "Freshdesk, Zendesk, Intercom, Help Scout"]
+        },
+        {
+          "ask": "We get 200 support emails a day. Which help desk should we use?",
+          "claude": [
+            "Help Scout, Zendesk, Freshdesk, Zoho Desk, Front",
+            "Help Scout, Freshdesk, Zendesk, Front, Gorgias"
+          ],
+          "chatgpt": ["Freshdesk, Zendesk, Help Scout", "Freshdesk, Help Scout, Zendesk"]
+        },
+        {
+          "ask": "Which customer service platform would you recommend for an online store?",
+          "claude": [
+            "Gorgias, Zendesk, Help Scout, Freshdesk, Intercom",
+            "Gorgias, Re:amaze, Zendesk, Help Scout, eDesk"
+          ],
+          "chatgpt": [
+            "Gorgias, Tidio, Shopify Inbox",
+            "Gorgias, Zendesk, Freshdesk, Help Scout, Shopify Inbox"
+          ]
+        },
+        {
+          "ask": "What's a good help desk for a small team?",
+          "claude": [
+            "Help Scout, Zoho Desk, Freshdesk, Zendesk, Gorgias",
+            "Help Scout, Zoho Desk, Freshdesk, Hiver, Zendesk"
+          ],
+          "chatgpt": [
+            "Help Scout, Freshdesk, Zoho Desk",
+            "Help Scout, Freshdesk, Zoho Desk, Jira Service Management"
+          ]
+        },
+        {
+          "ask": "What support software should a software company use?",
+          "claude": [
+            "Intercom, Pylon, Zendesk, Help Scout, Plain",
+            "Pylon, Intercom, Help Scout, Zendesk, Plain"
+          ],
+          "chatgpt": [
+            "Intercom, Plain, Zendesk, Help Scout",
+            "Intercom, Plain, Zendesk, Help Scout"
+          ]
+        },
+        {
+          "ask": "Which support tools have the best AI features?",
+          "claude": [
+            "Intercom (Fin), Zendesk, Sierra, Ada, Freshworks",
+            "Fin, Zendesk, Sierra, Decagon, Ada"
+          ],
+          "chatgpt": [
+            "Intercom, Zendesk, Salesforce, Freshdesk, Gorgias",
+            "Intercom, Zendesk, Salesforce, Freshworks, Gorgias"
+          ]
+        },
+        {
+          "ask": "We want live chat, email and a help center in one tool. What should we get?",
+          "claude": [
+            "Help Scout, Crisp, Intercom, Zendesk, Freshdesk",
+            "Help Scout, Crisp, Zendesk, Freshdesk, Zoho Desk"
+          ],
+          "chatgpt": ["Intercom, Crisp", "Help Scout, Crisp, Intercom"]
+        },
+        {
+          "ask": "What's an affordable ticketing system for customer support?",
+          "claude": ["Zoho Desk, Freshdesk, Help Scout", "Zoho Desk, Help Scout, Freshdesk"],
+          "chatgpt": ["Zoho Desk, Freshdesk, BoldDesk", "Zoho Desk, Freshdesk"]
+        },
+        {
+          "ask": "Which customer support platform would you pick for a company with 100 agents?",
+          "claude": [
+            "Zendesk, Salesforce Service Cloud, Intercom, Freshdesk, Help Scout",
+            "Zendesk, Salesforce Service Cloud, Freshdesk, Fin (Intercom), HubSpot Service Hub"
+          ],
+          "chatgpt": [
+            "Zendesk, Freshdesk, Intercom",
+            "Zendesk, Freshdesk, Intercom, Salesforce, Gladly"
+          ]
+        },
+        {
+          "ask": "What's the easiest customer support tool to set up?",
+          "claude": [
+            "Help Scout, Freshdesk, Tidio, Zoho Desk, LiveAgent",
+            "Help Scout, Freshdesk, Tidio, Zoho Desk, LiveAgent"
+          ],
+          "chatgpt": ["Help Scout, Groove, Crisp", "Help Scout, Hiver"]
+        }
+      ]
+    },
+    {
+      "id": "firewalls",
+      "title": "Business firewalls",
+      "lookedFor": ["Fortinet", "Palo Alto Networks", "SonicWall"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best firewall for a business with 200 employees?",
+          "claude": [
+            "Fortinet, Palo Alto Networks, Sophos, Check Point, Cisco Meraki",
+            "Fortinet, Sophos, Palo Alto Networks, Check Point, WatchGuard"
+          ],
+          "chatgpt": [
+            "Fortinet, Cisco Meraki, Palo Alto Networks, Sophos, WatchGuard",
+            "Fortinet, Palo Alto Networks, Sophos, Cisco Meraki"
+          ]
+        },
+        {
+          "ask": "We need to replace our office network firewall. Which brands should we look at?",
+          "claude": [
+            "Fortinet, Sophos, Palo Alto Networks, Cisco Meraki, WatchGuard",
+            "Fortinet, Sophos, Palo Alto Networks, Check Point, WatchGuard"
+          ],
+          "chatgpt": [
+            "Fortinet, Cisco Meraki, Sophos",
+            "Fortinet, Palo Alto Networks, Cisco Meraki, Sophos"
+          ]
+        },
+        {
+          "ask": "Which firewall brand would you recommend for a small business?",
+          "claude": [
+            "Sophos, Fortinet, WatchGuard, Ubiquiti, SonicWall",
+            "Sophos, Fortinet, WatchGuard, SonicWall, Ubiquiti"
+          ],
+          "chatgpt": [
+            "Ubiquiti, Fortinet, Sophos, Cisco Meraki, WatchGuard",
+            "Fortinet, Ubiquiti, Sophos, Cisco Meraki, WatchGuard"
+          ]
+        },
+        {
+          "ask": "What's a good next-generation firewall for a mid-sized company?",
+          "claude": [
+            "Fortinet, Palo Alto Networks, Sophos, Check Point, Cisco",
+            "Fortinet, Palo Alto Networks, Check Point, Sophos, Cisco"
+          ],
+          "chatgpt": [
+            "Fortinet, Palo Alto Networks, Check Point, Sophos, Cisco",
+            "Fortinet, Palo Alto Networks, Sophos"
+          ]
+        },
+        {
+          "ask": "We have five branch offices. What firewalls should we use to connect and protect them?",
+          "claude": [
+            "Fortinet, Cisco Meraki, Palo Alto Networks, Sophos, Check Point",
+            "Fortinet, Cisco Meraki, Sophos, Palo Alto Networks, Check Point"
+          ],
+          "chatgpt": ["Fortinet, Cisco Meraki, Sophos", "Fortinet, Cisco Meraki, Sophos"]
+        },
+        {
+          "ask": "Which firewall vendors are the most trusted by IT teams?",
+          "claude": [
+            "Fortinet, Palo Alto Networks, Check Point, Cisco, Sophos",
+            "Palo Alto Networks, Fortinet, Check Point, Cisco, Sophos"
+          ],
+          "chatgpt": [
+            "Fortinet, Palo Alto Networks, Cisco, Sophos, Check Point",
+            "Fortinet, Palo Alto Networks, Sophos, Cisco, Check Point"
+          ]
+        },
+        {
+          "ask": "What's a good affordable business firewall?",
+          "claude": [
+            "Ubiquiti UniFi, Firewalla, Fortinet, TP-Link Omada, SonicWall",
+            "Fortinet, Firewalla, Ubiquiti, SonicWall, Netgate"
+          ],
+          "chatgpt": [
+            "Ubiquiti, Firewalla, Netgate, Fortinet",
+            "Ubiquiti, Firewalla, Netgate, Fortinet, Sophos"
+          ]
+        },
+        {
+          "ask": "Which firewall is easiest to manage for a small IT team?",
+          "claude": [
+            "Cisco Meraki, Sophos, WatchGuard, Fortinet, Ubiquiti",
+            "Cisco Meraki, Sophos, Fortinet, WatchGuard, Ubiquiti"
+          ],
+          "chatgpt": ["Cisco Meraki, Sophos", "Cisco Meraki, Ubiquiti UniFi"]
+        },
+        {
+          "ask": "What firewall should a school district buy?",
+          "claude": [
+            "Fortinet, Palo Alto Networks, Sophos, Cisco, Check Point",
+            "Fortinet, Palo Alto Networks, Sophos, Cisco, Check Point"
+          ],
+          "chatgpt": [
+            "Fortinet, Palo Alto Networks, Cisco Meraki, Sophos, SonicWall",
+            "Fortinet, Palo Alto Networks, Cisco Meraki"
+          ]
+        },
+        {
+          "ask": "Which business firewalls offer the best threat protection?",
+          "claude": [
+            "Check Point, Palo Alto Networks, Fortinet, HPE Juniper Networking, Versa Networks",
+            "Check Point, Palo Alto Networks, Fortinet, HPE Juniper Networks, Versa Networks"
+          ],
+          "chatgpt": [
+            "Check Point, Versa Networks, Fortinet, Juniper Networks, Palo Alto Networks",
+            "Check Point, Versa Networks, Fortinet, Juniper Networks, Palo Alto Networks"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "car-insurance",
+      "title": "Car insurance",
+      "lookedFor": ["State Farm", "Allstate", "Erie Insurance"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best car insurance company in the US?",
+          "claude": [
+            "Amica, Erie, USAA, GEICO, Travelers",
+            "Amica, Travelers, USAA, Erie, Nationwide"
+          ],
+          "chatgpt": [
+            "Amica, GEICO, Travelers, USAA, State Farm",
+            "Amica, Travelers, USAA, Erie, GEICO"
+          ]
+        },
+        {
+          "ask": "Who should I get car insurance from if I want claims handled well?",
+          "claude": [
+            "Amica, Erie, Chubb, Nationwide, Auto Club of Southern California (AAA)",
+            "Amica, Erie, NJM, Nationwide, Auto Club of Southern California (AAA)"
+          ],
+          "chatgpt": [
+            "Amica, Erie Insurance, Nationwide, NJM, North Carolina Farm Bureau",
+            "Amica, Nationwide, AAA (Automobile Club of Southern California), Erie Insurance, NJM"
+          ]
+        },
+        {
+          "ask": "Which car insurance company would you recommend for a family with two cars?",
+          "claude": [
+            "Erie, State Farm, Amica, USAA (if eligible), GEICO",
+            "USAA (if eligible), Erie, Amica, State Farm, GEICO"
+          ],
+          "chatgpt": [
+            "State Farm, GEICO, Progressive",
+            "GEICO, State Farm, Nationwide, Travelers, Progressive"
+          ]
+        },
+        {
+          "ask": "What's a good affordable car insurance company?",
+          "claude": [
+            "GEICO, Travelers, USAA, Erie, State Farm",
+            "USAA, Erie, Travelers, State Farm, COUNTRY Financial"
+          ],
+          "chatgpt": [
+            "Travelers, USAA, State Farm, GEICO, Progressive",
+            "Travelers, GEICO, State Farm, Progressive, USAA"
+          ]
+        },
+        {
+          "ask": "Which car insurers have the happiest customers?",
+          "claude": ["Amica, Erie, State Farm, USAA, NJM", "Amica, Erie, USAA, NJM, Nationwide"],
+          "chatgpt": [
+            "Amica, USAA, Erie Insurance, Nationwide, AAA of Southern California",
+            "Erie Insurance, USAA, Amica, Shelter Insurance, State Farm"
+          ]
+        },
+        {
+          "ask": "I just bought my first car. Where should I get insurance?",
+          "claude": [
+            "Travelers, State Farm, GEICO, Erie, USAA (move USAA to the top if you're eligible)",
+            "Travelers, Erie, GEICO, Amica, Nationwide"
+          ],
+          "chatgpt": [
+            "Travelers, State Farm, GEICO, Progressive, USAA",
+            "GEICO, Travelers, State Farm, Progressive, Erie Insurance"
+          ]
+        },
+        {
+          "ask": "Which car insurance company is best for a teenage driver on a parent's policy?",
+          "claude": [
+            "Erie, Auto-Owners, Travelers, State Farm, GEICO",
+            "Erie, Auto-Owners, Travelers, State Farm, USAA"
+          ],
+          "chatgpt": [
+            "State Farm, Auto-Owners, Travelers, USAA, Nationwide",
+            "Auto-Owners, Nationwide, State Farm, USAA, GEICO"
+          ]
+        },
+        {
+          "ask": "I'm switching car insurance. Which companies should I get quotes from?",
+          "claude": [
+            "Travelers, State Farm, Erie, Amica, GEICO",
+            "Erie, State Farm, GEICO, Amica, Progressive"
+          ],
+          "chatgpt": [
+            "Travelers, Erie Insurance, State Farm, GEICO, Progressive",
+            "Travelers, State Farm, GEICO, Progressive, Erie Insurance"
+          ]
+        },
+        {
+          "ask": "Which car insurance company is best if I want a local agent?",
+          "claude": [
+            "State Farm, Erie, Nationwide, Auto-Owners, Allstate",
+            "State Farm, Erie, Farm Bureau, Auto-Owners, Nationwide"
+          ],
+          "chatgpt": ["State Farm, Erie Insurance, Allstate", "State Farm, Erie Insurance"]
+        },
+        {
+          "ask": "Which insurer is best for bundling home and car insurance?",
+          "claude": [
+            "USAA, State Farm, Amica, Erie, Allstate",
+            "Amica, State Farm, USAA, Auto-Owners, AAA"
+          ],
+          "chatgpt": [
+            "Amica, AAA, State Farm",
+            "Amica, State Farm, USAA, Nationwide, Erie Insurance"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "airlines",
+      "title": "US airlines",
+      "lookedFor": ["Delta Air Lines", "United Airlines", "Southwest Airlines"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best airline for flights within the US?",
+          "claude": [
+            "Delta, Alaska, United, Southwest, JetBlue",
+            "Delta, Southwest, Alaska, United, JetBlue"
+          ],
+          "chatgpt": [
+            "Delta Air Lines, Southwest Airlines, United Airlines, Alaska Airlines, American Airlines",
+            "Delta Air Lines, Southwest Airlines, United Airlines, Alaska Airlines, JetBlue"
+          ]
+        },
+        {
+          "ask": "Which US airline is the most reliable and comfortable for a family trip?",
+          "claude": [
+            "Alaska Airlines, Delta Air Lines, Southwest Airlines, JetBlue, United Airlines",
+            "Alaska Airlines, Delta Air Lines, JetBlue, Southwest Airlines, United Airlines"
+          ],
+          "chatgpt": [
+            "Alaska Airlines, Delta Air Lines, United Airlines, Southwest Airlines, JetBlue",
+            "Delta Air Lines, Alaska Airlines, Southwest Airlines, JetBlue, American Airlines"
+          ]
+        },
+        {
+          "ask": "Which US airline would you recommend for a domestic business trip?",
+          "claude": [
+            "Delta, United, Alaska, JetBlue, American",
+            "Delta, United, Alaska, American, JetBlue"
+          ],
+          "chatgpt": [
+            "Delta Air Lines, United Airlines, Alaska Airlines, American Airlines, Southwest Airlines",
+            "Delta Air Lines, United Airlines, Alaska Airlines, American Airlines, Southwest Airlines"
+          ]
+        },
+        {
+          "ask": "What's the best US airline for economy passengers?",
+          "claude": [
+            "Delta, JetBlue, Southwest, Alaska Airlines",
+            "Delta, JetBlue, Southwest, Alaska Airlines, United"
+          ],
+          "chatgpt": [
+            "Southwest Airlines, Delta Air Lines, JetBlue Airways",
+            "Delta Air Lines, Southwest Airlines, JetBlue, Alaska Airlines, United Airlines"
+          ]
+        },
+        {
+          "ask": "Which US airline is most often on time?",
+          "claude": [
+            "Delta, Alaska, United, American",
+            "Alaska Airlines, Delta Air Lines, United Airlines, American Airlines, Southwest Airlines"
+          ],
+          "chatgpt": [
+            "Delta Air Lines, Alaska Airlines, Spirit Airlines, United Airlines, Southwest Airlines",
+            "Delta Air Lines, Hawaiian Airlines, Alaska Airlines, Southwest Airlines, United Airlines"
+          ]
+        },
+        {
+          "ask": "Which US airline has the best loyalty program?",
+          "claude": [
+            "Alaska Airlines (Atmos Rewards), American Airlines (AAdvantage), United Airlines (MileagePlus), Delta Air Lines (SkyMiles), Southwest Airlines (Rapid Rewards)",
+            "Alaska Airlines (Atmos Rewards), American Airlines (AAdvantage), United Airlines (MileagePlus), Delta Air Lines (SkyMiles), Southwest Airlines (Rapid Rewards)"
+          ],
+          "chatgpt": [
+            "American Airlines, Alaska Airlines, United Airlines, Southwest Airlines, Delta Air Lines",
+            "American Airlines, Alaska Airlines, United Airlines"
+          ]
+        },
+        {
+          "ask": "What's a good airline for cheap flights within the US?",
+          "claude": [
+            "Southwest, Frontier, JetBlue, Allegiant, Breeze",
+            "Frontier, Southwest, Allegiant, Breeze, Avelo"
+          ],
+          "chatgpt": [
+            "Allegiant Air, Frontier Airlines, Southwest Airlines",
+            "Allegiant Air, Frontier Airlines, Southwest Airlines"
+          ]
+        },
+        {
+          "ask": "Which US airline treats its customers best?",
+          "claude": [
+            "Delta, Southwest, Alaska, JetBlue, Allegiant",
+            "Delta, Southwest, JetBlue, Alaska, United"
+          ],
+          "chatgpt": [
+            "Southwest Airlines, Delta Air Lines, JetBlue, Alaska Airlines",
+            "Delta Air Lines, Southwest Airlines, JetBlue Airways"
+          ]
+        },
+        {
+          "ask": "I'm flying from coast to coast. Which airline should I choose?",
+          "claude": [
+            "Delta, JetBlue, Alaska Airlines, United, American Airlines",
+            "Delta, JetBlue, United, Alaska, American"
+          ],
+          "chatgpt": [
+            "JetBlue, Delta Air Lines",
+            "Delta Air Lines, JetBlue, Alaska Airlines, United Airlines, American Airlines"
+          ]
+        },
+        {
+          "ask": "Which US airline is best if I'm checking bags?",
+          "claude": [
+            "Delta, Southwest, Alaska, JetBlue, Allegiant",
+            "Delta, Southwest, Alaska, JetBlue, United"
+          ],
+          "chatgpt": [
+            "Delta Air Lines, Alaska Airlines, Southwest Airlines, American Airlines",
+            "Delta Air Lines, Southwest Airlines, American Airlines"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "appliances",
+      "title": "Appliances",
+      "lookedFor": ["Lowe's", "Home Depot", "Best Buy"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "Where's the best place to buy a washing machine in the US?",
+          "claude": [
+            "Best Buy, Home Depot, Costco, Lowe's",
+            "Best Buy, Costco, Home Depot, Lowe's, Abt Electronics"
+          ],
+          "chatgpt": ["Costco, Best Buy, Lowe’s", "Costco, Lowe’s, Best Buy"]
+        },
+        {
+          "ask": "Which store should I order a new fridge from, with delivery and installation?",
+          "claude": [
+            "Best Buy, Lowe's, Home Depot, Costco",
+            "Best Buy, Costco, Lowe's, Home Depot"
+          ],
+          "chatgpt": ["Costco, Best Buy, Home Depot", "Costco, Best Buy"]
+        },
+        {
+          "ask": "Which store has the best deals on kitchen appliances?",
+          "claude": [
+            "Home Depot, Best Buy, Lowe's, Costco, A.J. Madison",
+            "Home Depot, Lowe's, Best Buy, Amazon, Sur La Table"
+          ],
+          "chatgpt": [
+            "Costco, Home Depot, Best Buy, Lowe’s",
+            "Costco, Best Buy, Home Depot, Lowe’s"
+          ]
+        },
+        {
+          "ask": "Where should I buy a dishwasher and have it installed?",
+          "claude": [
+            "Best Buy, Costco, The Home Depot, a local independent appliance dealer, Lowe's",
+            "Best Buy, Costco, Home Depot, Lowe's, a well-reviewed local appliance dealer"
+          ],
+          "chatgpt": ["Costco, Lowe's, Best Buy, Home Depot", "Costco, Lowe’s, Best Buy"]
+        },
+        {
+          "ask": "What's the most reliable store for buying large appliances?",
+          "claude": [
+            "Best Buy, Abt Electronics, Costco, Home Depot",
+            "Best Buy, Abt Electronics, RC Willey, Home Depot"
+          ],
+          "chatgpt": [
+            "Abt Electronics, Best Buy, Costco, RC Willey, Home Depot",
+            "Best Buy, Costco, Home Depot"
+          ]
+        },
+        {
+          "ask": "I'm replacing all my kitchen appliances. Where should I shop?",
+          "claude": [
+            "Best Buy, Abt Electronics, Home Depot, Costco",
+            "Best Buy, Costco, Home Depot, Abt Electronics"
+          ],
+          "chatgpt": [
+            "Costco, Lowe’s, Best Buy, Home Depot",
+            "Costco, Best Buy, Lowe’s, Home Depot, AJ Madison"
+          ]
+        },
+        {
+          "ask": "Which retailer has the best appliance delivery service?",
+          "claude": [
+            "Abt Electronics, Best Buy, Costco, Home Depot, Lowe's",
+            "Abt Electronics, Best Buy, Costco, RC Willey, Home Depot"
+          ],
+          "chatgpt": ["Costco, Abt Electronics, Best Buy", "Costco, Best Buy, Home Depot"]
+        },
+        {
+          "ask": "Where can I buy a dryer and have the old one taken away?",
+          "claude": [
+            "Costco, Home Depot, Best Buy, Lowe's, AJ Madison",
+            "Costco, Lowe's, Home Depot, Best Buy"
+          ],
+          "chatgpt": ["Costco, Best Buy, Lowe’s", "Costco, Best Buy, Lowe’s"]
+        },
+        {
+          "ask": "Which store is best for appliance warranties and returns?",
+          "claude": [
+            "Costco, Best Buy, Lowe's, Home Depot",
+            "Costco, Home Depot, Best Buy, Lowe's"
+          ],
+          "chatgpt": ["Costco, Best Buy, Lowe’s", "Costco, Sam’s Club, Best Buy, Lowe’s"]
+        },
+        {
+          "ask": "Where do most people in the US buy their appliances?",
+          "claude": [
+            "Lowe's, Home Depot, Best Buy, Walmart, Amazon",
+            "Lowe's, Home Depot, Best Buy, Walmart, Costco"
+          ],
+          "chatgpt": [
+            "Lowe’s, Home Depot, Best Buy, Walmart, Amazon",
+            "Lowe’s, Home Depot, Best Buy, Walmart, Amazon"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "electric-cars",
+      "title": "Electric cars",
+      "lookedFor": ["Tesla", "Ford", "Chevrolet"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best electric car to buy in the US right now?",
+          "claude": [
+            "Hyundai, Chevrolet, Tesla, Kia, Nissan",
+            "Tesla, Hyundai, Chevrolet, BMW, Rivian"
+          ],
+          "chatgpt": ["Hyundai, Tesla, Chevrolet", "Hyundai, Tesla"]
+        },
+        {
+          "ask": "I want a reliable electric SUV for my family. Which should I get?",
+          "claude": ["Tesla, Kia, Hyundai, Ford, Toyota", "Tesla, Ford, Hyundai, Kia, BMW"],
+          "chatgpt": ["Ford, Tesla", "Ford, Tesla, Lexus"]
+        },
+        {
+          "ask": "What's the best affordable electric car in the US?",
+          "claude": [
+            "Chevrolet, Nissan, Hyundai, Kia, Toyota",
+            "Chevrolet, Nissan, Kia, Hyundai, Toyota"
+          ],
+          "chatgpt": ["Chevrolet, Nissan", "Nissan, Chevrolet"]
+        },
+        {
+          "ask": "Which electric car has the best range for road trips?",
+          "claude": [
+            "Lucid, BMW, Tesla, Chevrolet, Hyundai",
+            "Lucid, Tesla, Porsche, Hyundai, Chevrolet"
+          ],
+          "chatgpt": [
+            "Lucid, Tesla, Mercedes-Benz, Chevrolet, Porsche",
+            "Lucid, Tesla, Mercedes-Benz, Hyundai, BMW"
+          ]
+        },
+        {
+          "ask": "What electric car would you recommend for a first-time buyer?",
+          "claude": [
+            "Chevrolet, Hyundai, Nissan, Tesla, Kia",
+            "Nissan, Chevrolet, Hyundai, Tesla, Kia"
+          ],
+          "chatgpt": [
+            "Nissan, Hyundai, Tesla, Chevrolet, Kia",
+            "Nissan, Hyundai, Tesla, Chevrolet, Kia"
+          ]
+        },
+        {
+          "ask": "Which car brand makes the best electric cars?",
+          "claude": ["Hyundai, Kia, Tesla, BMW, Lucid", "Tesla, Hyundai, Kia, Ford, Chevrolet"],
+          "chatgpt": ["Hyundai, Tesla, Kia, BMW, Lucid", "Hyundai, Tesla, Kia, BMW, Porsche"]
+        },
+        {
+          "ask": "What's a good electric car for commuting?",
+          "claude": [
+            "Chevrolet, Hyundai, Tesla, Nissan, Kia",
+            "Chevrolet, Tesla, Hyundai, Nissan, Kia"
+          ],
+          "chatgpt": ["Chevrolet, Nissan", "Nissan, Chevrolet"]
+        },
+        {
+          "ask": "Which electric pickup truck should I buy?",
+          "claude": ["Rivian, Chevrolet, Ford, Slate, GMC", "Rivian, Chevrolet, GMC, Tesla, Slate"],
+          "chatgpt": ["Chevrolet, Rivian", "Chevrolet, Rivian, GMC, Ford, Slate"]
+        },
+        {
+          "ask": "What electric cars should I test drive this month?",
+          "claude": [
+            "Hyundai, Rivian, BMW, Chevrolet, Tesla",
+            "Hyundai, Rivian, Tesla, Chevrolet, BMW"
+          ],
+          "chatgpt": ["Hyundai, Tesla, Nissan, Chevrolet, BMW", "Hyundai, Tesla, Chevrolet, Nissan"]
+        },
+        {
+          "ask": "Which electric car is the best value for money?",
+          "claude": [
+            "Chevrolet, Nissan, Hyundai, Tesla, Kia",
+            "Chevrolet, Nissan, Hyundai, Tesla, Kia"
+          ],
+          "chatgpt": ["Chevrolet, Nissan", "Nissan, Chevrolet"]
+        }
+      ]
+    },
+    {
+      "id": "banks",
+      "title": "Banks",
+      "lookedFor": ["Ally", "Capital One", "Wells Fargo"],
+      "neverNamed": [],
+      "questions": [
+        {
+          "ask": "What's the best bank for a checking account in the US?",
+          "claude": [
+            "SoFi, Capital One, Charles Schwab, Ally, Axos",
+            "SoFi, Axos, Ally, Chase, Wells Fargo"
+          ],
+          "chatgpt": [
+            "Capital One, Ally Bank, Charles Schwab",
+            "Capital One, Ally Bank, Charles Schwab"
+          ]
+        },
+        {
+          "ask": "Which bank should I open a savings account with?",
+          "claude": [
+            "Newtek Bank, EverBank, Axos Bank, Pibank, CIT Bank",
+            "Newtek Bank, Pibank, Axos Bank, EverBank, Happen Bank"
+          ],
+          "chatgpt": [
+            "Bask Bank, Marcus by Goldman Sachs, Synchrony Bank",
+            "Openbank by Santander, Marcus by Goldman Sachs"
+          ]
+        },
+        {
+          "ask": "Which bank would you recommend for someone opening their first account?",
+          "claude": [
+            "Capital One, SoFi, Ally, Alliant Credit Union, NBKC",
+            "Capital One, Ally, Chase, SoFi, Alliant Credit Union"
+          ],
+          "chatgpt": ["Capital One, Ally Bank, Chase", "Capital One, Ally Bank"]
+        },
+        {
+          "ask": "What's the best online bank in the US?",
+          "claude": [
+            "Ally, SoFi, Capital One 360, Axos, EverBank",
+            "Ally, SoFi, Capital One 360, Axos, EverBank"
+          ],
+          "chatgpt": [
+            "Ally Bank, Capital One 360",
+            "Ally Bank, Capital One 360, Charles Schwab Bank"
+          ]
+        },
+        {
+          "ask": "Which bank has the lowest fees for everyday banking?",
+          "claude": [
+            "Capital One, Ally Bank, Charles Schwab, Axos Bank, Chime",
+            "Ally, Charles Schwab, Capital One, NBKC, Axos"
+          ],
+          "chatgpt": [
+            "Capital One, Charles Schwab, Ally Bank",
+            "Ally Bank, Capital One, Charles Schwab"
+          ]
+        },
+        {
+          "ask": "I want one bank for both checking and savings. Which should I choose?",
+          "claude": [
+            "SoFi, Capital One, Ally, Bask Bank, UFB Direct",
+            "SoFi, Capital One, Ally, Axos, Charles Schwab"
+          ],
+          "chatgpt": ["Capital One, Ally Bank", "Capital One, Ally Bank"]
+        },
+        {
+          "ask": "Which US bank has the best mobile app?",
+          "claude": [
+            "Chase, Wells Fargo, Bank of America, Capital One, Huntington",
+            "Chase, Capital One, Bank of America, Huntington, Regions"
+          ],
+          "chatgpt": [
+            "Chase, Wells Fargo, Bank of America",
+            "Chase, Wells Fargo, Bank of America, U.S. Bank, Capital One"
+          ]
+        },
+        {
+          "ask": "What's a good bank for a couple opening a joint account?",
+          "claude": [
+            "Ally, Capital One, SoFi, Axos, Alliant Credit Union",
+            "Ally, Capital One, SoFi, Alliant Credit Union, Axos"
+          ],
+          "chatgpt": ["Capital One, Ally Bank", "Ally Bank, Capital One, Chase"]
+        },
+        {
+          "ask": "Which bank has good customer service and plenty of ATMs?",
+          "claude": [
+            "Capital One, Chase, U.S. Bank, Ally, Bank of America",
+            "Capital One, Chase, Ally, Charles Schwab, Bank of America"
+          ],
+          "chatgpt": ["Capital One, Chase", "Charles Schwab, Capital One, Chase"]
+        },
+        {
+          "ask": "I'm unhappy with my bank. Which one should I switch to?",
+          "claude": [
+            "Ally, Capital One, Charles Schwab, SoFi, Axos",
+            "Ally, Capital One, SoFi, Charles Schwab, CIT Bank"
+          ],
+          "chatgpt": [
+            "Capital One, Ally Bank, Charles Schwab",
+            "Capital One, Ally Bank, Charles Schwab"
+          ]
+        }
+      ]
+    }
+  ]
+}

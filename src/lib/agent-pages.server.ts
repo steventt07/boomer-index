@@ -2,6 +2,7 @@
 // src/start.ts calls `agentAnswer` before a page renders and `pointAgents` after.
 import {
   agentsMarkdown,
+  aiPicksMarkdown,
   authMarkdown,
   closedRoastMarkdown,
   companyMarkdown,
@@ -85,6 +86,8 @@ async function render(page: AgentPage): Promise<string | null> {
       if (!thread.enabled) return closedRoastMarkdown(page.id);
       return thread.roast && roastPageMarkdown(thread.roast, thread.replies);
     }
+    case "ai-picks":
+      return aiPicksMarkdown();
     case "house-rules":
       return houseRulesMarkdown(await roastsOpen());
     case "agents":
