@@ -11,6 +11,7 @@ const METRIC_ORDER: readonly MetricKey[] = [
   "deployment",
   "reliability",
   "agentic",
+  "aiNative",
   "toolTiers",
 ];
 
@@ -36,7 +37,7 @@ function CompareMetricScoreColumn({
       <div className="flex items-baseline justify-between text-xs">
         <span className="truncate text-muted-foreground">{sanitizeText(companyName, 120)}</span>
         <span className="shrink-0 font-mono font-semibold tabular-nums">
-          {score !== null ? `${score}%` : unscoredLabel(metric)}
+          {score !== null ? `${Number(score.toFixed(1))}%` : unscoredLabel(metric)}
           {metric && metricEvidence(metric) === "provisional" && " · Limited sample"}
         </span>
       </div>
@@ -71,7 +72,8 @@ export function CompareMetricsGrid({
         const label = left?.name ?? right?.name ?? key;
         const lScore = left && !left.noData ? left.score : null;
         const rScore = right && !right.noData ? right.score : null;
-        const delta = lScore !== null && rScore !== null ? lScore - rScore : null;
+        const delta =
+          lScore !== null && rScore !== null ? Number((lScore - rScore).toFixed(1)) : null;
         return (
           <div key={key} className="rounded-xl border border-border bg-background/50 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -124,7 +126,7 @@ export function CompareSubpillarsGrid({
                   {sanitizeText(primaryName, 120)}
                 </span>
                 <span className="font-mono font-semibold tabular-nums">
-                  {item.points}/{item.maxPoints}
+                  {Number(item.points.toFixed(1))}/{item.maxPoints}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -132,7 +134,7 @@ export function CompareSubpillarsGrid({
                   {sanitizeText(secondaryName, 120)}
                 </span>
                 <span className="font-mono font-semibold tabular-nums">
-                  {other.points}/{other.maxPoints}
+                  {Number(other.points.toFixed(1))}/{other.maxPoints}
                 </span>
               </div>
             </div>

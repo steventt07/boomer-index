@@ -197,3 +197,22 @@ describe("cohort row building, coverage, average, queue, and filtering", () => {
     expect(stale).toEqual(["openai.com", "anthropic.com"]);
   });
 });
+
+it("sorts AI labs by raw points within one displayed percentile", () => {
+  const sample = AI_LABS.slice(0, 2);
+  const rows = buildCohortRows(
+    sample,
+    sample.map((c, i) => ({
+      domain: c.domain,
+      name: c.company,
+      logo: null,
+      score: 0,
+      rawScore: 12 - i,
+      scored_at: null,
+      incomplete: false,
+    })),
+    [],
+  );
+  expect(filterAndSortCohort(rows, "", "freshest").map((r) => r.rawScore)).toEqual([11, 12]);
+  expect(filterAndSortCohort(rows, "", "featured").map((r) => r.rawScore)).toEqual([12, 11]);
+});

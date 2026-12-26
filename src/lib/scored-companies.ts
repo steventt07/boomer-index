@@ -1,3 +1,4 @@
+import { compareRankedScores } from "./ranking";
 // The home page line: every scored company, kept small on the wire. Pure and browser-safe.
 import { displayCompanyName } from "./company-display";
 import { cookedLevel } from "./levels";
@@ -10,8 +11,8 @@ export const FLAG_OLDER = 1;
 /** Supported by an issuer's own documented controls. */
 export const FLAG_LIMITED = 2;
 
-/** [domain, name, logo, score, flags]. The common logo host is cut to "~" to save bytes. */
-export type ScoredCompanyWire = readonly [string, string, string | null, number, number];
+/** [domain, name, logo, score, flags, raw score for tie ordering]. The common logo host is cut to "~" to save bytes. */
+export type ScoredCompanyWire = readonly [string, string, string | null, number, number, number?];
 
 export type ScoredCompany = {
   /** Place in the list, freshest first. */
@@ -37,6 +38,7 @@ export function packCompany(row: {
   score: number;
   older: boolean;
   limited: boolean;
+  rawScore?: number | null;
 }): ScoredCompanyWire {
   const logo = row.logo?.startsWith(BRAND_HOST)
     ? `~${row.logo.slice(BRAND_HOST.length)}`
@@ -47,6 +49,7 @@ export function packCompany(row: {
     logo,
     row.score,
     (row.older ? FLAG_OLDER : 0) | (row.limited ? FLAG_LIMITED : 0),
+    ...(row.rawScore == null ? ([] as const) : ([row.rawScore] as const)),
   ];
 }
 
@@ -61,7 +64,8 @@ const seedOf = (text: string) => {
 export function unpackCompanies(rows: readonly ScoredCompanyWire[]): ScoredCompany[] {
   const list = rows
     .filter((row) => Number.isFinite(row[3]))
-    .map(([domain, name, logo, score, flags]) => ({
+    .map(([domain, name, logo, score, flags, rawScore]) => ({
+      rawScore: rawScore ?? null,
       domain,
       name: displayCompanyName(sanitizeText(name, 80)) || domain,
       logo: logo?.startsWith("~") ? BRAND_HOST + logo.slice(1) : logo,
@@ -70,7 +74,7 @@ export function unpackCompanies(rows: readonly ScoredCompanyWire[]): ScoredCompa
       limited: (flags & FLAG_LIMITED) !== 0,
       seed: seedOf(domain),
     }))
-    .sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, "en"));
+    .sort((a, b) => compareRankedScores(a, b) || a.name.localeCompare(b.name, "en"));
 
   // Scores are whole numbers and dozens can tie. The score is a rank, so a tie really does cover a
   // stretch of the line. Spread it over that stretch, never past half way to the next score and never

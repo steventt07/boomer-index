@@ -1,4 +1,5 @@
 import { canReuseMethod } from "./history";
+import { compareRankedScores } from "./ranking";
 // AI Labs & YC Companies cohorts (rank, company, domain, meta).
 // Public reference lists used only to decide which real companies to look up and rank.
 // No scores live here: every score comes from a real lookup of public signals.
@@ -17,6 +18,7 @@ export type CohortLookup = {
   name: string | null;
   logo: string | null;
   score: number | null;
+  rawScore?: number | null;
   unranked?: boolean;
   incomplete: boolean | null;
   scored_at: string | null;
@@ -40,6 +42,7 @@ export type CohortRow = {
   name: string;
   logo: string | null;
   score: number | null;
+  rawScore?: number | null;
   unranked?: boolean;
   scoredAt: string | null;
   limitedEvidence?: boolean;
@@ -229,6 +232,7 @@ export function buildCohortRows(
         name: lookup?.name || entry.company,
         logo: lookup?.logo ?? null,
         score: complete ? lookup!.score : null,
+        ...(complete && lookup?.rawScore != null ? { rawScore: lookup.rawScore } : {}),
         scoredAt: lookup?.scored_at ?? null,
         ...(lookup?.unranked ? { unranked: true } : {}),
         ...(lookup?.control_filing ? { limitedEvidence: true } : {}),
@@ -313,9 +317,7 @@ export function filterAndSortCohort(
     const aScored = a.score !== null;
     const bScored = b.score !== null;
     if (aScored !== bScored) return aScored ? -1 : 1;
-    if (aScored && bScored && a.score !== b.score) {
-      return sort === "freshest" ? a.score! - b.score! : b.score! - a.score!;
-    }
-    return a.rank - b.rank;
+    const difference = sort === "freshest" ? compareRankedScores(a, b) : compareRankedScores(b, a);
+    return difference || a.rank - b.rank;
   });
 }

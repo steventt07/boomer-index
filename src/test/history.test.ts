@@ -114,6 +114,7 @@ describe("historyRowFromResult", () => {
       snapshotDate: "2026-12-05",
       score: 42,
       incomplete: false,
+      aiNative: null,
       toolTiers: null,
       security: 0,
       rateOfChange: 10,
@@ -123,6 +124,7 @@ describe("historyRowFromResult", () => {
       vulnerabilities: 50,
       reliability: 60,
       weights: {
+        aiNative: 0,
         toolTiers: 0,
         security: 40,
         rateOfChange: 20,

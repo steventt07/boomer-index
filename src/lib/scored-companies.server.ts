@@ -54,7 +54,7 @@ export async function readScoredCompanies(): Promise<ScoredCompanyWire[]> {
       )
     : new Map<string, string>();
   return parsed.flatMap(({ row, input }) => {
-    const { score, ranked } = resolveDisplayedScore(input, pool);
+    const { score, ranked, rawScore } = resolveDisplayedScore(input, pool);
     return score === null
       ? []
       : [
@@ -63,6 +63,7 @@ export async function readScoredCompanies(): Promise<ScoredCompanyWire[]> {
             name: row.name ?? null,
             logo: resolveDisplayLogo(row.logo, spare.get(input.domain)),
             score,
+            rawScore,
             older: !ranked,
             limited: Boolean(row.control_filing),
           }),

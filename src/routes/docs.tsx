@@ -30,7 +30,7 @@ import {
   PUBLIC_SOURCE_COUNT,
 } from "@/lib/public-metrics";
 import { METHODOLOGY_ROWS } from "@/lib/methodology";
-import { WEIGHTS } from "@/lib/scoring";
+import { LIMITED_FIX_BASIS } from "@/lib/scoring";
 import { normalizePublicDomain } from "@/lib/trust-policy";
 import { sanitizeRawPreview, sanitizeText } from "@/lib/safe-text";
 
@@ -766,11 +766,12 @@ function MethodologySpecSection() {
           </div>
 
           <section
-            id="v10"
-            aria-labelledby="v10-heading"
+            id="v11"
+            aria-labelledby="v11-heading"
             className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
           >
-            <h3 id="v10-heading" className="font-display text-lg font-bold text-foreground">
+            <span id="v10" className="scroll-mt-24" aria-hidden="true" />
+            <h3 id="v11-heading" className="font-display text-lg font-bold text-foreground">
               {CURRENT_METHOD_ANNOTATION.title}
             </h3>
             <p>
@@ -780,6 +781,39 @@ function MethodologySpecSection() {
               automatic incident minimum has been retired. Confirmed direct incidents add 10, 30 or
               55 security points depending on impact. Each contribution halves every 365 days and
               expires after 1,825 days. A report under review remains visible in the incident watch.
+            </p>
+            <p>
+              <strong>Operations.</strong> Security counts for 40%, hygiene for 15%, and
+              remediation, release cadence, reliability and developer readiness for 10% each.
+              Release trend accounts for the final 5%. We round the operating subtotal once. The
+              table below shows each component’s share of the combined score.
+            </p>
+            <p>
+              <strong>AI evidence on 26 December 2026.</strong> We reviewed 68 products and 29
+              internal deployments across 75 domains. For a named developer’s strongest model in the
+              112 accessible releases in our{" "}
+              <a className="underline" href="https://epoch.ai/eci">
+                Epoch AI snapshot
+              </a>
+              , model credit is twice its percentile minus 100, floored at zero. Equal benchmark
+              results share a position. We use releases from 27 December 2025 through 26 December
+              2026, inclusive. We adapted the{" "}
+              <a className="underline" href="https://epoch.ai/data/eci_scores.csv">
+                ECI data
+              </a>{" "}
+              under{" "}
+              <a className="underline" href="https://creativecommons.org/licenses/by/4.0/">
+                CC BY 4.0
+              </a>
+              .
+            </p>
+            <p>
+              Product credit applies when AI powers the core business. Completed work earns up to 40
+              points, technology up to 30 and demonstrated outcomes up to 30. Multiply by 0 for
+              unknown outcomes, 0.5 for use or tests, 0.75 for vendor measurements and 1 for
+              customer-published results. Internal deployment evidence covers context, permissions,
+              independent execution or recovery, verification, run history and spending limits. Only
+              published evidence earns credit, so quieter companies may be underrepresented.
             </p>
             <p>
               <strong>Review pending &amp; thin evidence.</strong> Scorecards with unreviewed recent
@@ -814,15 +848,14 @@ function MethodologySpecSection() {
               method.
             </p>
             <p>
-              <strong>Limited sample.</strong> One or two verified release dates contribute at most
-              {(WEIGHTS.vulnerabilities / 3).toFixed(2)}% or{" "}
-              {((2 * WEIGHTS.vulnerabilities) / 3).toFixed(2)}% respectively. Without dates we
-              measure the share of verified issues still open, up to{" "}
-              {(WEIGHTS.vulnerabilities / 6).toFixed(2)}% per issue and{" "}
-              {(WEIGHTS.vulnerabilities / 3).toFixed(2)}% total (one third of the{" "}
-              {WEIGHTS.vulnerabilities}% base weight). If fewer than half the sample is usable,
-              multiply that weight by twice the usable fraction. A fixed version confirms patch
-              availability only. Research claims and advisory dates alone cannot establish a fix.
+              <strong>Limited sample.</strong> Within operations, one or two dated fixes can use at
+              most {(LIMITED_FIX_BASIS / 3).toFixed(2)}% or{" "}
+              {((2 * LIMITED_FIX_BASIS) / 3).toFixed(2)}%. With only patch status, the cap is{" "}
+              {(LIMITED_FIX_BASIS / 6).toFixed(2)}% per verified issue and{" "}
+              {(LIMITED_FIX_BASIS / 3).toFixed(2)}% in total. If fewer than half the sample is
+              usable, multiply that weight by twice the usable fraction. A fixed version confirms
+              patch availability only. Research claims and advisory dates alone cannot establish a
+              fix.
             </p>
           </section>
 
@@ -855,31 +888,15 @@ function MethodologySpecSection() {
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
-            <strong className="text-foreground">
-              Missing metrics, 2× cap &amp; percentile rank.
-            </strong>{" "}
-            Weights are fixed (
-            <span className="font-mono">
-              {Object.values(WEIGHTS)
-                .map((w) => w + "%")
-                .join(" / ")}
-            </span>
-            ). Tool tiers has {WEIGHTS.toolTiers}% base weight but currently{" "}
-            <code className="font-mono">No data</code> pending a within-category benchmark source.
-            Rate of change always produces a score (unknown halves count as 100). Unscored metrics
-            with sources show <code className="font-mono">Partial evidence</code>. Those without
-            evidence show <code className="font-mono">No data</code>. Neither contributes points.
-            After reserving any limited sample weight, available weights scale proportionally up to{" "}
-            <strong className="text-foreground">2× base weight</strong> per non-security pillar
-            (Rate of change caps at{" "}
-            <strong className="text-foreground">{WEIGHTS.rateOfChange * 2}%</strong>, Agentic
-            readiness at <strong className="text-foreground">{WEIGHTS.agentic * 2}%</strong>), and
-            any overflow routes back to Security posture. Missing Security posture makes the report{" "}
-            <strong className="text-foreground">Incomplete</strong>. When two or more companies have
-            complete {CURRENT_METHOD_SHORT} scores, their positions become percentiles. Ties share
-            the average position. Raw points stay in <code className="font-mono">rawScore</code> and
-            score history. Earlier scores and companies without comparable peers stay unranked. The
-            trust gate requires a current percentile and holds on unavailable data.
+            <strong className="text-foreground">Missing evidence and percentile rank.</strong> Each
+            unobserved share stays at 50. Other weights stay fixed. Missing Security posture makes
+            the report <strong className="text-foreground">Incomplete</strong>. When two or more
+            companies have complete {CURRENT_METHOD_SHORT} scores, their positions become
+            percentiles. Ties share the average position. Six decimal places determine ties before
+            the percentile is rounded. Raw points stay in{" "}
+            <code className="font-mono">rawScore</code> and the history record. The chart uses whole
+            points. Earlier scores and companies without comparable peers stay unranked. The trust
+            gate requires a current percentile and holds on unavailable data.
           </p>
         </FramePanel>
       </Frame>

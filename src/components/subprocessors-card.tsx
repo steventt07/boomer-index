@@ -278,7 +278,7 @@ export function SubprocessorsCard({
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         Supplier risk points are shown separately. A supplier incident alone adds no direct incident
-        points to the v10 score.
+        points to the overall score.
       </p>
 
       {isError || !data ? (

@@ -3,6 +3,8 @@ import { CURRENT_METHOD_VERSION } from "./history";
 import {
   AGENTIC_CHECKLIST_POINTS,
   applyBreachFloor,
+  combine,
+  readinessMetric,
   isUrl,
   type BoomerResult,
   type MetricKey,
@@ -155,6 +157,7 @@ export type PublicSubprocessorsLike = {
 export type FixAction = {
   id: string;
   metricKey: MetricKey;
+  readinessCheck?: keyof typeof AGENTIC_CHECKLIST_POINTS;
   title: string;
   detail: string;
   metricPointsSaved: number;
@@ -176,6 +179,16 @@ const clamp = (n: number) => Math.max(0, Math.min(100, n));
 function metricBaseRawScore(metric: BoomerResult["metrics"][number]): number {
   if (metric.noData || metric.score === null) return 0;
   return metric.key === "security" ? (metric.rawScore ?? metric.score) : metric.score;
+}
+
+function afterReadinessFixes(
+  metric: BoomerResult["metrics"][number],
+  selected: (keyof typeof AGENTIC_CHECKLIST_POINTS)[],
+) {
+  if (!metric.agenticChecks || !metric.breakdown || selected.length === 0) return metric.score;
+  const checks = { ...metric.agenticChecks };
+  for (const key of selected) checks[key] = { ...checks[key], status: "found" };
+  return readinessMetric(checks, metric.breakdown, metric.signals).score;
 }
 
 export function simulateSelectedFixes(
@@ -203,6 +216,25 @@ export function simulateSelectedFixes(
 
   const avail = result.metrics.filter((m) => !m.noData && m.score !== null && m.usedWeight > 0);
   if (!avail.length) return { projectedScore: baseScore, delta: 0 };
+
+  if (result.metrics.some((m) => m.key === "aiNative")) {
+    // Recompute the operating subtotal once for the whole selection. A missing
+    // component remains neutral and the optional external scan stays fixed.
+    const checklist = actions.flatMap((a) =>
+      a.readinessCheck && selected.has(a.id) ? [a.readinessCheck] : [],
+    );
+    const changed = result.metrics.map((m) => {
+      const saved = savedByMetric.get(m.key);
+      if (saved === undefined || m.score === null || m.noData) return { ...m };
+      const score =
+        m.key === "agentic" && checklist.length
+          ? afterReadinessFixes(m, checklist)
+          : Math.max(0, m.score - saved);
+      return { ...m, score };
+    });
+    const projectedScore = combine(changed).score ?? baseScore;
+    return { projectedScore, delta: Math.max(0, Number((baseScore - projectedScore).toFixed(6))) };
+  }
 
   const secMetric = result.metrics.find((m) => m.key === "security");
   const breachFloor = Boolean(secMetric?.breachFloor || result.autoCookedReason);
@@ -299,60 +331,82 @@ export function computeFixPlaybook(
   }
 
   if (agentic && !agentic.noData && agentic.score !== null && agentic.score > 0) {
+    const current = byKey.has("aiNative") && agentic.agenticChecks && agentic.breakdown;
+    const potential = (key: keyof typeof AGENTIC_CHECKLIST_POINTS) =>
+      current
+        ? Math.max(0, agentic.score! - (afterReadinessFixes(agentic, [key]) ?? agentic.score!))
+        : AGENTIC_CHECKLIST_POINTS[key];
     const sigText = agentic.signals.map((s) => s.text.toLowerCase()).join(" | ");
-    if (!sigText.includes("mcp server")) {
+    if (current ? agentic.agenticChecks?.mcp.status !== "found" : !sigText.includes("mcp server")) {
       candidates.push({
         id: "agentic-mcp",
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "medium",
-        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.mcp,
+        readinessCheck: "mcp",
+        metricPointsSaved: potential("mcp"),
         title: "Ship & register an official MCP server",
-        detail: `Registering an MCP endpoint in the official MCP Registry removes ${AGENTIC_CHECKLIST_POINTS.mcp} Agentic pts.`,
+        detail: `Registering an MCP endpoint in the official MCP Registry could reduce the readiness penalty by ${potential("mcp")} points.`,
       });
     }
-    if (!sigText.includes("public api")) {
+    if (
+      current
+        ? agentic.agenticChecks?.publicApi.status !== "found"
+        : !sigText.includes("public api")
+    ) {
       candidates.push({
         id: "agentic-api",
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "strategic",
-        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.publicApi,
+        readinessCheck: "publicApi",
+        metricPointsSaved: potential("publicApi"),
         title: "Publish documented public API reference",
-        detail: `Documenting a public developer API removes ${AGENTIC_CHECKLIST_POINTS.publicApi} Agentic pts.`,
+        detail: `Documenting a public developer API could reduce the readiness penalty by ${potential("publicApi")} points.`,
       });
     }
-    if (!sigText.includes("openapi docs")) {
+    if (
+      current
+        ? agentic.agenticChecks?.openApi.status !== "found"
+        : !sigText.includes("openapi docs")
+    ) {
       candidates.push({
         id: "agentic-openapi",
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "quick_win",
-        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.openApi,
+        readinessCheck: "openApi",
+        metricPointsSaved: potential("openApi"),
         title: "Publish machine-readable OpenAPI spec (APIs.guru)",
-        detail: `Hosting a public OpenAPI YAML/JSON spec removes ${AGENTIC_CHECKLIST_POINTS.openApi} Agentic pts.`,
+        detail: `Hosting a public OpenAPI YAML/JSON spec could reduce the readiness penalty by ${potential("openApi")} points.`,
       });
     }
-    if (!sigText.includes("llms.txt")) {
+    if (
+      current ? agentic.agenticChecks?.llmsTxt.status !== "found" : !sigText.includes("llms.txt")
+    ) {
       candidates.push({
         id: "agentic-llms-txt",
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "quick_win",
-        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.llmsTxt,
+        readinessCheck: "llmsTxt",
+        metricPointsSaved: potential("llmsTxt"),
         title: "Publish /llms.txt on apex or developer docs host",
-        detail: `Publishing a valid Markdown llms.txt index removes ${AGENTIC_CHECKLIST_POINTS.llmsTxt} Agentic pts.`,
+        detail: `Publishing a valid Markdown llms.txt index could reduce the readiness penalty by ${potential("llmsTxt")} points.`,
       });
     }
-    if (!sigText.includes("sdk/cli")) {
+    if (
+      current ? agentic.agenticChecks?.sdkOrCli.status !== "found" : !sigText.includes("sdk/cli")
+    ) {
       candidates.push({
         id: "agentic-sdk-cli",
         metricKey: "agentic",
         category: "Agentic readiness",
         effort: "medium",
-        metricPointsSaved: AGENTIC_CHECKLIST_POINTS.sdkOrCli,
+        readinessCheck: "sdkOrCli",
+        metricPointsSaved: potential("sdkOrCli"),
         title: "Publish an official SDK or CLI",
-        detail: `Shipping an official SDK or CLI repo or package removes ${AGENTIC_CHECKLIST_POINTS.sdkOrCli} Agentic pts.`,
+        detail: `Shipping an official SDK or CLI repo or package could reduce the readiness penalty by ${potential("sdkOrCli")} points.`,
       });
     }
   }
@@ -494,6 +548,7 @@ export function computeFixPlaybook(
 export type ClaimLedgerItem = {
   claim: string;
   category:
+    | "aiNative"
     | "toolTiers"
     | "security"
     | "rateOfChange"
@@ -541,6 +596,7 @@ export type DeepScanReport = {
 };
 
 const CATEGORIES = new Set([
+  "aiNative",
   "toolTiers",
   "security",
   "rateOfChange",

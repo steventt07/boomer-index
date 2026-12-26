@@ -1,4 +1,4 @@
-// Cached read-time percentile rank pool for Boomer Index v10.10.
+// Cached read-time percentile rank pool for the current scoring method.
 // Strictly DB-read-only: never calls paid lookup APIs or context.dev.
 import { freshPool } from "./gate-snapshot.mjs";
 import { CURRENT_METHOD_VERSION } from "./history";

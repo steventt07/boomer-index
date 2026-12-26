@@ -128,3 +128,11 @@ it("never computes a delta between raw points, singleton and current percentiles
     );
   }
 });
+
+it("distinguishes matching rounded percentiles from a true tie", () => {
+  const a = { ...makeResult("First", "first.example", 0), rawScore: 10.666667 };
+  const b = { ...makeResult("Second", "second.example", 0), rawScore: 12 };
+  expect(compareDeltaHeadline(a, b)).toContain("First ranks ahead on raw points");
+  expect(compareDeltaHeadline(b, a)).toContain("First ranks ahead on raw points");
+  expect(compareDeltaHeadline({ ...a, rawScore: 12 }, b)).toContain("are tied");
+});

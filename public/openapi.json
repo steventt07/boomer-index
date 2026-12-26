@@ -3,7 +3,7 @@
   "info": {
     "title": "Boomer Index Public API",
     "version": "1.0.0",
-    "description": "Boomer Index v10.10-rank-rate-of-change explains public evidence for a company. Higher percentiles mean further behind. Public reads use saved reports or passive checks. Community opinions never affect scores. Publishing and deleting a letter require authorization. MCP post_roast requires a bearer key and approval of the exact text."
+    "description": "Boomer Index v11-ai-native explains public evidence for a company. Higher percentiles mean further behind. Public reads use saved reports or passive checks. Community opinions never affect scores. Publishing and deleting a letter require authorization. MCP post_roast requires a bearer key and approval of the exact text."
   },
   "servers": [
     {

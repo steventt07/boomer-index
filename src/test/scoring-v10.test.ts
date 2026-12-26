@@ -123,19 +123,19 @@ describe("paired scoring", () => {
     expect(current).toEqual(before);
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
-    expect(out.score).toBe(44);
+    expect(out.score).toBe(31.333333);
     expect(out.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(out.legacyIncidentFlag).toBe(true);
     expect(out.autoCookedReason).toBeUndefined();
-    expect(out.metrics.find((m) => m.key === "toolTiers")).toMatchObject({
-      key: "toolTiers",
-      name: "Tool tiers",
-      baseWeight: 24,
+    expect(out.metrics.find((m) => m.key === "aiNative")).toMatchObject({
+      key: "aiNative",
+      name: "AI-native work",
+      baseWeight: 100 / 3,
       usedWeight: 0,
       score: null,
       noData: true,
     });
-    expect(out.missingMetrics).toContain("Tool tiers");
+    expect(out.missingMetrics).toContain("AI-native work");
     expect(out.metrics.some((m) => m.breachFloor || m.rawScore !== undefined)).toBe(false);
     expect(stored._trial?.latest.metrics.map((m) => m.key)).toEqual([
       "security",
@@ -185,7 +185,7 @@ describe("paired scoring", () => {
     });
     expect(presentLookup(saved, [], now)).toMatchObject({
       methodVersion: CURRENT_METHOD_VERSION,
-      score: 44,
+      score: 31.333333,
     });
     expect(read({ score: 0 }).score).toBe(0);
     expect(read({ score: null })).toMatchObject({ score: null, incomplete: true });
@@ -210,21 +210,21 @@ describe("paired scoring", () => {
     ).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
-    expect(compare([notice])).toMatchObject({ score: 61, alert: "urgent", newBlock: true });
+    expect(compare([notice])).toMatchObject({ score: 46, alert: "urgent", newBlock: true });
     expect(compare([{ ...notice, role: "supplier" }])).toMatchObject({
-      score: 44,
+      score: 31.333333,
       alert: "review",
     });
     expect(compare([{ ...notice, impact: "limited", status: "resolved" }])).toMatchObject({
-      score: 47,
+      score: 34,
       alert: "none",
     });
     expect(compare([{ ...notice, occurredOn: date(365), status: "resolved" }]).history.points).toBe(
       27.5,
     );
-    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(45);
+    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(32);
     expect(compare([{ ...notice, occurredOn: date(1826) }])).toMatchObject({
-      score: 44,
+      score: 31.333333,
       alert: "urgent",
     });
     expect(compare([notice, notice]).history.items).toHaveLength(1);
@@ -404,7 +404,7 @@ describe("release evidence", () => {
     });
     expect(remediationStats({}, { cves: [fixes[0]!, fixes[0]!, fixes[1]!] }, now).score).toBeNull();
   });
-  it("scores Ivanti-like overdue/undated KEVs without silent reweighting, blends Microsoft-like mostly-unknown lags, keeps no-KEV <3 dated as noData, and preserves 2x cap weights", () => {
+  it("scores Ivanti-like overdue/undated KEVs without silent reweighting, blends Microsoft-like mostly-unknown lags, keeps no-KEV <3 dated as noData, and keeps each observed share fixed", () => {
     const ivantiKevs = Array.from({ length: 26 }, (_, i) => ({
       id: `CVE-2024-${1000 + i}`,
       dateAdded: date(120 + i),
@@ -462,8 +462,8 @@ describe("release evidence", () => {
         }),
       ]),
     );
-    expect(ivantiVuln.usedWeight).toBeLessThanOrEqual(ivantiVuln.baseWeight * 2);
-    expect(Math.round(ivantiPublic.metrics.reduce((sum, m) => sum + m.usedWeight, 0))).toBe(100);
+    expect(ivantiVuln.usedWeight).toBe(ivantiVuln.baseWeight);
+    expect(ivantiPublic.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(160 / 3);
 
     // Microsoft-like: 25 dated (p50 = 0), 146 total sample (121 unknown > 50%), 120 KEVs
     const msftDated = Array.from({ length: 25 }, (_, i) => ({
@@ -543,7 +543,7 @@ describe("release evidence", () => {
       ),
     ).toBe(true);
 
-    // No-KEV company with 0, 1, or 2 dated fixes stays noData and respects 2x reweight cap
+    // The candidate has no KEV or fix evidence. Other weights stay fixed.
     expect(remediationStats({}, { cves: [] }, now).score).toBeNull();
     expect(remediationStats({}, { cves: fixes.slice(0, 2) }, now).score).toBeNull();
     const noKevPair = compareMethods(
@@ -555,10 +555,9 @@ describe("release evidence", () => {
     );
     expect(noKevPair.metrics.find((m) => m.key === "vulnerabilities")?.score).toBeNull();
     for (const m of noKevPair.metrics) {
-      const base = WEIGHTS[m.key];
-      if (m.key !== "security") expect(m.weight).toBeLessThanOrEqual(base * 2);
+      expect(m.weight).toBe(m.score === null || m.key === "toolTiers" ? 0 : WEIGHTS[m.key]);
     }
-    expect(Math.round(noKevPair.metrics.reduce((s, m) => s + m.weight, 0))).toBe(100);
+    expect(noKevPair.metrics.reduce((s, m) => s + m.weight, 0)).toBeCloseTo(80 / 3);
   });
 
   it("reports identical KEV totals (5 overdue, 1 dated fix, 4 without) across v10 stats, signals, and review-pending while dropping third-party PoC sources", () => {

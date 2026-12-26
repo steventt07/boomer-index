@@ -71,6 +71,7 @@ import {
 const INITIAL_SIGNALS = 5;
 
 const SHORT_METRIC_LABELS: Record<MetricKey, string> = {
+  aiNative: "AI-native work",
   toolTiers: "Tool tiers",
   security: "Security",
   rateOfChange: "Rate of change",
@@ -470,7 +471,7 @@ function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
                 className="font-mono text-lg font-bold tabular-nums"
                 style={{ color: heat(m.score) }}
               >
-                {m.score}%
+                {Number(m.score.toFixed(1))}%
                 {metricEvidence(m) === "provisional" && (
                   <span className="ml-1 text-[10px] font-normal text-muted-foreground">
                     Limited sample
@@ -869,7 +870,7 @@ export function ResultView({
         {isCurrentMethod && (
           <p className="mx-auto mt-4 max-w-lg text-center text-xs leading-relaxed text-muted-foreground">
             <a
-              href="/docs#v10"
+              href="/docs#v11"
               className="font-semibold text-foreground underline underline-offset-4"
             >
               {CURRENT_METHOD_ANNOTATION.title}
@@ -891,9 +892,9 @@ export function ResultView({
       <ScoreHistory
         key={`history-${r.company.domain}-${r.researchedAt}-${historyScore ?? "na"}-${r.methodVersion ?? ""}`}
         domain={r.company.domain}
-        score={historyScore}
+        score={historyScore === null ? null : Math.round(historyScore)}
         methodVersion={r.methodVersion ?? null}
-        researchedAt={r.researchedAt}
+        researchedAt={r.rescoredAt ?? r.researchedAt}
       />
 
       {coverage && (
@@ -908,12 +909,13 @@ export function ResultView({
           <MetricCard
             key={m.key}
             m={m}
-            checkedAt={r.researchedAt}
+            checkedAt={m.key === "aiNative" ? m.aiNative?.reviewedOn : r.researchedAt}
             companyDomain={r.company.domain}
             wide={
               m.key === "security" ||
               m.key === "hygiene" ||
               m.key === "rateOfChange" ||
+              m.key === "aiNative" ||
               m.key === "toolTiers"
             }
           />
@@ -982,7 +984,7 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
                 </span>
               ) : (
                 <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
-                  {item.points}/{item.maxPoints} pts
+                  {Number(item.points.toFixed(1))}/{item.maxPoints} pts
                 </span>
               )}
             </div>
@@ -1006,8 +1008,8 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
           if (unchecked.length === 0) return null;
           return (
             <p className="col-span-full border-t border-border/60 pt-2 text-xs text-muted-foreground">
-              Not checked (counts against score): {unchecked.join(", ")}. Unchecked checklist items
-              carry their full penalty.
+              We couldn’t verify {unchecked.join(", ")}. The points above show how this method
+              treats those gaps.
             </p>
           );
         })()}
@@ -1212,7 +1214,7 @@ export function MetricCard({
           </h3>
           <p className="font-mono text-xs text-muted-foreground">
             weight {fmtW(m.usedWeight)}
-            {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}
+            {m.usedWeight !== m.baseWeight && ` (base ${fmtW(m.baseWeight)})`}
             {checkedAt && (
               <span className="block mt-1 text-[11px]">
                 Checked {displayDate(checkedAt)} ·{" "}
@@ -1232,7 +1234,7 @@ export function MetricCard({
             className="font-mono text-2xl font-bold tabular-nums"
             style={{ color: heat(m.score) }}
           >
-            {m.score}%
+            {Number(m.score.toFixed(1))}%
           </span>
         )}
       </div>

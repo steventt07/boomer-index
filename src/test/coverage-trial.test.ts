@@ -47,16 +47,16 @@ function fixture(year?: number, research: Research = sparse) {
   return attachTrial(base, { domain, now, research, official }, null, true);
 }
 describe("observed coverage and fixed method pair", () => {
-  it("reports two observations, one assumed metric and five unavailable without retallying the score", () => {
+  it("reports two observations and six unavailable metrics without retallying the score", () => {
     const row = fixture();
     const before = structuredClone(row);
     const e = assessEvidence(row);
-    expect(e.coverage).toMatchObject({ observed: 2, assumed: 1, unavailable: 5 });
+    expect(e.coverage).toMatchObject({ observed: 2, assumed: 0, unavailable: 6 });
     expect(e.coverage.inputs.find((i) => i.key === "rateOfChange")).toMatchObject({
-      state: "assumed",
-      weight: 40,
+      state: "unavailable",
+      weight: 0,
     });
-    expect(e.metricStates.rateOfChange).toBe("assumed");
+    expect(e.metricStates.rateOfChange).toBe("none");
     expect(e.thinEvidence).toBe(true);
     expect(assessThinEvidence(row).scoredMetrics).toBe(2);
     expect(evidenceSummary(row).scoredMetrics).toBe(2);
@@ -67,18 +67,18 @@ describe("observed coverage and fixed method pair", () => {
       kind: "sparse",
       research: sparse,
       arm: 25,
-      points: [55, 52, 38],
+      points: [41.333333, 41.333333, 41.333333],
       metrics: [27, null, null, null, 15, null],
     },
     {
       kind: "rich",
       research: rich,
       arm: 26,
-      points: [52, 50, 39],
+      points: [38, 38, 38],
       metrics: [27, null, null, 20, 15, 40],
     },
   ])(
-    "pins the original $kind pair independently of public age sensitivity",
+    "pins the original $kind pair and gives no credit for founding year",
     ({ research, arm, points, metrics }) => {
       const subjects = [undefined, 2021, 2022].map((year) => fixture(year, research));
       expect(subjects.map((s) => s.rawScore)).toEqual(points);

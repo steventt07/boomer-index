@@ -1,0 +1,408 @@
+{
+  "anthropic.com": {
+    "name": "Internal pull request reviews",
+    "check": [
+      "Agents review a proposed change with the surrounding code.",
+      "Only a person can approve the change.",
+      "Opening a pull request launches parallel review agents.",
+      null,
+      null,
+      null
+    ],
+    "note": "Internal use is documented. Monthly budget limits are offered to customers. The company does not say it applies one internally.",
+    "sources": ["https://claude.com/resources/articles/code-review"]
+  },
+  "atlassian.com": {
+    "name": "Engineering maintenance",
+    "check": [
+      "Agents use repository-specific rules and the triggering work item.",
+      "An engineer reviews the proposed change before it can proceed.",
+      "Updates to a work item trigger an agent workflow.",
+      null,
+      null,
+      null
+    ],
+    "note": "A ticket comment summarizes the result. The article does not establish a detailed action log or a budget limit.",
+    "sources": ["https://www.atlassian.com/blog/development/ai-agents-jira-engineering-maintenance"]
+  },
+  "brex.com": {
+    "name": "Engineering on-call investigations",
+    "check": [
+      "Uses ticket evidence, warehouse queries and service-specific instructions.",
+      "The default is read-only. Tool access is restricted by explicit rules.",
+      "Incoming tickets can start investigations automatically.",
+      "Brex evaluated the accounting workflow against a year of tickets.",
+      "A saved report links evidence, uncertainties and the proposed next step.",
+      null
+    ],
+    "note": "The source describes a real on-call workload, with the engineer responsible for action.",
+    "sources": ["https://www.brex.com/journal/how-we-built-an-ai-oncall-engineer"]
+  },
+  "cisco.com": {
+    "name": "MyAgent internal sales preparation",
+    "check": [
+      "The team uses pipeline information across connected enterprise tools.",
+      "The system restricts model and data access to approved channels.",
+      null,
+      null,
+      null,
+      null
+    ],
+    "note": "The reported process includes employee review. I did not infer a comprehensive audit log from that practice.",
+    "sources": [
+      "https://newsroom.cisco.com/c/r/newsroom/en/us/a/y2026/m12/an-ai-super-agent-for-90-000-employees-cisco-doing-it.html",
+      "https://blogs.cisco.com/news/my-agent-and-the-rise-of-ambient-intelligence-ciscos-next-step-in-enterprise-ai"
+    ]
+  },
+  "cognition.com": {
+    "name": "Devin engineering workflows",
+    "check": [
+      "Triage connects logs, code history and database state.",
+      "The database connection for triage is read-only.",
+      "A daily job scans merged changes and opens follow-up tasks.",
+      "Changes are checked against CI, including regression tests for proposed fixes.",
+      "Test sessions retain annotated recordings with assertions.",
+      null
+    ],
+    "note": "The controls describe work by the engineering team. They may differ across Devin tasks.",
+    "sources": [
+      "https://cognition.com/blog/how-cognition-uses-devin-to-build-devin",
+      "https://cognition.com/blog/testing-development"
+    ]
+  },
+  "cohere.com": {
+    "name": "Internal dependency maintenance",
+    "check": [
+      "Reads upstream changes and local code to plan updates.",
+      null,
+      null,
+      "Runs project-specific tests and evaluations against the baseline.",
+      null,
+      null
+    ],
+    "note": "The team describes a change that reached the upstream project. Logs for individual tests are narrower than a run history.",
+    "sources": ["https://cohere.com/blog/automating-fork-maintenance-with-ai-agents"]
+  },
+  "coinbase.com": {
+    "name": "Control Center operations",
+    "check": [
+      "Retrieves case data through a restricted set of workflow tools.",
+      "Each call checks the operator’s permissions. Consequential actions require confirmation.",
+      "The orchestrator suspends work for approval and resumes it with state intact.",
+      "The team describes evaluation against real cases.",
+      "Shared identifiers connect actions, actors and workflow audit records.",
+      null
+    ],
+    "note": "The gateway monitors usage and limits steps. A binding monetary or token ceiling is still unknown.",
+    "sources": [
+      "https://www.coinbase.com/blog/governance-first-an-architecture-for-ai-agents-in-sensitive-operations"
+    ]
+  },
+  "cursor.com": {
+    "name": "Internal code review and maintenance",
+    "check": [
+      "The system considers source files and earlier findings.",
+      null,
+      "Changes trigger reviews and a daily job checks for drift.",
+      "The team checked findings before enabling blocking reviews and runs tests before proposing changes.",
+      null,
+      null
+    ],
+    "note": "A stored finding establishes the result. A full trace of each decision was not established.",
+    "sources": ["https://cursor.com/blog/security-agents"]
+  },
+  "deepmind.google": {
+    "name": "AlphaEvolve engineering research",
+    "check": [
+      "The system selects prior candidate programs for subsequent generations.",
+      null,
+      null,
+      "Automated evaluators score the proposed programs before selection.",
+      null,
+      null
+    ],
+    "note": "Google put a resulting scheduling improvement into production. This establishes a real application of the research loop. It does not document company-wide controls.",
+    "sources": [
+      "https://deepmind.google/blog/alphaevolve-a-gemini-powered-coding-agent-for-designing-advanced-algorithms/"
+    ]
+  },
+  "doordash.com": {
+    "name": "Ask DoorDash",
+    "check": [
+      "Domain specialists use distinct policies and tool sets.",
+      "Code checks permissions and business rules on each request.",
+      null,
+      "A shared evaluation process checks changes before broader release.",
+      "Trace identifiers connect requests to tools and downstream services.",
+      null
+    ],
+    "note": "This is a customer-facing operation run by DoorDash itself. A model cost improvement is separate from spending enforcement.",
+    "sources": [
+      "https://careersatdoordash.com/blog/building-ask-doordash-part-four-a-platform-for-building_and_evolving_agents/"
+    ]
+  },
+  "dropbox.com": {
+    "name": "Nova and Deflaker",
+    "check": [
+      "Uses code snapshots and contrasting successful and failed test logs.",
+      "Agent work is isolated. Publication is controlled outside the agent.",
+      "A durable job retries fixes up to a set attempt limit.",
+      "Reruns the test at least 100 times to validate a proposed fix.",
+      null,
+      null
+    ],
+    "note": "Carrying notes between attempts helps recovery. Full action history and an enforced budget are still open.",
+    "sources": [
+      "https://dropbox.tech/machine-learning/introducing-nova-our-internal-platform-for-coding-agents"
+    ]
+  },
+  "elevenlabs.io": {
+    "name": "Internal support triage",
+    "check": [
+      "Combines Slack history, existing issues and an ownership map.",
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "note": "The triage bot filed 150 tickets in one month. Creation on request alone does not establish autonomous scheduling or replay.",
+    "sources": ["https://elevenlabs.io/blog/internal-ops-agents"]
+  },
+  "gitlab.com": {
+    "name": "Code migration project",
+    "check": [
+      "Agents work from the epic and written specifications.",
+      "Unresolved issues escalate to people, who retain approval and rollout authority.",
+      null,
+      "Changes go through explicit verification and challenge reviews before merge.",
+      null,
+      null
+    ],
+    "note": "A documented migration sequence provides evidence for this project. The two-round review limit is separate from spending enforcement.",
+    "sources": ["https://about.gitlab.com/blog/ai-agents-for-migrating-rate-limiting-system/"]
+  },
+  "google.com": {
+    "name": "Google Ads code migrations",
+    "check": [
+      "The toolkit retrieves files, dependencies and the changes that need repair.",
+      null,
+      "Build and test failures trigger an automated repair pass.",
+      "Candidate edits are ranked using validation results.",
+      null,
+      null
+    ],
+    "note": "This is a Google Ads workflow. DeepMind has a separate example.",
+    "sources": ["https://www.research.google/blog/accelerating-code-migrations-with-ai/"]
+  },
+  "harvey.ai": {
+    "name": "Legal team contract review",
+    "check": [
+      "Vault uses the company’s contract set and links findings to source documents.",
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "note": "The lawyers checked the answers. Citations alone do not establish the agent’s decision history or a technical approval gate.",
+    "sources": ["https://www.harvey.ai/blog/harvey-internal"]
+  },
+  "langfuse.com": {
+    "name": "Production infrastructure reviews",
+    "check": [
+      "Agents use monitoring data, cost information and existing work items.",
+      null,
+      "The team runs recurring daily and weekly reviews.",
+      null,
+      null,
+      null
+    ],
+    "note": "The team uses findings to improve instructions. That is useful evidence of learning, with no verified release test or hard spending limit here.",
+    "sources": ["https://langfuse.com/blog/2026-06-05-agentic-setup-for-operational-work"]
+  },
+  "meta.com": {
+    "name": "Forum development",
+    "check": [
+      "Engineering agents work from detailed specifications and the application code.",
+      "A separate sandbox build isolates early changes from production.",
+      null,
+      "A reproduction and verification harness tests proposed fixes.",
+      null,
+      null
+    ],
+    "note": "The account describes a mix of supervised work and autonomous stages. I did not assume full background operation.",
+    "sources": [
+      "https://engineering.fb.com/2026/10/15/ml-applications/how-meta-built-forum-ai-native-engineering/"
+    ]
+  },
+  "microsoft.com": {
+    "name": "Internal incident assistant",
+    "check": [
+      "The assistant retrieves similar incidents and connects service telemetry.",
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "note": "The system retrieves traces of service incidents. Those traces do not show the AI’s own decisions.",
+    "sources": [
+      "https://www.microsoft.com/insidetrack/blog/automating-engineering-operations-at-microsoft-with-a-smart-dri-agent/"
+    ]
+  },
+  "mistral.ai": {
+    "name": "In-house remote coding",
+    "check": [
+      "The team describes project and issue context passed into coding sessions.",
+      "Changes run in a sandbox. A pull request gives the developer control over merging.",
+      null,
+      null,
+      null,
+      null
+    ],
+    "note": "Mistral describes the in-house origin of this workflow. Product capabilities alone do not show how routinely each control is used internally.",
+    "sources": ["https://mistral.ai/news/vibe-remote-agents-mistral-medium-3-5/"]
+  },
+  "nvidia.com": {
+    "name": "AI factory operations",
+    "check": [
+      "Combines telemetry from workloads, hardware and clusters.",
+      "The system separates tenants and restricts investigations to permitted tools.",
+      null,
+      null,
+      "Operators can follow tool calls and supporting evidence for each investigation.",
+      null
+    ],
+    "note": "Detecting a failure and recommending a response does not establish automatic recovery.",
+    "sources": [
+      "https://developer.nvidia.com/blog/how-nvidia-uses-ai-agents-to-streamline-ai-factory-operations"
+    ]
+  },
+  "openai.com": {
+    "name": "Internal data agent",
+    "check": [
+      "Retrieves relevant schemas, lineage, code and past queries.",
+      "Access follows the requesting user’s existing permissions.",
+      null,
+      "Compares live query outputs to a maintained set of reference results.",
+      "People can inspect the steps and the underlying query results.",
+      null
+    ],
+    "note": "The data pipeline runs daily. The article does not establish unattended recovery for the agent itself.",
+    "sources": ["https://openai.com/index/inside-our-in-house-data-agent/"]
+  },
+  "posthog.com": {
+    "name": "Self-driving product fixes",
+    "check": [
+      "A monitoring agent uses product events and feedback to identify problems.",
+      "Cloud runs use a separate sandbox and controlled credentials.",
+      "A report triggers a fix and interrupted work can restart from saved state.",
+      "A follow-up check verifies whether the issue actually stopped.",
+      "The system records actions and conversation state in a run log.",
+      null
+    ],
+    "note": "The internal example describes one product improvement loop. The runtime account explains how the cloud jobs operate.",
+    "sources": [
+      "https://newsletter.posthog.com/p/if-ai-writes-all-the-code-whats-left",
+      "https://posthog.com/blog/cloud-agents-runtime"
+    ]
+  },
+  "razorpay.com": {
+    "name": "Slash engineering platform",
+    "check": [
+      "Specialized agents inspect the surrounding repository and local guidance.",
+      "A gateway restricts reading and writing separately for each tool.",
+      "Scheduled tasks and repository events start unattended work.",
+      null,
+      "Engineers can watch logs as the task runs or revisit them afterward.",
+      null
+    ],
+    "note": "The article mentions testing tools. I did not find a demonstrated release test for each agent change or a hard spending cap.",
+    "sources": ["https://razorpay.com/blog/razorpay-engineers-built-slash-slash-builds-the-rest"]
+  },
+  "salesforce.com": {
+    "name": "Agentforce customer support",
+    "check": [
+      "The deployed system pulls from maintained support and developer content.",
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "note": "The company reviews conversations and adjusts support policies. Documentation of a formal regression suite or enforced permission boundary for this deployment remains open.",
+    "sources": [
+      "https://www.salesforce.com/blog/set-up-agent/",
+      "https://www.salesforce.com/customer-stories/agentforce-for-customer-support/"
+    ]
+  },
+  "servicenow.com": {
+    "name": "EmployeeWorks internal service desk",
+    "check": [
+      "Employees use a shared entry point for search, requests and service workflows.",
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "note": "The account gives adoption and conversation success metrics. It leaves technical enforcement and evaluation procedures open.",
+    "sources": ["https://www.servicenow.com/customers/now-on-now-employeeworks.html"]
+  },
+  "sierra.ai": {
+    "name": "Pinecone internal assistant",
+    "check": [
+      "The assistant uses project context, shared documents and connected business systems.",
+      "Individual and project identities limit access. Sensitive sessions restrict writes.",
+      "A session subscribes to pull request events and can retry interrupted checks.",
+      null,
+      null,
+      null
+    ],
+    "note": "Sierra describes weekly use by over 95% of staff. Adoption and the ability to retry checks do not establish a separate release evaluation suite.",
+    "sources": ["https://sierra.ai/blog/evolving-pinecone-the-ai-agent-sierra-runs-on"]
+  },
+  "stripe.com": {
+    "name": "Minions coding workflow",
+    "check": [
+      "Loads repository-specific instructions and internal tool context.",
+      "Devboxes isolate agents from production. Engineers choose whether to submit changes.",
+      "Unattended test runs allow one repair attempt before handing control back.",
+      "The workflow checks proposed changes with linting and CI tests.",
+      "Engineers can inspect actions and decisions in a run viewer.",
+      null
+    ],
+    "note": "The two-run CI limit bounds retries. It does not establish an overall AI spending ceiling.",
+    "sources": [
+      "https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents",
+      "https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2"
+    ]
+  },
+  "together.ai": {
+    "name": "Inference engineering automation",
+    "check": [
+      "Automation uses job configurations and outputs from the working environment.",
+      "The development environment has restricted permissions.",
+      "Persistent sessions let the agent resume monitoring after interruption.",
+      "Test queries check whether commands actually succeeded.",
+      null,
+      null
+    ],
+    "note": "The article describes process logs. A complete record of agent actions and decisions remains open.",
+    "sources": ["https://www.together.ai/blog/ai-agents-to-automate-complex-engineering-tasks"]
+  },
+  "uber.com": {
+    "name": "Vibe internal applications",
+    "check": [
+      "Builder agents combine internal tools, skills and application context.",
+      "Employee identity and per-app permissions govern access.",
+      null,
+      "Staged changes are checked with tools and headless browsers.",
+      null,
+      null
+    ],
+    "note": "The case covers an internal development platform. Running browser tests headlessly does not establish recovery of long-running work.",
+    "sources": ["https://www.uber.com/us/en/blog/ai-vibe-coding/"]
+  }
+}

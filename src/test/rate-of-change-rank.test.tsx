@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CONTEXT_DEV_COMPANY_SEARCH_URL,
-  CONTEXT_DEV_SITE_URL,
   companyDomainMatches,
   parseCompanySearchFoundingYear,
   readCachedFoundingYear,
@@ -15,7 +14,7 @@ import { displayVerdict } from "@/lib/review-pending";
 import {
   buildScore,
   combine,
-  scoreFoundingFlexibility,
+  OPERATING_WEIGHTS,
   scoreRateOfChange,
   scoreShippingAcceleration,
   WEIGHTS,
@@ -72,7 +71,7 @@ function makeMetric(
   return {
     key,
     name: key,
-    baseWeight: WEIGHTS[key],
+    baseWeight: key === "toolTiers" ? 0 : WEIGHTS[key],
     usedWeight: 0,
     score,
     noData: score === null,
@@ -113,89 +112,53 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("v10.10 weights and 2x cap", () => {
-  it("matches the exact approved 8-metric weight split summing to 100", () => {
-    expect(WEIGHTS).toEqual({
-      toolTiers: 24,
-      security: 24,
-      rateOfChange: 20,
-      agentic: 8,
-      hygiene: 6.4,
-      deployment: 6.4,
-      vulnerabilities: 5.6,
-      reliability: 5.6,
+describe("v11 fixed weights", () => {
+  it("allocates two thirds to seven operating metrics and one third to AI", () => {
+    expect(OPERATING_WEIGHTS).toEqual({
+      security: 40,
+      hygiene: 15,
+      deployment: 10,
+      reliability: 10,
+      vulnerabilities: 10,
+      agentic: 10,
+      rateOfChange: 5,
     });
-    const sum = Object.values(WEIGHTS).reduce((acc, w) => acc + w, 0);
-    expect(sum).toBeCloseTo(100, 10);
+    expect(Object.values(WEIGHTS).reduce((sum, n) => sum + n, 0)).toBeCloseTo(100, 10);
+    expect(WEIGHTS.aiNative).toBe(100 / 3);
   });
 
-  it("caps Rate of change at 40% (2x base 20%) and routes overflow to Security", () => {
+  it("keeps a sparse release signal at its own weight", () => {
     const metrics = [
       makeMetric("security", 30),
       makeMetric("rateOfChange", 60),
-      makeMetric("toolTiers", null),
-      makeMetric("agentic", null),
-      makeMetric("hygiene", null),
-      makeMetric("deployment", null),
-      makeMetric("vulnerabilities", null),
-      makeMetric("reliability", null),
+      makeMetric("aiNative", null),
     ];
-    const combined = combine(metrics);
-    expect(combined.incomplete).toBe(false);
-    expect(metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(40, 6);
-    expect(metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(60, 6);
-    expect(combined.score).toBe(Math.round(0.6 * 30 + 0.4 * 60));
+    // Operations round from 42.5 to 43 before the blend.
+    expect(combine(metrics).score).toBe(45.333333);
+    expect(metrics.map((m) => m.usedWeight)).toEqual([80 / 3, 10 / 3, 0]);
   });
 
-  it("scales proportionally by 100/76 when only Tool tiers is missing", () => {
-    const metrics = [
-      makeMetric("toolTiers", null),
-      makeMetric("security", 50),
-      makeMetric("rateOfChange", 50),
-      makeMetric("agentic", 50),
-      makeMetric("hygiene", 50),
-      makeMetric("deployment", 50),
-      makeMetric("vulnerabilities", 50),
-      makeMetric("reliability", 50),
-    ];
-    combine(metrics);
-    expect(metrics.find((m) => m.key === "toolTiers")?.usedWeight).toBe(0);
-    expect(metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo((24 * 100) / 76, 6);
-    expect(metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(
-      (20 * 100) / 76,
-      6,
-    );
-    expect(metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo((8 * 100) / 76, 6);
-    expect(metrics.find((m) => m.key === "hygiene")?.usedWeight).toBeCloseTo((6.4 * 100) / 76, 6);
-    expect(metrics.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(
-      (6.4 * 100) / 76,
-      6,
-    );
-    expect(metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
-      (5.6 * 100) / 76,
-      6,
-    );
-    expect(metrics.find((m) => m.key === "reliability")?.usedWeight).toBeCloseTo(
-      (5.6 * 100) / 76,
-      6,
-    );
-    expect(metrics.reduce((s, m) => s + m.usedWeight, 0)).toBeCloseTo(100, 6);
+  it("assigns an unreviewed company the same midpoint as zero AI credit", () => {
+    const metrics = Object.keys(OPERATING_WEIGHTS).map((k) => makeMetric(k as Metric["key"], 50));
+    expect(combine([...metrics, makeMetric("aiNative", null)]).score).toBe(50);
+    expect(combine([...metrics, makeMetric("aiNative", 50)]).score).toBe(50);
+    expect(metrics.reduce((n, m) => n + m.usedWeight, 0)).toBeCloseTo(200 / 3, 10);
   });
 });
 
-describe("Shipping acceleration & Pre-AI/post-AI Rate of change", () => {
-  it("scores unknown acceleration as 100 when R + P < 2", () => {
+describe("Release trend", () => {
+  it("leaves the trend neutral below two observed days", () => {
     const empty = scoreShippingAcceleration(null, null, NOW);
-    expect(empty.score).toBe(100);
+    expect(empty.score).toBe(50);
     expect(empty.unknown).toBe(true);
-    expect(empty.detail).toBe("Not enough dated releases (counts against score)");
+    expect(empty.detail).toBe("Fewer than two dated release days. The trend stays at 50.");
 
     const single = scoreShippingAcceleration(makeChangelog([daysAgoIso(5)]), null, NOW);
-    expect(single.score).toBe(100);
+    expect(single.score).toBe(50);
     expect(single.unknown).toBe(true);
   });
 
-  it("scores P = 0 and R >= 2 as 10 (started shipping)", () => {
+  it("dampens a first burst of two release days", () => {
     const accel = scoreShippingAcceleration(
       makeChangelog([daysAgoIso(10), daysAgoIso(20)]),
       null,
@@ -203,25 +166,25 @@ describe("Shipping acceleration & Pre-AI/post-AI Rate of change", () => {
     );
     expect(accel.recentDays).toBe(2);
     expect(accel.priorDays).toBe(0);
-    expect(accel.score).toBe(10);
+    expect(accel.score).toBe(40);
     expect(accel.unknown).toBe(false);
     expect(accel.signalText).toBe(
       "Dated releases: 2 in the last 90 days vs 0 in the 90 days before",
     );
   });
 
-  it("scores all R/P ratio buckets accurately", () => {
+  it("uses a continuous symmetric comparison", () => {
     const makeCounts = (r: number, p: number) => {
       const recent = Array.from({ length: r }, (_, i) => daysAgoIso(i + 1));
       const prior = Array.from({ length: p }, (_, i) => daysAgoIso(95 + i));
       return scoreShippingAcceleration(makeChangelog([...recent, ...prior]), null, NOW).score;
     };
-    expect(makeCounts(3, 2)).toBe(10); // 1.5
-    expect(makeCounts(11, 10)).toBe(30); // 1.1
-    expect(makeCounts(9, 10)).toBe(50); // 0.9
-    expect(makeCounts(5, 10)).toBe(70); // 0.5
-    expect(makeCounts(4, 10)).toBe(90); // 0.4
-    expect(makeCounts(0, 2)).toBe(90); // 0
+    expect(makeCounts(3, 2)).toBeCloseTo(50 - 40 / 11);
+    expect(makeCounts(11, 10)).toBeCloseTo(50 - 40 / 27);
+    expect(makeCounts(9, 10)).toBeCloseTo(50 + 40 / 25);
+    expect(makeCounts(5, 10)).toBeCloseTo(50 + 200 / 21);
+    expect(makeCounts(4, 10)).toBe(62);
+    expect(makeCounts(0, 2)).toBe(60);
   });
 
   it("deduplicates UTC release days across changelog and per-repo GitHub dates", () => {
@@ -253,62 +216,17 @@ describe("Shipping acceleration & Pre-AI/post-AI Rate of change", () => {
     expect(accel.moreSources).toContain("https://github.com/acme");
   });
 
-  it("scores founding years 2021 -> 85, 2022 -> 15, missing -> 100", () => {
-    const pre = scoreFoundingFlexibility(
-      {
-        year: 2021,
-        matchedDomain: "acme.test",
-        sourceUrl: CONTEXT_DEV_SITE_URL,
-        checkedAt: daysAgoIso(0),
-        source: "context.dev",
-      },
-      NOW,
-    );
-    expect(pre.score).toBe(85);
-    expect(pre.signalText).toBe("Founded 2021 (pre-AI)");
-
-    const post = scoreFoundingFlexibility(
-      {
-        year: 2022,
-        matchedDomain: "acme.test",
-        sourceUrl: "https://www.linkedin.com/company/acme",
-        checkedAt: daysAgoIso(0),
-        source: "context.dev",
-      },
-      NOW,
-    );
-    expect(post.score).toBe(15);
-    expect(post.signalText).toBe("Founded 2022 (post-AI)");
-    expect(post.sourceUrl).toBe("https://www.linkedin.com/company/acme");
-
-    const missing = scoreFoundingFlexibility(null, NOW);
-    expect(missing.score).toBe(100);
-    expect(missing.unknown).toBe(true);
-    expect(missing.detail).toBe("Founding year unknown (counts against score)");
-  });
-
-  it("computes Rate of change as rounded 50/50 mean and never returns noData", () => {
-    const m = scoreRateOfChange(
-      makeChangelog([daysAgoIso(2), daysAgoIso(10)]),
-      null,
-      {
-        year: 2023,
-        matchedDomain: "acme.test",
-        sourceUrl: CONTEXT_DEV_SITE_URL,
-        checkedAt: daysAgoIso(0),
-        source: "context.dev",
-      },
-      NOW,
-    );
-    expect(m.noData).toBe(false);
-    expect(m.score).toBe(Math.round((10 + 15) / 2));
-    expect(m.breakdown).toHaveLength(2);
-    expect(m.breakdown?.[0]?.label).toBe("Shipping acceleration");
-    expect(m.breakdown?.[1]?.label).toBe("Pre-AI vs post-AI");
-
-    const allUnknown = scoreRateOfChange(null, null, null, NOW);
-    expect(allUnknown.noData).toBe(false);
-    expect(allUnknown.score).toBe(100);
+  it("keeps founding dates out of both release evidence and points", () => {
+    const page = makeChangelog([daysAgoIso(1), daysAgoIso(2), daysAgoIso(95)]);
+    const m = scoreRateOfChange(page, null, NOW);
+    expect(m.score).toBeCloseTo(50 - 40 / 9);
+    expect(m.breakdown?.map((b) => b.label)).toEqual(["Shipping acceleration"]);
+    expect(m.signals).toHaveLength(1);
+    expect(scoreRateOfChange(null, null, NOW)).toMatchObject({
+      noData: true,
+      score: null,
+      signals: [],
+    });
   });
 
   it("rejects non-matching domains and accepts alias domains from context.dev company search", () => {
@@ -386,7 +304,7 @@ describe("Shipping acceleration & Pre-AI/post-AI Rate of change", () => {
   });
 });
 
-describe("v10.10 read-time percentile rank spread", () => {
+describe("v11 read-time percentile rank spread", () => {
   it("maps lowest raw -> 0, highest -> 100, ties to average position, and excludes old/incomplete rows", () => {
     const pool = computeRankPool(
       [
@@ -534,7 +452,7 @@ describe("v10.10 read-time percentile rank spread", () => {
       </QueryClientProvider>,
     );
     expect(
-      screen.getByText("Ranked against 5 companies scored with v10.10. Raw weighted score: 48."),
+      screen.getByText("Ranked against 5 companies scored with v11. Raw weighted score: 48."),
     ).toBeInTheDocument();
 
     const svg = buildScoreCardSvg(ranked, { theme: "light" });

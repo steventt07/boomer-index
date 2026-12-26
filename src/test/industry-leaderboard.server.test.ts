@@ -133,7 +133,7 @@ describe("industry leaderboard query", () => {
     expect(board.leastCooked.map((r) => r.domain)).toEqual(["fin.test"]);
     expect(board.mostCooked.map((r) => r.domain)).toEqual(["fin.test"]);
     expect(board.recent.map((r) => r.domain)).toEqual(["fin.test"]);
-    // Global rank pool across both complete v10.10 rows maps health=0, fin=100.
+    // Global rank pool across both complete current rows maps health=0, fin=100.
     expect(board.leastCooked[0]?.score).toBe(100);
     expect(board.industryAverages).toEqual([
       { industry: "Healthcare", average: 0, count: 1 },
@@ -410,4 +410,29 @@ describe("industry leaderboard query", () => {
     expect(recentPending?.reviewPending).toBe(true);
     expect(recentPending?.thinEvidence).toBe(true);
   });
+});
+
+it("orders distinct scores inside a rounded percentile before using the research date", async () => {
+  const rows = Array.from({ length: 301 }, (_, i) => ({
+    domain: `site${i}.test`,
+    name: `Site ${i}`,
+    logo: null,
+    industry: "Software",
+    method_version: CURRENT_METHOD_VERSION,
+    raw_score: String(10 + i / 100),
+    score: Math.round(10 + i / 100),
+    incomplete: false,
+    scored_at: i === 0 ? "2026-12-19T00:00:00Z" : "2026-12-20T00:00:00Z",
+  }));
+  state.pages = [rows];
+  state.inRowsByTable["lookups"] = rows;
+  const data = await readLeaderboard(undefined, 2);
+  expect(data.leastCooked.map((row) => [row.domain, row.score])).toEqual([
+    ["site0.test", 0],
+    ["site1.test", 0],
+  ]);
+  expect(data.mostCooked.map((row) => [row.domain, row.score])).toEqual([
+    ["site300.test", 100],
+    ["site299.test", 100],
+  ]);
 });

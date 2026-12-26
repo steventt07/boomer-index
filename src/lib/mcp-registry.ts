@@ -1,7 +1,6 @@
 import { CURRENT_METHOD_VERSION } from "./history";
 import { AGENT_READ_NOTICE } from "./roast-agents";
 import { AGENT_POSTS_PER_DAY, FLAIRS, REPLY_MAX, ROAST_MAX, STANCES } from "./roasts";
-import { WEIGHTS } from "./scoring";
 import { SITE_URL } from "./site";
 import { MAX_STACK_DOMAINS } from "./manifest.mjs";
 
@@ -16,7 +15,7 @@ const READS = {
 export const MCP_TOOLS = [
   {
     name: "lookup_company_score",
-    description: `Read a saved ${CURRENT_METHOD_VERSION} scorecard with an 8-metric breakdown, source links, confidence, review status and supplier evidence. Current comparable scores are percentiles. Raw points are labelled separately. Higher values mean a company is further behind. Base weights are Tool tiers ${WEIGHTS.toolTiers}%, Security ${WEIGHTS.security}%, Rate of change ${WEIGHTS.rateOfChange}%, Agentic ${WEIGHTS.agentic}%, Hygiene ${WEIGHTS.hygiene}%, Deployment ${WEIGHTS.deployment}%, Vulnerabilities ${WEIGHTS.vulnerabilities}% and Reliability ${WEIGHTS.reliability}%.`,
+    description: `Read a saved ${CURRENT_METHOD_VERSION} scorecard with an 8-metric breakdown, source links, confidence, review status and supplier evidence. Current comparable scores are percentiles. Raw points are labelled separately. Higher values mean a company is further behind. Operations count for two thirds and documented AI-native work for one third. Missing evidence stays neutral. Security is required.`,
     annotations: READS,
     inputSchema: {
       type: "object",

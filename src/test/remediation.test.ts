@@ -65,16 +65,18 @@ describe("v10.8 public remediation", () => {
       noData: false,
       remediation: { mode: "limited-lag", sample: 1, dated: 1, medianDays: 12 },
     });
-    expect(one.metric.usedWeight).toBeCloseTo(5.6 / 3, 6);
+    expect(one.metric.usedWeight).toBeCloseTo(((5.6 / 3) * 2) / 3, 6);
     expect(two.metric).toMatchObject({ score: 10, remediation: { medianDays: 8 } });
-    expect(two.metric.usedWeight).toBeCloseTo((5.6 * 2) / 3, 6);
+    expect(two.metric.usedWeight).toBeCloseTo((((5.6 * 2) / 3) * 2) / 3, 6);
     expect(one.saved.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(one.saved._trial?.latest.fixes.score).toBeNull();
     expect(one.saved._trial?.observations[0]?.fixes.score).toBeNull();
     expect(one.saved.missingMetrics).not.toContain(one.metric.name);
-    expect(one.saved.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(100);
+    expect(one.saved.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(
+      100 / 3 + ((5.6 / 3) * 2) / 3,
+    );
     expect(one.saved.metrics.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(
-      ((100 * 6.4) / 50.4) * ((100 - 5.6 / 3) / 100),
+      20 / 3,
       6,
     );
     expect(assessEvidence(one.saved).metricStates.vulnerabilities).toBe("provisional");
@@ -83,7 +85,7 @@ describe("v10.8 public remediation", () => {
   });
   it("deduplicates and downweights sparse evidence in a large sample", () => {
     const { metric } = calculate([dated, ...Array.from({ length: 12 }, (_, i) => record(i + 10))]);
-    expect(metric.usedWeight).toBeCloseTo((5.6 / 3) * (2 / 13), 6);
+    expect(metric.usedWeight).toBeCloseTo(((5.6 / 3) * (2 / 13) * 2) / 3, 6);
     expect(metric.remediation?.sample).toBe(13);
     expect(metric.signals.filter((s) => s.text.includes(dated.id))).toHaveLength(1);
   });
@@ -93,17 +95,17 @@ describe("v10.8 public remediation", () => {
       score: 50,
       remediation: { mode: "status-only", medianDays: null, open: 1, fixedWithoutDate: 1 },
     });
-    expect(metric.usedWeight).toBeCloseTo(5.6 / 3, 6);
+    expect(metric.usedWeight).toBeCloseTo(((5.6 / 3) * 2) / 3, 6);
     expect(metric.signals.filter((s) => s.text.includes(fixed.id))).toHaveLength(1);
     expect(metric.signals.find((s) => s.text.includes(fixed.id))?.sourceUrl).toBe(
       fixed.fixedVersionSource,
     );
     const singleFixed = calculate([fixed]).metric;
     expect(singleFixed.score).toBe(0);
-    expect(singleFixed.usedWeight).toBeCloseTo(5.6 / 6, 6);
+    expect(singleFixed.usedWeight).toBeCloseTo(((5.6 / 6) * 2) / 3, 6);
     const singleOpen = calculate([open]).metric;
     expect(singleOpen.score).toBe(100);
-    expect(singleOpen.usedWeight).toBeCloseTo(5.6 / 6, 6);
+    expect(singleOpen.usedWeight).toBeCloseTo(((5.6 / 6) * 2) / 3, 6);
     expect(calculate([dated, open]).metric.score).toBe(55);
   });
   it("keeps unknown, stale, conflicting and untrusted evidence unscored", () => {
@@ -146,7 +148,7 @@ describe("v10.8 public remediation", () => {
       record(3, { releaseOn: pub }),
     ]);
     expect(metric.score).toBe(saved._trial?.latest.fixes.score);
-    expect(metric.usedWeight).toBeCloseTo(10, 6);
+    expect(metric.usedWeight).toBeCloseTo(20 / 3, 6);
     const kept = calculate([dated, fixed], research, {
       vendor: "Demo",
       recent: 1,

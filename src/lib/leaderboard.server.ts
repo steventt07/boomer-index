@@ -20,7 +20,12 @@ import {
 } from "./industry-stats";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { UNCATEGORIZED_LABEL } from "./industry";
-import { applyRankToResult, computeRankPool, resolveDisplayedScore } from "./ranking";
+import {
+  applyRankToResult,
+  compareRankedScores,
+  computeRankPool,
+  resolveDisplayedScore,
+} from "./ranking";
 import { parseRankQueryRow, safeGetCachedRankPool, type RawRankQueryRow } from "./ranking.server";
 
 export type CachedLookupResponse =
@@ -66,7 +71,7 @@ export async function readLeaderboard(
     industry?: string | null;
     scored_at?: string | null;
   };
-  // Scan every complete lookup once so global industry averages and v10.10 percentile ranks
+  // Scan every complete lookup once so global industry averages and current percentile ranks
   // never truncate at 1,000 rows or sort by raw DB score instead of displayed rank score.
   const scanRows: CompleteScanRow[] = [];
   for (let offset = 0; ; offset += 500) {
@@ -132,12 +137,12 @@ export async function readLeaderboard(
   const least =
     only && only !== "least"
       ? []
-      : [...matchingEntries].sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || byDateDesc(a, b));
+      : [...matchingEntries].sort((a, b) => compareRankedScores(a, b) || byDateDesc(a, b));
   const most =
     only && only !== "most"
       ? []
       : [...matchingEntries]
-          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || byDateDesc(a, b))
+          .sort((a, b) => compareRankedScores(b, a) || byDateDesc(a, b))
           .slice(0, limit);
   const recent =
     only && only !== "recent" ? [] : [...matchingEntries].sort(byDateDesc).slice(0, limit);

@@ -291,7 +291,8 @@ function metricMarkdown(result: BoomerResult, metric: Metric): string {
   const more = metric.signals.length - MAX_SOURCES;
   return [
     `### ${METRIC_QUESTIONS[metric.key]}`,
-    `${plain(metric.name, 80)}: ${missing ? `${unscoredLabel(metric)}, so it is left out of the score` : `${metric.score} out of 100, where 0 is best. It carries ${Math.round(metric.usedWeight)}% of the score`}.`,
+    `${plain(metric.name, 80)}: ${missing ? `${unscoredLabel(metric)}${result.metrics.some((m) => m.key === "aiNative") ? (metric.key === "security" ? ", so the report is incomplete" : ", held neutral at 50") : ", so it is left out of the score"}` : `${Number(metric.score!.toFixed(1))} out of 100, where 0 is best. It carries ${Math.round(metric.usedWeight)}% of the score`}.`,
+    metric.aiNative ? `AI evidence reviewed ${displayDate(metric.aiNative.reviewedOn)}.` : "",
     facts.join(" "),
     `Why: ${plain(metricExplanation(metric), 700)}`,
     metric.signals.length ? "Sources:" : "",
@@ -359,6 +360,11 @@ export function companyMarkdown(result: BoomerResult, talk: CompanyTalk): string
         `- Domain: ${domain}`,
         ...(result.industry ? [`- Industry: ${plain(result.industry, 100)}`] : []),
         ...(checked ? [`- Checked: ${checked}`] : []),
+        ...(result.rescoredAt
+          ? [`- Rescored on ${displayDate(result.rescoredAt)} with saved evidence.`]
+          : []),
+        ...(result.methodVersion ? [`- Method ${plain(result.methodVersion)}`] : []),
+        ...(result.rawScore != null ? [`- Raw score ${result.rawScore} out of 100.`] : []),
         `- Full report as JSON: ${API}/v1/score?domain=${domain}`,
       ].join("\n"),
       "## Short answers",

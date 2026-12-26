@@ -63,7 +63,7 @@ describe("the company line data", () => {
   });
 
   it("reads the same ranked scores as the leaderboard, with spare logos", async () => {
-    const row = (domain: string, raw: number, method = "v10.10-rank-rate-of-change") => ({
+    const row = (domain: string, raw: number, method = "v11-ai-native") => ({
       domain,
       name: domain,
       logo: domain === "b.example" ? null : "https://media.brand.dev/own.png",
@@ -118,4 +118,23 @@ describe("biggest movers", () => {
     expect(methodChangedRecently(Date.parse("2026-12-25"), changed)).toBe(true);
     expect(methodChangedRecently(Date.parse("2027-02-01"), changed)).toBe(false);
   });
+});
+
+it("keeps fractional raw order when several current companies display the same percentile", () => {
+  const companies = [
+    ["a.example", 12],
+    ["z.example", 10.666667],
+  ] as const;
+  const rows = companies.map(([domain, rawScore]) =>
+    packCompany({
+      domain,
+      name: domain,
+      logo: null,
+      score: 0,
+      limited: false,
+      older: false,
+      rawScore,
+    }),
+  );
+  expect(unpackCompanies(rows).map((r) => r.domain)).toEqual(["z.example", "a.example"]);
 });

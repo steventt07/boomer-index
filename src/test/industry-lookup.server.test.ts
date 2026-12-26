@@ -83,9 +83,8 @@ describe("industry lookup persistence", () => {
     expect(response.ok).toBe(true);
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
-    // Stubbed 200 { data: [] } completes Agentic checks with nothing found (100), Rate of change unknown (100):
-    // (24*27 + 20*100 + 8*100) / 52 = 66.3 -> 66.
-    expect(response.result.score).toBe(66);
+    // Whole operating penalty 45 and an unreviewed AI component at 50.
+    expect(response.result.score).toBe(46.666667);
     expect(response.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
@@ -97,7 +96,12 @@ describe("industry lookup persistence", () => {
         industry: expected,
         industry_raw: raw,
         industry_checked_at: expect.any(String),
-        result: expect.objectContaining({ industry: expected, score: 66 }),
+        score: 47,
+        result: expect.objectContaining({
+          industry: expected,
+          score: 46.666667,
+          rawScore: 46.666667,
+        }),
       }),
     );
     const row: unknown = upsert.mock.calls.at(-1)?.[0];

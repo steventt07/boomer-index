@@ -45,14 +45,14 @@ describe("CSAF vulnerability scoring hook", () => {
       incomplete.signals.find((signal) => signal.text.startsWith("Vendor CSAF feed ("))?.sourceUrl,
     ).toBe(summary.providerUrl);
     expect(WEIGHTS).toEqual({
-      toolTiers: 24,
-      security: 24,
-      rateOfChange: 20,
-      agentic: 8,
-      hygiene: 6.4,
-      deployment: 6.4,
-      vulnerabilities: 5.6,
-      reliability: 5.6,
+      aiNative: 100 / 3,
+      security: 80 / 3,
+      rateOfChange: 10 / 3,
+      agentic: 20 / 3,
+      hygiene: 10,
+      deployment: 20 / 3,
+      vulnerabilities: 20 / 3,
+      reliability: 20 / 3,
     });
   });
 
