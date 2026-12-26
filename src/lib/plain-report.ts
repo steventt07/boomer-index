@@ -99,7 +99,7 @@ function groupLevel(result: Pick<BoomerResult, "metrics">, id: AnswerId): Answer
   if (!used.length || (id === "safety" && !used.some((m) => m.key === "security"))) {
     return "unknown";
   }
-  // v11 discounts small fix samples. Earlier reports redistributed missing weights.
+  // Since v11, small fix samples have reduced weight. Earlier reports redistributed missing weights.
   const hasNativeMetric = result.metrics.some((m) => m.key === "aiNative");
   const weightOf = (m: Metric) => (hasNativeMetric ? m.usedWeight : m.baseWeight);
   const weight = used.reduce((sum, metric) => sum + weightOf(metric), 0);

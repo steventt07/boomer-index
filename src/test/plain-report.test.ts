@@ -101,7 +101,7 @@ describe("the two answers", () => {
     expect(worse.level).toBe("bad");
   });
 
-  it("limits the effect of a small fix sample on the v11 safety answer", () => {
+  it("limits the effect of a small fix sample on the safety answer for reports with an AI metric", () => {
     const controls = [
       metric("security", 20),
       metric("vulnerabilities", 100, { usedWeight: WEIGHTS.vulnerabilities / 5 }),

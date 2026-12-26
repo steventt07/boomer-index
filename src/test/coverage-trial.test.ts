@@ -67,14 +67,14 @@ describe("observed coverage and fixed method pair", () => {
       kind: "sparse",
       research: sparse,
       arm: 25,
-      points: [41.333333, 41.333333, 41.333333],
+      points: [44.8, 44.8, 44.8],
       metrics: [27, null, null, null, 15, null],
     },
     {
       kind: "rich",
       research: rich,
       arm: 26,
-      points: [38, 38, 38],
+      points: [42.8, 42.8, 42.8],
       metrics: [27, null, null, 20, 15, 40],
     },
   ])(

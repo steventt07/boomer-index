@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { it, expect, describe } from "vitest";
 import {
   BASELINE_METHOD_VERSION,
+  CURRENT_METHOD_ANNOTATION,
+  CURRENT_METHOD_SHORT,
   CURRENT_METHOD_VERSION,
   SHADOW_METHOD_VERSION,
   TRIAL_INPUT_REVISION,
@@ -29,8 +31,17 @@ const variables = Object.fromEntries(
 describe("release documentation follows the shipped product", () => {
   it("pins the public and historical versions and every metric weight", () => {
     const trial = read("SCORING-TRIAL.md");
-    for (const target of [reference, openapi.info.description, read("README.md"), trial])
+    const method = read(`docs/scoring-${CURRENT_METHOD_SHORT}.md`);
+    for (const target of [reference, openapi.info.description, read("README.md"), trial, method])
       expect(target).toContain(CURRENT_METHOD_VERSION);
+    for (const target of [
+      method,
+      CURRENT_METHOD_ANNOTATION.description,
+      openapi.info.description,
+    ]) {
+      expect(target).toContain(`${WEIGHTS.aiNative}%`);
+      expect(target).toContain(`${100 - WEIGHTS.aiNative}%`);
+    }
     for (const revision of [BASELINE_METHOD_VERSION, SHADOW_METHOD_VERSION, TRIAL_INPUT_REVISION])
       expect(trial).toContain(revision);
     const live = Object.values(WEIGHTS)

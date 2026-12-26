@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { describe, expect, it } from "vitest";
 import {
   buildPreviewDossier,
@@ -11,7 +12,7 @@ import {
   simulateSelectedFixes,
   WORK_CREDIT_COSTS,
 } from "@/lib/deep-scan";
-import { buildScore, type BoomerResult } from "@/lib/scoring";
+import { buildScore, operatingSubtotal, type BoomerResult } from "@/lib/scoring";
 
 const sampleResult: BoomerResult = {
   company: { name: "Acme Cloud", domain: "acme.test", logo: null },
@@ -254,7 +255,7 @@ describe("Fix Playbook, simulation & dossier sanitization", () => {
   });
 });
 
-it("keeps missing inputs neutral in v11 projections and recalculates a blended checklist", () => {
+it("keeps missing inputs neutral in current projections and recalculates a blended checklist", () => {
   const now = Date.parse("2026-12-26");
   const build = (hasMcp: boolean) =>
     buildScore(
@@ -284,7 +285,7 @@ it("keeps missing inputs neutral in v11 projections and recalculates a blended c
   const result: BoomerResult = {
     ...sampleResult,
     ...base,
-    methodVersion: "v11-ai-native",
+    methodVersion: CURRENT_METHOD_VERSION,
     score: 3,
     rawScore: base.score,
   };
@@ -298,6 +299,13 @@ it("keeps missing inputs neutral in v11 projections and recalculates a blended c
   expect(actions.find((a) => a.id === "agentic-mcp")?.metricPointsSaved).toBe(12);
   expect(simulateSelectedFixes(result, ["agentic-mcp"], actions).projectedScore).toBe(
     build(true).score,
+  );
+  const legacyScore = (hasMcp: boolean) =>
+    Number(((2 * operatingSubtotal(build(hasMcp).metrics) + 50) / 3).toFixed(6));
+  const legacy = { ...result, methodVersion: "v11-ai-native", rawScore: legacyScore(false) };
+  expect(simulateSelectedFixes(legacy, [], actions).projectedScore).toBe(legacy.rawScore);
+  expect(simulateSelectedFixes(legacy, ["agentic-mcp"], actions).projectedScore).toBe(
+    legacyScore(true),
   );
   expect(result).toEqual(before);
 });

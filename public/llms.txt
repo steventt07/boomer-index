@@ -16,34 +16,34 @@ Frontier (0-20, fresh), Plugged In (21-40, warming up), On Hold (41-60, simmerin
 
 Everything below is the detail.
 
-## Scoring Methodology (`v11-ai-native`)
+## Scoring Methodology (`v12-ai-first`)
 - **Review-pending & thin-evidence trust flags**: Unreviewed recent SEC 8-K Item 1.05 filings (5y), direct breach reports (3y), or >=3 overdue/undated CISA KEVs replace verdict labels with `Incident review pending` (`reviewPending`, `reviewPendingReasons`) and exclude them from the Freshest board. Scorecards with fewer than three observed metrics set `thinEvidence: true` (`Thin evidence`).
 - **Limited evidence**: Identifies a matched annual disclosure of implemented controls (`annualControl`). The filing earns no credit for a trust page, disclosure program or certification.
-- **AI-native work (33.33%)** uses the higher of model and discounted product credit. Six internal deployment practices can close up to a quarter of the remainder. The component equals 50 minus half of the credit. A missing review stays at 50. See https://boomerindex.com/docs#v11 for evidence limits and attribution.
-- **Security posture (26.67%)** requires controls or verified incident evidence. Points for direct incidents halve every 365 days and expire after 1,825 days.
-- **Rate of change (3.33%)** compares distinct UTC release days in successive 90-day windows. With at least two days use 50 − 40 × (recent − prior) / (recent + prior + 6). Otherwise use 50. Founding year carries no weight.
+- **AI-native work (60%)** uses the higher of model and discounted product credit. Six internal deployment practices can close up to a quarter of the remainder. The component equals 50 minus half of the credit. A missing review stays at 50. See https://boomerindex.com/docs#v12 for evidence limits and attribution.
+- **Security posture (16%)** requires controls or verified incident evidence. Points for direct incidents halve every 365 days and expire after 1,825 days.
+- **Rate of change (2%)** compares distinct UTC release days in successive 90-day windows. With at least two days use 50 − 40 × (recent − prior) / (recent + prior + 6). Otherwise use 50. Founding year carries no weight.
 - Read `result.scoreBasis` before quoting a number. Only `percentile` uses a percentage. Include `rankPool.size`, `rankPool.asOf` and the method. Label `singleton`, `legacy` and `unavailable` numbers as raw points. An incomplete score is null. History and projections use raw points.
 - Describe observed, assumed and unavailable metrics from `evidence.coverage`. Its `inputs` include effective weights and defaulted components. Omit the level if `reviewPending`, `reviewUnknown` or `limitedEvidence` is true.
 - Default CI checks require a current percentile at or below 60 and no urgent active critical incident. Use blockBreached=true to add the five-year incident rule. A missing single report returns 404. Stack audits accept confirmed misses unless failOnUnscored=true. A required read failure or stale ranking returns 503 and prevents approval. A completed rejection returns 422 when strictStatus=true. Always inspect pass or overallPass.
-- **Email & web hygiene (10%)** uses Passive public DoH DNS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit), RFC 9116 `/.well-known/security.txt`, and optional Cloudflare Radar Post-Quantum TLS + mobile PageSpeed Insights audits.
-- **Remediation (6.67%)** combines verified fix dates and known exploitation. Sparse samples use the original 5.6-point basis inside operations. Unused weight stays at 50.
+- **Email & web hygiene (6%)** uses Passive public DoH DNS (`DMARC`, `SPF`, `CAA`, `DNSSEC` AD bit), RFC 9116 `/.well-known/security.txt`, and optional Cloudflare Radar Post-Quantum TLS + mobile PageSpeed Insights audits.
+- **Remediation (4%)** combines verified fix dates and known exploitation. Sparse samples use the original 5.6-point basis inside operations. Unused weight stays at 50.
 - **Metric evidence** is reported in `evidence.metricStates`. Scored, provisional and assumed metrics have numbers. Partial means evidence without a score, and none means no evidence. Unknowns stay neutral, except missing security makes the report incomplete.
-- **Time to deployment (6.67%)** measures changelog and GitHub release cadence.
-- **Reliability (6.67%)** uses public status feeds and reported outages over two years.
-- **Agentic readiness (6.67%)** checks MCP (35), public API (25), OpenAPI (15), SDK or CLI (15) and llms.txt (10). Found adds zero, verified absence adds the full amount and unknown adds half. A public Is Agentic scan, when available, supplies 35% of the component.
-- **Percentile ranking** compares complete current-method reports. The rounded operating subtotal supplies exactly two thirds of raw points. The AI component supplies one third. Component percentages above are rounded. Calculate percentiles from raw points at six decimal places. Exact raw ties use their average position. Earlier-method reports remain separate.
+- **Time to deployment (4%)** measures changelog and GitHub release cadence.
+- **Reliability (4%)** uses public status feeds and reported outages over two years.
+- **Agentic readiness (4%)** checks MCP (35), public API (25), OpenAPI (15), SDK or CLI (15) and llms.txt (10). Found adds zero, verified absence adds the full amount and unknown adds half. A public Is Agentic scan, when available, supplies 35% of the component.
+- **Percentile ranking** compares complete current-method reports. Raw points equal 40% of the rounded operating subtotal plus 60% of the AI penalty. The maximum reduction from AI evidence is 30 raw points. Calculate percentiles from raw points at six decimal places. Exact raw ties use their average position. Earlier-method reports remain separate.
 - **Shared ranks** use the displayed whole percentage. Equal percentages share a place. The next distinct percentage gets the next rank, as in #1, #1, #2. Use `rankPool.rank` for the global rank, `rankPool.companiesAtRank` for its company count and `rankPool.totalRanks` for the number of distinct places. Leaderboard `rank` follows filters and direction. It is null for recent and unranked rows.
 
 ## Public evidence
 - **Every signal cites a public URL**. Sources are public evidence and carry no assurance of actual adoption or security.
 - **Evidence sources** include public company disclosures, regulatory filings, incident reports, passive DNS and public registries.
 - **Zero intrusive probing**: Only passive DNS-over-HTTPS, standard `/.well-known/security.txt`, published `/llms.txt` files and standard public SDK/CLI docs pages on owned developer/docs hosts, and public read-only APIs/feeds — no port scans or fuzzing.
-- **Deterministic & open-source**: Fixed `v11-ai-native` weights (operations 40/15/10/10/10/10/5 plus the AI component) and rules in public `src/lib/scoring-v10.ts` and `src/lib/scoring.ts` with read-time percentile ranking (`src/lib/ranking.ts`), deterministic evidence confidence (`High`, `Moderate`, `Limited`), `reviewPending`, and `thinEvidence` flags.
+- **Deterministic & open-source**: Fixed `v12-ai-first` weights (operations 40/15/10/10/10/10/5 plus the AI component) and rules in public `src/lib/scoring-v10.ts` and `src/lib/scoring.ts` with read-time percentile ranking (`src/lib/ranking.ts`), deterministic evidence confidence (`High`, `Moderate`, `Limited`), `reviewPending`, and `thinEvidence` flags.
 
 ## Public Read-Only & Passive APIs (Zero Auth, Zero Paid Credits)
 - Canonical company report pages: `GET /c/<domain>` (with `/company/<domain>` alias; SSR + 1200x630 PNG OG card + Schema.org JSON-LD, indexed in `/sitemap.xml`)
 - Shareable head-to-head VS comparison page: `GET /compare?a=<domainA>&b=<domainB>` (SSR + VS OG card, DB-only)
-- Interactive API Explorer & v11 methodology spec: `GET /docs`
+- Interactive API Explorer & v12 methodology spec: `GET /docs`
 - Shareable vendor stack auditor URL: `/?stack=openai.com,stripe.com#developers`
 - Live README badge SVG: `GET /api/public/badge?domain=stripe.com`
 - Live 1200x630 scorecard PNG (OG unfurls): `GET /api/public/og/stripe.com.png`

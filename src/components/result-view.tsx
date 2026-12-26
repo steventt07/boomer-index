@@ -870,7 +870,7 @@ export function ResultView({
         {isCurrentMethod && (
           <p className="mx-auto mt-4 max-w-lg text-center text-xs leading-relaxed text-muted-foreground">
             <a
-              href="/docs#v11"
+              href={`/docs#${CURRENT_METHOD_SHORT}`}
               className="font-semibold text-foreground underline underline-offset-4"
             >
               {CURRENT_METHOD_ANNOTATION.title}

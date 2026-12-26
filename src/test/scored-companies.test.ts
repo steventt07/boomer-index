@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { describe, expect, it, vi } from "vitest";
 import { cookedLevel } from "@/lib/levels";
 import { methodChangedRecently } from "@/lib/leaderboard-history";
@@ -63,7 +64,7 @@ describe("the company line data", () => {
   });
 
   it("reads the same ranked scores as the leaderboard, with spare logos", async () => {
-    const row = (domain: string, raw: number, method = "v11-ai-native") => ({
+    const row = (domain: string, raw: number, method = CURRENT_METHOD_VERSION) => ({
       domain,
       name: domain,
       logo: domain === "b.example" ? null : "https://media.brand.dev/own.png",

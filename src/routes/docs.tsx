@@ -766,12 +766,16 @@ function MethodologySpecSection() {
           </div>
 
           <section
-            id="v11"
-            aria-labelledby="v11-heading"
+            id={CURRENT_METHOD_SHORT}
+            aria-labelledby="current-method-heading"
             className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
           >
+            <span id="v11" className="scroll-mt-24" aria-hidden="true" />
             <span id="v10" className="scroll-mt-24" aria-hidden="true" />
-            <h3 id="v11-heading" className="font-display text-lg font-bold text-foreground">
+            <h3
+              id="current-method-heading"
+              className="font-display text-lg font-bold text-foreground"
+            >
               {CURRENT_METHOD_ANNOTATION.title}
             </h3>
             <p>
@@ -786,7 +790,9 @@ function MethodologySpecSection() {
               <strong>Operations.</strong> Security counts for 40%, hygiene for 15%, and
               remediation, release cadence, reliability and developer readiness for 10% each.
               Release trend accounts for the final 5%. We round the operating subtotal once. The
-              table below shows each component’s share of the combined score.
+              table below shows each component’s share of the combined score. A company can earn up
+              to 30 raw points of improvement from AI evidence. We still measure security,
+              reliability and release speed independently.
             </p>
             <p>
               <strong>AI evidence on 26 December 2026.</strong> We reviewed 68 products and 29
@@ -813,7 +819,10 @@ function MethodologySpecSection() {
               unknown outcomes, 0.5 for use or tests, 0.75 for vendor measurements and 1 for
               customer-published results. Internal deployment evidence covers context, permissions,
               independent execution or recovery, verification, run history and spending limits. Only
-              published evidence earns credit, so quieter companies may be underrepresented.
+              published evidence earns credit, so quieter companies may be underrepresented. We take
+              the higher model or product credit. Each documented internal practice closes 1/24 of
+              the remaining gap to 100. The AI penalty is 50 minus half the final credit. Raw points
+              equal 0.6 times this penalty plus 0.4 times the operating subtotal.
             </p>
             <p>
               <strong>Review pending &amp; thin evidence.</strong> Scorecards with unreviewed recent

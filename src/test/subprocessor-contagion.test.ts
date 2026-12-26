@@ -287,7 +287,7 @@ describe("extractVendorBreach & scoring contagion", () => {
     );
     // Security baseline without vendors: 0 incidents + 13 no-bounty + 14 no-certs + 0 trust = 27. +25 sub-processor cap = 52!
     // Security 52 is the only observation. Operations round to 51.
-    expect(builtCapped.score).toBe(50.666667);
+    expect(builtCapped.score).toBe(50.4);
     expect(builtCapped.autoCookedReason).toBeUndefined();
 
     // Missing direct company evidence stays noData even with vendor breaches

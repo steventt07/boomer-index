@@ -85,7 +85,7 @@ describe("fresh lookup history integration", () => {
     const response = await runLookup("a.test", "test", { forceFresh: true, queueJob: true });
     await Promise.all(mock.tasks);
     // Whole operating penalty 45 and an unreviewed AI component at 50.
-    expect(response.ok && response.result.score).toBe(46.666667);
+    expect(response.ok && response.result.score).toBe(48);
     expect(response.ok && response.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(mock.lookupWrite).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -96,8 +96,8 @@ describe("fresh lookup history integration", () => {
     expect(mock.historyWrite).toHaveBeenCalledWith(
       expect.objectContaining({
         domain: "a.test",
-        score: 47,
-        weights: expect.objectContaining({ _rawScore: 46.666667 }),
+        score: 48,
+        weights: expect.objectContaining({ _rawScore: 48 }),
         source: "scored",
         method_version: CURRENT_METHOD_VERSION,
         restated: false,

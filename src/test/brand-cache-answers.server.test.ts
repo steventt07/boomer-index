@@ -716,13 +716,13 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v11 methodology annotation", () => {
+describe("v12 methodology annotation", () => {
   it("identifies the new AI review, neutral gaps and the eligible ranking pool", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v11-ai-native");
+    expect(CURRENT_METHOD_VERSION).toBe("v12-ai-first");
     expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
     expect(CURRENT_METHOD_ANNOTATION.title).toContain("AI-native work");
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/one third/);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/60% and operations for 40%/);
     expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/unknowns stay neutral/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/complete v11 reports only/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/complete v12 reports only/i);
   });
 });

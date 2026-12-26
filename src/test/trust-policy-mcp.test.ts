@@ -237,8 +237,8 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
     });
     const listRes = await handleMcpJsonRpc({ jsonrpc: "2.0", id: 3, method: "tools/list" }, deps);
     expect(listRes?.result).toEqual({ tools: MCP_TOOLS });
-    expect(MCP_TOOLS[0].description).toContain("two thirds");
-    expect(MCP_TOOLS[0].description).toContain("AI-native work for one third");
+    expect(MCP_TOOLS[0].description).toContain("operations for 40%");
+    expect(MCP_TOOLS[0].description).toContain("AI-native work counts for 60%");
     expect(MCP_TOOLS[0].description).toContain("Security is required");
     expect(MCP_TOOLS[0].description).toContain("8-metric");
     expect(MCP_TOOLS.map((t) => t.name)).toEqual([

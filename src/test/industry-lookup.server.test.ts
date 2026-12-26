@@ -84,7 +84,7 @@ describe("industry lookup persistence", () => {
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
     // Whole operating penalty 45 and an unreviewed AI component at 50.
-    expect(response.result.score).toBe(46.666667);
+    expect(response.result.score).toBe(48);
     expect(response.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
@@ -96,11 +96,11 @@ describe("industry lookup persistence", () => {
         industry: expected,
         industry_raw: raw,
         industry_checked_at: expect.any(String),
-        score: 47,
+        score: 48,
         result: expect.objectContaining({
           industry: expected,
-          score: 46.666667,
-          rawScore: 46.666667,
+          score: 48,
+          rawScore: 48,
         }),
       }),
     );
