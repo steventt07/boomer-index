@@ -402,11 +402,18 @@ export const OPERATING_WEIGHTS = {
   agentic: 10,
   rateOfChange: 5,
 } as const;
+// Apply the split once, after rounding the operating subtotal. The same split
+// drives the weights reported on scorecards and in the evidence breakdown.
+export const AI_NATIVE_WEIGHT = 60;
+export const OPERATIONS_WEIGHT = 100 - AI_NATIVE_WEIGHT;
 export const WEIGHTS = {
   ...(Object.fromEntries(
-    Object.entries(OPERATING_WEIGHTS).map(([key, weight]) => [key, (weight * 2) / 3]),
+    Object.entries(OPERATING_WEIGHTS).map(([key, weight]) => [
+      key,
+      (weight * OPERATIONS_WEIGHT) / 100,
+    ]),
   ) as Record<keyof typeof OPERATING_WEIGHTS, number>),
-  aiNative: 100 / 3,
+  aiNative: AI_NATIVE_WEIGHT,
 };
 // Preserve the pre-v11 absolute caps in the operating subtotal for sparse samples.
 export const LIMITED_FIX_BASIS = 5.6;
@@ -2305,6 +2312,19 @@ export function operatingSubtotal(metrics: readonly Metric[]) {
   return Math.round(clamp(points / 100) + 1e-10);
 }
 
+/** Projections for saved v11 reports must still use the split they were scored with. */
+export function rawScoreFromMetrics(metrics: readonly Metric[], methodVersion?: string) {
+  const security = metrics.find((m) => m.key === "security");
+  if (!security || security.noData || security.score === null) return null;
+  const operations = operatingSubtotal(metrics);
+  const ai = metrics.find((m) => m.key === "aiNative" && !m.noData)?.score ?? 50;
+  const raw =
+    methodVersion === "v11-ai-native"
+      ? (2 * operations + ai) / 3
+      : (operations * OPERATIONS_WEIGHT + ai * AI_NATIVE_WEIGHT) / 100;
+  return security.breachFloor ? applyBreachFloor(raw) : Number(raw.toFixed(6));
+}
+
 export function combine(metrics: Metric[]): {
   score: number | null;
   incomplete: boolean;
@@ -2316,19 +2336,14 @@ export function combine(metrics: Metric[]): {
     m.usedWeight = m.baseWeight * measuredShare(m);
   }
   const missingMetrics = metrics.filter((m) => m.noData).map((m) => m.name);
-  const security = metrics.find((m) => m.key === "security");
-  if (!security || security.noData || security.score === null)
-    return { score: null, incomplete: true, missingMetrics };
-  const ai = metrics.find((m) => m.key === "aiNative" && !m.noData);
-  const raw = (2 * operatingSubtotal(metrics) + (ai?.score ?? 50)) / 3;
-  if (security.breachFloor)
-    return {
-      score: applyBreachFloor(raw),
-      incomplete: false,
-      missingMetrics,
-      autoCookedReason: BREACH_AUTO_COOKED_REASON,
-    };
-  return { score: Number(raw.toFixed(6)), incomplete: false, missingMetrics };
+  const score = rawScoreFromMetrics(metrics);
+  const breachFloor = score !== null && metrics.some((m) => m.key === "security" && m.breachFloor);
+  return {
+    score,
+    incomplete: score === null,
+    missingMetrics,
+    ...(breachFloor ? { autoCookedReason: BREACH_AUTO_COOKED_REASON } : {}),
+  };
 }
 
 export const DEPLOYMENT_CHECKS = [

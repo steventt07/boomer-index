@@ -19,16 +19,16 @@
 
 ## How the score works
 
-The public method is **v11-ai-native**. A company at the 38th percentile scores higher than roughly 38% of its peers. Higher scores mean further behind. A score is a relative position, and carries no assurance about security.
+The public method is **v12-ai-first**. A company at the 38th percentile scores higher than roughly 38% of its peers. Higher scores mean further behind. A score is a relative position, and carries no assurance about security.
 
-- Operations count for two thirds and AI-native work for one third. Security is required. Unobserved portions stay at 50 and founding year has no weight. See the [v11 evidence and calculations](docs/scoring-v11.md).
+- Documented AI-native work counts for 60% and operations for 40%. Security is required. Unobserved portions stay at 50 and founding year has no weight. See the [v12 evidence and calculations](docs/scoring-v12.md).
 - `result.rawScore` is the weighted assessment on a 0–100 scale. Ranking uses six decimal places. The integer lookup and history columns use whole points. Precise scores remain in the report and the history weights JSON.
 - `result.scoreBasis` tells you how to interpret `result.score`. Percentiles require at least two complete reports from the current method. Exact raw ties share their average position when calculating the percentile. Earlier methods and single-company pools stay unranked. Missing security evidence makes the report incomplete.
 - Companies with the same displayed percentile share a rank. Distinct percentages take consecutive places. `rankPool.rank` is global, `rankPool.companiesAtRank` includes the company itself and `rankPool.totalRanks` counts distinct percentages. Leaderboard rows also have a list-specific `rank` after filters, or null for recent and unranked rows.
 - `evidence.coverage` counts observed, assumed and unavailable metrics and lists effective weights. Unobserved component shares stay at 50. An unverified check receives half its possible penalty. Fewer than three observed metrics triggers the thin-evidence warning. A pending incident review, an unavailable review or limited evidence replaces the usual level.
 - Confirmed direct incidents carry severity and recency points. The public method retired the old automatic five-year breach floor. An active critical direct incident blocks the default CI check independently of the score.
 
-The [interactive methodology](https://boomerindex.com/docs#v11) uses the [metric rules](src/lib/methodology.ts) and [scoring constants](src/lib/scoring.ts). The [private comparison](SCORING-TRIAL.md) uses separate historical calculators. A change to scoring formulas or signals requires a new `CURRENT_METHOD_VERSION` and a methodology annotation through the managed process.
+The [interactive methodology](https://boomerindex.com/docs#v12) uses the [metric rules](src/lib/methodology.ts) and [scoring constants](src/lib/scoring.ts). The [private comparison](SCORING-TRIAL.md) uses separate historical calculators. A change to scoring formulas or signals requires a new `CURRENT_METHOD_VERSION` and a methodology annotation through the managed process.
 
 ## Data sources
 

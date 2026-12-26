@@ -277,9 +277,9 @@ describe("ResultView", () => {
     );
     expect(note).toHaveTextContent("no credit");
   });
-  it("labels the live v11 method without a preview", () => {
+  it("labels the live v12 method without a preview", () => {
     render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
-    expect(screen.getByRole("link", { name: /^v11\s/i }).getAttribute("href")).toBe("/docs#v11");
+    expect(screen.getByRole("link", { name: /^v12\s/i }).getAttribute("href")).toBe("/docs#v12");
     expect(screen.queryByText("v10 preview")).toBeNull();
   });
 
@@ -719,7 +719,7 @@ describe("ResultView", () => {
     );
     expect(screen.getByRole("link", { name: CURRENT_METHOD_ANNOTATION.title })).toHaveAttribute(
       "href",
-      "/docs#v11",
+      "/docs#v12",
     );
     expect(screen.getByText(CURRENT_METHOD_SHORT)).toBeInTheDocument();
     expect(screen.getByText(CURRENT_METHOD_SHORT)).toHaveAttribute(
@@ -737,7 +737,7 @@ describe("ResultView", () => {
     expect(document.body.textContent).not.toMatch(/v10\.[345]\b/i);
   });
 
-  it("renders Tool tiers as No data with weight 0% (base 24%), lists it in the missing-data note, shows Refresh to v11 for older cached methods, and updates progress copy to 8 metrics", () => {
+  it("renders Tool tiers as No data with weight 0% (base 24%), lists it in the missing-data note, shows Refresh to v12 for older cached methods, and updates progress copy to 8 metrics", () => {
     const withToolTiers: BoomerResult = {
       ...baseResult,
       missingMetrics: ["Reliability", "Tool tiers"],
@@ -774,7 +774,7 @@ describe("ResultView", () => {
     expect(ttCard).toHaveTextContent("No data");
     expect(ttCard).toHaveTextContent(TOOL_TIERS_NO_DATA_NOTE);
     expect(screen.getByText(/No data for .*Tool tiers/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v11" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v12" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
 
     cleanup();
@@ -786,7 +786,7 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByRole("button", { name: "Refresh to v11" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh to v12" })).toBeInTheDocument();
 
     cleanup();
     render(<LookupProgress mode="fresh" label="Acme Cloud" />);

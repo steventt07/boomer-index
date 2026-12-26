@@ -52,11 +52,11 @@ describe("documented security controls", () => {
     expect(out).toMatchObject({
       methodVersion: CURRENT_METHOD_VERSION,
       incomplete: false,
-      score: 46,
+      score: 47.6,
     });
     const sec = out.metrics.find((m) => m.key === "security")!;
     expect(sec.score).toBe(35);
-    expect(sec.usedWeight).toBeCloseTo(80 / 3);
+    expect(sec.usedWeight).toBeCloseTo(16);
     expect(sec.signals).toHaveLength(1);
     expect(signalSourceTag(sec.signals[0]!)).toEqual({ label: "SEC 10-K", official: true });
     expect(flagVendorFromResult(out, now).recentBreach).toBe(false);
@@ -101,17 +101,17 @@ describe("documented security controls", () => {
     const domain = "aecom.com";
     const base = { ...fixture(domain), methodVersion: BASELINE_METHOD_VERSION };
     const stored = attachTrial(base, { domain, now }, null, true);
-    expect(stored.score).toBe(46);
+    expect(stored.score).toBe(47.6);
     expect(stored._trial?.latest).toMatchObject({
       score: null,
       methodVersion: SHADOW_METHOD_VERSION,
       baseline: null,
     });
     const publicCard = presentLookup(stored, [], now);
-    expect(publicCard.score).toBe(46);
+    expect(publicCard.score).toBe(47.6);
     expect(publicCard).not.toHaveProperty("_trial");
     const closed = attachTrial(base, { domain, now }, null, false);
-    expect(closed.score).toBe(46);
+    expect(closed.score).toBe(47.6);
     expect(closed._trial).toBeUndefined();
   });
   it("does not invent eligibility, displace stronger evidence or replace incident history", () => {
@@ -148,7 +148,7 @@ describe("documented security controls", () => {
         },
       ];
       const out = withReviewedControls(base, now);
-      expect(out.score).toBe(46);
+      expect(out.score).toBe(47.6);
       expect(out.annualControl?.url).toContain("www.sec.gov/");
       expect(JSON.stringify(out.metrics)).not.toContain(url);
     }

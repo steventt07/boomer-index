@@ -15,7 +15,7 @@ const READS = {
 export const MCP_TOOLS = [
   {
     name: "lookup_company_score",
-    description: `Read a saved ${CURRENT_METHOD_VERSION} scorecard with an 8-metric breakdown, source links, confidence, review status and supplier evidence. Current comparable scores are percentiles. Raw points are labelled separately. Higher values mean a company is further behind. Operations count for two thirds and documented AI-native work for one third. Missing evidence stays neutral. Security is required.`,
+    description: `Read a saved ${CURRENT_METHOD_VERSION} scorecard with an 8-metric breakdown, source links, confidence, review status and supplier evidence. Current comparable scores are percentiles. Raw points are labelled separately. Higher values mean a company is further behind. Documented AI-native work counts for 60% and operations for 40%. Missing evidence stays neutral. Security is required.`,
     annotations: READS,
     inputSchema: {
       type: "object",

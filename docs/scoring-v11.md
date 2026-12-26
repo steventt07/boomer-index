@@ -1,6 +1,8 @@
 # Boomer Index v11
 
-The public method is `v11-ai-native`. Lower raw points are better. The headline number is a percentile among complete reports on this version. To calculate percentiles, order the raw scores from lowest to highest, assign the midpoint of each exact tie and round the resulting percentiles to whole numbers.
+This version is archived. [Version 12](scoring-v12.md) changes the weights and retains the evidence rules below.
+
+The previous method was `v11-ai-native`. Lower raw points are better. The headline number is a percentile among complete reports on this version. To calculate percentiles, order the raw scores from lowest to highest, assign the midpoint of each exact tie and round the resulting percentiles to whole numbers.
 
 ## Shared ranks
 

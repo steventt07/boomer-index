@@ -139,6 +139,14 @@ describe("historyRowFromResult", () => {
       restated: false,
     });
     expect(result).toEqual(before);
+    for (const methodVersion of ["v11-ai-native", CURRENT_METHOD_VERSION]) {
+      const precise = historyRowFromResult(
+        { ...result, methodVersion, score: 2, rawScore: 17.123456 },
+        "snapshot",
+        "2026-12-26T20:00:00Z",
+      );
+      expect(historyWeights(precise)).toMatchObject({ _rawScore: 17.123456 });
+    }
 
     // Legacy cached results default missing toolTiers and rateOfChange to null and weight 0.
     const legacy = {

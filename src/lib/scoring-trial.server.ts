@@ -86,6 +86,7 @@ export function presentLookup(
   const isStoredV10 =
     result.methodVersion === CURRENT_METHOD_VERSION ||
     result.methodVersion === PREVIOUS_METHOD_VERSION ||
+    result.methodVersion === "v10.10-rank-rate-of-change" ||
     result.methodVersion === SHADOW_METHOD_VERSION ||
     result.methodVersion === "v10.1-documented-controls" ||
     result.methodVersion === "v10.1-review-pending" ||

@@ -3,7 +3,7 @@ import { CURRENT_METHOD_VERSION } from "./history";
 import {
   AGENTIC_CHECKLIST_POINTS,
   applyBreachFloor,
-  combine,
+  rawScoreFromMetrics,
   readinessMetric,
   isUrl,
   type BoomerResult,
@@ -232,7 +232,7 @@ export function simulateSelectedFixes(
           : Math.max(0, m.score - saved);
       return { ...m, score };
     });
-    const projectedScore = combine(changed).score ?? baseScore;
+    const projectedScore = rawScoreFromMetrics(changed, result.methodVersion) ?? baseScore;
     return { projectedScore, delta: Math.max(0, Number((baseScore - projectedScore).toFixed(6))) };
   }
 

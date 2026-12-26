@@ -118,7 +118,7 @@ describe("Boomer Index scoring", () => {
     );
     // 40% of 27, 10% of 13, and 50% neutral = 37.1.
     expect(operatingSubtotal(clean.metrics)).toBe(37);
-    expect(clean.score).toBe(41.333333);
+    expect(clean.score).toBe(44.8);
     expect(clean.autoCookedReason).toBeUndefined();
 
     const r = buildScore(
@@ -137,9 +137,9 @@ describe("Boomer Index scoring", () => {
     const sec = r.metrics.find((m) => m.key === "security")!;
     const ag = r.metrics.find((m) => m.key === "agentic")!;
     const roc = r.metrics.find((m) => m.key === "rateOfChange")!;
-    expect(sec.usedWeight).toBeCloseTo(80 / 3, 6);
+    expect(sec.usedWeight).toBeCloseTo(16, 6);
     expect(roc.usedWeight).toBe(0);
-    expect(ag.usedWeight).toBeCloseTo(20 / 3, 6);
+    expect(ag.usedWeight).toBeCloseTo(4, 6);
     expect(r.score).toBe(90);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -162,10 +162,7 @@ describe("Boomer Index scoring", () => {
     );
     expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBe(sec.usedWeight);
     expect(twoAvail.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBe(0);
-    expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
-      20 / 3,
-      6,
-    );
+    expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(4, 6);
     expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBe(ag.usedWeight);
   });
 
@@ -175,7 +172,7 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(80 / 3, 6);
+    expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(16, 6);
     expect(r.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBe(0);
     expect(r.score).toBe(90);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
@@ -239,7 +236,7 @@ describe("Boomer Index scoring", () => {
       "Example",
       "example.com",
     );
-    expect(oldWithStrongControls.score).toBe(87);
+    expect(oldWithStrongControls.score).toBe(89);
     expect(cookedLevel(oldWithStrongControls.score!).state).toBe("Fully cooked");
     expect(oldWithStrongControls.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -323,7 +320,7 @@ describe("Boomer Index scoring", () => {
       {},
       "Acme",
     );
-    expect(placeholders.score).toBe(44);
+    expect(placeholders.score).toBe(46.4);
     expect(placeholders.autoCookedReason).toBeUndefined();
     expect(placeholders.metrics.find((m) => m.key === "security")?.breachFloor).toBeUndefined();
 
@@ -1249,7 +1246,7 @@ describe("evidenceSummary", () => {
     missing.score = 100;
     expect(combine(metrics)).toEqual(before);
     expect(missing.usedWeight).toBe(0);
-    expect(metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(80 / 3, 10);
+    expect(metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(16, 10);
   });
 
   it("blends Is Agentic readiness 65/35 with official API/OpenAPI/MCP checklist, scores standalone Is Agentic, and records Manufact MCP", () => {
@@ -1407,8 +1404,8 @@ describe("evidenceSummary", () => {
     );
     const pair = [security, full];
     combine(pair);
-    expect(full.usedWeight).toBeCloseTo(20 / 3, 8);
-    expect(security.usedWeight).toBeCloseTo(80 / 3, 8);
+    expect(full.usedWeight).toBeCloseTo(4, 8);
+    expect(security.usedWeight).toBeCloseTo(16, 8);
     expect(combine([full]).incomplete).toBe(true);
   });
 
@@ -1928,7 +1925,7 @@ describe("evidenceSummary", () => {
   });
 });
 
-describe("AI-native work in v11", () => {
+describe("AI-native work in v12", () => {
   const domain = "test.example";
   const source = "https://test.example/about";
   const review = { domain, reviewedOn: "2026-12-26" };
@@ -2016,6 +2013,25 @@ describe("AI-native work in v11", () => {
       }).score,
     ).toBeNull();
   });
+  it("applies the 60% AI weight once without changing any operating metric", () => {
+    const inputs = buildScore({}, [], NOW, {}, "Test", domain).metrics;
+    const operations = inputs
+      .filter((m) => m.key !== "aiNative")
+      .map((m) => ({ ...m, score: 30, noData: false }));
+    const unreviewed = scoreAiNative(domain);
+    const baseline = combine([...operations, unreviewed]);
+    expect(baseline.score).toBe(42);
+    expect(unreviewed.usedWeight).toBe(0);
+    const before = structuredClone(operations);
+    for (let credit = 0; credit <= 100; credit += 10) {
+      const ai = { ...unreviewed, score: 50 - credit / 2, noData: false };
+      const all = [...operations, ai];
+      expect(combine(all).score).toBe(42 - 3 * (credit / 10));
+      expect(ai.usedWeight).toBe(60);
+      expect(operatingSubtotal(all)).toBe(30);
+      expect(operations).toEqual(before);
+    }
+  });
   it("preserves mandatory security, fixed weights, one operating rounding and six-place rank precision", () => {
     const aiNative = { ...review, product, deployment };
     const incomplete = buildScore({}, [], NOW, { aiNative }, "Test", domain);
@@ -2025,7 +2041,7 @@ describe("AI-native work in v11", () => {
       m.key === "aiNative" ? m : { ...m, score: 27, noData: false },
     );
     expect(operatingSubtotal(metrics)).toBe(27);
-    expect(combine(metrics).score).toBe(22.739583);
+    expect(combine(metrics).score).toBe(19.33125);
     expect(metrics.reduce((acc, m) => acc + m.usedWeight, 0)).toBeCloseTo(100, 10);
     const partial = metrics.find((m) => m.key === "vulnerabilities")!;
     partial.remediation = {
@@ -2038,8 +2054,8 @@ describe("AI-native work in v11", () => {
       limitedWeight: 5.6 / 3,
     };
     expect(operatingSubtotal(metrics)).toBe(29);
-    expect(combine(metrics).score).toBe(24.072917);
-    expect(partial.usedWeight).toBeCloseTo(((5.6 / 3) * 2) / 3, 10);
+    expect(combine(metrics).score).toBe(20.13125);
+    expect(partial.usedWeight).toBeCloseTo((5.6 / 3) * 0.4, 10);
   });
   it("keeps citations, review eligibility and model access reproducible", () => {
     expect(epoch.asOf).toBe("2026-12-26");

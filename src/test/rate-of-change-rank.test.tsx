@@ -112,8 +112,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("v11 fixed weights", () => {
-  it("allocates two thirds to seven operating metrics and one third to AI", () => {
+describe("v12 fixed weights", () => {
+  it("allocates 40% to seven operating metrics and 60% to AI", () => {
     expect(OPERATING_WEIGHTS).toEqual({
       security: 40,
       hygiene: 15,
@@ -124,7 +124,7 @@ describe("v11 fixed weights", () => {
       rateOfChange: 5,
     });
     expect(Object.values(WEIGHTS).reduce((sum, n) => sum + n, 0)).toBeCloseTo(100, 10);
-    expect(WEIGHTS.aiNative).toBe(100 / 3);
+    expect(WEIGHTS.aiNative).toBe(60);
   });
 
   it("keeps a sparse release signal at its own weight", () => {
@@ -134,15 +134,15 @@ describe("v11 fixed weights", () => {
       makeMetric("aiNative", null),
     ];
     // Operations round from 42.5 to 43 before the blend.
-    expect(combine(metrics).score).toBe(45.333333);
-    expect(metrics.map((m) => m.usedWeight)).toEqual([80 / 3, 10 / 3, 0]);
+    expect(combine(metrics).score).toBe(47.2);
+    expect(metrics.map((m) => m.usedWeight)).toEqual([16, 2, 0]);
   });
 
   it("assigns an unreviewed company the same midpoint as zero AI credit", () => {
     const metrics = Object.keys(OPERATING_WEIGHTS).map((k) => makeMetric(k as Metric["key"], 50));
     expect(combine([...metrics, makeMetric("aiNative", null)]).score).toBe(50);
     expect(combine([...metrics, makeMetric("aiNative", 50)]).score).toBe(50);
-    expect(metrics.reduce((n, m) => n + m.usedWeight, 0)).toBeCloseTo(200 / 3, 10);
+    expect(metrics.reduce((n, m) => n + m.usedWeight, 0)).toBeCloseTo(40, 10);
   });
 });
 
@@ -304,7 +304,7 @@ describe("Release trend", () => {
   });
 });
 
-describe("v11 read-time percentile rank spread", () => {
+describe("v12 read-time percentile rank spread", () => {
   it("maps lowest raw -> 0, highest -> 100, ties to average position, and excludes old/incomplete rows", () => {
     const pool = computeRankPool(
       [
@@ -452,7 +452,7 @@ describe("v11 read-time percentile rank spread", () => {
       </QueryClientProvider>,
     );
     expect(
-      screen.getByText("Ranked against 5 companies scored with v11. Raw weighted score: 48."),
+      screen.getByText("Ranked against 5 companies scored with v12. Raw weighted score: 48."),
     ).toBeInTheDocument();
 
     const svg = buildScoreCardSvg(ranked, { theme: "light" });

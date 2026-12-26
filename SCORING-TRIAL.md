@@ -1,6 +1,6 @@
 # Boomer Index scoring trial
 
-Public scores and default checks use **v11-ai-native**. The private trial compares `v9-ecosystem-signals` with `v10-incident-response`. Both arms use the [original six-metric rules and input adapter](src/lib/trial-v9/compare.ts) pinned to revision `a4423cd-v1`. Founding year and newer scoring rules remain outside both arms.
+Public scores and default checks use **v12-ai-first**. The private trial compares `v9-ecosystem-signals` with `v10-incident-response`. Both arms use the [original six-metric rules and input adapter](src/lib/trial-v9/compare.ts) pinned to revision `a4423cd-v1`. Founding year and newer scoring rules remain outside both arms.
 
 Historical writes may have used later scoring inputs. The [offline report](src/lib/trial-report.ts) excludes rows with missing or mismatched method, input revision or capture window. Inspect `excluded.count` and `excluded.dates` before interpreting results. An empty eligible set cannot establish a winner. Keep the original export unchanged and evaluate each window independently. No date range should be assumed usable without inspecting the export.
 

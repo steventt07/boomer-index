@@ -1,8 +1,8 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const PREVIOUS_METHOD_VERSION = "v10.10-rank-rate-of-change";
-export const CURRENT_METHOD_VERSION = "v11-ai-native";
+export const PREVIOUS_METHOD_VERSION = "v11-ai-native";
+export const CURRENT_METHOD_VERSION = "v12-ai-first";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
@@ -21,10 +21,10 @@ export function canReuseMethod(saved: string | null | undefined, target: string)
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-26T00:00:00Z",
-  title: "v11 · AI-native work and operations",
+  effectiveAt: "2026-12-26T17:30:00Z",
+  title: "v12 · AI-native work carries 60% of the score",
   description:
-    "Two thirds comes from operations and one third from documented AI work. Model and product credit compete, with a limited addition for internal deployment. Unknowns stay neutral, security is required and founding year has no weight. Percentiles compare complete v11 reports only. The initial scores reuse saved operational evidence.",
+    "Documented AI-native work now counts for 60% and operations for 40%. We kept the evidence and the rules for individual metrics unchanged. Unknowns stay neutral and security evidence is required. Percentiles compare complete v12 reports only.",
   impacts: [],
 };
 export function snapshotMethod(
@@ -139,11 +139,13 @@ export function historyRowFromResult(
 }
 
 // Keep every existing numeric weight at its original key. The existing JSONB
-// field holds newer metrics and precise v11 raw scores alongside the integer history column.
+// field holds newer metrics and precise raw scores alongside the integer history column.
 export function historyWeights(row: HistoryRow) {
+  const precise =
+    row.methodVersion === CURRENT_METHOD_VERSION || row.methodVersion === PREVIOUS_METHOD_VERSION;
   return {
     ...row.weights,
-    ...(row.methodVersion === CURRENT_METHOD_VERSION ? { _rawScore: row.score } : {}),
+    ...(precise ? { _rawScore: row.score } : {}),
     _scores: {
       aiNative: row.aiNative ?? null,
       toolTiers: row.toolTiers,

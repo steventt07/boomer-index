@@ -102,6 +102,18 @@ function fixture(title?: string) {
 const compare = (reviews: IncidentReview[]) =>
   compareMethods(fixture().current, r, official, reconcileIncidents({ domain, now, reviews }), now);
 describe("paired scoring", () => {
+  it.each(["v10.10-rank-rate-of-change", "v11-ai-native"])(
+    "keeps saved %s scores under their own method during rollout",
+    (methodVersion) => {
+      const { current } = fixture();
+      const stored = { ...current, methodVersion, score: 28.123456, rawScore: 28.123456 };
+      expect(presentLookup(stored, [], now)).toMatchObject({
+        methodVersion,
+        score: 28.123456,
+        rawScore: 28.123456,
+      });
+    },
+  );
   it.each([
     "Cedar denies data breach",
     "Cedar investigates alleged data breach",
@@ -123,14 +135,14 @@ describe("paired scoring", () => {
     expect(current).toEqual(before);
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
-    expect(out.score).toBe(31.333333);
+    expect(out.score).toBe(38.8);
     expect(out.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(out.legacyIncidentFlag).toBe(true);
     expect(out.autoCookedReason).toBeUndefined();
     expect(out.metrics.find((m) => m.key === "aiNative")).toMatchObject({
       key: "aiNative",
       name: "AI-native work",
-      baseWeight: 100 / 3,
+      baseWeight: 60,
       usedWeight: 0,
       score: null,
       noData: true,
@@ -185,7 +197,7 @@ describe("paired scoring", () => {
     });
     expect(presentLookup(saved, [], now)).toMatchObject({
       methodVersion: CURRENT_METHOD_VERSION,
-      score: 31.333333,
+      score: 38.8,
     });
     expect(read({ score: 0 }).score).toBe(0);
     expect(read({ score: null })).toMatchObject({ score: null, incomplete: true });
@@ -210,21 +222,21 @@ describe("paired scoring", () => {
     ).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
-    expect(compare([notice])).toMatchObject({ score: 46, alert: "urgent", newBlock: true });
+    expect(compare([notice])).toMatchObject({ score: 47.6, alert: "urgent", newBlock: true });
     expect(compare([{ ...notice, role: "supplier" }])).toMatchObject({
-      score: 31.333333,
+      score: 38.8,
       alert: "review",
     });
     expect(compare([{ ...notice, impact: "limited", status: "resolved" }])).toMatchObject({
-      score: 34,
+      score: 40.4,
       alert: "none",
     });
     expect(compare([{ ...notice, occurredOn: date(365), status: "resolved" }]).history.points).toBe(
       27.5,
     );
-    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(32);
+    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(39.2);
     expect(compare([{ ...notice, occurredOn: date(1826) }])).toMatchObject({
-      score: 31.333333,
+      score: 38.8,
       alert: "urgent",
     });
     expect(compare([notice, notice]).history.items).toHaveLength(1);
@@ -463,7 +475,7 @@ describe("release evidence", () => {
       ]),
     );
     expect(ivantiVuln.usedWeight).toBe(ivantiVuln.baseWeight);
-    expect(ivantiPublic.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(160 / 3);
+    expect(ivantiPublic.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(32);
 
     // Microsoft-like: 25 dated (p50 = 0), 146 total sample (121 unknown > 50%), 120 KEVs
     const msftDated = Array.from({ length: 25 }, (_, i) => ({
@@ -557,7 +569,7 @@ describe("release evidence", () => {
     for (const m of noKevPair.metrics) {
       expect(m.weight).toBe(m.score === null || m.key === "toolTiers" ? 0 : WEIGHTS[m.key]);
     }
-    expect(noKevPair.metrics.reduce((s, m) => s + m.weight, 0)).toBeCloseTo(80 / 3);
+    expect(noKevPair.metrics.reduce((s, m) => s + m.weight, 0)).toBeCloseTo(16);
   });
 
   it("reports identical KEV totals (5 overdue, 1 dated fix, 4 without) across v10 stats, signals, and review-pending while dropping third-party PoC sources", () => {
