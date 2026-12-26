@@ -17,6 +17,7 @@ import { feedOriginLabel, isHackNewerThanLookup, reportRevision } from "./daily-
 import {
   BASELINE_METHOD_VERSION,
   CURRENT_METHOD_VERSION,
+  PREVIOUS_METHOD_VERSION,
   SHADOW_METHOD_ANNOTATION,
   SHADOW_METHOD_VERSION,
 } from "./history";
@@ -84,6 +85,7 @@ export function presentLookup(
   if (!domain) return result;
   const isStoredV10 =
     result.methodVersion === CURRENT_METHOD_VERSION ||
+    result.methodVersion === PREVIOUS_METHOD_VERSION ||
     result.methodVersion === SHADOW_METHOD_VERSION ||
     result.methodVersion === "v10.1-documented-controls" ||
     result.methodVersion === "v10.1-review-pending" ||
@@ -222,6 +224,6 @@ export function attachTrial(
       },
     };
   } catch {
-    throw new Error("Unable to calculate v10 from this evidence.");
+    throw new Error("Unable to calculate the score from this evidence.");
   }
 }

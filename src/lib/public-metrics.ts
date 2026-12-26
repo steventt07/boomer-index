@@ -369,6 +369,16 @@ export const PUBLIC_SIGNAL_SOURCES: readonly PublicSignalSourceSpec[] = [
     description: "Declared uptime RSS/Atom incident timelines over a 2-year window.",
   },
   {
+    id: "epoch-eci",
+    name: "Epoch AI Capabilities Index",
+    category: "ecosystem",
+    pillar: "aiNative",
+    url: "https://epoch.ai/eci",
+    zeroProbing: true,
+    liveFreeCheck: false,
+    description: "Dated model benchmark snapshot for named developers, adapted under CC BY 4.0.",
+  },
+  {
     id: "is-agentic",
     name: "Is Agentic (Vercel / Ora)",
     category: "ecosystem",
@@ -427,7 +437,7 @@ export const PUBLIC_METRICS_GUARANTEES = [
     id: "cited-urls",
     title: "Every signal cites a public URL",
     detail:
-      "Unscored metrics with citations show Partial evidence. Metrics without evidence show No data. Both carry zero weight.",
+      "Unscored metrics with citations show Partial evidence. Metrics without evidence show No data. Unobserved portions stay neutral. Security evidence is required.",
   },
   {
     id: "no-self-report",

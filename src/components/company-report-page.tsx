@@ -300,8 +300,8 @@ function LiveAgenticResultsCard({ signalsAudit }: { signalsAudit: SignalsAudit }
               if (unchecked.length === 0) return null;
               return (
                 <p className="text-[11px] text-muted-foreground">
-                  Not checked (counts against score): {unchecked.join(", ")}. Unchecked checklist
-                  items carry their full penalty.
+                  We couldn’t verify {unchecked.join(", ")}. The points above show how this method
+                  treats those gaps.
                 </p>
               );
             })()}

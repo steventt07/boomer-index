@@ -1,9 +1,21 @@
-// Pure read-time percentile ranking for Boomer Index v10.10.
+// Pure read-time percentile ranking for the current scoring method.
 // Browser-safe: no network, no DB, no server secrets.
 import { CURRENT_METHOD_VERSION } from "./history";
 import type { BoomerResult } from "./scoring";
 
 export { RANK_POOL_CACHE_TTL_MS } from "./gate-snapshot.mjs";
+
+/** Preserve the ordering inside a rounded percentile while leaving true ties
+ * to the caller's stable display order. Never compare a raw value to a percentile. */
+export function compareRankedScores(
+  a: { score: number | null; rawScore?: number | null },
+  b: { score: number | null; rawScore?: number | null },
+) {
+  if (a.score === null || b.score === null) return 0;
+  return (
+    a.score - b.score || (a.rawScore != null && b.rawScore != null ? a.rawScore - b.rawScore : 0)
+  );
+}
 
 export type RankInputRow = {
   domain: string;

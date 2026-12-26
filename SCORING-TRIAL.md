@@ -1,6 +1,6 @@
 # Boomer Index scoring trial
 
-Public scores and default checks use **v10.10-rank-rate-of-change**. The private trial compares `v9-ecosystem-signals` with `v10-incident-response`. Both arms use the [original six-metric rules and input adapter](src/lib/trial-v9/compare.ts) pinned to revision `a4423cd-v1`. Founding year and newer scoring rules remain outside both arms.
+Public scores and default checks use **v11-ai-native**. The private trial compares `v9-ecosystem-signals` with `v10-incident-response`. Both arms use the [original six-metric rules and input adapter](src/lib/trial-v9/compare.ts) pinned to revision `a4423cd-v1`. Founding year and newer scoring rules remain outside both arms.
 
 Historical writes may have used later scoring inputs. The [offline report](src/lib/trial-report.ts) excludes rows with missing or mismatched method, input revision or capture window. Inspect `excluded.count` and `excluded.dates` before interpreting results. An empty eligible set cannot establish a winner. Keep the original export unchanged and evaluate each window independently. No date range should be assumed usable without inspecting the export.
 
@@ -16,9 +16,9 @@ Fresh public scores retain the annual control review and verified-source filteri
 
 [The remediation overlay](src/lib/remediation.ts) runs after the paired comparison and control review, including after the trial ends. Preserve existing lag, blended and KEV-only scores. For otherwise unscored remediation, count each CVE once.
 
-- One or two dated releases use the normal verified open share and median lag penalty. The maximum weight per dated release is one third of the vulnerability metric’s base weight.
-- With no dated fixes, score 100 times the open fraction of verified statuses. Require a recent explicit open record (within 30 days), an affirmative fixed version in the assigning authority's record, or published patched versions for every package in a verified repository advisory. Never infer lag from these statuses. An unresolved conflict contributes nothing. Cap each verified status at one sixth of the base weight and all statuses together at one third. With the current 5.6% weight these caps are roughly 0.93 and 1.87 percentage points.
-- Multiply the applicable cap by the smaller of 1 and twice the share of the sample that contributed. Scale the other metrics' capped weights proportionally into the remaining space. Security is still mandatory.
+- One or two dated releases use the normal verified open share and median lag penalty. The maximum weight per dated release is one third of the original 5.6-point basis within operations.
+- With no dated fixes, score 100 times the open fraction of verified statuses. Require a recent explicit open record (within 30 days), an affirmative fixed version in the assigning authority's record, or published patched versions for every package in a verified repository advisory. Never infer lag from these statuses. An unresolved conflict contributes nothing. Cap each verified status at one sixth of the same 5.6-point basis and all statuses together at one third. Within operations these caps are roughly 0.93 and 1.87 percentage points.
+- Multiply the applicable cap by the smaller of 1 and twice the share of the sample that contributed. The unused share stays at 50. Other weights remain fixed. Security is still mandatory.
 - Numbered small samples are provisional. Partial evidence and no data are both unscored. No additional provider requests are made.
 
 ## Default policy and migration

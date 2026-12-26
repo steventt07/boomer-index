@@ -1,13 +1,13 @@
 // Turns a saved report into plain words. Pure and browser-safe: no network, no I/O, no scoring.
 // Two answers, a place in line and a few linked facts. Every sentence comes from a fixed rule, and
 // no rule may say more than the saved signal it was built from.
-import { WEIGHTS, type BoomerResult, type Metric, type MetricKey, type Signal } from "./scoring";
+import type { BoomerResult, Metric, MetricKey, Signal } from "./scoring";
 import type { ReviewPendingAssessment, ReviewPendingReason } from "./review-pending";
 import { hostLabel } from "./url-host";
 import { safePublicUrl } from "./plain-url";
 
 export const ANSWER_GROUPS = {
-  ai: ["toolTiers", "rateOfChange", "agentic"],
+  ai: ["aiNative", "toolTiers", "rateOfChange", "agentic"],
   safety: ["security", "hygiene", "vulnerabilities"],
 } as const satisfies Record<string, readonly MetricKey[]>;
 export type AnswerId = keyof typeof ANSWER_GROUPS;
@@ -19,8 +19,7 @@ export const ANSWER_QUESTIONS: Record<AnswerId, string> = {
 
 /**
  * Cut-offs on the 0 to 100 metric scale, where 0 is best. They pick words, never numbers.
- * The AI line sits higher because half of Rate of change is the founding year: a company that ships
- * every day but started before 2022 cannot get below about 45 there.
+ * Use stored weights to keep earlier reports tied to their own method.
  */
 const CUTS: Record<AnswerId, { good: number; mixed: number }> = {
   ai: { good: 48, mixed: 65 },
@@ -66,7 +65,7 @@ export function knowsShipping(metric: Metric | undefined): boolean {
   return shipping ? shipping.status !== "unknown" : true;
 }
 
-/** False when most of the checklist could not be read. Those items carry a full stand-in penalty. */
+/** False when most of the checklist could not be read. A default is not an observation. */
 function knowsAgentic(metric: Metric | undefined): boolean {
   if (!scored(metric)) return false;
   const list = metric.breakdown?.filter(
@@ -100,8 +99,12 @@ function groupLevel(result: Pick<BoomerResult, "metrics">, id: AnswerId): Answer
   if (!used.length || (id === "safety" && !used.some((m) => m.key === "security"))) {
     return "unknown";
   }
-  const weight = used.reduce((sum, metric) => sum + WEIGHTS[metric.key], 0);
-  const value = used.reduce((sum, metric) => sum + metric.score * WEIGHTS[metric.key], 0) / weight;
+  const weight = used.reduce((sum, metric) => sum + metric.baseWeight, 0);
+  const value = used.reduce((sum, metric) => sum + metric.score * metric.baseWeight, 0) / weight;
+  if (id === "ai" && result.metrics.some((m) => m.key === "aiNative")) {
+    if (!used.some((m) => m.key === "aiNative")) return "unknown";
+    return value <= 25 ? "good" : value <= 50 ? "mixed" : "bad";
+  }
   return value <= CUTS[id].good ? "good" : value <= CUTS[id].mixed ? "mixed" : "bad";
 }
 
@@ -380,6 +383,33 @@ export function plainFacts(result: Pick<BoomerResult, "metrics">, key: MetricKey
   const metric = metricOf(result, key);
   if (!metric) return [];
   const facts: PlainFact[] = [];
+  if (key === "aiNative" && metric.aiNative) {
+    const { modelCredit, productCredit, deploymentChecks } = metric.aiNative;
+    const modelWins = modelCredit !== null && modelCredit >= (productCredit ?? 0);
+    const signal = metric.signals.find((s) => s.aiEvidence === (modelWins ? "model" : "product"));
+    const url = signal && safePublicUrl(signal.sourceUrl);
+    if (url && (modelCredit !== null || productCredit !== null)) {
+      facts.push({
+        metric: key,
+        tone: metric.aiNative.credit >= 50 ? "good" : "neutral",
+        before: "Its ",
+        proof: modelWins ? "model benchmark" : "product results",
+        after: ` earned ${Number(Math.max(modelCredit ?? 0, productCredit ?? 0).toFixed(2))} out of 100 AI credit points before internal use.`,
+        url,
+      });
+    }
+    const internal = metric.signals.find((s) => s.aiEvidence === "deployment");
+    const source = internal && safePublicUrl(internal.sourceUrl);
+    if (source && deploymentChecks > 0)
+      facts.push({
+        metric: key,
+        tone: "neutral",
+        before: "The company documents ",
+        proof: `${deploymentChecks} of the 6 practices`,
+        after: " we check for internal AI use.",
+        url: source,
+      });
+  }
   for (const rule of RULES) {
     if (rule.metric !== key) continue;
     for (const signal of metric.signals) {
@@ -413,6 +443,7 @@ export function plainWhy(result: Pick<BoomerResult, "score" | "metrics">, most =
 
 /** Plain names for the metrics behind each answer. The full names stay in the details. */
 export const METRIC_QUESTIONS: Record<MetricKey, string> = {
+  aiNative: "What work does its AI do?",
   toolTiers: "How modern are its tools?",
   rateOfChange: "Is it speeding up?",
   agentic: "Can AI helpers work with it?",

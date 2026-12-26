@@ -1395,7 +1395,7 @@ function HowWeScore() {
         </p>
         <p>
           Reports, rankings and default automated checks use{" "}
-          <a href="/docs#v10" className="font-medium text-foreground underline">
+          <a href="/docs#v11" className="font-medium text-foreground underline">
             {CURRENT_METHOD_ANNOTATION.title}
           </a>
           . A limited-evidence label identifies scores supported by an issuer’s documented controls.
@@ -1436,15 +1436,14 @@ function HowWeScore() {
           ))}
         </ul>
         <p>
-          Security evidence is required. When data is missing, each other metric can use at most
-          twice its base weight. The balance goes to Security. The report shows the weights actually
-          used.
+          Security evidence is required. Unknown portions stay at 50. Operations account for two
+          thirds and documented AI work for one third. Displayed weights are rounded.
         </p>
         <p>
           The displayed score is a percentile among complete {CURRENT_METHOD_SHORT} reports. Tied
           companies share the average rank. Earlier methods and companies with no comparable peers
           show raw points. History also uses raw points.{" "}
-          <a href="/docs#v10" className="font-medium text-foreground underline">
+          <a href="/docs#v11" className="font-medium text-foreground underline">
             See the sources and calculations
           </a>
         </p>

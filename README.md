@@ -19,14 +19,15 @@
 
 ## How the score works
 
-The public method is **v10.10-rank-rate-of-change**. A company at the 38th percentile scores higher than roughly 38% of its peers. Higher scores mean further behind. A score is a relative position, and carries no assurance about security.
+The public method is **v11-ai-native**. A company at the 38th percentile scores higher than roughly 38% of its peers. Higher scores mean further behind. A score is a relative position, and carries no assurance about security.
 
-- `result.rawScore` is the weighted assessment on a 0–100 scale. Company history and simulated improvements use raw points.
+- Operations count for two thirds and AI-native work for one third. Security is required. Unobserved portions stay at 50 and founding year has no weight. See the [v11 evidence and calculations](docs/scoring-v11.md).
+- `result.rawScore` is the weighted assessment on a 0–100 scale. Ranking uses six decimal places. The integer lookup and history columns use whole points. Precise scores remain in the report and the history weights JSON.
 - `result.scoreBasis` tells you how to interpret `result.score`. Percentiles require at least two complete reports from the current method. Ties share their average position. Earlier methods and single-company pools stay unranked. Missing security evidence makes the report incomplete.
-- `evidence.coverage` counts observed, assumed and unavailable metrics and lists effective weights. Rate of change always has a number. Each missing input contributes a default of 100. Fewer than three observed metrics triggers the thin-evidence warning. A pending incident review, an unavailable review or limited evidence replaces the usual level.
+- `evidence.coverage` counts observed, assumed and unavailable metrics and lists effective weights. Unobserved component shares stay at 50. An unverified check receives half its possible penalty. Fewer than three observed metrics triggers the thin-evidence warning. A pending incident review, an unavailable review or limited evidence replaces the usual level.
 - Confirmed direct incidents carry severity and recency points. The public method retired the old automatic five-year breach floor. An active critical direct incident blocks the default CI check independently of the score.
 
-The [interactive methodology](https://boomerindex.com/docs#v10) uses the [metric rules](src/lib/methodology.ts) and [scoring constants](src/lib/scoring.ts). The [private comparison](SCORING-TRIAL.md) uses separate historical calculators. A change to scoring formulas or signals requires a new `CURRENT_METHOD_VERSION` and a methodology annotation through the managed process.
+The [interactive methodology](https://boomerindex.com/docs#v11) uses the [metric rules](src/lib/methodology.ts) and [scoring constants](src/lib/scoring.ts). The [private comparison](SCORING-TRIAL.md) uses separate historical calculators. A change to scoring formulas or signals requires a new `CURRENT_METHOD_VERSION` and a methodology annotation through the managed process.
 
 ## Data sources
 
@@ -48,7 +49,7 @@ All reads are public. Server-side code calls them; the browser never does.
 
 ### Public signals only, no scanning or probing
 
-The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known/root files it checks are RFC 9116 `/.well-known/security.txt`, CSAF `/.well-known/csaf/provider-metadata.json`, `/llms.txt`, and standard public SDK/CLI docs paths (`/cli/`, `/sdk/`, `/sdks/`, `/libraries/`, `/docs/cli/`, `/docs/sdks/`) on the company's own apex or developer/docs subdomains. Sub-processor pages come only from URLs found by search, and each is fetched once. Most unavailable metrics have zero weight. Rate of change uses the defaults described above. Within the Agentic checklist, `unknown` items remain labeled `unknown` and earn no points toward readiness.
+The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known/root files it checks are RFC 9116 `/.well-known/security.txt`, CSAF `/.well-known/csaf/provider-metadata.json`, `/llms.txt`, and standard public SDK/CLI docs paths (`/cli/`, `/sdk/`, `/sdks/`, `/libraries/`, `/docs/cli/`, `/docs/sdks/`) on the company's own apex or developer/docs subdomains. Sub-processor pages come only from URLs found by search, and each is fetched once. Unobserved shares stay neutral. Unknown checks remain labeled `unknown`.
 
 ## Developer API & MCP Server
 

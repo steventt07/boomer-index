@@ -1,0 +1,675 @@
+{
+  "adobe.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Firefly custom models and APIs automate production tasks. Adobe reports a large-scale rollout for its own creative assets.",
+    "sources": [
+      "https://business.adobe.com/blog/how-mrm-brasil-delivered-creative-impact-with-adobe-firefly-custom-models",
+      "https://business.adobe.com/content/dam/dx/us/en/resources/sdk/how-adobe-transformed-its-enterprise-content-supply-chain-in-the-age-of-ai/how-adobe-transformed-its-enterprise-content-supply-chain-in-the-age-of-ai.pdf"
+    ]
+  },
+  "ai21.com": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Maestro plans, executes and verifies steps using a custom optimization method. The SWE-bench analysis measures tasks in an evaluation setting.",
+    "sources": [
+      "https://www.ai21.com/blog/maestro-technical-overview/",
+      "https://www.ai21.com/blog/test-time-compute-swe-bench/"
+    ]
+  },
+  "aleph-alpha.com": {
+    "role": "Lab",
+    "work": 1,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Pharia makes trained models available for enterprise tasks. Published model training and tests support technical depth. The reviewed use is primarily a component of a larger workflow.",
+    "sources": [
+      "https://aleph-alpha.com/en/news/phariaai-launch/",
+      "https://aleph-alpha.com/en/blog/introducing-pharia-1-llm-transparent-and-compliant/"
+    ]
+  },
+  "amazon.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Amazon Nova Act uses a custom model for browser workflows in AWS. The retail and cloud company has a broader remit.",
+    "sources": ["https://aws.amazon.com/nova/act/"]
+  },
+  "amd.com": {
+    "role": "Portfolio",
+    "work": 1,
+    "technology": 2,
+    "outcome": 2,
+    "note": "AMD accelerators handle a portion of a production inference pipeline. The Character.AI case reports lower serving costs.",
+    "sources": [
+      "https://www.amd.com/en/resources/case-studies/characterai-doubles-ai-inference-throughput-with-amd.html"
+    ]
+  },
+  "anthropic.com": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Stripe reports a four-day migration with Claude against a manual estimate. Spotify confirms adoption, but its overall pull request gains span several tools.",
+    "sources": [
+      "https://claude.com/customers/stripe",
+      "https://engineering.atspotify.com/2026/6/code-with-claude-coding-is-no-longer-the-constraint"
+    ]
+  },
+  "atlassian.com": {
+    "role": "Portfolio",
+    "work": 1,
+    "technology": 1,
+    "outcome": 2,
+    "note": "A Rovo agent builds custom views inside a project management workflow. Tempo reports producing those views three times faster.",
+    "sources": ["https://www.atlassian.com/customers/tempo"]
+  },
+  "berri.ai": {
+    "role": "Infrastructure",
+    "work": 1,
+    "technology": 1,
+    "outcome": 2,
+    "note": "LiteLLM routes requests and governs access and budgets. It reports an AT&T cost reduction on selected tasks. Routing is one stage of an AI workflow.",
+    "sources": ["https://www.litellm.ai/ai-gateway", "https://www.litellm.ai/pricing"]
+  },
+  "beyondtrust.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "BeyondTrust describes discovery and approval controls for AI agents as part of its identity platform.",
+    "sources": [
+      "https://beekeepers.beyondtrust.com/general-101/introducing-ai-agent-security-from-beyondtrust-8583"
+    ]
+  },
+  "bfl.ai": {
+    "role": "Lab",
+    "work": 1,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Black Forest Labs publishes FLUX image generation and editing performance. The measures cover bounded outputs and timing tests.",
+    "sources": ["https://bfl.ai/blog/flux-3-1/"]
+  },
+  "cerebras.ai": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Cerebras serves models on its own architecture. The AstraZeneca case reports a training run that took just over two days after previously taking over two weeks.",
+    "sources": [
+      "https://www.cerebras.ai/blog/introducing-cerebras-inference-ai-at-instant-speed",
+      "https://www.cerebras.ai/customer-spotlights/astrazeneca"
+    ]
+  },
+  "character.ai": {
+    "role": "Application",
+    "work": 1,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Character.AI post-trains models for its creative experience. Conversation and image generation are bounded outputs. Audience size is evidence of adoption.",
+    "sources": [
+      "https://blog.character.ai/cai-image-models/",
+      "https://blog.character.ai/harnessing-data-at-scale-character-ais-transition-to-warpstream/"
+    ]
+  },
+  "chatgpt.com": {
+    "role": "Product",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "ChatGPT agent uses a browser, tools and a model trained for combined tasks. It receives product evidence only. The separate OpenAI domain keeps its own benchmark match.",
+    "sources": ["https://openai.com/index/introducing-chatgpt-agent/"]
+  },
+  "cisco.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Cisco offers automatic validation across AI applications and models within a wider security portfolio. The product page explains the process.",
+    "sources": [
+      "https://www.cisco.com/site/us/en/products/security/ai-defense/ai-model-application-validation/index.html"
+    ]
+  },
+  "cognition.com": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Devin handled a COBOL modernization pilot in eight days against an eight-month estimate. Mercedes-Benz confirms the partnership. The timing is reported by Cognition, which also trains coding models.",
+    "sources": [
+      "https://cognition.com/blog/mercedes-benz-cognition",
+      "https://group.mercedes-benz.com/technology/digitalisation/artificial-intelligence/partnership-with-cognition.html",
+      "https://cognition.com/blog/swe-2-flash"
+    ]
+  },
+  "cohere.com": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Cohere trains Command models. CoreWeave uses North to triage requests and gather context in Slack. Its rollout window is not a measured improvement in resolution time.",
+    "sources": [
+      "https://cohere.com/blog/command-a-plus",
+      "https://cohere.com/customer-stories/coreweave"
+    ]
+  },
+  "cursor.com": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Cursor trains Composer on coding tasks. Coinbase reports that agents create 75% of pull requests in a multi-tool environment. Grab independently documents use. Neither isolates a causal productivity gain.",
+    "sources": [
+      "https://cursor.com/blog/composer",
+      "https://cursor.com/blog/coinbase",
+      "https://engineering.grab.com/cursor-at-grab-adoption-and-impact"
+    ]
+  },
+  "deepmind.google": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "AlphaEvolve proposes and tests algorithms. DeepMind reports a scheduler used in production that recovers 0.7% of Google’s compute. This is internal deployment evidence.",
+    "sources": [
+      "https://deepmind.google/blog/alphaevolve-a-gemini-powered-coding-agent-for-designing-advanced-algorithms/",
+      "https://deepmind.google/models/model-cards/gemini-4-argon/"
+    ]
+  },
+  "elevenlabs.io": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "ElevenLabs supplies voice models and customer service agents. Its PostNord case reports an increase in automated resolution from 45% to 60%.",
+    "sources": [
+      "https://elevenlabs.io/blog/postnord",
+      "https://elevenlabs.io/docs/eleven-api/concepts/latency-methodology"
+    ]
+  },
+  "firecrawl.dev": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Firecrawl’s agent searches, navigates and extracts structured results. This demonstrates execution and orchestration. A measured customer result remains open.",
+    "sources": [
+      "https://www.firecrawl.dev/blog/introducing-agent",
+      "https://www.firecrawl.dev/blog/introducing-alexandria-series-b"
+    ]
+  },
+  "fireworks.ai": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Fireworks runs production models on its inference engine. Gumloop reports lower cost and increased use of agents running on open models.",
+    "sources": [
+      "https://fireworks.ai/research/fireattention-fp8-llm-quantization",
+      "https://fireworks.ai/customers/gumloop-open-weight-models-case-study"
+    ]
+  },
+  "flocksafety.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Flock offers automated video event detection alongside a wider camera and safety infrastructure business.",
+    "sources": [
+      "https://www.flocksafety.com/blog/new-ai-video-analytics-features-24-7-security-coverage-no-extra-staff-needed"
+    ]
+  },
+  "gitlab.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 1,
+    "note": "Duo orchestrates engineering steps. Cube describes production use. Its reported return spans GitLab as a whole, so it is not assigned to Duo.",
+    "sources": [
+      "https://about.gitlab.com/blog/gitlab-agent-orchestration/",
+      "https://about.gitlab.com/customers/cube/"
+    ]
+  },
+  "glean.com": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Glean agents act across connected tools. Glean trains on enterprise context to improve search. DNI reports over 1.5 hours saved per employee each week.",
+    "sources": [
+      "https://docs.glean.com/agents/overview/how-agents-work",
+      "https://www.glean.com/enterprise-search",
+      "https://www.glean.com/resources/customer-stories/dni"
+    ]
+  },
+  "google.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Google Search uses Gemini in AI Mode and moves restaurant searches toward booking. Search is one application of AI within the parent company.",
+    "sources": [
+      "https://blog.google/products-and-platforms/products/search/gemini-3-search-ai-mode/",
+      "https://blog.google/company-news/inside-google/around-the-globe/google-europe/united-kingdom/ai-mode-restaurants-uk/"
+    ]
+  },
+  "groq.com": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Groq serves models using specialized hardware and software. Its architecture and cloud documentation support technical performance. Customer gains need a current, comparable measurement.",
+    "sources": [
+      "https://groq.com/blog/the-groq-lpu-explained",
+      "https://groq.com/blog/letter-from-the-ceo-building-the-new-groq-as-the-fast-ai-cloud"
+    ]
+  },
+  "harvey.ai": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Harvey and Baseten document post-training for legal diligence. Acevedo Belt reports completing an initial review within 48 hours with lawyers responsible for judgment.",
+    "sources": [
+      "https://www.harvey.ai/blog/post-training-rlm-agents-for-m-and-a-diligence",
+      "https://www.harvey.ai/customers/acevedo-belt"
+    ]
+  },
+  "helicone.ai": {
+    "role": "Infrastructure",
+    "work": 1,
+    "technology": 1,
+    "outcome": 2,
+    "note": "Helicone monitors and routes model requests. The DeepAI case reports lower costs after changing its AI stack. The gateway is a component.",
+    "sources": [
+      "https://www.helicone.ai/customers/deepai",
+      "https://docs.helicone.ai/guides/cookbooks/cost-tracking"
+    ]
+  },
+  "huggingface.co": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Hugging Face scales inference endpoints and trains models including SmolLM3. Mantis documents live use and tradeoffs. Lower costs are not assumed.",
+    "sources": [
+      "https://huggingface.co/docs/inference-endpoints/guides/autoscaling",
+      "https://huggingface.co/blog/smollm3",
+      "https://huggingface.co/blog/mantis-case-study"
+    ]
+  },
+  "ideogram.ai": {
+    "role": "Application",
+    "work": 1,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Ideogram supports custom model training and generation. Published comparisons establish image quality evidence for a bounded task.",
+    "sources": ["https://ideogram.ai/features/custom-models/", "https://ideogram.ai/benchmarks/"]
+  },
+  "inflection.ai": {
+    "role": "Lab",
+    "work": 1,
+    "technology": 2,
+    "outcome": 0,
+    "note": "Inflection documents its custom-tuned models and Pi assistant. The reviewed material does not quantify the effect on a customer task.",
+    "sources": ["https://inflection.ai/about"]
+  },
+  "ironcladapp.com": {
+    "role": "Portfolio",
+    "work": 1,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Contract review can use AI within a larger platform for agreement management. This review covers one step.",
+    "sources": ["https://ironcladapp.com/product/review-contracts"]
+  },
+  "ivanti.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Ivanti packages autonomous IT service tasks inside an established management suite. The source describes features.",
+    "sources": ["https://www.ivanti.com/blog/agentic-ai-itsm-system-of-record"]
+  },
+  "jetbrains.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Junie runs coding tasks. JetBrains trains the Mellum family. The product and model documentation establish capability in a wider developer suite.",
+    "sources": [
+      "https://www.jetbrains.com/help/ai-assistant/junie-agent.html",
+      "https://blog.jetbrains.com/ai/2025/04/mellum-how-we-trained-a-model-to-excel-in-code-completion/"
+    ]
+  },
+  "langfuse.com": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 1,
+    "outcome": 1,
+    "note": "Langfuse provides tracing and evaluation for live agents. Canva documents its use. Canva’s overall automation rate cannot be assigned to one observability tool.",
+    "sources": ["https://langfuse.com/users/canva", "https://langfuse.com/users/slite"]
+  },
+  "lumalabs.ai": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Luma combines its Ray models with repeatable creative workflows. Its Boundless case reports delivery of a Mazda campaign in under two weeks, including human production.",
+    "sources": [
+      "https://lumalabs.ai/learning-hub/dream-machine-guide-ray2",
+      "https://lumalabs.ai/news/luma-skills",
+      "https://lumalabs.ai/news/Boundless-Mazda-Luma"
+    ]
+  },
+  "meta.com": {
+    "role": "Portfolio",
+    "work": 1,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Meta develops Muse Spark. Published results cover model capability within a diversified group.",
+    "sources": ["https://ai.meta.com/blog/introducing-muse-spark-msl/"]
+  },
+  "microsoft.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Microsoft trains specialized MAI models. Its Regal Rexnord case reports time saved with agents in Copilot Studio. A product result covers one part of Microsoft.",
+    "sources": [
+      "https://microsoft.ai/news/hill-climbing-mai-models-for-github-copilot-and-excel/",
+      "https://www.microsoft.com/en/customers/story/26197-regal-rexnord-microsoft-copilot-studio/"
+    ]
+  },
+  "mintlify.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Mintlify’s agent can draft documentation pull requests. Hosting and rendering documentation remain independently useful.",
+    "sources": ["https://www.mintlify.com/blog/agent-dashboard"]
+  },
+  "mistral.ai": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Mistral shows a workflow that turns meeting transcripts into development tickets and identifies customers using its infrastructure. A demo does not establish time saved.",
+    "sources": [
+      "https://mistral.ai/news/agentic-workflows-from-meetings-to-dev-tickets/",
+      "https://mistral.ai/news/workflows/"
+    ]
+  },
+  "modal.com": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Modal handles GPU jobs and scaling. Its Reducto case reports threefold lower document-processing latency with memory snapshots and autoscaling.",
+    "sources": ["https://modal.com/customers", "https://modal.com/blog/truly-serverless-gpus"]
+  },
+  "nvidia.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "NVIDIA owns accelerators and a serving stack. Its Blackwell throughput results are technology comparisons. Its wider business includes graphics and other markets.",
+    "sources": ["https://blogs.nvidia.com/blog/inference-software-lowest-token-cost/"]
+  },
+  "onlyoffice.com": {
+    "role": "Portfolio",
+    "work": 1,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Document analysis and search agents are bounded functions within an office suite.",
+    "sources": [
+      "https://helpcenter.onlyoffice.com/docspace/administration/managing-ai-agents/using-ai-agents"
+    ]
+  },
+  "openai.com": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 3,
+    "note": "Asana used Codex to migrate its Enzyme tests in two calendar weeks. Engineers reviewed changes. The elapsed time is measured, the manual alternative is an estimate.",
+    "sources": [
+      "https://asana.com/inside-asana/migrating-off-enzyme-2-weeks",
+      "https://openai.com/index/asana/"
+    ]
+  },
+  "oracle.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Fusion AI automates business processes within the company’s enterprise applications. The product source describes features.",
+    "sources": ["https://www.oracle.com/applications/fusion-ai/"]
+  },
+  "pagerduty.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Paige investigates and helps remediate incidents inside PagerDuty. The source establishes how the product works.",
+    "sources": ["https://docs.pagerduty.com/ai-automation/advance/sre-agent"]
+  },
+  "paloaltonetworks.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Prisma AIRS monitors and enforces runtime controls for AI applications. The broader provider also supplies general network security.",
+    "sources": ["https://www.paloaltonetworks.com/ai-security/ai-runtime-security"]
+  },
+  "perplexity.ai": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Computer works in the background across tools. The Rho case reports 120 hours saved over twelve weeks. Sonar demonstrates model tuning by the company.",
+    "sources": [
+      "https://www.perplexity.ai/en-GB/hub/workshops/introducing-perplexity-computer",
+      "https://www.perplexity.ai/en-GB/hub/customers/rho",
+      "https://www.perplexity.ai/en-GB/hub/blog/meet-new-sonar"
+    ]
+  },
+  "podium.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 2,
+    "note": "Van Horn reports 607 test drives booked in 30 days by Podium’s AI agent. Podium also provides general dealership communications.",
+    "sources": [
+      "https://automotive.podium.com/resources/customer-stories/van-horn-auto-scales-ai-across-15-dealerships"
+    ]
+  },
+  "poolside.ai": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Poolside runs its own Laguna models through a coding agent that executes terminal tasks. Published test scores support capability. Production impact remains open.",
+    "sources": [
+      "https://poolside.ai/blog/introducing-laguna-s-2-1",
+      "https://poolside.ai/assets/laguna/laguna-m1-xs2-technical-report.pdf"
+    ]
+  },
+  "replit.com": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Replit Agent builds, tests and repairs apps. Replit documents its own testing and routing systems. Plaid estimates more than 96 hours saved on a dashboard. Replit is treated as AI-first today.",
+    "sources": [
+      "https://replit.com/products/agent",
+      "https://replit.com/blog/introducing-agent-3-our-most-autonomous-agent-yet",
+      "https://replit.com/blog/intelligent-model-routing",
+      "https://replit.com/customers/plaid"
+    ]
+  },
+  "runwayml.com": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Runway develops video models and supports chained production workflows. Silverside reports lower ad production costs using a pipeline with human creatives.",
+    "sources": [
+      "https://runwayml.com/research/introducing-runway-gen-4",
+      "https://help.runwayml.com/hc/en-us/articles/45763528999699-Introduction-to-Workflows",
+      "https://runway.com/news/customers/how-silverside-ai-builds-coca-colas-best-ads-for-65-percent-less"
+    ]
+  },
+  "salesforce.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 2,
+    "note": "Salesforce reports that Agentforce resolves about three in four customer queries on its own support channel. CRM remains a broader business.",
+    "sources": ["https://www.salesforce.com/customer-stories/agentforce-for-customer-support/"]
+  },
+  "scale.com": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Scale runs evaluation and monitoring across AI systems. Its published contract-review timing lacks a named client and is counted only as reported use.",
+    "sources": ["https://scale.com/enterprise", "https://scale.com/evaluation/enterprise"]
+  },
+  "servicenow.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 2,
+    "note": "Thrive reports 73% first-contact resolution after deploying ServiceNow workflows with agents. The wider IT management business remains in scope.",
+    "sources": [
+      "https://newsroom.servicenow.com/press-releases/details/2026/Thrive-scales-customer-experience-with-ServiceNow-AI-achieving-73-first-contact-resolution/default.aspx"
+    ]
+  },
+  "siemens.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 1,
+    "note": "Eigen performs engineering tasks and checks its results. The launch data describes tests in an industrial technology business.",
+    "sources": ["https://press.siemens.com/global/el/node/7387"]
+  },
+  "sierra.ai": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Sierra trains voice models and automates support. Its Ramp case reports a 90% resolution rate. This is a result for one deployment.",
+    "sources": ["https://sierra.ai/blog/voice-post-training", "https://sierra.ai/customers/ramp"]
+  },
+  "stability.ai": {
+    "role": "Lab",
+    "work": 1,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Stability develops image models. HubSpot reports a 150% increase in generated images. This measures output volume and leaves quality and sales impact open.",
+    "sources": [
+      "https://stability.ai/news-updates/introducing-stable-diffusion-3-5/",
+      "https://stability.ai/customer-stories/hubspot-scales-image-generation-150-with-stability-ai-in-amazon-bedrock"
+    ]
+  },
+  "stripe.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Stripe retrains models on payment outcomes to improve live decisions. It reports lower dispute rates for Radar, one component of its payments business.",
+    "sources": [
+      "https://stripe.com/blog/the-ml-flywheel-how-we-continually-improve-our-models-to-reduce-card-testing",
+      "https://stripe.com/en-jp/blog/using-ai-optimize-payments-performance-payments-intelligence-suite"
+    ]
+  },
+  "suno.com": {
+    "role": "Application",
+    "work": 1,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Suno develops music models that deliver individual creative outputs. User counts establish adoption. They do not establish downstream production gains.",
+    "sources": ["https://suno.com/blog/introducing-v6", "https://suno.com/blog/wmg-partnership"]
+  },
+  "supabase.com": {
+    "role": "Portfolio",
+    "work": 1,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Supabase provides vector storage and AI tools within a general database platform. Storage is a component of a larger workflow.",
+    "sources": ["https://supabase.com/docs/guides/ai"]
+  },
+  "thinkingmachines.ai": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Tinker manages training and sampling. Thinking Machines describes a Glean search model that uses 25% fewer tokens. Glean’s own evaluation confirms the efficiency result.",
+    "sources": [
+      "https://thinkingmachines.ai/news/one-year-of-tinker/",
+      "https://www.glean.com/blog/waldo-launch"
+    ]
+  },
+  "together.ai": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Together runs models with its own decoding optimizations. Its customer results include lower costs for Hedra and faster inference for Yutori.",
+    "sources": [
+      "https://www.together.ai/blog/customized-speculative-decoding",
+      "https://www.together.ai/customers"
+    ]
+  },
+  "trigger.dev": {
+    "role": "Portfolio",
+    "work": 1,
+    "technology": 1,
+    "outcome": 0,
+    "note": "Trigger.dev runs jobs for agents and other background tasks. It also serves general development workflows.",
+    "sources": ["https://trigger.dev/docs/how-it-works"]
+  },
+  "wandb.ai": {
+    "role": "Infrastructure",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "Weave runs evaluations to help teams iterate on deployed AI. The Toyota case reports faster bug triage on a platform that tracks model and data experiments.",
+    "sources": [
+      "https://site.wandb.ai/customers/toyota-agents/",
+      "https://wandb.ai/site/evaluations/"
+    ]
+  },
+  "writer.com": {
+    "role": "Application",
+    "work": 2,
+    "technology": 2,
+    "outcome": 2,
+    "note": "WRITER offers agents and its own Palmyra models. Its Salesforce case reports a 20% productivity increase, with the limitations of a vendor-published study.",
+    "sources": [
+      "https://writer.com/blog/salesforce-customer-story/",
+      "https://writer.com/models/",
+      "https://support.writer.com/articles/6398129583-understanding-our-generative-ai-models"
+    ]
+  },
+  "x.ai": {
+    "role": "Lab",
+    "work": 2,
+    "technology": 2,
+    "outcome": 1,
+    "note": "Grok Build delegates engineering tasks to subagents. xAI reports model evaluations. A named production result is still open here.",
+    "sources": ["https://x.ai/build", "https://data.x.ai/2026-04-07-grok-4-20-model-card.pdf"]
+  },
+  "zapier.com": {
+    "role": "Portfolio",
+    "work": 2,
+    "technology": 1,
+    "outcome": 2,
+    "note": "The Mercari case describes a production AI system for support on Zapier. Its wider automation platform also operates without a model.",
+    "sources": ["https://zapier.com/customer-stories/mercari"]
+  }
+}

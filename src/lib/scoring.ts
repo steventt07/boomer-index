@@ -7,11 +7,7 @@ import {
   type IncidentItem,
 } from "./incidents";
 import { canonicalSourceUrl, dedupeSourceUrls } from "./canonical-url";
-import {
-  CONTEXT_DEV_SITE_URL,
-  parseFoundedYearValue,
-  type FoundingYearRecord,
-} from "./company-founding";
+import type { FoundingYearRecord } from "./company-founding";
 export type { FoundingYearRecord };
 import { csafSummaryText, type CsafSummary } from "./csaf";
 import type { PendingBreachAlert } from "./daily-hacks";
@@ -32,6 +28,7 @@ import {
 } from "./subprocessors";
 import type { VendorAdvisorySummary } from "./vendor-advisories";
 export type Signal = {
+  aiEvidence?: "model" | "product" | "deployment";
   text: string;
   sourceUrl: string;
   sourceLabel?: string;
@@ -40,6 +37,7 @@ export type Signal = {
   moreSources?: string[];
 };
 export type MetricKey =
+  | "aiNative"
   | "toolTiers"
   | "security"
   | "rateOfChange"
@@ -87,7 +85,37 @@ export type RemediationEvidence = {
   // Absolute share of the total. Sparse samples never inherit missing metric weights.
   limitedWeight?: number;
 };
+export type AiNativeEvidence = {
+  domain: string;
+  reviewedOn: string;
+  model?: {
+    name: string;
+    developer: string;
+    date: string;
+    below: number;
+    tied: number;
+    total: number;
+    source: string;
+  };
+  product?: {
+    role: string;
+    work: number;
+    technology: number;
+    outcome: number;
+    note: string;
+    sources: string[];
+  };
+  deployment?: { name: string; check: (string | null)[]; note: string; sources: string[] };
+};
+
 export type Metric = {
+  aiNative?: {
+    reviewedOn: string;
+    modelCredit: number | null;
+    productCredit: number | null;
+    deploymentChecks: number;
+    credit: number;
+  };
   key: MetricKey;
   name: string;
   baseWeight: number;
@@ -159,6 +187,8 @@ export type BoomerResult = {
   metrics: Metric[];
   missingMetrics: string[];
   researchedAt: string;
+  /** A methodology-only replay leaves the operational research clock untouched. */
+  rescoredAt?: string;
   cached: boolean;
   methodVersion?: string;
   /** Kept only for callers that explicitly request the legacy five-year policy. */
@@ -347,6 +377,7 @@ export type OfficialRecords = {
   agentic?: AgenticOfficialRecords | null;
   subprocessorBreaches?: SubprocessorBreachSignal[] | null;
   hygiene?: HygieneOfficialRecords | null;
+  aiNative?: AiNativeEvidence | undefined;
   foundingYear?: FoundingYearRecord | null;
 };
 export type NewsArticle = {
@@ -356,16 +387,25 @@ export type NewsArticle = {
   source?: Nullable<{ domain?: Nullable<string> }>;
 };
 
-export const WEIGHTS: Record<MetricKey, number> = {
-  toolTiers: 24,
-  security: 24,
-  rateOfChange: 20,
-  agentic: 8,
-  hygiene: 6.4,
-  deployment: 6.4,
-  vulnerabilities: 5.6,
-  reliability: 5.6,
+// The operating subtotal has a fixed denominator. Only the observed share
+// of each metric is credited. Unknown portions stay at the neutral midpoint.
+export const OPERATING_WEIGHTS = {
+  security: 40,
+  hygiene: 15,
+  vulnerabilities: 10,
+  deployment: 10,
+  reliability: 10,
+  agentic: 10,
+  rateOfChange: 5,
+} as const;
+export const WEIGHTS = {
+  ...(Object.fromEntries(
+    Object.entries(OPERATING_WEIGHTS).map(([key, weight]) => [key, (weight * 2) / 3]),
+  ) as Record<keyof typeof OPERATING_WEIGHTS, number>),
+  aiNative: 100 / 3,
 };
+// Preserve the pre-v11 absolute caps in the operating subtotal for sparse samples.
+export const LIMITED_FIX_BASIS = 5.6;
 export const AGENTIC_CHECKLIST_POINTS = {
   publicApi: 25,
   openApi: 15,
@@ -373,11 +413,9 @@ export const AGENTIC_CHECKLIST_POINTS = {
   llmsTxt: 10,
   sdkOrCli: 15,
 } as const;
-export const AGENTIC_MIN_COMPLETED_CHECKS = 2;
-export const TOOL_TIERS_NO_DATA_NOTE =
-  "No data. No within-category benchmark source is connected yet, so Tool tiers is excluded and the score is reweighted across the available metrics.";
 const NAMES: Record<MetricKey, string> = {
   toolTiers: "Tool tiers",
+  aiNative: "AI-native work",
   security: "Security posture",
   rateOfChange: "Rate of change",
   hygiene: "Email & web hygiene",
@@ -476,9 +514,14 @@ function metric(
   return {
     key,
     name: NAMES[key],
-    baseWeight: WEIGHTS[key],
+    baseWeight: key === "toolTiers" ? 0 : WEIGHTS[key],
     usedWeight: 0,
-    score: score === null ? null : Math.round(clamp(score)),
+    score:
+      score === null
+        ? null
+        : key === "rateOfChange" || key === "aiNative"
+          ? clamp(score)
+          : Math.round(clamp(score)),
     noData: score === null,
     explanation,
     signals,
@@ -1629,12 +1672,6 @@ export function scoreDeployment(
   );
 }
 
-function formatList(items: string[]): string {
-  if (items.length <= 1) return items[0] ?? "";
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
-}
-
 function safeHostOf(url: string): string | null {
   try {
     return (
@@ -1909,17 +1946,12 @@ export function scoreAgentic(
 
   const sourced = claims.filter((claim) => claim.status === "found");
   const notFound = claims.filter((claim) => claim.status === "not_found");
-  const unknown = claims.filter((claim) => claim.status === "unknown");
   const hasExplicitChecklistChecks = claims.some(
     (claim) => officialAgentic?.checks?.[claim.key] !== undefined,
   );
   const hasAnyChecklistCheck =
     sourced.length > 0 || notFound.length > 0 || hasExplicitChecklistChecks;
-  const totalChecklistPoints = claims.reduce((total, claim) => total + claim.penalty, 0);
-  const scoredChecks = hasAnyChecklistCheck ? claims : [];
-  const foundPoints = sourced.reduce((total, claim) => total + claim.penalty, 0);
-  const hasChecklistData =
-    scoredChecks.length >= AGENTIC_MIN_COMPLETED_CHECKS && totalChecklistPoints > 0;
+  const hasChecklistData = hasAnyChecklistCheck || hasIsAgentic;
 
   const breakdown: MetricBreakdownItem[] = claims.map((claim) => {
     if (claim.status === "found") {
@@ -1944,12 +1976,10 @@ export function scoreAgentic(
     if (hasChecklistData) {
       return {
         label: claim.label,
-        points: claim.penalty,
+        points: claim.penalty / 2,
         maxPoints: claim.penalty,
         status: "unknown",
-        summary: claim.note
-          ? `Not checked (counts against score) · ${claim.note}`
-          : "Not checked (counts against score)",
+        summary: claim.note ? `Not checked (neutral) · ${claim.note}` : "Not checked (neutral)",
       };
     }
     return {
@@ -2048,73 +2078,41 @@ export function scoreAgentic(
     });
   }
 
-  if (!hasChecklistData && !hasIsAgentic) {
-    return metric("agentic", null, "No Agentic checks or Is Agentic report.", signals, breakdown, {
-      agenticChecks,
-    });
-  }
-
-  const checklistScore = hasChecklistData
-    ? Math.round(clamp(100 * (1 - foundPoints / totalChecklistPoints)))
-    : null;
-  const parts: string[] = [];
-  if (hasChecklistData) {
-    if (sourced.length) {
-      parts.push(`${formatList(sourced.map((c) => c.label))} found in the sources checked.`);
-    }
-    if (notFound.length) {
-      parts.push(`No ${formatList(notFound.map((c) => c.label))} found in the sources checked.`);
-    }
-    if (unknown.length) {
-      parts.push(`${formatList(unknown.map((c) => c.label))} not checked (counts against score).`);
-    }
-  }
-
-  if (hasIsAgentic && readinessScore !== null && isAgenticCooked !== null) {
+  if (hasIsAgentic && readinessScore !== null) {
     const hostSuffix = isAgentic!.scannedHost ? ` · ${isAgentic!.scannedHost}` : "";
     signals.push({
       text: `Is Agentic (Vercel/Ora${hostSuffix}): ${readinessScore}/100 (${isAgentic!.scoreLabel})`,
       sourceUrl: isAgentic!.reportUrl,
       evidenceLabel: "Is Agentic",
     });
-    if (hasChecklistData && checklistScore !== null) {
-      const finalScore = Math.round(checklistScore * 0.65 + isAgenticCooked * 0.35);
-      const summaryParts: string[] = [];
-      if (sourced.length) {
-        summaryParts.push(`${sourced.map((c) => c.shortLabel).join(", ")} found`);
-      }
-      if (notFound.length) {
-        summaryParts.push(`no ${notFound.map((c) => c.shortLabel).join(", ")} found`);
-      }
-      if (unknown.length) {
-        summaryParts.push(
-          `${unknown.map((c) => c.shortLabel).join(", ")} not checked (counts against score)`,
-        );
-      }
-      return metric(
-        "agentic",
-        finalScore,
-        `Readiness ${readinessScore}/100 from Is Agentic${isAgentic!.scannedHost ? ` (${isAgentic!.scannedHost})` : ""}; ${summaryParts.length ? `${summaryParts.join("; ")}; ` : ""}cooked score ${finalScore} (lower = more ready).`,
-        signals,
-        breakdown,
-        { agenticChecks },
-      );
-    }
-    return metric(
-      "agentic",
-      isAgenticCooked,
-      `Readiness ${readinessScore}/100 from Is Agentic${isAgentic!.scannedHost ? ` (${isAgentic!.scannedHost})` : ""} (${isAgentic!.scoreLabel}); cooked score ${isAgenticCooked} (lower = more ready).`,
-      signals,
-      breakdown,
-      { agenticChecks },
-    );
   }
-
-  parts.push(`Cooked score ${checklistScore}/100 (lower = more ready).`);
-  return metric("agentic", checklistScore, parts.join(" "), signals, breakdown, { agenticChecks });
+  return readinessMetric(agenticChecks, breakdown, signals);
 }
 
-/** Applies fixed weights + all-metric proportional reweighting rule. Mutates usedWeight. */
+export function readinessMetric(
+  agenticChecks: AgenticChecks,
+  breakdown: MetricBreakdownItem[],
+  signals: Signal[],
+): Metric {
+  const scan = breakdown.find((b) => b.label === "Is Agentic" && b.status === "found");
+  const checklist = breakdown.filter((b) => b.label !== "Is Agentic");
+  if (!scan && !checklist.some((b) => b.maxPoints > 0)) {
+    return metric("agentic", null, "No Agentic checks or Is Agentic report.", signals, breakdown, {
+      agenticChecks,
+    });
+  }
+  const points = Object.entries(AGENTIC_CHECKLIST_POINTS).reduce((sum, [key, weight]) => {
+    const status = agenticChecks[key as AgenticCheckKey].status;
+    return sum + (status === "found" ? 0 : status === "not_found" ? weight : weight / 2);
+  }, 0);
+  const penalty = Math.round(points);
+  const score = scan ? Math.round((65 * penalty + 35 * scan.points) / 100) : penalty;
+  const explanation =
+    "Found checks add zero, a verified absence adds the full penalty and an unknown check adds half." +
+    (scan ? " The checklist supplies 65% and the Is Agentic scan supplies 35%." : "");
+  return metric("agentic", score, explanation, signals, breakdown, { agenticChecks });
+}
+
 export function scoreHygiene(hygiene: HygieneOfficialRecords | null, domain = ""): Metric {
   if (!hygiene) {
     return metric(
@@ -2284,75 +2282,155 @@ export function scoreHygiene(hygiene: HygieneOfficialRecords | null, domain = ""
   );
 }
 
+function measuredShare(m: Metric) {
+  if (m.noData || m.score === null || m.key === "toolTiers") return 0;
+  if (m.key !== "vulnerabilities") return 1;
+  const full = OPERATING_WEIGHTS.vulnerabilities;
+  return Math.min(1, Math.max(0, (m.remediation?.limitedWeight ?? full) / full));
+}
+
+/** A null is unknown. Only verified observations can move a component away from 50. */
+export function operatingSubtotal(metrics: readonly Metric[]) {
+  let points = 5000;
+  for (const m of metrics) {
+    if (m.key === "aiNative" || m.key === "toolTiers") continue;
+    const value = m.key === "security" && m.breachFloor ? (m.rawScore ?? m.score) : m.score;
+    points += OPERATING_WEIGHTS[m.key] * measuredShare(m) * ((value ?? 50) - 50);
+  }
+  // One rounding step after all seven inputs, with tolerance only for FP noise at half points.
+  return Math.round(clamp(points / 100) + 1e-10);
+}
+
 export function combine(metrics: Metric[]): {
   score: number | null;
   incomplete: boolean;
   missingMetrics: string[];
   autoCookedReason?: string;
 } {
-  const sec = metrics.find((m) => m.key === "security")!;
-  const avail = metrics.filter((m) => !m.noData);
-  const missingMetrics = metrics.filter((m) => m.noData).map((m) => m.name);
-  const limited = avail.find(
-    (m) => m.key === "vulnerabilities" && m.remediation?.limitedWeight !== undefined,
-  );
-  const reserve = limited?.remediation?.limitedWeight ?? 0;
-  const availBaseSum = avail.reduce((sum, m) => sum + (m === limited ? 0 : m.baseWeight), 0);
-  if (availBaseSum === 0) {
-    for (const m of metrics) m.usedWeight = 0;
-  } else {
-    let overflow = 0;
-    for (const m of metrics) {
-      if (m.noData) {
-        m.usedWeight = 0;
-        continue;
-      }
-      if (m === limited) {
-        m.usedWeight = reserve;
-        continue;
-      }
-      const raw = (100 * m.baseWeight) / availBaseSum;
-      if (m.key !== "security") {
-        // Cap non-security metrics at 2x their base weight; excess flows back to security.
-        const capped = Math.min(2 * m.baseWeight, raw);
-        overflow += raw - capped;
-        m.usedWeight = capped;
-      } else {
-        m.usedWeight = raw;
-      }
-    }
-    if (overflow > 0 && !sec.noData) {
-      sec.usedWeight += overflow;
-    }
-    // Preserve the other metrics' relative contributions, including the 2x cap.
-    if (limited)
-      for (const m of avail) {
-        if (m !== limited) m.usedWeight *= (100 - reserve) / 100;
-      }
+  for (const m of metrics) {
+    m.baseWeight = m.key === "toolTiers" ? 0 : WEIGHTS[m.key];
+    m.usedWeight = m.baseWeight * measuredShare(m);
   }
-  if (sec.noData || sec.score === null) return { score: null, incomplete: true, missingMetrics };
-  if (sec.breachFloor) {
-    // Combine using raw security sub-pillar score so other controls still preserve ordering inside 81–100.
-    const rawTotal = avail.reduce(
-      (acc, m) =>
-        acc +
-        (m.usedWeight / 100) *
-          (m.key === "security" ? (m.rawScore ?? m.score ?? 0) : (m.score ?? 0)),
-      0,
-    );
+  const missingMetrics = metrics.filter((m) => m.noData).map((m) => m.name);
+  const security = metrics.find((m) => m.key === "security");
+  if (!security || security.noData || security.score === null)
+    return { score: null, incomplete: true, missingMetrics };
+  const ai = metrics.find((m) => m.key === "aiNative" && !m.noData);
+  const raw = (2 * operatingSubtotal(metrics) + (ai?.score ?? 50)) / 3;
+  if (security.breachFloor)
     return {
-      score: applyBreachFloor(rawTotal),
+      score: applyBreachFloor(raw),
       incomplete: false,
       missingMetrics,
       autoCookedReason: BREACH_AUTO_COOKED_REASON,
     };
-  }
-  const total = avail.reduce((acc, m) => acc + (m.usedWeight / 100) * (m.score ?? 0), 0);
-  return { score: Math.round(clamp(total)), incomplete: false, missingMetrics };
+  return { score: Number(raw.toFixed(6)), incomplete: false, missingMetrics };
 }
 
-export function scoreToolTiers(): Metric {
-  return metric("toolTiers", null, TOOL_TIERS_NO_DATA_NOTE, []);
+export const DEPLOYMENT_CHECKS = [
+  "Context",
+  "Authorization",
+  "Background work or recovery",
+  "Verification",
+  "Run history",
+  "Spending limit",
+] as const;
+const OUTCOME_FACTORS = [0, 0.5, 0.75, 1] as const;
+
+export function scoreAiNative(domain: string, evidence?: AiNativeEvidence): Metric {
+  const unknown = () =>
+    metric(
+      "aiNative",
+      null,
+      "No qualifying review for this domain. The AI component stays at 50. Missing evidence says nothing about adoption.",
+      [],
+    );
+  if (!evidence || evidence.domain !== domain.trim().toLowerCase()) return unknown();
+  const { model, product, deployment } = evidence;
+  let modelCredit: number | null = null;
+  let productCredit: number | null = null;
+  let deploymentChecks = 0;
+  const signals: Signal[] = [];
+  if (
+    model &&
+    [model.total, model.tied, model.below].every(Number.isSafeInteger) &&
+    model.total > 1 &&
+    model.tied > 0 &&
+    model.below >= 0 &&
+    model.below + model.tied <= model.total &&
+    isUrl(model.source)
+  ) {
+    const percentile = (100 * (model.below + (model.tied - 1) / 2)) / (model.total - 1);
+    modelCredit = Math.max(0, 2 * percentile - 100);
+    signals.push({
+      text: `${model.name} by ${model.developer} (${model.date}) scored at percentile ${Number(percentile.toFixed(2))} among ${model.total} accessible models in Epoch AI’s ECI.`,
+      sourceUrl: model.source,
+      aiEvidence: "model",
+      sourceLabel: "Epoch AI",
+      moreSources: ["https://epoch.ai/eci"],
+    });
+  }
+  if (
+    product &&
+    ["Lab", "Application", "Infrastructure"].includes(product.role) &&
+    product.sources[0] &&
+    isUrl(product.sources[0]) &&
+    [0, 1, 2].includes(product.work) &&
+    [0, 1, 2].includes(product.technology) &&
+    [0, 1, 2, 3].includes(product.outcome)
+  ) {
+    const factor = OUTCOME_FACTORS[product.outcome]!;
+    productCredit = (20 * product.work + 15 * product.technology + 10 * product.outcome) * factor;
+    signals.push({
+      text: `${product.note} Work ${product.work}/2, technology ${product.technology}/2 and outcomes ${product.outcome}/3. Evidence factor ${factor * 100}%.`,
+      sourceUrl: product.sources[0],
+      aiEvidence: "product",
+      moreSources: product.sources.slice(1),
+    });
+  }
+  if (
+    deployment &&
+    deployment.check.length === DEPLOYMENT_CHECKS.length &&
+    deployment.sources[0] &&
+    isUrl(deployment.sources[0])
+  ) {
+    const practices = deployment.check.flatMap((note, i) =>
+      note?.trim() ? [`${DEPLOYMENT_CHECKS[i]} — ${note}`] : [],
+    );
+    deploymentChecks = practices.length;
+    if (deploymentChecks)
+      signals.push({
+        text: [deployment.name, ...practices, deployment.note].join(" · "),
+        sourceUrl: deployment.sources[0],
+        aiEvidence: "deployment",
+        moreSources: deployment.sources.slice(1),
+      });
+  }
+  if (!signals.length) return unknown();
+  const best = Math.max(modelCredit ?? 0, productCredit ?? 0);
+  const credit = best + ((100 - best) * deploymentChecks) / 24;
+  const round = (n: number) => Number(n.toFixed(6));
+  const explanation = [
+    modelCredit === null ? "" : `Model credit ${Number(modelCredit.toFixed(2))}/100.`,
+    productCredit === null ? "" : `Product credit ${productCredit}/100.`,
+    modelCredit !== null && productCredit !== null ? "Only the higher credit counts." : "",
+    deploymentChecks
+      ? `The review found ${deploymentChecks} of 6 internal practices. That closes ${Number(((deploymentChecks * 100) / 24).toFixed(2))}% of the remaining gap.`
+      : "No internal deployment credit was assigned.",
+    `The resulting credit of ${Number(credit.toFixed(2))}/100 lowers this component from 50 by half that credit.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    ...metric("aiNative", 50 - credit / 2, explanation, signals),
+    aiNative: {
+      reviewedOn: evidence.reviewedOn,
+      modelCredit: modelCredit === null ? null : round(modelCredit),
+      productCredit,
+      deploymentChecks,
+      credit: round(credit),
+    },
+  };
 }
 
 function collectDatedReleaseSources(
@@ -2469,142 +2547,65 @@ export function scoreShippingAcceleration(
   const sourceUrl = primaryList[0];
   const moreSources = sourceUrl ? dedupeSourceUrls(primaryList.slice(1), [sourceUrl]) : [];
 
-  if (recentDays + priorDays < 2) {
-    return {
-      score: 100,
-      unknown: true,
-      recentDays,
-      priorDays,
-      ratio: null,
-      detail: "Not enough dated releases (counts against score)",
-      signalText: null,
-      ...(sourceUrl ? { sourceUrl } : {}),
-      ...(moreSources.length ? { moreSources } : {}),
-    };
-  }
+  return releaseTrend(recentDays, priorDays, sourceUrl, moreSources);
+}
 
-  const signalText = `Dated releases: ${recentDays} in the last 90 days vs ${priorDays} in the 90 days before`;
-  if (priorDays === 0 && recentDays > 0) {
-    return {
-      score: 10,
-      unknown: false,
-      recentDays,
-      priorDays,
-      ratio: null,
-      detail: `${signalText} (started shipping)`,
-      signalText,
-      ...(sourceUrl ? { sourceUrl } : {}),
-      ...(moreSources.length ? { moreSources } : {}),
-    };
-  }
-
-  const ratio = recentDays / priorDays;
-  const score = ratio >= 1.5 ? 10 : ratio >= 1.1 ? 30 : ratio >= 0.9 ? 50 : ratio >= 0.5 ? 70 : 90;
+export function releaseTrend(
+  recentDays: number,
+  priorDays: number,
+  sourceUrl?: string,
+  moreSources: string[] = [],
+): ShippingAccelerationResult {
+  const unknown = recentDays + priorDays < 2;
+  const signalText = unknown
+    ? null
+    : `Dated releases: ${recentDays} in the last 90 days vs ${priorDays} in the 90 days before`;
   return {
-    score,
-    unknown: false,
+    score: unknown ? 50 : 50 - (40 * (recentDays - priorDays)) / (recentDays + priorDays + 6),
+    unknown,
     recentDays,
     priorDays,
-    ratio,
-    detail: signalText,
+    ratio: priorDays > 0 ? recentDays / priorDays : null,
+    detail: signalText ?? "Fewer than two dated release days. The trend stays at 50.",
     signalText,
     ...(sourceUrl ? { sourceUrl } : {}),
     ...(moreSources.length ? { moreSources } : {}),
   };
 }
 
-export type FoundingFlexibilityResult = {
-  score: number;
-  unknown: boolean;
-  year: number | null;
-  era: "pre-AI" | "post-AI" | null;
-  detail: string;
-  signalText: string | null;
-  sourceUrl?: string;
-};
-
-export function scoreFoundingFlexibility(
-  foundingYear: FoundingYearRecord | null | undefined,
-  now = Date.now(),
-): FoundingFlexibilityResult {
-  const year = parseFoundedYearValue(foundingYear?.year, now);
-  if (year === null) {
-    return {
-      score: 100,
-      unknown: true,
-      year: null,
-      era: null,
-      detail: "Founding year unknown (counts against score)",
-      signalText: null,
-    };
+export function releaseTrendMetric(trend: ShippingAccelerationResult): Metric {
+  const signals: Signal[] = [];
+  if (trend.signalText && trend.sourceUrl) {
+    signals.push({
+      text: trend.signalText,
+      sourceUrl: trend.sourceUrl,
+      ...(trend.moreSources?.length ? { moreSources: trend.moreSources } : {}),
+    });
   }
-  const isPostAi = year >= 2022;
-  const era = isPostAi ? "post-AI" : "pre-AI";
-  const signalText = `Founded ${year} (${era})`;
-  const sourceUrl =
-    foundingYear?.sourceUrl && isUrl(foundingYear.sourceUrl)
-      ? foundingYear.sourceUrl
-      : CONTEXT_DEV_SITE_URL;
-  return {
-    score: isPostAi ? 15 : 85,
-    unknown: false,
-    year,
-    era,
-    detail: signalText,
-    signalText,
-    sourceUrl,
-  };
+  return metric(
+    "rateOfChange",
+    trend.unknown ? null : trend.score,
+    "Compares distinct UTC release days in consecutive 90-day windows. Six extra days in the denominator dampen swings in small samples.",
+    signals,
+    [
+      {
+        label: "Shipping acceleration",
+        points: trend.score,
+        maxPoints: 100,
+        summary: trend.detail,
+        status: trend.unknown ? "unknown" : "found",
+        ...(trend.sourceUrl ? { sourceUrl: trend.sourceUrl } : {}),
+      },
+    ],
+  );
 }
 
 export function scoreRateOfChange(
   page: ChangelogPage | null = null,
   github: GithubReleaseRecords | null = null,
-  foundingYear: FoundingYearRecord | null = null,
   now = Date.now(),
 ): Metric {
-  const accel = scoreShippingAcceleration(page, github, now);
-  const flex = scoreFoundingFlexibility(foundingYear, now);
-  const score = Math.round((accel.score + flex.score) / 2);
-
-  const signals: Signal[] = [];
-  if (accel.signalText && accel.sourceUrl) {
-    signals.push({
-      text: accel.signalText,
-      sourceUrl: accel.sourceUrl,
-      ...(accel.moreSources?.length ? { moreSources: accel.moreSources } : {}),
-    });
-  }
-  if (flex.signalText && flex.sourceUrl) {
-    signals.push({
-      text: flex.signalText,
-      sourceUrl: flex.sourceUrl,
-      ...(flex.sourceUrl === CONTEXT_DEV_SITE_URL ? { sourceLabel: "context.dev" } : {}),
-    });
-  }
-
-  const breakdown: MetricBreakdownItem[] = [
-    {
-      label: "Shipping acceleration",
-      points: accel.score,
-      maxPoints: 100,
-      summary: accel.detail,
-      status: accel.unknown ? "unknown" : "found",
-      ...(accel.sourceUrl ? { sourceUrl: accel.sourceUrl } : {}),
-    },
-    {
-      label: "Pre-AI vs post-AI",
-      points: flex.score,
-      maxPoints: 100,
-      summary: flex.detail,
-      status: flex.unknown ? "unknown" : "found",
-      ...(flex.sourceUrl ? { sourceUrl: flex.sourceUrl } : {}),
-    },
-  ];
-
-  const explanation =
-    "50/50 average of shipping acceleration (distinct dated release days in the last 90 days vs the 90 days before) and founding-era flexibility (post-AI 2022+ vs pre-AI). Unknown halves count as 100.";
-
-  return metric("rateOfChange", score, explanation, signals, breakdown);
+  return releaseTrendMetric(scoreShippingAcceleration(page, github, now));
 }
 
 export function buildScore(
@@ -2643,13 +2644,8 @@ export function buildScore(
       domain,
       githubOrg: official.github?.org ?? null,
     }),
-    scoreRateOfChange(
-      official.changelog ?? null,
-      official.github ?? null,
-      official.foundingYear ?? null,
-      now,
-    ),
-    scoreToolTiers(),
+    scoreRateOfChange(official.changelog ?? null, official.github ?? null, now),
+    scoreAiNative(domain, official.aiNative),
   ];
   return { metrics, ...combine(metrics) };
 }

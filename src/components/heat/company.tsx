@@ -157,6 +157,13 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
                     Checked <time dateTime={result.researchedAt}>{checked}</time> UTC.{" "}
                   </>
                 )}
+                {result.rescoredAt && (
+                  <>
+                    Rescored{" "}
+                    <time dateTime={result.rescoredAt}>{displayDate(result.rescoredAt)}</time>{" "}
+                    UTC.{" "}
+                  </>
+                )}
                 {coverage.observed} observed · {coverage.assumed} based on defaults ·{" "}
                 {coverage.unavailable} unavailable.{" "}
                 <a className="bi-link" href="/#methodology">
@@ -261,12 +268,11 @@ function Scale({ score, named }: { score: number | null; named: boolean }) {
 }
 
 const PART_HELP: Record<AnswerId, string> = {
-  ai: "This looks at how often it puts out updates, when it was founded, and how well it works with AI helpers.",
+  ai: "We look for documented AI work, changes in release frequency and tools that AI assistants can use.",
   safety: "These are signs that anyone can see. We can’t see inside the company.",
 };
 
 function Evidence({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
-  const checked = displayDate(result.researchedAt);
   const coverage = evidenceCoverage(result.metrics);
   return plainAnswers(result, review).map((answer) => (
     <section key={answer.id} className="bi-part" aria-labelledby={`part-${answer.id}`}>
@@ -279,7 +285,9 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
       <ul className="bi-checks">
         {ANSWER_GROUPS[answer.id].map((key) => {
           const metric = result.metrics.find((m) => m.key === key);
-          // Tool tiers has no source yet, so it only shows up once it has data.
+          if (key === "aiNative" && !metric) return null;
+          const checkedAt = key === "aiNative" ? metric?.aiNative?.reviewedOn : result.researchedAt;
+          const checked = checkedAt && displayDate(checkedAt);
           if (key === "toolTiers" && (!metric || metric.noData)) return null;
           const facts = plainFacts(result, key);
           const input = coverage.inputs.find((i) => i.key === key);
@@ -294,7 +302,13 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
                   </p>
                 ))}
                 {!facts.length && (
-                  <p>{missing ? "Couldn’t check." : "What we found is in the details below."}</p>
+                  <p>
+                    {missing
+                      ? key === "aiNative"
+                        ? "No qualifying evidence in this review. This part stays neutral."
+                        : "Couldn’t check."
+                      : "What we found is in the details below."}
+                  </p>
                 )}
               </div>
               <p className="bi-check-meta">
@@ -308,7 +322,7 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
                 )}
                 {checked && (
                   <span>
-                    Checked <time dateTime={result.researchedAt}>{checked}</time>
+                    Checked <time dateTime={checkedAt}>{checked}</time>
                   </span>
                 )}
                 <a href="/#feedback-title">

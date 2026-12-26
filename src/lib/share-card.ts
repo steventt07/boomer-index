@@ -26,6 +26,7 @@ import type { BoomerResult, MetricKey } from "./scoring";
 import type { StackAuditResult } from "./stack-audit";
 
 const METRIC_LABELS: Record<MetricKey, string> = {
+  aiNative: "AI-native work",
   toolTiers: "Tool tiers",
   security: "Security posture",
   rateOfChange: "Rate of change",
@@ -205,7 +206,8 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
       const valueText =
         m.noData || m.score === null
           ? unscoredLabel(m)
-          : `${m.score}%` + (metricEvidence(m) === "provisional" ? " · Limited" : "");
+          : `${Number(m.score.toFixed(1))}%` +
+            (metricEvidence(m) === "provisional" ? " · Limited" : "");
       return `
         <g transform="translate(650, ${y})">
           <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="17" font-weight="600" fill="${palette.fg}">${label}</text>
@@ -380,7 +382,7 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
     const score =
       m.noData || m.score === null
         ? unscoredLabel(m)
-        : `${m.score}%${metricEvidence(m) === "provisional" ? " · Limited sample" : ""}`;
+        : `${Number(m.score.toFixed(1))}%${metricEvidence(m) === "provisional" ? " · Limited sample" : ""}`;
     const weight = `${Number.isInteger(m.usedWeight) ? m.usedWeight : m.usedWeight.toFixed(1)}%`;
     return `- ${label} (${weight}): ${score}`;
   });
@@ -508,7 +510,7 @@ const COMPARE_METRIC_KEYS: readonly MetricKey[] = [
   "deployment",
   "reliability",
   "agentic",
-  "toolTiers",
+  "aiNative",
 ];
 
 export function buildCompareCardSvg(
@@ -575,7 +577,9 @@ export function buildCompareCardSvg(
     24,
   );
 
-  const cellsSvg = COMPARE_METRIC_KEYS.map((key, idx) => {
+  const showLegacy = ![primary, secondary].some((r) => r.metrics.some((m) => m.key === "aiNative"));
+  const cellsSvg = COMPARE_METRIC_KEYS.map((item, idx) => {
+    const key = showLegacy && item === "aiNative" ? "toolTiers" : item;
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const x = col === 0 ? 88 : 624;
@@ -592,11 +596,13 @@ export function buildCompareCardSvg(
     const label = escapeXml(METRIC_LABELS[key]);
     const txtA =
       valA !== null
-        ? `${valA}%` + (mA && metricEvidence(mA) === "provisional" ? " · Limited" : "")
+        ? `${Number(valA.toFixed(1))}%` +
+          (mA && metricEvidence(mA) === "provisional" ? " · Limited" : "")
         : unscoredLabel(mA);
     const txtB =
       valB !== null
-        ? `${valB}%` + (mB && metricEvidence(mB) === "provisional" ? " · Limited" : "")
+        ? `${Number(valB.toFixed(1))}%` +
+          (mB && metricEvidence(mB) === "provisional" ? " · Limited" : "")
         : unscoredLabel(mB);
 
     return `

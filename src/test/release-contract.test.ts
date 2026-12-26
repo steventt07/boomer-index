@@ -34,7 +34,7 @@ describe("release documentation follows the shipped product", () => {
     for (const revision of [BASELINE_METHOD_VERSION, SHADOW_METHOD_VERSION, TRIAL_INPUT_REVISION])
       expect(trial).toContain(revision);
     const live = Object.values(WEIGHTS)
-      .map((n) => n + "%")
+      .map((n) => Number(n.toFixed(2)) + "%")
       .sort();
     expect(METHODOLOGY_ROWS.map((p) => p.weight).sort()).toEqual(live);
     const documented = [...reference.matchAll(/^- \*\*[^*]+? \(([\d.]+%)\)\*\*/gm)].map(

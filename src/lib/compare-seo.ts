@@ -47,6 +47,10 @@ export function compareDeltaHeadline(a: BoomerResult, b: BoomerResult): string {
     return "A difference requires two current percentiles from the same comparison group.";
   const diff = a.score - b.score;
   if (diff === 0) {
+    if (a.rawScore != null && b.rawScore != null && a.rawScore !== b.rawScore) {
+      const first = a.rawScore < b.rawScore ? a : b;
+      return `Both display ${displayScore(a)}. ${sanitizeText(first.company.name, 120)} ranks ahead on raw points.`;
+    }
     return `${sanitizeText(a.company.name, 120)} and ${sanitizeText(b.company.name, 120)} are tied at ${displayScore(a)}.`;
   }
   return diff < 0
@@ -83,7 +87,7 @@ export function buildComparePageHead(
 
   let title = "Head-to-Head Software Risk Comparison — Boomer Index";
   let description =
-    "Compare two SaaS, AI lab, or cloud vendors side by side across Tool tiers, Security posture, Email & web hygiene, CVE fix speed, Deployment cadence, Reliability, and Agentic readiness.";
+    "Compare two SaaS, AI lab, or cloud vendors side by side across AI-native work, release trends, Security posture, Email & web hygiene, CVE fix speed, Deployment cadence, Reliability, and Agentic readiness.";
 
   if (hasPair && primary && secondary && scoredA && scoredB) {
     const levelA = cookedLevel(primary.score!);

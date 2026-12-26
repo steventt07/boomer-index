@@ -716,22 +716,13 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.10 methodology annotation", () => {
-  it("identifies the v10.10 method and notes Rate of change, rank-based spread, and approved weights", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.10-rank-rate-of-change");
+describe("v11 methodology annotation", () => {
+  it("identifies the new AI review, neutral gaps and the eligible ranking pool", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v11-ai-native");
     expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
-    expect(CURRENT_METHOD_ANNOTATION.title).toBe(
-      "v10.10 Rank-based spread & Rate of change metric",
-    );
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Rate of change/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/percentile rank/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Tool tiers 24/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Security 24/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Rate of change 20/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Agentic 8/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Hygiene 6\.4/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Deployment 6\.4/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Vulnerabilities 5\.6/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Reliability 5\.6/i);
+    expect(CURRENT_METHOD_ANNOTATION.title).toContain("AI-native work");
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/one third/);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/unknowns stay neutral/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/complete v11 reports only/i);
   });
 });

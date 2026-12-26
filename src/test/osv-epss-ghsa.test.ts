@@ -333,8 +333,8 @@ describe("GitHub agentic scan & declared changelog feeds", () => {
       },
       { domain: "stripe.com", githubOrg: "stripe" },
     );
-    // OpenAPI 15 + MCP 35 + SDK/CLI 15 = 65 found; publicApi 25 + llmsTxt 10 unknown count against score -> 35
-    expect(metric.score).toBe(35);
+    // OpenAPI 15 + MCP 35 + SDK/CLI 15 = 65 found; publicApi 25 + llmsTxt 10 unknown contribute 17.5
+    expect(metric.score).toBe(18);
     expect(metric.signals.map((s) => s.text)).toEqual([
       "OpenAPI docs: found (GitHub org)",
       "MCP server: found (GitHub org)",

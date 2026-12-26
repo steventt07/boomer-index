@@ -45,6 +45,7 @@ function rankCohortLookups(
     return {
       ...row,
       score: resolved.ranked ? resolved.score : null,
+      rawScore: resolved.ranked ? resolved.rawScore : null,
       ...(!resolved.ranked && resolved.score !== null ? { unranked: true } : {}),
     };
   });

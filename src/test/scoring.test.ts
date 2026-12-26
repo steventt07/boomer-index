@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { aiEvidenceFor } from "@/lib/ai-native-evidence.server";
+import epoch from "@/lib/ai-native/epoch.json";
+import products from "@/lib/ai-native/products.json";
+import deployments from "@/lib/ai-native/deployments.json";
 import {
   AGENTIC_CHECKLIST_POINTS,
   BREACH_AUTO_COOKED_REASON,
@@ -13,9 +17,9 @@ import {
   scoreHygiene,
   scoreReliability,
   scoreSecurity,
-  scoreToolTiers,
+  scoreAiNative,
+  operatingSubtotal,
   scoreVulnerabilities,
-  TOOL_TIERS_NO_DATA_NOTE,
   WEIGHTS,
   type BoomerResult,
   type CveOfficialRecord,
@@ -98,7 +102,7 @@ describe("Boomer Index scoring", () => {
     expect(m.noData).toBe(true);
   });
 
-  it("missing non-security weights are redistributed proportionally across all available metrics", () => {
+  it("keeps other contributions fixed when individual metrics are missing", () => {
     const clean = buildScore(
       {
         security_program: { trust_page_url: "https://t.example.com", sources: [src] },
@@ -112,10 +116,9 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    // Clean company: Security 27 (24), Rate of change 100 (20), Agentic 25 (8). Sum = 52.
-    // Reweighted: Security 2400/52, Rate of change 2000/52 (<40 cap), Agentic 800/52 (<16 cap).
-    // Weighted: (24*27 + 20*100 + 8*25) / 52 = 2848 / 52 = 54.77 -> 55
-    expect(clean.score).toBe(55);
+    // 40% of 27, 10% of 13, and 50% neutral = 37.1.
+    expect(operatingSubtotal(clean.metrics)).toBe(37);
+    expect(clean.score).toBe(41.333333);
     expect(clean.autoCookedReason).toBeUndefined();
 
     const r = buildScore(
@@ -134,12 +137,10 @@ describe("Boomer Index scoring", () => {
     const sec = r.metrics.find((m) => m.key === "security")!;
     const ag = r.metrics.find((m) => m.key === "agentic")!;
     const roc = r.metrics.find((m) => m.key === "rateOfChange")!;
-    expect(sec.usedWeight).toBeCloseTo(2400 / 52, 6);
-    expect(roc.usedWeight).toBeCloseTo(2000 / 52, 6);
-    expect(ag.usedWeight).toBeCloseTo(800 / 52, 6);
-    // Raw security: 8 (36-60m breach) + 35 (no program) = 43; Rate of change = 100; Agentic = 25
-    // Raw weighted = (24*43 + 20*100 + 8*25) / 52 = 3232 / 52 = 62.1538 -> 81 + round(0.621538*19) = 93
-    expect(r.score).toBe(93);
+    expect(sec.usedWeight).toBeCloseTo(80 / 3, 6);
+    expect(roc.usedWeight).toBe(0);
+    expect(ag.usedWeight).toBeCloseTo(20 / 3, 6);
+    expect(r.score).toBe(90);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
     const twoAvail = buildScore(
@@ -159,36 +160,24 @@ describe("Boomer Index scoring", () => {
       "Example",
       "example.com",
     );
-    // Available base sum: Security 24 + Rate of change 20 + Vulnerabilities 5.6 + Agentic 8 = 57.6.
-    // None exceed their 2x cap, so every metric uses 100 * base / 57.6.
-    expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(
-      2400 / 57.6,
-      6,
-    );
-    expect(twoAvail.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(
-      2000 / 57.6,
-      6,
-    );
+    expect(twoAvail.metrics.find((m) => m.key === "security")?.usedWeight).toBe(sec.usedWeight);
+    expect(twoAvail.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBe(0);
     expect(twoAvail.metrics.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
-      560 / 57.6,
+      20 / 3,
       6,
     );
-    expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(
-      800 / 57.6,
-      6,
-    );
+    expect(twoAvail.metrics.find((m) => m.key === "agentic")?.usedWeight).toBe(ag.usedWeight);
   });
 
-  it("all other optional metrics missing → blends Security (60%) with Rate of change (40% cap)", () => {
+  it("preserves the legacy breach floor when security is the only evidence", () => {
     const r = buildScore(
       { breaches: [{ date: "2022-01-01", summary: "x", source: src }] },
       [],
       NOW,
     );
-    expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(60, 6);
-    expect(r.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(40, 6);
-    // Raw security = 43, Rate of change (both halves unknown) = 100; rawTotal = 0.6*43 + 0.4*100 = 65.8 -> 81 + round(0.658*19) = 94
-    expect(r.score).toBe(94);
+    expect(r.metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(80 / 3, 6);
+    expect(r.metrics.find((m) => m.key === "rateOfChange")?.usedWeight).toBe(0);
+    expect(r.score).toBe(90);
     expect(r.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
   });
 
@@ -250,9 +239,7 @@ describe("Boomer Index scoring", () => {
       "Example",
       "example.com",
     );
-    // rawSec = 13 (w=24), rateOfChange = 100 (w=20), vulns = 0 (w=5.6), deploy = 20 (w=6.4), agentic = 25 (w=8); availWeight = 64
-    // rawTotal = (24*13 + 20*100 + 6.4*20 + 8*25) / 64 = 2640 / 64 = 41.25 -> 81 + round(0.4125 * 19) = 89
-    expect(oldWithStrongControls.score).toBe(89);
+    expect(oldWithStrongControls.score).toBe(87);
     expect(cookedLevel(oldWithStrongControls.score!).state).toBe("Fully cooked");
     expect(oldWithStrongControls.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
 
@@ -336,8 +323,7 @@ describe("Boomer Index scoring", () => {
       {},
       "Acme",
     );
-    // Security 27 (60%), Rate of change unknown 100 (40% cap): round(0.6*27 + 0.4*100) = 56.
-    expect(placeholders.score).toBe(56);
+    expect(placeholders.score).toBe(44);
     expect(placeholders.autoCookedReason).toBeUndefined();
     expect(placeholders.metrics.find((m) => m.key === "security")?.breachFloor).toBeUndefined();
 
@@ -355,8 +341,8 @@ describe("Boomer Index scoring", () => {
       [],
       NOW,
     );
-    // rawSec 57 (60%) + rateOfChange unknown 100 (40%) = 74.2 -> 81 + round(0.742 * 19) = 95
-    expect(realWithQualification.score).toBe(95);
+    // Raw security 57 raises the operating subtotal to 53 before the legacy floor.
+    expect(realWithQualification.score).toBe(91);
     expect(realWithQualification.autoCookedReason).toBe(BREACH_AUTO_COOKED_REASON);
   });
 
@@ -680,8 +666,8 @@ describe("Boomer Index scoring", () => {
       null,
       { domain: "example.com" },
     );
-    // API 25 + OpenAPI 15 + MCP 35 found; llms.txt 10 & SDK/CLI 15 unknown count against score -> 25
-    expect(explicit.score).toBe(25);
+    // The remaining 25 unknown points contribute 12.5, rounded to 13.
+    expect(explicit.score).toBe(13);
     expect(explicit.signals).toHaveLength(3);
   });
 
@@ -695,8 +681,8 @@ describe("Boomer Index scoring", () => {
       },
     );
     expect(m.noData).toBe(false);
-    // API 25 + OpenAPI 15 + MCP 35 found; llms.txt 10 & SDK/CLI 15 unknown count against score -> 25
-    expect(m.score).toBe(25);
+    // The remaining 25 unknown points contribute 12.5, rounded to 13.
+    expect(m.score).toBe(13);
     expect(m.signals.map((s) => s.text)).toEqual([
       "Public API: found (APIs.guru)",
       "OpenAPI docs: found (APIs.guru)",
@@ -704,7 +690,7 @@ describe("Boomer Index scoring", () => {
     ]);
   });
 
-  it("drops agentic claims supported only by an unrelated security page and counts unknown checks against score", () => {
+  it("drops agentic claims supported only by an unrelated security page and keeps unverified checks neutral", () => {
     const m = scoreAgentic({
       agentic: {
         public_api: true,
@@ -714,12 +700,12 @@ describe("Boomer Index scoring", () => {
       },
     });
     expect(m.noData).toBe(false);
-    expect(m.score).toBe(100);
+    expect(m.score).toBe(58);
     expect(m.signals).toEqual([]);
     expect(m.breakdown?.find((b) => b.label === "OpenAPI docs")?.status).toBe("not_found");
     expect(m.breakdown?.find((b) => b.label === "Public API")).toMatchObject({
       status: "unknown",
-      points: 25,
+      points: 12.5,
       maxPoints: 25,
     });
   });
@@ -740,7 +726,7 @@ describe("Boomer Index scoring", () => {
     expect(unsourcedFalse.signals).toEqual([]);
   });
 
-  it("scores explicit agentic negatives as 100 when backed by sources without emitting absence signals", () => {
+  it("counts explicit negatives and keeps unobserved items at half weight", () => {
     const m = scoreAgentic({
       agentic: {
         public_api: false,
@@ -749,12 +735,10 @@ describe("Boomer Index scoring", () => {
         sources: ["https://example.com/faq"],
       },
     });
-    expect(m.score).toBe(100);
+    expect(m.score).toBe(70);
     expect(m.signals).toEqual([]);
-    expect(m.explanation).toContain("No Public API and OpenAPI docs found");
-    expect(m.explanation).toContain(
-      "MCP server, llms.txt, and SDK/CLI not checked (counts against score)",
-    );
+    expect(m.breakdown?.slice(0, 5).map((b) => b.points)).toEqual([25, 15, 17.5, 5, 7.5]);
+    expect(m.explanation).toContain("unknown check adds half");
   });
 
   it("cadence mapping", () => {
@@ -1253,90 +1237,23 @@ describe("evidenceSummary", () => {
     expect(zeroDayFixesPlusKev.score).toBe(22);
   });
 
-  it("caps non-security reweighting at 2x baseWeight and routes overflow back to Security posture", () => {
-    expect(
-      WEIGHTS.toolTiers +
-        WEIGHTS.security +
-        WEIGHTS.rateOfChange +
-        WEIGHTS.hygiene +
-        WEIGHTS.vulnerabilities +
-        WEIGHTS.deployment +
-        WEIGHTS.reliability +
-        WEIGHTS.agentic,
-    ).toBe(100);
-    const customMetrics: Metric[] = [
-      {
-        key: "security",
-        name: "Security posture",
-        baseWeight: 20,
-        usedWeight: 0,
-        score: 50,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "hygiene",
-        name: "Email & web hygiene",
-        baseWeight: 10,
-        usedWeight: 0,
-        score: 0,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "agentic",
-        name: "Agentic readiness",
-        baseWeight: 10,
-        usedWeight: 0,
-        score: 100,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "deployment",
-        name: "Time to deployment",
-        baseWeight: 20,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "vulnerabilities",
-        name: "Vulnerabilities fixed",
-        baseWeight: 20,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "reliability",
-        name: "Reliability",
-        baseWeight: 20,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-    ];
-    // Available weights: security (20) + hygiene (10) = 30.
-    // Raw proportional: security = 66.67, hygiene = 33.33 -> 2x cap on hygiene = 20, overflow 13.33 routes to security -> security = 80.
-    const combined = combine(customMetrics);
-    expect(customMetrics[1]!.usedWeight).toBe(20);
-    expect(customMetrics[0]!.usedWeight).toBeCloseTo(80, 6);
-    expect(combined.score).toBe(40); // 80% * 50 + 20% * 0
-    expect(scoreHygiene(null).noData).toBe(true);
+  it("does not let a missing or unscored metric change another metric’s value", () => {
+    const metrics = buildScore(
+      { security_program: { trust_page_url: src, sources: [src] } },
+      [],
+      NOW,
+    ).metrics;
+    const before = combine(metrics);
+    const missing = metrics.find((m) => m.key === "hygiene")!;
+    expect(missing.noData).toBe(true);
+    missing.score = 100;
+    expect(combine(metrics)).toEqual(before);
+    expect(missing.usedWeight).toBe(0);
+    expect(metrics.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(80 / 3, 10);
   });
 
   it("blends Is Agentic readiness 65/35 with official API/OpenAPI/MCP checklist, scores standalone Is Agentic, and records Manufact MCP", () => {
-    // Standalone Is Agentic when traditional checklist has no data (score 71 -> 29 cooked)
+    // A scan alone still leaves 65% of this component neutral.
     const standalone = scoreAgentic(
       {},
       {
@@ -1349,10 +1266,10 @@ describe("evidenceSummary", () => {
       },
     );
     expect(standalone.noData).toBe(false);
-    expect(standalone.score).toBe(29);
+    expect(standalone.score).toBe(43);
     expect(standalone.signals[0]?.sourceUrl).toBe("https://is-agentic.com/scan/stripe.com");
 
-    // Checklist: API 25 + OpenAPI 15 + MCP 35 found (llms.txt 10 & SDK/CLI 15 unknown count against score) -> 25 cooked; Is Agentic 80 (20 cooked) -> Math.round(25 * 0.65 + 20 * 0.35) = 23
+    // The checklist rounds to 13 before the 65/35 blend with 20.
     const blended = scoreAgentic(
       {},
       {
@@ -1374,7 +1291,7 @@ describe("evidenceSummary", () => {
         },
       },
     );
-    expect(blended.score).toBe(23);
+    expect(blended.score).toBe(15);
 
     const full = buildScore(
       {
@@ -1419,7 +1336,7 @@ describe("evidenceSummary", () => {
     expect(ev.officialSources).toContain("Is Agentic");
   });
 
-  it("explains Atlassian-style cooked agentic score 25 with direction and inputs (Readiness 76/100 + API/OpenAPI/MCP + unknown penalty)", () => {
+  it("explains how a readiness scan blends with partial checklist evidence", () => {
     const atlassian = scoreAgentic(
       {
         agentic: {
@@ -1443,14 +1360,12 @@ describe("evidenceSummary", () => {
       },
     );
 
-    // Checklist API 25 + OpenAPI 15 + MCP 35 found (llms.txt 10 & SDK/CLI 15 unknown count against score) -> 25 cooked; Is Agentic 76 -> 24 cooked; Math.round(25*0.65 + 24*0.35) = 25
-    expect(atlassian.score).toBe(25);
-    expect(atlassian.explanation).toBe(
-      "Readiness 76/100 from Is Agentic; API, OpenAPI, MCP found; llms.txt, SDK/CLI not checked (counts against score); cooked score 25 (lower = more ready).",
-    );
+    expect(atlassian.score).toBe(17);
+    expect(atlassian.explanation).toContain("65%");
+    expect(atlassian.breakdown?.at(-1)).toMatchObject({ points: 24, status: "found" });
   });
 
-  it("validates v10.10 weights (24/24/20/8/6.4/6.4/5.6/5.6), Tool tiers No data, Rate of change, Agentic checklist split, and caps", () => {
+  it("keeps the original developer checklist and replaces the empty tool metric", () => {
     expect(AGENTIC_CHECKLIST_POINTS).toEqual({
       publicApi: 25,
       openApi: 15,
@@ -1459,365 +1374,45 @@ describe("evidenceSummary", () => {
       sdkOrCli: 15,
     });
     expect(Object.values(AGENTIC_CHECKLIST_POINTS).reduce((sum, p) => sum + p, 0)).toBe(100);
-    expect(WEIGHTS).toEqual({
-      toolTiers: 24,
-      security: 24,
-      rateOfChange: 20,
-      agentic: 8,
-      hygiene: 6.4,
-      deployment: 6.4,
-      vulnerabilities: 5.6,
-      reliability: 5.6,
-    });
-    expect(Object.values(WEIGHTS).reduce((sum, w) => sum + w, 0)).toBeCloseTo(100, 10);
-
-    // Every scored result includes Tool tiers with noData: true, score: null, usedWeight: 0, no sources.
-    const scored = buildScore({}, [], NOW);
-    const tt = scored.metrics.find((m) => m.key === "toolTiers");
-    expect(tt).toEqual({
-      key: "toolTiers",
-      name: "Tool tiers",
-      baseWeight: 24,
-      usedWeight: 0,
+    const result = buildScore({}, [], NOW);
+    expect(result.metrics.map((m) => m.key)).toEqual([
+      "security",
+      "hygiene",
+      "vulnerabilities",
+      "deployment",
+      "reliability",
+      "agentic",
+      "rateOfChange",
+      "aiNative",
+    ]);
+    expect(result.metrics.at(-1)).toEqual(scoreAiNative("unknown.example"));
+    expect(result.metrics.at(-1)).toMatchObject({
       score: null,
       noData: true,
-      explanation: TOOL_TIERS_NO_DATA_NOTE,
-      signals: [],
+      usedWeight: 0,
+      baseWeight: WEIGHTS.aiNative,
     });
-    expect(scored.metrics).toHaveLength(8);
-    expect(scored.missingMetrics).toContain("Tool tiers");
-    expect(coverageNote(scored.metrics)).toContain("Tool tiers");
-
-    // Only Tool tiers missing and all 7 other metrics present => exact proportional effective weights (100/76).
-    const toolTiersOnlyMissing: Metric[] = [
-      scoreToolTiers(),
-      {
-        key: "security",
-        name: "Security posture",
-        baseWeight: WEIGHTS.security,
-        usedWeight: 0,
-        score: 20,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "rateOfChange",
-        name: "Rate of change",
-        baseWeight: WEIGHTS.rateOfChange,
-        usedWeight: 0,
-        score: 40,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "agentic",
-        name: "Agentic readiness",
-        baseWeight: WEIGHTS.agentic,
-        usedWeight: 0,
-        score: 30,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "hygiene",
-        name: "Email & web hygiene",
-        baseWeight: WEIGHTS.hygiene,
-        usedWeight: 0,
-        score: 10,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "deployment",
-        name: "Time to deployment",
-        baseWeight: WEIGHTS.deployment,
-        usedWeight: 0,
-        score: 15,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "vulnerabilities",
-        name: "Vulnerabilities fixed",
-        baseWeight: WEIGHTS.vulnerabilities,
-        usedWeight: 0,
-        score: 25,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "reliability",
-        name: "Reliability",
-        baseWeight: WEIGHTS.reliability,
-        usedWeight: 0,
-        score: 5,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-    ];
-    const allSevenCombined = combine(toolTiersOnlyMissing);
-    expect(allSevenCombined.incomplete).toBe(false);
-    expect(allSevenCombined.missingMetrics).toEqual(["Tool tiers"]);
-    expect(toolTiersOnlyMissing.find((m) => m.key === "toolTiers")?.usedWeight).toBe(0);
-    expect(toolTiersOnlyMissing.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(
-      2400 / 76,
-      6,
-    );
-    expect(toolTiersOnlyMissing.find((m) => m.key === "rateOfChange")?.usedWeight).toBeCloseTo(
-      2000 / 76,
-      6,
-    );
-    expect(toolTiersOnlyMissing.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(
-      800 / 76,
-      6,
-    );
-    expect(toolTiersOnlyMissing.find((m) => m.key === "hygiene")?.usedWeight).toBeCloseTo(
-      640 / 76,
-      6,
-    );
-    expect(toolTiersOnlyMissing.find((m) => m.key === "deployment")?.usedWeight).toBeCloseTo(
-      640 / 76,
-      6,
-    );
-    expect(toolTiersOnlyMissing.find((m) => m.key === "vulnerabilities")?.usedWeight).toBeCloseTo(
-      560 / 76,
-      6,
-    );
-    expect(toolTiersOnlyMissing.find((m) => m.key === "reliability")?.usedWeight).toBeCloseTo(
-      560 / 76,
-      6,
-    );
-    expect(toolTiersOnlyMissing.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(100, 6);
-
-    // Agentic missing + only Security (24) & Hygiene (6.4) available -> Hygiene 6.4*100/30.4 = 21.05 caps at 12.8 (2x6.4), Security = 87.2.
-    const missingAgentic: Metric[] = [
-      scoreToolTiers(),
-      {
-        key: "security",
-        name: "Security posture",
-        baseWeight: WEIGHTS.security,
-        usedWeight: 0,
-        score: 20,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "rateOfChange",
-        name: "Rate of change",
-        baseWeight: WEIGHTS.rateOfChange,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "hygiene",
-        name: "Email & web hygiene",
-        baseWeight: WEIGHTS.hygiene,
-        usedWeight: 0,
-        score: 50,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "vulnerabilities",
-        name: "Vulnerabilities fixed",
-        baseWeight: WEIGHTS.vulnerabilities,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "deployment",
-        name: "Time to deployment",
-        baseWeight: WEIGHTS.deployment,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "reliability",
-        name: "Reliability",
-        baseWeight: WEIGHTS.reliability,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "agentic",
-        name: "Agentic readiness",
-        baseWeight: WEIGHTS.agentic,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-    ];
-    combine(missingAgentic);
-    expect(missingAgentic.find((m) => m.key === "agentic")?.usedWeight).toBe(0);
-    expect(missingAgentic.find((m) => m.key === "hygiene")?.usedWeight).toBeCloseTo(12.8, 6);
-    expect(missingAgentic.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(87.2, 6);
+    expect(result.incomplete).toBe(true);
+    expect(result.score).toBeNull();
   });
 
-  it("caps Agentic at 16% effective weight (2x base 8) and routes overflow to Security", () => {
-    // Case 1: Agentic (8) + Security (24) only => raw Agentic 25% caps at 16%, overflow 9% routes to Security (84%).
-    const cappedWithOverflow: Metric[] = [
-      scoreToolTiers(),
-      {
-        key: "security",
-        name: "Security posture",
-        baseWeight: WEIGHTS.security,
-        usedWeight: 0,
-        score: 20,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "hygiene",
-        name: "Email & web hygiene",
-        baseWeight: WEIGHTS.hygiene,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "vulnerabilities",
-        name: "Vulnerabilities fixed",
-        baseWeight: WEIGHTS.vulnerabilities,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "deployment",
-        name: "Time to deployment",
-        baseWeight: WEIGHTS.deployment,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "reliability",
-        name: "Reliability",
-        baseWeight: WEIGHTS.reliability,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "agentic",
-        name: "Agentic readiness",
-        baseWeight: WEIGHTS.agentic,
-        usedWeight: 0,
-        score: 100,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-    ];
-    const overflowCombined = combine(cappedWithOverflow);
-    expect(cappedWithOverflow.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(16, 6);
-    expect(cappedWithOverflow.find((m) => m.key === "security")?.usedWeight).toBeCloseTo(84, 6);
-    expect(overflowCombined.score).toBe(33); // 0.84 * 20 + 0.16 * 100 = 32.8 -> 33
-
-    // Case 2: Real WEIGHTS with Security missing and only Agentic present => Agentic caps at 16%, result stays incomplete.
-    const securityMissing: Metric[] = [
-      scoreToolTiers(),
-      {
-        key: "security",
-        name: "Security posture",
-        baseWeight: WEIGHTS.security,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "hygiene",
-        name: "Email & web hygiene",
-        baseWeight: WEIGHTS.hygiene,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "vulnerabilities",
-        name: "Vulnerabilities fixed",
-        baseWeight: WEIGHTS.vulnerabilities,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "deployment",
-        name: "Time to deployment",
-        baseWeight: WEIGHTS.deployment,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "reliability",
-        name: "Reliability",
-        baseWeight: WEIGHTS.reliability,
-        usedWeight: 0,
-        score: null,
-        noData: true,
-        explanation: "",
-        signals: [],
-      },
-      {
-        key: "agentic",
-        name: "Agentic readiness",
-        baseWeight: WEIGHTS.agentic,
-        usedWeight: 0,
-        score: 50,
-        noData: false,
-        explanation: "",
-        signals: [],
-      },
-    ];
-    const missingCombined = combine(securityMissing);
-    expect(securityMissing.find((m) => m.key === "agentic")?.usedWeight).toBeCloseTo(16, 6);
-    expect(securityMissing.find((m) => m.key === "security")?.usedWeight).toBe(0);
-    expect(missingCombined.score).toBeNull();
-    expect(missingCombined.incomplete).toBe(true);
+  it("does not let developer readiness absorb missing evidence", () => {
+    const full = scoreAgentic({
+      agentic: { public_api: true, sources: ["https://example.com/api"] },
+    });
+    const security = scoreSecurity(
+      { security_program: { trust_page_url: src, sources: [src] } },
+      [],
+      NOW,
+    );
+    const pair = [security, full];
+    combine(pair);
+    expect(full.usedWeight).toBeCloseTo(20 / 3, 8);
+    expect(security.usedWeight).toBeCloseTo(80 / 3, 8);
+    expect(combine([full]).incomplete).toBe(true);
   });
 
-  it("scores unknown Agentic checks with full penalty (all-unknown => 100), preserves unknown status, and drops third-party SDK URLs", () => {
+  it("scores unknown Agentic checks at midpoint (all-unknown => 50), preserves unknown status, and drops third-party SDK URLs", () => {
     const completedNone = scoreAgentic(
       {},
       {
@@ -1839,7 +1434,7 @@ describe("evidenceSummary", () => {
     expect(completedNone.score).toBe(100);
     expect(completedNone.breakdown?.every((b) => b.status === "not_found")).toBe(true);
 
-    // All five unknown => Agentic checklist scores 100 (not No data) and keeps status "unknown".
+    // An explicit all-unknown checklist stays at 50 with all five statuses preserved.
     const allUnknown = scoreAgentic(
       {},
       {
@@ -1862,15 +1457,15 @@ describe("evidenceSummary", () => {
       { domain: "acme.example" },
     );
     expect(allUnknown.noData).toBe(false);
-    expect(allUnknown.score).toBe(100);
+    expect(allUnknown.score).toBe(50);
     expect(allUnknown.breakdown?.find((b) => b.label === "llms.txt")).toMatchObject({
       status: "unknown",
-      points: 10,
+      points: 5,
       maxPoints: 10,
-      summary: "Not checked (counts against score) · HTTP 403",
+      summary: "Not checked (neutral) · HTTP 403",
     });
 
-    // Unknown check (llms.txt HTTP 403) carries its full penalty in the 100-point denominator, same as not_found.
+    // An unreadable llms.txt carries half its possible penalty.
     const unknownPenalized = scoreAgentic(
       {},
       {
@@ -1891,17 +1486,17 @@ describe("evidenceSummary", () => {
       },
       { domain: "acme.example" },
     );
-    // Found: API 25 + OpenAPI 15 = 40. Denominator: all five checks = 100.
-    // Cooked = round(100 * (1 - 40 / 100)) = 60.
-    expect(unknownPenalized.score).toBe(60);
+    // 40 points verified, 50 absent and 10 unchecked.
+    // The unchecked item contributes five points.
+    expect(unknownPenalized.score).toBe(55);
     expect(unknownPenalized.breakdown?.find((b) => b.label === "llms.txt")).toMatchObject({
       status: "unknown",
-      points: 10,
+      points: 5,
       maxPoints: 10,
-      summary: "Not checked (counts against score) · HTTP 403",
+      summary: "Not checked (neutral) · HTTP 403",
     });
 
-    // Found MCP (35) and unknown SDK/CLI (15), others not_found => denominator 100, foundPoints 35, score 65.
+    // MCP found, SDK/CLI unknown and 50 points absent.
     const mcpFoundSdkUnknown = scoreAgentic(
       {},
       {
@@ -1916,13 +1511,13 @@ describe("evidenceSummary", () => {
       { domain: "acme.example" },
     );
     expect(mcpFoundSdkUnknown.noData).toBe(false);
-    expect(mcpFoundSdkUnknown.score).toBe(65);
+    expect(mcpFoundSdkUnknown.score).toBe(58);
     expect(mcpFoundSdkUnknown.agenticChecks?.sdkOrCli.status).toBe("unknown");
     expect(mcpFoundSdkUnknown.breakdown?.find((b) => b.label === "SDK/CLI")).toMatchObject({
       status: "unknown",
-      points: 15,
+      points: 7.5,
       maxPoints: 15,
-      summary: "Not checked (counts against score)",
+      summary: "Not checked (neutral)",
     });
     expect(
       mcpFoundSdkUnknown.breakdown
@@ -1940,7 +1535,7 @@ describe("evidenceSummary", () => {
     expect(emptyNoReport.noData).toBe(true);
     expect(emptyNoReport.score).toBeNull();
 
-    // Unknown checks now count toward minimum checklist threshold, so checklist (100) blends 65/35 with Is Agentic (20 cooked) => 72.
+    // One verified absence (10) plus 45 neutral points, blended with a scan penalty of 20.
     const oneCompletedWithIsAgentic = scoreAgentic(
       {},
       {
@@ -1961,7 +1556,7 @@ describe("evidenceSummary", () => {
       { domain: "acme.example" },
     );
     expect(oneCompletedWithIsAgentic.noData).toBe(false);
-    expect(oneCompletedWithIsAgentic.score).toBe(72);
+    expect(oneCompletedWithIsAgentic.score).toBe(43);
 
     const oneCompletedOnly = scoreAgentic(
       {},
@@ -1977,7 +1572,7 @@ describe("evidenceSummary", () => {
       { domain: "acme.example" },
     );
     expect(oneCompletedOnly.noData).toBe(false);
-    expect(oneCompletedOnly.score).toBe(100);
+    expect(oneCompletedOnly.score).toBe(55);
 
     // Forum URLs must be rejected from OpenAPI / MCP claims.
     const forumRejected = scoreAgentic(
@@ -2005,8 +1600,8 @@ describe("evidenceSummary", () => {
       { llmsTxtUrl: "https://docs.acme.example/llms.txt" },
       { domain: "acme.example", githubOrg: "acme" },
     );
-    // SDK/CLI 15 + llms.txt 10 = 25 found; remaining 3 unknown (75) count against score -> 75.
-    expect(verifiedSdk.score).toBe(75);
+    // The 75 remaining unknown points contribute 37.5.
+    expect(verifiedSdk.score).toBe(38);
     expect(verifiedSdk.signals.map((s) => s.text)).toEqual([
       "llms.txt: found (docs.acme.example)",
       "SDK/CLI: found (GitHub)",
@@ -2330,5 +1925,165 @@ describe("evidenceSummary", () => {
         sourceUrl: "https://github.com/gitlabhq/gitlabhq/security/advisories/GHSA-1",
       },
     ]);
+  });
+});
+
+describe("AI-native work in v11", () => {
+  const domain = "test.example";
+  const source = "https://test.example/about";
+  const review = { domain, reviewedOn: "2026-12-26" };
+  const product = {
+    role: "Application",
+    work: 2,
+    technology: 2,
+    outcome: 2,
+    note: "A documented workflow.",
+    sources: [source],
+  };
+  const deployment = {
+    name: "Test project",
+    check: ["Context", "Access", null, "Tests", null, null],
+    note: "Limited deployment.",
+    sources: [source],
+  };
+  const model = {
+    name: "Example",
+    developer: "Test",
+    date: "2026-09-01",
+    below: 7,
+    tied: 2,
+    total: 11,
+    source,
+  };
+
+  it.each([
+    [0, 0],
+    [1, 40],
+    [2, 67.5],
+    [3, 100],
+  ] as const)("discounts product outcome %i to %s credit", (outcome, points) => {
+    const m = scoreAiNative(domain, { ...review, product: { ...product, outcome } });
+    expect(m.aiNative?.productCredit).toBe(points);
+    expect(m.score).toBe(50 - points / 2);
+    expect(m.signals[0]?.sourceUrl).toBe(source);
+  });
+  it("uses a tied benchmark's midpoint and avoids stacking product and model credit", () => {
+    expect(scoreAiNative(domain, { ...review, model }).aiNative?.modelCredit).toBe(50);
+    const m = scoreAiNative(domain, { ...review, model, product, deployment });
+    expect(m.aiNative).toEqual({
+      reviewedOn: review.reviewedOn,
+      modelCredit: 50,
+      productCredit: 67.5,
+      deploymentChecks: 3,
+      credit: 71.5625,
+    });
+    expect(m.score).toBe(14.21875);
+    expect(m.signals).toHaveLength(3);
+    expect(scoreAiNative(domain, { ...review, model: { ...model, below: 0 } }).score).toBe(50);
+    expect(
+      scoreAiNative(domain, {
+        ...review,
+        model: { ...model, below: 10, tied: 1 },
+        product,
+        deployment,
+      }).score,
+    ).toBe(0);
+  });
+  it("caps internal use at a quarter of the remaining gap and does not award portfolio or alias credit", () => {
+    for (const role of ["Portfolio", "Product"]) {
+      const excluded = { ...review, product: { ...product, role } };
+      expect(scoreAiNative(domain, excluded).noData).toBe(true);
+      const max = scoreAiNative(domain, {
+        ...excluded,
+        deployment: { ...deployment, check: Array(6).fill("Observed") },
+      });
+      expect(max.aiNative).toMatchObject({ credit: 25, productCredit: null, deploymentChecks: 6 });
+      expect(max.score).toBe(37.5);
+    }
+    expect(scoreAiNative("other.example", { ...review, model, product, deployment }).noData).toBe(
+      true,
+    );
+    expect(
+      scoreAiNative(domain, { ...review, product: { ...product, sources: [] } }).score,
+    ).toBeNull();
+    expect(
+      scoreAiNative(domain, { ...review, product: { ...product, work: 10 } }).score,
+    ).toBeNull();
+    expect(
+      scoreAiNative(domain, {
+        ...review,
+        deployment: { ...deployment, check: Array(7).fill("Observed") },
+      }).score,
+    ).toBeNull();
+  });
+  it("preserves mandatory security, fixed weights, one operating rounding and six-place rank precision", () => {
+    const aiNative = { ...review, product, deployment };
+    const incomplete = buildScore({}, [], NOW, { aiNative }, "Test", domain);
+    expect(incomplete.incomplete).toBe(true);
+    expect(incomplete.score).toBeNull();
+    const metrics = incomplete.metrics.map((m) =>
+      m.key === "aiNative" ? m : { ...m, score: 27, noData: false },
+    );
+    expect(operatingSubtotal(metrics)).toBe(27);
+    expect(combine(metrics).score).toBe(22.739583);
+    expect(metrics.reduce((acc, m) => acc + m.usedWeight, 0)).toBeCloseTo(100, 10);
+    const partial = metrics.find((m) => m.key === "vulnerabilities")!;
+    partial.remediation = {
+      mode: "status-only",
+      sample: 2,
+      dated: 0,
+      open: 1,
+      fixedWithoutDate: 1,
+      medianDays: null,
+      limitedWeight: 5.6 / 3,
+    };
+    expect(operatingSubtotal(metrics)).toBe(29);
+    expect(combine(metrics).score).toBe(24.072917);
+    expect(partial.usedWeight).toBeCloseTo(((5.6 / 3) * 2) / 3, 10);
+  });
+  it("keeps citations, review eligibility and model access reproducible", () => {
+    expect(epoch.asOf).toBe("2026-12-26");
+    expect(epoch.models).toHaveLength(112);
+    expect(new Set(epoch.models.map((m) => m.name)).size).toBe(112);
+    for (const m of epoch.models) {
+      expect(m.date >= "2025-12-27" && m.date <= epoch.asOf).toBe(true);
+      expect([
+        "API access",
+        "Hosted access (no API)",
+        "Open weights (unrestricted)",
+        "Open weights (restricted use)",
+        "Open weights (non-commercial)",
+      ]).toContain(m.access);
+    }
+    const domains = new Set([...Object.keys(products), ...Object.keys(deployments)]);
+    expect(domains.size).toBe(75);
+    for (const d of domains) {
+      const input = aiEvidenceFor(d)!;
+      expect(input.domain).toBe(d);
+      for (const e of [input.product, input.deployment]) {
+        if (!e) continue;
+        expect(e.sources.length).toBeGreaterThan(0);
+        for (const url of e.sources) expect(new URL(url).protocol).toBe("https:");
+      }
+      if (input.deployment) expect(input.deployment.check).toHaveLength(6);
+      if (input.product) {
+        expect(["Lab", "Infrastructure", "Application", "Portfolio", "Product"]).toContain(
+          input.product.role,
+        );
+        expect([0, 1, 2]).toContain(input.product.work);
+        expect([0, 1, 2]).toContain(input.product.technology);
+        expect([0, 1, 2, 3]).toContain(input.product.outcome);
+      }
+    }
+    expect(aiEvidenceFor("chatgpt.com")?.model).toBeUndefined();
+    expect(aiEvidenceFor("docs.openai.com")).toBeUndefined();
+    expect(aiEvidenceFor("GOOGLE.COM")?.model?.name).not.toBe(
+      aiEvidenceFor("deepmind.google")?.model?.name,
+    );
+    expect(aiEvidenceFor("anthropic.com")?.model).toMatchObject({
+      below: 111,
+      tied: 1,
+      total: 112,
+    });
   });
 });

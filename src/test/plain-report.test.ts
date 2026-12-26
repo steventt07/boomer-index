@@ -23,8 +23,8 @@ import {
 const metric = (key: MetricKey, score: number | null, extra: Partial<Metric> = {}): Metric => ({
   key,
   name: key,
-  baseWeight: WEIGHTS[key],
-  usedWeight: WEIGHTS[key],
+  baseWeight: key === "toolTiers" ? 0 : WEIGHTS[key],
+  usedWeight: key === "toolTiers" ? 0 : WEIGHTS[key],
   score,
   noData: score === null,
   explanation: "",
@@ -298,4 +298,29 @@ describe("reports still being checked", () => {
     expect(mentionsAgencyDate(cisco)).toBe(true);
     expect(AGENCY_DATE_NOTE).toMatch(/not a deadline for this company/);
   });
+});
+
+it("attributes AI evidence by source and avoids inferring adoption from an API alone", () => {
+  const unknown = report([metric("aiNative", null), metric("agentic", 0)]);
+  expect(plainAnswers(unknown, DONE)[0].level).toBe("unknown");
+  const known = report([
+    metric("aiNative", 10, {
+      aiNative: {
+        reviewedOn: "2026-12-26",
+        modelCredit: 40,
+        productCredit: 75,
+        deploymentChecks: 4,
+        credit: 79.166667,
+      },
+      signals: [
+        { ...signal("Account", "https://acme.example/engineering"), aiEvidence: "deployment" },
+        { ...signal("Use", "https://customer.example/work"), aiEvidence: "product" },
+        { ...signal("Model", "https://epoch.ai/eci"), aiEvidence: "model" },
+      ],
+    }),
+  ]);
+  expect(plainFacts(known, "aiNative")).toMatchObject([
+    { proof: "product results", url: "https://customer.example/work" },
+    { proof: "4 of the 6 practices", url: "https://acme.example/engineering" },
+  ]);
 });

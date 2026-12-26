@@ -11,7 +11,7 @@ import {
   simulateSelectedFixes,
   WORK_CREDIT_COSTS,
 } from "@/lib/deep-scan";
-import type { BoomerResult } from "@/lib/scoring";
+import { buildScore, type BoomerResult } from "@/lib/scoring";
 
 const sampleResult: BoomerResult = {
   company: { name: "Acme Cloud", domain: "acme.test", logo: null },
@@ -252,4 +252,52 @@ describe("Fix Playbook, simulation & dossier sanitization", () => {
     expect(md).toContain("## Ranked Fix Playbook");
     expect(md).toContain("https://www.sec.gov/Archives/edgar/data/1/8k.htm");
   });
+});
+
+it("keeps missing inputs neutral in v11 projections and recalculates a blended checklist", () => {
+  const now = Date.parse("2026-12-26");
+  const build = (hasMcp: boolean) =>
+    buildScore(
+      {
+        security_program: {
+          trust_page_url: "https://acme.test/trust",
+          sources: ["https://acme.test/trust"],
+        },
+      },
+      [],
+      now,
+      {
+        agentic: {
+          isAgentic: {
+            score: 80,
+            scoreLabel: "Ready",
+            reportUrl: "https://is-agentic.com/scan/acme.test",
+            scannedAt: new Date(now).toISOString(),
+          },
+          ...(hasMcp ? { mcpServerUrl: "https://acme.test/mcp" } : {}),
+        },
+      },
+      "Acme",
+      "acme.test",
+    );
+  const base = build(false);
+  const result: BoomerResult = {
+    ...sampleResult,
+    ...base,
+    methodVersion: "v11-ai-native",
+    score: 3,
+    rawScore: base.score,
+  };
+  const before = structuredClone(result);
+  const { actions } = computeFixPlaybook(result);
+  expect(simulateSelectedFixes(result, [], actions)).toEqual({
+    projectedScore: base.score,
+    delta: 0,
+  });
+  // The blended penalty goes from round(50 × .65 + 7) to round(33 × .65 + 7).
+  expect(actions.find((a) => a.id === "agentic-mcp")?.metricPointsSaved).toBe(12);
+  expect(simulateSelectedFixes(result, ["agentic-mcp"], actions).projectedScore).toBe(
+    build(true).score,
+  );
+  expect(result).toEqual(before);
 });

@@ -286,8 +286,8 @@ describe("extractVendorBreach & scoring contagion", () => {
       "Acme",
     );
     // Security baseline without vendors: 0 incidents + 13 no-bounty + 14 no-certs + 0 trust = 27. +25 sub-processor cap = 52!
-    // Rate of change (both halves unknown = 100) caps at 40%, Security takes 60%: round(0.6 * 52 + 0.4 * 100) = 71.
-    expect(builtCapped.score).toBe(71);
+    // Security 52 is the only observation. Operations round to 51.
+    expect(builtCapped.score).toBe(50.666667);
     expect(builtCapped.autoCookedReason).toBeUndefined();
 
     // Missing direct company evidence stays noData even with vendor breaches

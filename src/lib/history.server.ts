@@ -51,7 +51,7 @@ function storedRow(row: HistoryRow): TablesInsert<"score_history"> {
   return {
     domain: row.domain,
     snapshot_date: row.snapshotDate,
-    score: row.score,
+    score: row.score === null ? null : Math.round(row.score),
     incomplete: row.incomplete,
     security: row.security,
     agentic: row.agentic,
@@ -470,6 +470,7 @@ type CurrentLookupRow = {
   created_at: string | null;
   method_version: string | null;
   researched_at: string | null;
+  rescored_at?: string | null;
 };
 
 async function readCurrentLookupScore(domain: string): Promise<CurrentScoreSnapshot | null> {
@@ -478,7 +479,7 @@ async function readCurrentLookupScore(domain: string): Promise<CurrentScoreSnaps
     const { data, error } = await db
       .from("lookups")
       .select(
-        "score, incomplete, scored_at, created_at, method_version:result->>methodVersion, researched_at:result->>researchedAt",
+        "score, incomplete, scored_at, created_at, method_version:result->>methodVersion, researched_at:result->>researchedAt, rescored_at:result->>rescoredAt",
       )
       .eq("domain", domain)
       .maybeSingle();
@@ -487,7 +488,8 @@ async function readCurrentLookupScore(domain: string): Promise<CurrentScoreSnaps
     if (row.incomplete || typeof row.score !== "number" || !Number.isFinite(row.score)) {
       return null;
     }
-    const researchedAt = row.scored_at ?? row.researched_at ?? row.created_at ?? null;
+    const researchedAt =
+      row.rescored_at ?? row.scored_at ?? row.researched_at ?? row.created_at ?? null;
     if (!researchedAt) return null;
     return {
       score: row.score,
