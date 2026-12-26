@@ -440,10 +440,10 @@ export const PUBLIC_METRICS_GUARANTEES = [
       "Unscored metrics with citations show Partial evidence. Metrics without evidence show No data. Unobserved portions stay neutral. Security evidence is required.",
   },
   {
-    id: "no-self-report",
-    title: "Zero self-reporting bias",
+    id: "evidence-limits",
+    title: "Vendor-reported results receive less credit",
     detail:
-      "Derived from regulatory filings, live exploitation feeds, passive DNS, and public registries rather than vendor questionnaires.",
+      "We use public records and first-party accounts. For AI products, vendor measurements carry less weight than customer-published results. Companies that publish more can be easier to assess.",
   },
   {
     id: "zero-probing",

@@ -94,11 +94,22 @@ describe("the two answers", () => {
   });
 
   it("groups by the site's own weights", () => {
-    // 24 x 60 + 6.4 x 0 over 30.4 is 47: still "Partly", though a plain average would say 30.
+    // A security score of 60 and hygiene of 0 give 43.6 at a 40 to 15 ratio.
     const [, safety] = plainAnswers(report([metric("security", 60), metric("hygiene", 0)]), DONE);
     expect(safety.level).toBe("mixed");
     const [, worse] = plainAnswers(report([metric("security", 70), metric("hygiene", 0)]), DONE);
     expect(worse.level).toBe("bad");
+  });
+
+  it("limits the effect of a small fix sample on the v11 safety answer", () => {
+    const controls = [
+      metric("security", 20),
+      metric("vulnerabilities", 100, { usedWeight: WEIGHTS.vulnerabilities / 5 }),
+    ];
+    expect(plainAnswers(report([...controls, metric("aiNative", null)]), DONE)[1].level).toBe(
+      "good",
+    );
+    expect(plainAnswers(report(controls), DONE)[1].level).toBe("mixed");
   });
 
   it("does not read a stand-in number as evidence", () => {

@@ -99,9 +99,13 @@ function groupLevel(result: Pick<BoomerResult, "metrics">, id: AnswerId): Answer
   if (!used.length || (id === "safety" && !used.some((m) => m.key === "security"))) {
     return "unknown";
   }
-  const weight = used.reduce((sum, metric) => sum + metric.baseWeight, 0);
-  const value = used.reduce((sum, metric) => sum + metric.score * metric.baseWeight, 0) / weight;
-  if (id === "ai" && result.metrics.some((m) => m.key === "aiNative")) {
+  // v11 discounts small fix samples. Earlier reports redistributed missing weights.
+  const hasNativeMetric = result.metrics.some((m) => m.key === "aiNative");
+  const weightOf = (m: Metric) => (hasNativeMetric ? m.usedWeight : m.baseWeight);
+  const weight = used.reduce((sum, metric) => sum + weightOf(metric), 0);
+  if (weight === 0) return "unknown";
+  const value = used.reduce((sum, metric) => sum + metric.score * weightOf(metric), 0) / weight;
+  if (id === "ai" && hasNativeMetric) {
     if (!used.some((m) => m.key === "aiNative")) return "unknown";
     return value <= 25 ? "good" : value <= 50 ? "mixed" : "bad";
   }

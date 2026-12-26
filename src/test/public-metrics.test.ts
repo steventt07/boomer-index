@@ -167,6 +167,9 @@ describe("public metrics provenance catalog and evidence assessment", () => {
     expect(PUBLIC_SOURCE_COUNT).toBe(PUBLIC_SIGNAL_SOURCES.length);
     expect(PUBLIC_SOURCE_COUNT).toBeGreaterThanOrEqual(24);
     expect(PUBLIC_METRICS_GUARANTEES).toHaveLength(4);
+    expect(PUBLIC_METRICS_GUARANTEES.map((item) => item.title)).toContain(
+      "Vendor-reported results receive less credit",
+    );
 
     const ids = new Set<string>();
     const categoryIds = new Set(PUBLIC_SIGNAL_CATEGORIES.map((c) => c.id));
