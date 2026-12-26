@@ -1,4 +1,4 @@
-import { compareRankedScores } from "./ranking";
+import { compareRankedScores, placesByScore } from "./ranking";
 import type { IndustryAverage } from "./industry-stats";
 import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import type { BoomerResult } from "./scoring";
@@ -31,6 +31,26 @@ export type LeaderboardData = {
   industries: string[];
   industryAverages: IndustryAverage[];
 };
+
+export type BoardPosition = LeaderboardRow & { rank: number | null };
+
+/** This list's places start at one after filters and review holds. The global rank
+ * stays in rankPool. A recent-first view is chronological and has no list rank. */
+export function withBoardRanks(
+  rows: readonly LeaderboardRow[],
+  sort: "least" | "most" | "recent",
+): BoardPosition[] {
+  const scores = rows.map((row) =>
+    sort === "recent" || row.incomplete || (row.scoreBasis && row.scoreBasis !== "percentile")
+      ? null
+      : row.score,
+  );
+  const places = placesByScore(scores, sort === "most" ? "desc" : "asc");
+  return rows.map((row, i) => {
+    const score = scores[i];
+    return { ...row, rank: score == null ? null : (places.get(score)?.rank ?? null) };
+  });
+}
 
 export type StoredLeaderboardRow = {
   domain: string;

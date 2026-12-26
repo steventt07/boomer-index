@@ -1,5 +1,5 @@
 import { canReuseMethod } from "./history";
-import { compareRankedScores } from "./ranking";
+import { compareRankedScores, placesByScore } from "./ranking";
 // AI Labs & YC Companies cohorts (rank, company, domain, meta).
 // Public reference lists used only to decide which real companies to look up and rank.
 // No scores live here: every score comes from a real lookup of public signals.
@@ -292,10 +292,30 @@ export function cohortStaleToRequeue(
     .map((company) => company.domain);
 }
 
+/** Keep ranks stable across text searches, score bands and the "show all" control.
+ * Featured order is the source list, independent of the score. */
+export function cohortRanks(rows: readonly CohortRow[], sort: CohortSort) {
+  if (sort === "featured") return new Map(rows.map((row) => [row.domain, row.rank]));
+  const ranked = rows.filter(
+    (row) => row.status === "scored" && !row.unranked && row.score !== null,
+  );
+  const places = placesByScore(
+    ranked.map((row) => row.score),
+    sort === "freshest" ? "asc" : "desc",
+  );
+  const ranks = new Map<string, number>();
+  for (const row of ranked) {
+    const place = places.get(row.score!);
+    if (place) ranks.set(row.domain, place.rank);
+  }
+  return ranks;
+}
+
 export function filterAndSortCohort(
   rows: readonly CohortRow[],
   query: string,
   sort: CohortSort,
+  ranks = cohortRanks(rows, sort),
 ): CohortRow[] {
   const needle = query.trim().toLowerCase();
   const rankNeedle = needle.startsWith("#") ? needle.slice(1) : needle;
@@ -306,7 +326,7 @@ export function filterAndSortCohort(
           row.name.toLowerCase().includes(needle) ||
           row.domain.toLowerCase().includes(needle) ||
           row.meta.toLowerCase().includes(needle) ||
-          (/^\d+$/.test(rankNeedle) && String(row.rank) === rankNeedle),
+          (/^\d+$/.test(rankNeedle) && String(ranks.get(row.domain)) === rankNeedle),
       )
     : [...rows];
 

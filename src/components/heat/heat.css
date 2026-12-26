@@ -604,6 +604,12 @@ body:has(.bi) {
 .bi-table tbody tr {
   border-bottom: 1px solid var(--rule);
 }
+.bi-table tbody tr[data-rank-start] {
+  border-top: 1px solid var(--quiet);
+}
+.bi-table .bi-score-short {
+  display: none;
+}
 .bi-table tbody th {
   font-weight: 400;
 }
@@ -618,6 +624,11 @@ body:has(.bi) {
 }
 .bi-table td + td {
   color: var(--quiet);
+}
+.bi-table[data-ranked] .bi-rank {
+  width: 4.5rem;
+  white-space: nowrap;
+  font-weight: 600;
 }
 
 /* Lists */
@@ -1372,6 +1383,24 @@ body:has(.bi) {
   }
   .bi-table thead th:first-child {
     width: 39%;
+  }
+  .bi-table[data-ranked] {
+    font-size: 0.875rem;
+  }
+  .bi-table[data-ranked] .bi-rank {
+    width: 2.85rem;
+  }
+  .bi-table[data-ranked] thead th:nth-child(2) {
+    width: 36%;
+  }
+  .bi-table[data-ranked] thead th:nth-child(3) {
+    width: 4rem;
+  }
+  .bi-table .bi-score-short {
+    display: inline;
+  }
+  .bi-table .bi-score-long {
+    display: none;
   }
   .bi-table thead button {
     text-align: left;

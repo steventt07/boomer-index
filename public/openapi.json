@@ -579,6 +579,7 @@
     "/api/public/v1/leaderboard": {
       "get": {
         "summary": "Bulk research dataset JSON of scored companies and industry averages",
+        "description": "Each distinct percentage gets one place in the selected direction after filters. Rows can share a rank. The limit counts companies and may split a tie. Global ranks are available in rankPool.",
         "parameters": [
           {
             "name": "industry",
@@ -1644,6 +1645,21 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Global place, starting at 1 for the lowest displayed percentile. Equal percentages share a place. Each new percentage takes the next place."
+          },
+          "companiesAtRank": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of companies at this global rank, including the company itself."
+          },
+          "totalRanks": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of distinct displayed percentages in the global pool."
           }
         },
         "required": ["size", "methodVersion", "asOf"]
@@ -1980,6 +1996,11 @@
                 },
                 "verdict": {
                   "type": "string"
+                },
+                "rank": {
+                  "type": ["integer", "null"],
+                  "minimum": 1,
+                  "description": "Consecutive rank within this filtered list in the chosen direction. Equal displayed scores share a rank. Null on recent rows."
                 }
               }
             }
@@ -2032,6 +2053,10 @@
                 },
                 "verdict": {
                   "type": "string"
+                },
+                "rank": {
+                  "type": "null",
+                  "description": "Unranked reports have no place on the leaderboard."
                 }
               }
             }

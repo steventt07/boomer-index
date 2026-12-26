@@ -149,7 +149,11 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
                 {ranked && result.rankPool && (
                   <>
                     Percentile among {result.rankPool.size.toLocaleString("en-US")} companies scored
-                    with {CURRENT_METHOD_SHORT}.{" "}
+                    with {CURRENT_METHOD_SHORT}
+                    {result.rankPool.totalRanks
+                      ? ` across ${result.rankPool.totalRanks} distinct ${result.rankPool.totalRanks === 1 ? "rank" : "ranks"}`
+                      : ""}
+                    .{" "}
                   </>
                 )}
                 {checked && (

@@ -892,11 +892,20 @@ function MethodologySpecSection() {
             unobserved share stays at 50. Other weights stay fixed. Missing Security posture makes
             the report <strong className="text-foreground">Incomplete</strong>. When two or more
             companies have complete {CURRENT_METHOD_SHORT} scores, their positions become
-            percentiles. Ties share the average position. Six decimal places determine ties before
-            the percentile is rounded. Raw points stay in{" "}
-            <code className="font-mono">rawScore</code> and the history record. The chart uses whole
-            points. Earlier scores and companies without comparable peers stay unranked. The trust
-            gate requires a current percentile and holds on unavailable data.
+            percentiles. Companies with equal raw points at six decimal places use the average
+            position for that calculation. The site rounds each percentile to a whole number.
+            Companies with the same displayed percentage share a rank, so 0%, 0% and 2% can rank #1,
+            #1 and #2. Raw points stay in <code className="font-mono">rawScore</code> and the
+            history record. The chart uses whole points. Earlier scores and companies without
+            comparable peers stay unranked. The trust gate requires a current percentile and holds
+            on unavailable data.
+          </p>
+          <p className="mt-4 text-xs text-muted-foreground">
+            <strong className="text-foreground">Shared ranks.</strong> The global rank appears in{" "}
+            <code>rankPool.rank</code>. <code>rankPool.companiesAtRank</code> counts all companies
+            sharing that place, including this one. <code>rankPool.totalRanks</code> counts distinct
+            percentages. The leaderboard’s <code>rank</code> follows the selected direction and
+            filters. It is null for recent and unranked rows. Row limits can split a tie.
           </p>
         </FramePanel>
       </Frame>

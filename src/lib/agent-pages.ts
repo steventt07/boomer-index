@@ -5,7 +5,7 @@ import { reportWarning, displayScore, scoreWarning } from "./score-display";
 import { displayCompanyName } from "./company-display";
 import { COMPARE_PRESETS, compareDeltaHeadline, comparePagePath } from "./compare-seo";
 import { displayDate } from "./display-date";
-import type { LeaderboardRow } from "./leaderboard";
+import { withBoardRanks, type LeaderboardRow } from "./leaderboard";
 import { COOKED_EXPLAINER, COOKED_LEVELS, cookedLevel, cookedPercent } from "./levels";
 import { metricExplanation, unscoredLabel } from "./metric-evidence";
 import {
@@ -194,13 +194,13 @@ export type Ends = {
   mostCooked: readonly LeaderboardRow[];
 };
 
-function ranking(rows: readonly LeaderboardRow[]): string {
-  return rows
-    .filter((row) => row.score !== null)
-    .slice(0, 10)
+function ranking(rows: readonly LeaderboardRow[], order: "least" | "most"): string {
+  // Markdown renderers renumber ordered lists and would silently break shared places.
+  return withBoardRanks(rows.filter((row) => row.score !== null).slice(0, 10), order)
+    .filter((row) => row.rank !== null)
     .map(
-      (row, i) =>
-        `${i + 1}. ${link(nameOf(row.name, row.domain), `${SITE_URL}/c/${row.domain}.md`)}: ${cookedPercent(row.score!)}${scoreWarning(row) ? ` (${scoreWarning(row)})` : ""}`,
+      (row) =>
+        `- #${row.rank} ${link(nameOf(row.name, row.domain), `${SITE_URL}/c/${row.domain}.md`)}: ${cookedPercent(row.score!)}${scoreWarning(row) ? ` (${scoreWarning(row)})` : ""}`,
     )
     .join("\n");
 }
@@ -210,9 +210,9 @@ export function homeMarkdown(ends: Ends | null): string {
   const lists = ends
     ? [
         "## Ten freshest right now",
-        ranking(ends.freshest) || "No saved scores yet.",
+        ranking(ends.freshest, "least") || "No saved scores yet.",
         "## Ten most cooked right now",
-        ranking(ends.mostCooked) || "No saved scores yet.",
+        ranking(ends.mostCooked, "most") || "No saved scores yet.",
       ]
     : [
         "## Freshest and most cooked",
@@ -247,6 +247,7 @@ export function homeMarkdown(ends: Ends | null): string {
         "| --- | --- | --- |",
         ...COOKED_LEVELS.map((l) => `| ${l.min} to ${l.max} | ${l.name} | ${l.state} |`),
       ].join("\n"),
+      "Companies showing the same percentage share a place in each list. If two share first place, the next group ranks second.",
       ...lists,
       "## How to call it",
       "Reading is free and needs no key.",
@@ -934,6 +935,7 @@ ${[
     "- Lower is better. The score ranks a company against the others we have scored, so it can move when they do.",
     "- It is about tech. “Boomer” and “cooked” never describe people, their age, jobs or money.",
     "- Use percentages only when scoreBasis is percentile. Include the method, peer count and date. Do not compare raw points to a percentile. An unavailable required check blocks approval.",
+    "- Equal percentages share a rank. Give the next distinct percentage the next place. Use `rankPool.rank` for global rank. Leaderboard `rank` follows the selected list and can differ from the global rank.",
     "- Leave out the level when `reviewPending`, `reviewUnknown` or `limitedEvidence` is true. Say whether the review is pending, unavailable or based on limited evidence.",
     "- When `thinEvidence` is true, say it is a first guess from few facts.",
     "- “No data” means we could not check. It is not bad news.",

@@ -418,14 +418,17 @@ export function Strip({
             <button
               type="button"
               className="bi-step"
-              aria-label="Fresher company"
+              aria-label="Previous company"
               disabled={shown.index === 0}
               onClick={() => visit(shown.index - 1)}
             >
               <span aria-hidden="true">←</span>
             </button>
             <div className="bi-peek-text">
-              <strong>{shown.name}</strong>
+              <strong>
+                {shown.rank !== null && `#${shown.rank} · `}
+                {shown.name}
+              </strong>
               <span className="bi-peek-score">
                 <span className="bi-display">{shown.score}% cooked</span>{" "}
                 <span>
@@ -445,7 +448,7 @@ export function Strip({
             <button
               type="button"
               className="bi-step"
-              aria-label="More cooked company"
+              aria-label="Next company"
               disabled={shown.index === LAST}
               onClick={() => visit(shown.index + 1)}
             >

@@ -31,7 +31,8 @@ Everything below is the detail.
 - **Time to deployment (6.67%)** measures changelog and GitHub release cadence.
 - **Reliability (6.67%)** uses public status feeds and reported outages over two years.
 - **Agentic readiness (6.67%)** checks MCP (35), public API (25), OpenAPI (15), SDK or CLI (15) and llms.txt (10). Found adds zero, verified absence adds the full amount and unknown adds half. A public Is Agentic scan, when available, supplies 35% of the component.
-- **Percentile ranking** compares complete current-method reports. The rounded operating subtotal supplies exactly two thirds of raw points. The AI component supplies one third. Component percentages above are rounded. Rank on raw points at six decimal places. Ties share their average position. Earlier-method reports remain separate.
+- **Percentile ranking** compares complete current-method reports. The rounded operating subtotal supplies exactly two thirds of raw points. The AI component supplies one third. Component percentages above are rounded. Calculate percentiles from raw points at six decimal places. Exact raw ties use their average position. Earlier-method reports remain separate.
+- **Shared ranks** use the displayed whole percentage. Equal percentages share a place. The next distinct percentage gets the next rank, as in #1, #1, #2. Use `rankPool.rank` for the global rank, `rankPool.companiesAtRank` for its company count and `rankPool.totalRanks` for the number of distinct places. Leaderboard `rank` follows filters and direction. It is null for recent and unranked rows.
 
 ## Public evidence
 - **Every signal cites a public URL**. Sources are public evidence and carry no assurance of actual adoption or security.

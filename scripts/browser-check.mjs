@@ -288,7 +288,8 @@ async function revisit() {
   try {
     await open(page, "/");
     await button(page, "Table").click();
-    const row = page.getByRole("row", { name: /^Acme / });
+    const row = page.getByRole("row", { name: /^#1 Acme / });
+    assert.equal(await row.locator("td").first().innerText(), "#1");
     const level = row.locator("td").last();
     const initial = await level.innerText();
     assert.doesNotMatch(initial, /unavailable|pending/i);

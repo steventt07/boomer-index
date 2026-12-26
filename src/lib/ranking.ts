@@ -5,6 +5,33 @@ import type { BoomerResult } from "./scoring";
 
 export { RANK_POOL_CACHE_TTL_MS } from "./gate-snapshot.mjs";
 
+/** A place in the public ranking is distinct from the percentile used to score a company. */
+export type RankPlace = {
+  rank: number;
+  companiesAtRank: number;
+  totalRanks: number;
+};
+
+/** Dense ranks over the displayed scores. Missing scores cannot take up a place.
+ * For a filtered board, pass only the companies eligible for that view. */
+export function placesByScore(
+  scores: Iterable<number | null>,
+  order: "asc" | "desc" = "asc",
+): ReadonlyMap<number, RankPlace> {
+  const counts = new Map<number, number>();
+  for (const score of scores) {
+    if (score === null || !Number.isFinite(score)) continue;
+    counts.set(score, (counts.get(score) ?? 0) + 1);
+  }
+  const ordered = [...counts.keys()].sort((a, b) => (order === "asc" ? a - b : b - a));
+  return new Map(
+    ordered.map((score, i) => [
+      score,
+      { rank: i + 1, companiesAtRank: counts.get(score)!, totalRanks: ordered.length },
+    ]),
+  );
+}
+
 /** Preserve the ordering inside a rounded percentile while leaving true ties
  * to the caller's stable display order. Never compare a raw value to a percentile. */
 export function compareRankedScores(
@@ -35,7 +62,9 @@ export type RankPool = {
   methodVersion: string;
   size: number;
   entries: ReadonlyArray<RankPoolEntry>;
+  /** Rounded percentiles, retained for score and gate calculations. */
   rankByDomain: ReadonlyMap<string, number>;
+  places: ReadonlyMap<number, RankPlace>;
   rawByDomain: ReadonlyMap<string, number>;
 };
 
@@ -44,6 +73,7 @@ export type DisplayedScoreResolution = {
   rawScore: number | null;
   ranked: boolean;
   poolSize: number;
+  place?: RankPlace;
 };
 
 function normalizeDomainKey(raw: string): string {
@@ -111,6 +141,7 @@ export function computeRankPool(
     size: n,
     entries,
     rankByDomain,
+    places: n >= 2 ? placesByScore(rankByDomain.values()) : new Map(),
     rawByDomain,
   };
 }
@@ -137,12 +168,7 @@ export function resolveDisplayedScore(
   const key = normalizeDomainKey(row.domain);
   const existingRaw = pool.rawByDomain.get(key);
   if (existingRaw === raw && pool.rankByDomain.has(key)) {
-    return {
-      score: pool.rankByDomain.get(key)!,
-      rawScore: raw,
-      ranked: pool.size >= 2,
-      poolSize: pool.size,
-    };
+    return resolveInPool(pool, key, raw);
   }
 
   const mergedEntries: RankInputRow[] = pool.entries
@@ -161,12 +187,18 @@ export function resolveDisplayedScore(
     incomplete: false,
     methodVersion: pool.methodVersion,
   });
-  const merged = computeRankPool(mergedEntries, pool.methodVersion);
+  return resolveInPool(computeRankPool(mergedEntries, pool.methodVersion), key, raw);
+}
+
+function resolveInPool(pool: RankPool, key: string, raw: number): DisplayedScoreResolution {
+  const score = pool.rankByDomain.get(key) ?? raw;
+  const place = pool.places.get(score);
   return {
-    score: merged.rankByDomain.get(key) ?? raw,
+    score,
     rawScore: raw,
-    ranked: merged.size >= 2,
-    poolSize: merged.size,
+    ranked: pool.size >= 2,
+    poolSize: pool.size,
+    ...(place ? { place } : {}),
   };
 }
 
@@ -230,6 +262,7 @@ export function applyRankToResult(result: BoomerResult, pool: RankPool | null): 
     scoreBasis: resolved.ranked ? "percentile" : "singleton",
     rankPool: {
       ...(pool.asOf ? { asOf: pool.asOf } : {}),
+      ...resolved.place,
       size: resolved.poolSize,
       methodVersion: pool.methodVersion,
     },

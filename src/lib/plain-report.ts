@@ -195,6 +195,13 @@ export function rankLine(
   if (!result.rankPool) {
     return "This score uses an older method, so we can’t say where it ranks yet.";
   }
+  const { rank, companiesAtRank, totalRanks } = result.rankPool;
+  if (rank && totalRanks && companiesAtRank) {
+    if (totalRanks === 1) return `All ${companiesAtRank} companies share rank #1.`;
+    return companiesAtRank > 1
+      ? `${companiesAtRank} companies share rank #${rank}.`
+      : `Rank #${rank}.`;
+  }
   const score = Math.round(result.score);
   if (score <= 0) return "One of the freshest companies we’ve scored.";
   if (score >= 100) return "One of the most cooked companies we’ve scored.";
