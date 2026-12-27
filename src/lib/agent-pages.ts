@@ -284,7 +284,7 @@ function sourceLine({ text, sourceUrl, aiEvidence, moreSources }: Signal): strin
     return url ? [link(plain(hostLabel(url), 100), url)] : [];
   });
   // Headlines and incident notes belong to whoever wrote them, so they stay word for word.
-  const quoted = /^(?:News|Disclosed incident|Outage|Report)\b/i.test(text);
+  const quoted = !aiEvidence && /^(?:News|Disclosed incident|Outage|Report)\b/i.test(text);
   const words = quoted ? `“${plain(text, 300)}”` : plain(text, aiEvidence ? 1500 : 300);
   return `- ${words}${links.length ? ` (${links.join(", ")})` : ""}`;
 }

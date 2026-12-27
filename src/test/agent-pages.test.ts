@@ -235,13 +235,14 @@ describe("pages", () => {
       signals: [
         {
           aiEvidence: "deployment",
-          text: "Example ".repeat(80) + "Final practice.",
+          text: "Outage estimates · " + "Example ".repeat(80) + "Final practice.",
           sourceUrl: "https://acme.com/work",
           moreSources: ["https://partner.example/proof"],
         },
       ],
     });
     const page = companyMarkdown(result({ metrics: [cited] }), null);
+    expect(page).toContain("- Outage estimates · ");
     expect(page).toContain("Final practice.");
     expect(page).toContain("https://partner.example/proof");
   });
