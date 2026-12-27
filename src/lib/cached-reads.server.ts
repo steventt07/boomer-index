@@ -1,3 +1,4 @@
+import { verifiedBoard, verifiedLookup, verifiedSuppliers } from "./worker-read-cache.server";
 import { publicReadPool } from "./public-read-pool.server";
 import { PublicReadCache } from "./public-read-cache.server";
 import { freshPool, RANK_POOL_CACHE_TTL_MS } from "./gate-snapshot.mjs";
@@ -31,6 +32,7 @@ const leaderboardCache = new KeyedTtlCache<PanelData<LeaderboardData>>({
 // ranking independent from the UI's stale-on-error policy, and share nearby limits.
 const publicBoardCache = new PublicReadCache<LeaderboardData>({
   bucket: "board",
+  verified: verifiedBoard,
   aheadMs: 8_000,
   cacheable: (data, key) =>
     key.length <= 256 &&
@@ -86,6 +88,7 @@ const cohortsCache = new KeyedTtlCache<PanelData<{ aiLabs: CohortData; yc: Cohor
 // Large reports and vendor lists are also limited by serialized payload size.
 const lookupCache = new PublicReadCache<CachedLookupResponse>({
   bucket: "score",
+  verified: verifiedLookup,
   aheadMs: 10_000,
   refreshKey: (key) => publicReadPool.run(() => readCachedLookup(key)),
   cacheable: (res) =>
@@ -106,6 +109,7 @@ const lookupCache = new PublicReadCache<CachedLookupResponse>({
 
 const subprocessorsCache = new PublicReadCache<PublicSubprocessors>({
   bucket: "suppliers",
+  verified: verifiedSuppliers,
   aheadMs: 12_000,
   refreshKey: (key) => publicReadPool.run(() => readSubprocessors(key)),
   cacheable: (value) => Array.isArray(value.vendors),

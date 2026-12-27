@@ -16,6 +16,13 @@ Use Node 22 and the commands in the [README](../README.md). CI runs the same sui
 - Inspect `queue.oldestQueuedSeconds`, `stuckRunning`, `failedSaves` and `automaticScoring.pausedAt`. Investigate storage or permissions before requeuing a failed save. Compare the saved method and timestamp with the claim first. A successful save with an unconfirmed acknowledgment can be recovered from cache. A failed save may need fresh research. Do not bulk-retry on a provider pause.
 - `worker.rankPool` and `worker.verificationHolds` describe the responding process. Check more than one instance after deployment. A failed required read must never authorize the gate. A policy rejection and a retryable 503 have different meanings.
 
+## Shared developer reads
+
+- Confirm that the service role alone can select `verified_worker_read_cache` and execute `worker_cache_revision`. The existing authenticated drain publishes blocks under its maintenance lease. Wait for the scheduled pass after a code change, a UTC day change or new evidence. Public traffic must never trigger a refresh of these stored blocks.
+- A complete build has one analysis block, 128 company blocks plus one leaderboard block, and 32 history blocks. Compare the build and revision by bucket in `worker_read_cache`. Check one current slot per bucket through the verified view. Reading all payloads for monitoring wastes bandwidth and repeats the source checks.
+- Check [read timings](developer-analysis.md) on the standard and analysis leaderboards, one canonical scorecard, and company history. Check REST and MCP IDs, ties, review status, snapshot continuity and CSV row count. A cold `verified` read still makes a database round trip. Report sustained throughput separately from bursts and local fixture measurements.
+- On a missed or partial refresh, check the maintenance time budget and the logs for the affected bucket. New workers ignore obsolete builds, and the next scheduled pass can fill missing slots. If a rollback is needed, redeploy the previous application build. The additive cache schema can stay in place.
+
 ## History at scale
 
 The chart reads daily totals and the dates needed for movers through the existing database connection. A cold worker tries server-side aggregation. If that capability is disabled or grouping would obscure a change back to an earlier method, it streams five columns using a date and domain cursor. This fallback reads the full archive once. Both paths retain a summary of closed dates for up to six hours and refresh today's rows separately. The daily snapshot reads yesterday and only searches earlier dates for missing companies.

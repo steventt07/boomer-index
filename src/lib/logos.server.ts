@@ -27,7 +27,10 @@ async function readAllPages<T>(
   }
 }
 
-export async function readBrandLogos(domains: string[]): Promise<Map<string, string>> {
+export async function readBrandLogos(
+  domains: string[],
+  options: { strict?: boolean } = {},
+): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const unique = [...new Set(domains)];
   if (!unique.length) return out;
@@ -44,7 +47,8 @@ export async function readBrandLogos(domains: string[]): Promise<Map<string, str
     ),
   );
   for (const { data, error } of results) {
-    if (error) {
+    if (error || !data) {
+      if (options.strict) throw new Error("Brand logos unavailable.");
       console.error("brand_logos read failed", error);
       continue;
     }

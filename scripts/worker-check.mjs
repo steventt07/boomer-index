@@ -364,8 +364,8 @@ async function analysisChecks() {
   assert.equal(next.points[4].restated, true);
   assert.equal((await render(historyPath + "missing.example")).status, 404);
   assert.equal((await render(historyPath + "offline.example")).status, 503);
-  // A simultaneous REST and MCP refresh needs only the version and news
-  // scans. The private revision must never enter a public result.
+  // This fixture has no shared blocks. A concurrent refresh makes one view
+  // check plus the two original source scans. Neither revision escapes.
   assert.equal("revision" in first, false);
   const now = Date.now();
   Date.now = () => now + 31_000;
@@ -374,7 +374,13 @@ async function analysisChecks() {
     render(researchPath + "&limit=4").then((r) => r.json()),
     analysisCall("analyze_companies", { limit: 4 }).then(toolBody),
   ]);
-  assert.equal(worker.dbRequests.length - beforeRefresh, 2);
+  const refreshTables = ["feed_items", "lookups", "verified_worker_read_cache"];
+  const tablesSince = (i) =>
+    worker.dbRequests
+      .slice(i)
+      .map((q) => q.table)
+      .sort();
+  assert.deepEqual(tablesSince(beforeRefresh), refreshTables);
   assert.notEqual(refreshed[0].asOf, first.asOf);
   assert.equal(refreshed[0].snapshot, first.snapshot);
   assert.deepEqual(refreshed[0], refreshed[1]);
@@ -385,12 +391,12 @@ async function analysisChecks() {
   const early = await (await render(researchPath + "&limit=4")).json();
   assert.deepEqual(early, refreshed[0]);
   await worker.finishBackground();
-  assert.equal(worker.dbRequests.length - beforeBackground, 2);
+  assert.deepEqual(tablesSince(beforeBackground), refreshTables);
   Date.now = () => now + 62_000;
   const hot = await (await render(researchPath + "&limit=4")).json();
   assert.notEqual(hot.asOf, early.asOf);
   assert.equal(hot.snapshot, first.snapshot);
-  assert.equal(worker.dbRequests.length - beforeBackground, 2);
+  assert.deepEqual(tablesSince(beforeBackground), refreshTables);
   // An expired successful snapshot must fail closed on a database outage.
   Date.now = () => now + 83_000;
   worker.faults.add("lookups");

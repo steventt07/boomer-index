@@ -1,8 +1,20 @@
 import { webcrypto } from "node:crypto";
 import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
 import { decodeProjection } from "@/lib/analysis-projection.server";
-import { readAnalysisInputs, readAnalysisRanks } from "@/lib/leaderboard.server";
-import { readAnalysisSnapshot } from "@/lib/public-analysis.server";
+import {
+  readAnalysisInputs,
+  readAnalysisRanks,
+  readCachedLookup,
+  readLeaderboard,
+} from "@/lib/leaderboard.server";
+import { maintainWorkerReadCache } from "@/lib/worker-cache-maintenance.server";
+import { verifiedLookup, workerSlot } from "@/lib/worker-read-cache.server";
+import {
+  getCachedCompanyLookup,
+  getCachedSubprocessors,
+  getPublicLeaderboard,
+} from "@/lib/cached-reads.server";
+import { analyzeCompanies, readAnalysisSnapshot } from "@/lib/public-analysis.server";
 import { readSubprocessors, readSubprocessorsBatch } from "@/lib/subprocessors.server";
 import { clearAllServerCachesForTest } from "@/lib/server-cache";
 import { readdirSync, readFileSync } from "node:fs";
@@ -14,6 +26,7 @@ import { saveFeedback } from "@/lib/feedback.server";
 import { reserveVisitor } from "@/lib/lookup-guard.server";
 import { readJobStatus } from "@/lib/job-status.server";
 import {
+  readAnalysisHistory,
   readBiggestMovers,
   readCompositeHistory,
   runDailyHistorySnapshot,
@@ -357,6 +370,165 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         await sql`delete from public.lookups where domain=${domain}`;
       }
     });
+    it("keeps verified blocks and source generations service-only", async () => {
+      const sql = connect();
+      for (const role of ["anon", "authenticated", "service_role"]) {
+        const [rights] = await sql`select
+          has_table_privilege(${role},'public.worker_read_cache','select') as read,
+          has_table_privilege(${role},'public.worker_read_cache','insert,update') as write,
+          has_table_privilege(${role},'public.worker_read_cache','delete,truncate,trigger,references') as extra,
+          has_table_privilege(${role},'public.verified_worker_read_cache','select') as verified,
+          has_table_privilege(${role},'public.verified_worker_read_cache','insert,update,delete') as alter_view,
+          has_function_privilege(${role},'public.worker_cache_revision(text)','execute') as execute`;
+        const admin = role === "service_role";
+        expect(rights).toEqual({
+          read: admin,
+          write: admin,
+          extra: false,
+          verified: admin,
+          alter_view: false,
+          execute: admin,
+        });
+      }
+      expect(
+        (await sql`select public.worker_cache_revision('unsupported') as value`)[0]?.["value"],
+      ).toBeNull();
+    });
+    it("serves independent cold readers from one verified block per family, and rejects changes even with equal scores", async () => {
+      const sql = connect();
+      const domain = "cache-1.example";
+      const today = new Date().toISOString().slice(0, 10);
+      const time = today + "T00:00:00.000Z";
+      const refresh = () => maintainWorkerReadCache(Date.now() + 60_000);
+      const fresh = async () => {
+        clearAllServerCachesForTest();
+        await new Promise((resolve) => setTimeout(resolve, 4));
+      };
+      vi.stubGlobal("crypto", webcrypto);
+      vi.stubGlobal("__BOOMER_ANALYSIS_BUILD__", "a".repeat(64));
+      const native = globalThis.fetch;
+      const reads: string[] = [];
+      let changeOnCheck = 0;
+      const capture = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        reads.push((init?.method ?? "GET") + " " + url.pathname);
+        if (
+          changeOnCheck &&
+          url.pathname.endsWith("/rpc/worker_cache_revision") &&
+          url.searchParams.get("p_bucket") === "company" &&
+          --changeOnCheck === 0
+        ) {
+          await sql`update public.lookups set name='Concurrent correction' where domain=${domain}`;
+        }
+        return native(input, init);
+      });
+      const visible = async () =>
+        (
+          await sql`select bucket from public.verified_worker_read_cache where slot=0 order by bucket`
+        ).map((r) => r["bucket"]);
+      const stable = (value: unknown) =>
+        JSON.parse(JSON.stringify(value, (k, v) => (k === "asOf" ? undefined : v)));
+      try {
+        await sql`truncate public.lookups,public.worker_read_cache,public.analysis_snapshot_cache,public.subprocessor_lists,public.score_history cascade`;
+        await sql`insert into public.lookups(domain,name,score,incomplete,scored_at,result)
+          select domain,'Example '||i,i%5,false,${time},jsonb_build_object(
+           'company',jsonb_build_object('domain',domain,'name','Example '||i),
+           'score',i%5,'rawScore',i%5,'methodVersion',${CURRENT_METHOD_VERSION}::text,
+           'researchedAt',${time}::text,'incomplete',false,'metrics','[]'::jsonb,
+           '_trial',jsonb_build_object('observations','never-return-archive','latest',jsonb_build_object('at',${time}::text)))
+          from (select i,'cache-'||i||'.example' as domain from generate_series(1,105) as i) r`;
+        await sql`insert into public.subprocessor_lists(domain,status,vendors) values
+          (${domain},'found','[{"name":"Example 2","key":"example 2"}]'::jsonb)`;
+        await sql`insert into public.score_history(domain,snapshot_date,score,method_version,weights,source)
+          select domain,${today}::date-i,case when i=3 then null else i end,'earlier','{}'::jsonb,'seed'
+          from public.lookups cross join generate_series(1,12) as i`;
+        await sql`insert into public.methodology_annotations(key,effective_at,title,description,impacts)
+          values('earlier',${time},'Early','First method','[{"domain":"never-return-archive","before":1,"after":2}]'::jsonb)`;
+        await fresh();
+        const baseline = await readAnalysisSnapshot();
+        const company = await readCachedLookup(domain);
+        const vendors = await readSubprocessors(domain);
+        const history = await readAnalysisHistory(domain);
+        expect(history?.points).toHaveLength(13);
+        expect(company.ok).toBe(true);
+        expect(vendors.vendors[0]?.linked?.domain).toBe("cache-2.example");
+        await refresh();
+        expect(await visible()).toEqual(["analysis", "company", "history"]);
+        expect(
+          Number((await sql`select count(*) as n from public.worker_read_cache`)[0]?.["n"]),
+        ).toBe(162);
+        const [row] =
+          await sql`select payload from public.worker_read_cache where bucket='company' and slot=${workerSlot("company", domain)}`;
+        expect(await decodeProjection(row?.["payload"])).not.toContain("never-return-archive");
+        reads.length = 0;
+        await refresh();
+        expect(reads.every((q) => q.startsWith("GET "))).toBe(true);
+        for (let worker = 0; worker < 2; worker++) {
+          await fresh();
+          reads.length = 0;
+          const first = await Promise.all(
+            Array.from({ length: 50 }, () => getCachedCompanyLookup(domain)),
+          );
+          const [suppliers, result, points] = await Promise.all([
+            getCachedSubprocessors(domain, false),
+            analyzeCompanies({ limit: 3 }),
+            readAnalysisHistory(domain),
+          ]);
+          expect(first.every((v) => v === first[0])).toBe(true);
+          expect(stable(first[0])).toEqual(stable(company));
+          expect(suppliers).toEqual(vendors);
+          expect(result).toMatchObject({ snapshot: baseline.snapshot, total: 105 });
+          expect(points).toEqual(history);
+          expect(JSON.stringify([points, result, first[0], suppliers])).not.toContain(
+            "never-return-archive",
+          );
+          expect(reads).toEqual(Array(3).fill("GET /verified_worker_read_cache"));
+        }
+        for (const sort of ["least", "most", "recent"] as const) {
+          for (const industry of ["all", "Tech/Software"] as const) {
+            const direct = await readLeaderboard(industry, 7, sort);
+            reads.length = 0;
+            expect(stable(await getPublicLeaderboard(industry, 7, sort))).toEqual(stable(direct));
+            expect(reads.every((q) => q === "GET /verified_worker_read_cache")).toBe(true);
+          }
+        }
+        await fresh();
+        vi.stubGlobal("__BOOMER_ANALYSIS_BUILD__", "b".repeat(64));
+        expect(await verifiedLookup(domain)).toBeNull();
+        vi.stubGlobal("__BOOMER_ANALYSIS_BUILD__", "a".repeat(64));
+        await fresh();
+        await sql`update public.worker_read_cache set checksum=repeat('0',64) where bucket='company' and slot=${workerSlot("company", domain)}`;
+        expect(await verifiedLookup(domain)).toBeNull();
+        expect(stable(await getCachedCompanyLookup(domain))).toEqual(stable(company));
+        await sql`update public.subprocessor_lists set vendors='[]'::jsonb where domain=${domain}`;
+        expect(await visible()).toEqual(["analysis", "history"]);
+        await sql`update public.score_history set score=30 where domain=${domain} and snapshot_date=${today}::date-3`;
+        expect(await visible()).toEqual(["analysis"]);
+        await sql`insert into public.feed_items(source,company_name,domain,headline,published_on,source_url)
+           values ('news','Example 1',${domain},'Example 1 discloses incident',${today},'https://news.example/cache-test')`;
+        expect(await visible()).toEqual([]);
+        changeOnCheck = 2;
+        await refresh();
+        expect(changeOnCheck).toBe(0);
+        expect(await visible()).toEqual(["history"]);
+        await refresh();
+        expect(await visible()).toEqual(["analysis", "company", "history"]);
+        await fresh();
+        expect((await getCachedSubprocessors(domain, false)).vendors).toHaveLength(0);
+        expect((await readAnalysisHistory(domain))?.points.some((p) => p.score === 30)).toBe(true);
+        await sql`update public.worker_read_cache set refreshed_at=now()-interval '1 day' where bucket='company'`;
+        expect(await visible()).toEqual(["analysis", "history"]);
+        await sql`update public.lookups set name='Unchanged score' where domain=${domain}`;
+        expect(await visible()).toEqual([]);
+      } finally {
+        capture.mockRestore();
+        vi.unstubAllGlobals();
+        clearAllServerCachesForTest();
+        await sql`delete from public.methodology_annotations where key='earlier'`;
+        await sql`delete from public.feed_items where source_url='https://news.example/cache-test'`;
+        await sql`truncate public.lookups,public.worker_read_cache,public.analysis_snapshot_cache,public.subprocessor_lists,public.score_history cascade`;
+      }
+    }, 30_000);
     it("groups the closed year and limits each refresh and daily snapshot to one day", async () => {
       const sql = connect();
       const today = new Date().toISOString().slice(0, 10);

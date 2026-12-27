@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PublicReadCache } from "@/lib/public-read-cache.server";
+import { PublicReadCache, publicReadHeaders } from "@/lib/public-read-cache.server";
 import { SHARE_LOAD_MS } from "@/lib/server-cache";
 
 const request = vi.hoisted(() => ({ getRequest: vi.fn() }));
@@ -69,6 +69,70 @@ describe("public worker reads", () => {
         throw Error("offline");
       }),
     ).rejects.toThrow("offline");
+  });
+
+  it("does not renew verified entries on promotion, across an invalidation, or past UTC midnight", async () => {
+    vi.stubGlobal("__BOOMER_ANALYSIS_BUILD__", "c".repeat(64));
+    const source = vi.fn(async () => ({ at: base, value: 77 }));
+    const fallback = vi.fn(async () => 32);
+    const shared = () =>
+      new PublicReadCache<number>({
+        scope: "lookup",
+        bucket: "score",
+        ttlMs: 30_000,
+        maxEntries: 4,
+        aheadMs: 5000,
+        cacheable: (n) => n > 0,
+        verified: source,
+      });
+    const local = shared();
+    at(12_000);
+    expect(await local.read("one", fallback)).toBe(77);
+    await drain();
+    expect(publicReadHeaders()["Server-Timing"]).toContain('score;desc="verified"');
+    at(25_000);
+    expect(await shared().read("one", fallback)).toBe(77);
+    at(30_000);
+    expect(await local.read("one", fallback)).toBe(32);
+    expect(fallback).toHaveBeenCalledOnce();
+    local.invalidate();
+    source.mockResolvedValueOnce({ at: base + 29_999, value: 5 });
+    expect(await local.read("one", fallback)).toBe(32);
+    const midnight = Date.parse("2026-12-08T00:00:00Z");
+    vi.setSystemTime(midnight - 4500);
+    source.mockResolvedValueOnce({ at: midnight - 4600, value: 23 });
+    expect(await local.read("new", fallback)).toBe(23);
+    await drain();
+    vi.setSystemTime(midnight);
+    source.mockResolvedValueOnce({ at: midnight - 4600, value: 23 });
+    expect(await local.read("new", fallback)).toBe(32);
+    expect(fallback).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects ineligible, failed or future verification and coalesces a pool of readers", async () => {
+    vi.stubGlobal("__BOOMER_ANALYSIS_BUILD__", "d".repeat(64));
+    const source = vi
+      .fn(async () => ({ at: base, value: 3 }))
+      .mockRejectedValueOnce(Error("private"))
+      .mockResolvedValueOnce({ at: base + 1, value: 3 })
+      .mockResolvedValueOnce({ at: base, value: 0 });
+    const fallback = vi.fn(async () => 44);
+    const local = new PublicReadCache<number>({
+      scope: "lookup",
+      bucket: "score",
+      ttlMs: 30_000,
+      aheadMs: 2000,
+      maxEntries: 4,
+      cacheable: (n) => n > 0,
+      verified: source,
+    });
+    for (const k of ["error", "future", "unknown"]) expect(await local.read(k, fallback)).toBe(44);
+    expect(
+      await Promise.all(Array.from({ length: 100 }, () => local.read("verified", fallback))),
+    ).toEqual(Array(100).fill(3));
+    expect(fallback).toHaveBeenCalledTimes(3);
+    expect(source).toHaveBeenCalledTimes(4);
+    expect(JSON.stringify(publicReadHeaders())).not.toContain("private");
   });
 
   it("refreshes at most one other repeated key each second, never a one-off, invalidated or expired key", async () => {

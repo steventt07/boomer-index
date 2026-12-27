@@ -41,9 +41,20 @@ The snapshot identifies the current export content. It checks consistency betwee
 
 The API and MCP share a ranking for up to 30 seconds. While requests are coming in, the server starts checking for changes before that deadline. It compares the complete set of report revisions, incident evidence and UTC day. An expired ranking is eligible for reuse only after a successful comparison. A failed source check cannot renew a previous review clearance.
 
-JSON responses can include a `Server-Timing` header for each public read. The duration is in milliseconds. `local` and `regional` indicate hits on the worker and in the regional cache. `shared` means another request was already loading the data. `checked` includes comparing an existing export with fresh source data and rebuilding it if anything changed. `cold` and `direct` mean a database read after a cache miss or without a regional cache. When a cold worker can reuse saved public rows, it also reports `projection` with the description `checked`. Timings may overlap. The first request on a new worker can take longer than repeated reads.
+JSON responses can include `Server-Timing` entries for each read. Durations are in milliseconds and may overlap.
 
-The existing authenticated maintenance job saves one complete public ranking when its inputs change. Large copies use compressed storage. On a cold read, the server checks the public snapshot token, the eligible companies and their row versions, incident reports, the UTC date and the code that interprets them. This check can skip opening individual company reports. A missing, damaged or outdated copy triggers a fresh scan of the scores and their supporting reports. The server calculates the new revision from that scan so an edit made during the check is included. An unavailable source cannot clear a pending review. Public queries never write to the table.
+| Description      | What happened                                                                                                                     |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `local`          | This worker already held a fresh result.                                                                                          |
+| `shared`         | This request joined another request already in progress on this worker.                                                           |
+| `regional`       | The hosting region returned a fresh value from the named cache.                                                                   |
+| `verified`       | The worker used a cross-worker copy checked against live source versions. A scorecard and its suppliers can share one such check. |
+| `checked`        | The server compared an earlier ranking with fresh inputs or derived the rank pool from a verified ranking.                        |
+| `cold`, `direct` | The server used the original database readers after a miss or without a regional cache.                                           |
+
+The optional `edge` entry records a sample of whether the host retained a recent write. Only `regional` on the read itself counts as a regional hit.
+
+The authenticated maintenance job prepares public ranking rows, leaderboard orders, company reports with suppliers and history with method notes. A worker checks the application build, UTC day, source versions and checksum before using a stored block. Copies keep the time of their original check. Queries for aliases still resolve the saved owner. An absent, corrupt or outdated block falls back to the existing database readers. No public read writes a block, starts maintenance or spends research credits. Each MCP response retains the caller’s own request ID.
 
 ```python
 import json

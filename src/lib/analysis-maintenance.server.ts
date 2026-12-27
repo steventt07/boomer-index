@@ -7,13 +7,8 @@ export async function maintainAnalysisProjection() {
   const previous = await readProjection();
   const current = await readAnalysisSnapshot(previous);
   const { revision, rows, snapshot } = current;
-  if (
-    !revision ||
-    revision === previous?.revision ||
-    !rows.length ||
-    rows.some((row) => row.review === "unknown")
-  )
-    return;
+  if (!revision || !rows.length || rows.some((row) => row.review === "unknown")) return;
+  if (revision === previous?.revision) return current;
   const payload = await encodeProjection(JSON.stringify({ revision, rows, snapshot }));
   if (!payload) return;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -24,4 +19,5 @@ export async function maintainAnalysisProjection() {
     refreshed_at: current.asOf,
   });
   if (error) throw new Error("Could not save the verified ranking.");
+  return current;
 }
