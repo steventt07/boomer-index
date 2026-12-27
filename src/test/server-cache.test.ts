@@ -281,3 +281,31 @@ it("revalidates a nested snapshot at its own expiry before the containing TTL en
   expect(await Promise.all([get(60_000), get(60_000)])).toEqual([120_000, 120_000]);
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+it("bounds UTF-8 payloads, accounts for replacement and never evicts unrelated rows for one huge entry", async () => {
+  const cache = new KeyedTtlCache<string>({
+    scope: "lookup",
+    ttlMs: 10,
+    staleTtlMs: 20,
+    maxEntries: 4,
+    maxSerializedBytes: 8,
+  });
+  const put = (key: string, value: string, now = 0) =>
+    cache.getOrLoad(key, async () => value, { now });
+  await put("a", "é");
+  await put("b", "34");
+  await put("a", "ignored", 1);
+  await put("c", "56");
+  expect(cache.peek("a", 2)).toBe("é");
+  expect(cache.peek("b", 2)).toBeNull();
+  expect(await put("large", "123456789")).toBe("123456789");
+  expect(cache.size()).toBe(2);
+  await put("a", "xy", 11);
+  expect(cache.peek("c", 11)).toBe("56");
+  cache.invalidate("c");
+  await put("d", "zz", 12);
+  expect(cache.size()).toBe(2);
+  cache.clear();
+  await put("all", "123456", 20);
+  expect(cache.peek("all", 22)).toBe("123456");
+});

@@ -1,3 +1,4 @@
+import { publicReadPool } from "./public-read-pool.server";
 import { freshPool } from "./gate-snapshot.mjs";
 import { readAllCohorts } from "./cohorts.server";
 import type { CohortData } from "./cohorts";
@@ -25,6 +26,41 @@ const leaderboardCache = new KeyedTtlCache<PanelData<LeaderboardData>>({
   maxEntries: 64,
 });
 
+// Traffic from notebooks and MCP clients often arrives in bursts. Keep the public
+// ranking independent from the UI's stale-on-error policy, and share nearby limits.
+const publicBoardCache = new KeyedTtlCache<LeaderboardData>({
+  scope: "leaderboard",
+  ttlMs: 30_000,
+  staleTtlMs: 30_000,
+  maxEntries: 24,
+});
+
+export async function getPublicLeaderboard(
+  industry: IndustryFilter,
+  limit: number,
+  sort: "least" | "most" | "recent",
+) {
+  const size = [25, 100, 250, 500].find((n) => limit <= n) ?? 500;
+  const board = await publicBoardCache.getOrLoad(
+    JSON.stringify([industry, size, sort]),
+    () => publicReadPool.run(() => readLeaderboard(industry, size, sort)),
+    {
+      allowStale: false,
+      shouldCache: (data) =>
+        ![...data.leastCooked, ...data.mostCooked, ...data.recent, ...(data.unranked ?? [])].some(
+          (r) => r.reviewUnknown,
+        ),
+    },
+  );
+  return {
+    ...board,
+    leastCooked: board.leastCooked.slice(0, limit),
+    mostCooked: board.mostCooked.slice(0, limit),
+    recent: board.recent.slice(0, limit),
+    unranked: (board.unranked ?? []).slice(0, limit),
+  };
+}
+
 const feedCache = new KeyedTtlCache<PanelData<PublicFeedData>>({
   scope: "feed",
   ttlMs: 45_000,
@@ -46,18 +82,22 @@ const cohortsCache = new KeyedTtlCache<PanelData<{ aiLabs: CohortData; yc: Cohor
   maxEntries: 4,
 });
 
+// Allow a full pass over the directory without constantly evicting the next company.
+// Large reports and vendor lists are also limited by serialized payload size.
 const lookupCache = new KeyedTtlCache<CachedLookupResponse>({
   scope: "lookup",
   ttlMs: 30_000,
   staleTtlMs: 10 * 60_000,
-  maxEntries: 500,
+  maxEntries: 768,
+  maxSerializedBytes: 16 * 1024 * 1024,
 });
 
 const subprocessorsCache = new KeyedTtlCache<PublicSubprocessors>({
   scope: "subprocessors",
   ttlMs: 60_000,
   staleTtlMs: 15 * 60_000,
-  maxEntries: 500,
+  maxEntries: 768,
+  maxSerializedBytes: 4 * 1024 * 1024,
 });
 
 const scoredCompaniesCache = new KeyedTtlCache<ScoredCompanyWire[]>({
@@ -115,7 +155,7 @@ export function getCachedCompanyLookup(
   if (!key || !key.includes(".")) {
     return readCachedLookup(rawDomain);
   }
-  return lookupCache.getOrLoad(key, () => readCachedLookup(key), {
+  return lookupCache.getOrLoad(key, () => publicReadPool.run(() => readCachedLookup(key)), {
     allowStale,
     isFresh: (res, now) =>
       !res.ok || !res.result.rankPool || freshPool(res.result.rankPool.asOf, now),
@@ -132,7 +172,9 @@ export function getCachedSubprocessors(
   if (!key || !key.includes(".")) {
     return readSubprocessors(rawDomain);
   }
-  return subprocessorsCache.getOrLoad(key, () => readSubprocessors(key), { allowStale });
+  return subprocessorsCache.getOrLoad(key, () => publicReadPool.run(() => readSubprocessors(key)), {
+    allowStale,
+  });
 }
 
 export function getCachedScoredCompanies(): Promise<ScoredCompanyWire[]> {

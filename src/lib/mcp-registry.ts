@@ -1,4 +1,13 @@
 import { CURRENT_METHOD_VERSION } from "./history";
+import {
+  ANALYSIS_COHORTS,
+  ANALYSIS_INDUSTRIES,
+  ANALYSIS_REVIEWS,
+  ANALYSIS_SORTS,
+  MAX_ANALYSIS_DOMAINS,
+  MAX_MCP_ROWS,
+  MAX_OFFSET,
+} from "./analysis-options";
 import { AGENT_READ_NOTICE } from "./roast-agents";
 import { AGENT_POSTS_PER_DAY, FLAIRS, REPLY_MAX, ROAST_MAX, STANCES } from "./roasts";
 import { SITE_URL } from "./site";
@@ -162,7 +171,79 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "analyze_companies",
+    description:
+      "Compare ranked companies using a saved snapshot. Returns raw points, percentiles, tied global ranks, eight metrics, AI credit and evidence links. Lower scores and higher AI credit are better. Summary statistics cover every match. Continue with nextOffset and the same snapshot and filters. Use canonical domains.",
+    annotations: { ...READS, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        domains: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_ANALYSIS_DOMAINS,
+          items: { type: "string", maxLength: 253 },
+          description: "Canonical domains to compare. Omit for all ranked companies.",
+        },
+        industry: { type: "string", enum: ANALYSIS_INDUSTRIES },
+        cohort: { type: "string", enum: ANALYSIS_COHORTS },
+        review: {
+          type: "string",
+          enum: ANALYSIS_REVIEWS,
+          description: "All by default. Clear excludes pending and unknown reviews.",
+        },
+        sort: {
+          type: "string",
+          enum: ANALYSIS_SORTS,
+          description: "Global rank (default), AI credit descending, or domain.",
+        },
+        offset: { type: "integer", minimum: 0, maximum: MAX_OFFSET },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_MCP_ROWS,
+          description: "Page size, default 10.",
+        },
+        snapshot: {
+          type: "string",
+          pattern: "^[a-f0-9]{64}$",
+          description: "Token from the first page. Restart on snapshot_changed.",
+        },
+      },
+    },
+  },
+  {
+    name: "get_company_history",
+    description:
+      "Read raw weighted score history in UTC date order, including methodology versions and restatements. These are pre-percentile points. Use nextBefore to retrieve older points.",
+    annotations: { ...READS, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["domain"],
+      properties: {
+        domain: { type: "string", maxLength: 253, description: "Saved company domain." },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 365,
+          description: "Most recent observations, default 90.",
+        },
+        before: {
+          type: "string",
+          format: "date",
+          description: "Only include UTC dates earlier than this YYYY-MM-DD date.",
+        },
+      },
+    },
+  },
 ] as const;
+
+export const ANALYSIS_MCP_TOOLS = MCP_TOOLS.filter((tool) =>
+  ["lookup_company_score", "analyze_companies", "get_company_history"].includes(tool.name),
+);
 
 /** Jokes and opinions, kept apart from the tools above: they are never evidence. */
 export const ROAST_MCP_TOOLS = [

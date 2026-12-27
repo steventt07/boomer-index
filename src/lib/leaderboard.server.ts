@@ -65,6 +65,9 @@ export async function readLeaderboard(
   industry: IndustryFilter = ALL_INDUSTRIES,
   limit = 10,
   only?: "least" | "most" | "recent",
+  // Collect a narrow projection during the same reads that determine review status.
+  // The research export needs every current row, including those awaiting review.
+  analysis?: { collect: (row: LeaderboardRow, report: BoomerResult) => void },
 ): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   type CompleteScanRow = RawRankQueryRow & {
@@ -85,7 +88,7 @@ export async function readLeaderboard(
       .not("scored_at", "is", null)
       .order("domain")
       .range(offset, offset + 499);
-    if (page.error) throw new Error("The board is unavailable right now.");
+    if (page.error || !page.data) throw new Error("The board is unavailable right now.");
     const batch = (page.data ?? []) as unknown as CompleteScanRow[];
     scanRows.push(...batch);
     if (batch.length < 500) break;
@@ -147,10 +150,12 @@ export async function readLeaderboard(
           .slice(0, limit);
   const recent =
     only && only !== "recent" ? [] : [...matchingEntries].sort(byDateDesc).slice(0, limit);
-  const unranked = entries
-    .filter((e) => !e.ranked && matches(e))
-    .sort(byDateDesc)
-    .slice(0, limit);
+  const unranked = analysis
+    ? []
+    : entries
+        .filter((e) => !e.ranked && matches(e))
+        .sort(byDateDesc)
+        .slice(0, limit);
   const details = new Map<string, LeaderboardRow>();
   const load = async (selected: typeof entries) => {
     const wanted = new Map(
@@ -167,9 +172,10 @@ export async function readLeaderboard(
       if (res.error) throw new Error("The board is unavailable right now.");
       const rows = (res.data ?? []) as unknown as StoredLeaderboardRow[];
       const broken = rows.filter((r) => isBrokenLogoUrl(r.logo)).map((r) => r.domain);
-      const logos = broken.length
-        ? await readBrandLogos(broken).catch(() => new Map<string, string>())
-        : new Map<string, string>();
+      const logos =
+        !analysis && broken.length
+          ? await readBrandLogos(broken).catch(() => new Map<string, string>())
+          : new Map<string, string>();
       for (const row of rows) {
         const input = wanted.get(row.domain);
         if (!input || row.incomplete || row.score === null) continue;
@@ -184,7 +190,7 @@ export async function readLeaderboard(
           saved?.company && Array.isArray(saved.metrics)
             ? presentLookup(saved, feed.hacksByDomain.get(row.domain) ?? [], now, feed.available)
             : undefined;
-        details.set(row.domain, {
+        const detail: LeaderboardRow = {
           ...toLeaderboardRow(
             {
               ...row,
@@ -212,7 +218,20 @@ export async function readLeaderboard(
               }
             : {}),
           ...(!presented || !feed.available ? { reviewUnknown: true } : {}),
-        });
+        };
+        if (analysis) {
+          if (
+            !presented ||
+            presented.company.domain !== row.domain ||
+            presented.methodVersion !== CURRENT_METHOD_VERSION ||
+            presented.incomplete ||
+            (presented.rawScore ?? presented.score) !== input.rawScore ||
+            (row.industry ?? null) !== input.industry
+          )
+            throw new Error("The ranking changed during the export.");
+          analysis.collect(detail, presented);
+        }
+        details.set(row.domain, detail);
       }
     }
   };
@@ -225,6 +244,10 @@ export async function readLeaderboard(
   // A long run of pending reports must not hide all eligible companies.
   const pageSize = Math.min(100, Math.max(20, limit));
   await load([...least.slice(0, pageSize), ...most, ...recent, ...unranked]);
+  const comparableCount = rankPool.size < 2 ? 0 : rankPool.size;
+  if (analysis && (details.size !== comparableCount || rankedEntries.length !== comparableCount)) {
+    throw new Error("The ranking changed during the export.");
+  }
   const leastCooked: LeaderboardRow[] = [];
   for (let start = 0; start < least.length && leastCooked.length < limit; start += pageSize) {
     const batch = least.slice(start, start + pageSize);

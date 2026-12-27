@@ -1,6 +1,6 @@
 import { publicScore } from "@/lib/public-score";
 import { observeHold } from "@/lib/gate-observations.server";
-import { MCP_TOOLS, PUBLIC_MCP_TOOLS } from "./mcp-registry";
+import { ANALYSIS_MCP_TOOLS, MCP_TOOLS, PUBLIC_MCP_TOOLS } from "./mcp-registry";
 export { MCP_TOOLS, PUBLIC_MCP_TOOLS, ROAST_MCP_TOOLS } from "./mcp-registry";
 import type { PublicFeedData } from "./feeds";
 import type { LiveHygieneAuditResponse } from "./hygiene.server";
@@ -13,9 +13,15 @@ import type { StackAuditResult } from "./stack-audit";
 import type { SupplyChainBlastRadius } from "./supply-chain";
 import { evaluateTrustPolicy, normalizePublicDomain, parseTrustPolicyParams } from "./trust-policy";
 
-export const MCP_PROTOCOL_VERSION = "2024-11-05";
+export const MCP_PROTOCOL_VERSION = "2026-07-28";
+export const LEGACY_MCP_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+export const SUPPORTED_MCP_VERSIONS = [MCP_PROTOCOL_VERSION, ...LEGACY_MCP_VERSIONS];
+const serverInfo = { name: "boomer-index-mcp", version: "1.1.0" };
 
 export type McpServerDependencies = {
+  analysisOnly?: boolean;
+  analyzeCompanies: typeof import("./public-analysis.server").analyzeCompanies;
+  getCompanyHistory: typeof import("./public-analysis.server").getCompanyHistory;
   readCachedLookup: (domain: string) => Promise<LookupResponse>;
   readSubprocessors: (domain: string) => Promise<PublicSubprocessors>;
   readVendorBlastRadius: (
@@ -49,9 +55,10 @@ export type McpJsonRpcResponse = {
   error?: { code: number; message: string; data?: unknown };
 };
 
-function toolText(payload: unknown, isError = false) {
+function toolText(payload: unknown, isError = false, structured = false) {
   return {
-    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify(payload) }],
+    ...(structured ? { structuredContent: payload } : {}),
     ...(isError ? { isError: true } : {}),
     ...(isError && asRecord(payload)["code"] === "service_unavailable"
       ? { _meta: { "boomerindex.com/unavailable": true } }
@@ -101,17 +108,39 @@ export async function handleMcpJsonRpc(
     return null;
   }
 
-  if (method === "initialize") {
+  if (!hasId || id === null || (typeof id === "number" && !Number.isSafeInteger(id))) {
+    return {
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32600, message: "Requests require a string or integer id." },
+    };
+  }
+
+  if (method === "server/discover") {
     return {
       jsonrpc: "2.0",
       id,
       result: {
-        protocolVersion: MCP_PROTOCOL_VERSION,
+        resultType: "complete",
+        supportedVersions: SUPPORTED_MCP_VERSIONS,
         capabilities: { tools: {} },
-        serverInfo: {
-          name: "boomer-index-mcp",
-          version: "1.0.0",
-        },
+        _meta: { "io.modelcontextprotocol/serverInfo": serverInfo },
+      },
+    };
+  }
+
+  if (method === "initialize") {
+    const requested = asRecord(req["params"])["protocolVersion"];
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion:
+          typeof requested === "string" && LEGACY_MCP_VERSIONS.includes(requested)
+            ? requested
+            : LEGACY_MCP_VERSIONS[0],
+        capabilities: { tools: {} },
+        serverInfo,
       },
     };
   }
@@ -124,7 +153,9 @@ export async function handleMcpJsonRpc(
     return {
       jsonrpc: "2.0",
       id,
-      result: { tools: deps.roasts ? PUBLIC_MCP_TOOLS : MCP_TOOLS },
+      result: {
+        tools: deps.analysisOnly ? ANALYSIS_MCP_TOOLS : deps.roasts ? PUBLIC_MCP_TOOLS : MCP_TOOLS,
+      },
     };
   }
 
@@ -132,6 +163,28 @@ export async function handleMcpJsonRpc(
     const params = asRecord(req["params"]);
     const toolName = typeof params["name"] === "string" ? params["name"] : "";
     const args = asRecord(params["arguments"]);
+
+    if (deps.analysisOnly && !ANALYSIS_MCP_TOOLS.some((tool) => tool.name === toolName)) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: "Tool unavailable in read-only analysis mode." },
+      };
+    }
+    if (params["arguments"] !== undefined && args !== params["arguments"]) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: "Tool arguments must be an object." },
+      };
+    }
+    if (toolName === "analyze_companies" || toolName === "get_company_history") {
+      const data =
+        toolName === "analyze_companies"
+          ? await deps.analyzeCompanies(args)
+          : await deps.getCompanyHistory(args);
+      return { jsonrpc: "2.0", id, result: toolText(data, !data.ok, true) };
+    }
 
     if (toolName === "lookup_company_score") {
       const domain = normalizePublicDomain(
@@ -173,7 +226,11 @@ export async function handleMcpJsonRpc(
       return {
         jsonrpc: "2.0",
         id,
-        result: toolText(publicScore(domain, lookup.result, subprocessors)),
+        result: toolText(
+          publicScore(domain, lookup.result, subprocessors),
+          false,
+          deps.analysisOnly,
+        ),
       };
     }
 
