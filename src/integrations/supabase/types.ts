@@ -36,6 +36,28 @@ export type Database = {
         }
         Relationships: []
       }
+      analysis_snapshot_cache: {
+        Row: {
+          id: string
+          payload: string
+          refreshed_at: string
+          revision: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          payload: string
+          refreshed_at?: string
+          revision: string
+        }
+        Update: {
+          id?: string
+          payload?: string
+          refreshed_at?: string
+          revision?: string
+        }
+        Relationships: []
+      }
       auto_score_daily: {
         Row: {
           day: string
