@@ -14,6 +14,7 @@ import type { PendingBreachAlert } from "./daily-hacks";
 import type { HygieneOfficialRecords } from "./hygiene";
 import { isForumOrCommunityUrl, type SiteDiscoverySummary } from "./site-discovery";
 import { parseStrictDay, strictDayToUtcMs } from "./strict-date";
+import { safePublicUrl } from "./plain-url";
 import {
   isAcceptedVulnSourceUrl,
   isCveRegistryUrl,
@@ -88,6 +89,7 @@ export type RemediationEvidence = {
 export type AiNativeEvidence = {
   domain: string;
   reviewedOn: string;
+  neutral?: { reason: string; sources: string[] };
   model?: {
     name: string;
     developer: string;
@@ -109,6 +111,8 @@ export type AiNativeEvidence = {
 };
 
 export type Metric = {
+  // Separate from scoring signals so a neutral review cannot raise confidence.
+  neutralAiReview?: { reviewedOn: string; sources: string[] };
   aiNative?: {
     reviewedOn: string;
     modelCredit: number | null;
@@ -2419,13 +2423,26 @@ export function scoreAiNative(domain: string, evidence?: AiNativeEvidence): Metr
     deploymentChecks = practices.length;
     if (deploymentChecks)
       signals.push({
-        text: [deployment.name, ...practices, deployment.note].join(" · "),
+        text: [deployment.name, ...practices, deployment.note].filter(Boolean).join(" · "),
         sourceUrl: deployment.sources[0],
         aiEvidence: "deployment",
         moreSources: deployment.sources.slice(1),
       });
   }
-  if (!signals.length) return unknown();
+  if (!signals.length) {
+    const neutral = evidence.neutral;
+    if (!neutral?.reason.trim() || strictDayToUtcMs(evidence.reviewedOn) === null) return unknown();
+    const sources = neutral.sources.filter((url) => safePublicUrl(url));
+    return {
+      ...metric(
+        "aiNative",
+        null,
+        `${neutral.reason.trim()} The AI component stays neutral at 50.`,
+        [],
+      ),
+      neutralAiReview: { reviewedOn: evidence.reviewedOn, sources },
+    };
+  }
   const best = Math.max(modelCredit ?? 0, productCredit ?? 0);
   const credit = best + ((100 - best) * deploymentChecks) / 24;
   const round = (n: number) => Number(n.toFixed(6));

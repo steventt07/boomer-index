@@ -6,7 +6,7 @@ export const METHODOLOGY_ROWS = [
     pillar: "AI-native work",
     weight: weight(WEIGHTS.aiNative),
     sources:
-      "Epoch AI ECI, product documentation, customer results and internal engineering accounts",
+      "Epoch AI ECI, product documentation, company disclosures, interviews and deployment case studies",
     rules:
       "Take the larger of model and discounted product credit. Each of six documented internal practices closes 1/24 of the remaining gap to 100. The penalty is 50 minus half the credit. A missing review stays neutral.",
   },

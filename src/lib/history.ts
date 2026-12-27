@@ -1,8 +1,8 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const PREVIOUS_METHOD_VERSION = "v11-ai-native";
-export const CURRENT_METHOD_VERSION = "v12-ai-first";
+export const PREVIOUS_METHOD_VERSION = "v12-ai-first";
+export const CURRENT_METHOD_VERSION = "v13-ai-evidence";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
@@ -21,10 +21,10 @@ export function canReuseMethod(saved: string | null | undefined, target: string)
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-26T17:30:00Z",
-  title: "v12 · AI-native work carries 60% of the score",
+  effectiveAt: "2026-12-27T00:33:00Z",
+  title: "v13 · AI-native work reviewed for all 586 ranked reports",
   description:
-    "Documented AI-native work now counts for 60% and operations for 40%. We kept the evidence and the rules for individual metrics unchanged. Unknowns stay neutral and security evidence is required. Percentiles compare complete v12 reports only.",
+    "We reviewed the remaining 529 ranked domains for AI evidence. AI-native work still counts for 60% and operations for 40%. Unknowns stay neutral and security evidence is required. Percentiles compare complete v13 reports only.",
   impacts: [],
 };
 export function snapshotMethod(
@@ -141,8 +141,9 @@ export function historyRowFromResult(
 // Keep every existing numeric weight at its original key. The existing JSONB
 // field holds newer metrics and precise raw scores alongside the integer history column.
 export function historyWeights(row: HistoryRow) {
-  const precise =
-    row.methodVersion === CURRENT_METHOD_VERSION || row.methodVersion === PREVIOUS_METHOD_VERSION;
+  const precise = [CURRENT_METHOD_VERSION, PREVIOUS_METHOD_VERSION, "v11-ai-native"].includes(
+    row.methodVersion,
+  );
   return {
     ...row.weights,
     ...(precise ? { _rawScore: row.score } : {}),

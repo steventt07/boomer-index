@@ -112,7 +112,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("v12 fixed weights", () => {
+describe("v13 fixed weights", () => {
   it("allocates 40% to seven operating metrics and 60% to AI", () => {
     expect(OPERATING_WEIGHTS).toEqual({
       security: 40,
@@ -304,7 +304,7 @@ describe("Release trend", () => {
   });
 });
 
-describe("v12 read-time percentile rank spread", () => {
+describe("v13 read-time percentile rank spread", () => {
   it("maps lowest raw -> 0, highest -> 100, ties to average position, and excludes old/incomplete rows", () => {
     const pool = computeRankPool(
       [
@@ -452,7 +452,7 @@ describe("v12 read-time percentile rank spread", () => {
       </QueryClientProvider>,
     );
     expect(
-      screen.getByText("Ranked against 5 companies scored with v12. Raw weighted score: 48."),
+      screen.getByText("Ranked against 5 companies scored with v13. Raw weighted score: 48."),
     ).toBeInTheDocument();
 
     const svg = buildScoreCardSvg(ranked, { theme: "light" });

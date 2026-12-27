@@ -1,6 +1,8 @@
 # Boomer Index v12
 
-The public method is `v12-ai-first`. Documented AI-native work counts for 60% and operations for 40%. [Version 11](scoring-v11.md) gave AI-native work one third of the weight. Only the blend changed. Both versions use the same evidence, eligibility rules and individual metrics.
+This version is archived. [Version 13](scoring-v13.md) expands the AI evidence review and retains the weights below.
+
+The previous method was `v12-ai-first`. Documented AI-native work counts for 60% and operations for 40%. [Version 11](scoring-v11.md) gave AI-native work one third of the weight. Only the blend changed. Both versions use the same evidence, eligibility rules and individual metrics.
 
 AI tools can help teams ship and respond to problems. We count documented AI work once. Faster releases, better uptime and faster fixes must still show up in the operating evidence.
 

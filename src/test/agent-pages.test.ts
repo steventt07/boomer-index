@@ -211,6 +211,40 @@ describe("strangers' text", () => {
 });
 
 describe("pages", () => {
+  it("distinguishes reviewed neutral AI inputs and keeps long deployment evidence and its links", () => {
+    const review = metric("aiNative", {
+      name: "AI-native work",
+      noData: true,
+      score: null,
+      usedWeight: 0,
+      baseWeight: 60,
+      explanation: "The project is still a proposal.",
+      neutralAiReview: {
+        reviewedOn: "2026-12-27",
+        sources: ["https://acme.com/plan", "javascript:alert(1)"],
+      },
+    });
+    const neutral = companyMarkdown(result({ metrics: [review] }), null);
+    expect(neutral).toContain("Reviewed, neutral");
+    expect(neutral).toContain("The project is still a proposal.");
+    expect(neutral).toContain("Dec 27, 2026");
+    expect(neutral).toContain("https://acme.com/plan");
+    expect(neutral).not.toContain("javascript:");
+    const cited = metric("aiNative", {
+      name: "AI-native work",
+      signals: [
+        {
+          aiEvidence: "deployment",
+          text: "Example ".repeat(80) + "Final practice.",
+          sourceUrl: "https://acme.com/work",
+          moreSources: ["https://partner.example/proof"],
+        },
+      ],
+    });
+    const page = companyMarkdown(result({ metrics: [cited] }), null);
+    expect(page).toContain("Final practice.");
+    expect(page).toContain("https://partner.example/proof");
+  });
   it("starts with front matter that parses", () => {
     const page = companyMarkdown(
       result({ company: { name: 'A "B": c', domain: "acme.com", logo: null } }),

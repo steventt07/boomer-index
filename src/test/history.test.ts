@@ -139,7 +139,7 @@ describe("historyRowFromResult", () => {
       restated: false,
     });
     expect(result).toEqual(before);
-    for (const methodVersion of ["v11-ai-native", CURRENT_METHOD_VERSION]) {
+    for (const methodVersion of ["v11-ai-native", "v12-ai-first", CURRENT_METHOD_VERSION]) {
       const precise = historyRowFromResult(
         { ...result, methodVersion, score: 2, rawScore: 17.123456 },
         "snapshot",

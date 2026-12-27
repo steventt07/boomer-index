@@ -1,4 +1,5 @@
-import { evidenceCoverage } from "@/lib/metric-evidence";
+import { aiReviewedOn, evidenceCoverage } from "@/lib/metric-evidence";
+import { NeutralReviewSources } from "@/components/neutral-review-sources";
 import { scoreBasis } from "@/lib/ranking";
 import { reportWarning } from "@/lib/score-display";
 import { CURRENT_METHOD_SHORT } from "@/lib/history";
@@ -290,7 +291,7 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
         {ANSWER_GROUPS[answer.id].map((key) => {
           const metric = result.metrics.find((m) => m.key === key);
           if (key === "aiNative" && !metric) return null;
-          const checkedAt = key === "aiNative" ? metric?.aiNative?.reviewedOn : result.researchedAt;
+          const checkedAt = key === "aiNative" ? aiReviewedOn(metric) : result.researchedAt;
           const checked = checkedAt && displayDate(checkedAt);
           if (key === "toolTiers" && (!metric || metric.noData)) return null;
           const facts = plainFacts(result, key);
@@ -305,11 +306,17 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
                     <Fact fact={fact} />
                   </p>
                 ))}
-                {!facts.length && (
+                {metric?.neutralAiReview && (
+                  <p>
+                    {sanitizeText(metric.explanation, 500)}
+                    <NeutralReviewSources metric={metric} />
+                  </p>
+                )}
+                {!facts.length && !metric?.neutralAiReview && (
                   <p>
                     {missing
                       ? key === "aiNative"
-                        ? "No qualifying evidence in this review. This part stays neutral."
+                        ? "No qualifying AI review is on file. This part stays neutral."
                         : "Couldn’t check."
                       : "What we found is in the details below."}
                   </p>
@@ -318,7 +325,9 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
               <p className="bi-check-meta">
                 {input && (
                   <span>
-                    {Number(input.weight.toFixed(1))}% effective weight
+                    {metric?.neutralAiReview
+                      ? `${metric.baseWeight}% of the score held neutral at 50`
+                      : `${Number(input.weight.toFixed(1))}% effective weight`}
                     {input.defaults.length
                       ? " · Default used for " + input.defaults.join(", ")
                       : ""}
@@ -342,7 +351,7 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
   ));
 }
 
-function NotChecked() {
+function NotChecked({ fixedWeights }: { fixedWeights: boolean }) {
   return (
     <section id="not-checked" className="bi-part" aria-labelledby="not-checked-title">
       <h2 id="not-checked-title" className="bi-display">
@@ -350,9 +359,10 @@ function NotChecked() {
       </h2>
       <div className="bi-limits">
         <p>
-          Some sites block us, and some facts are not public. An area with no facts at all is left
-          out of the score. In two areas, updates and AI helpers, a missing fact counts against the
-          company until we find it. If we know nothing about its security, we give no score.
+          {fixedWeights
+            ? "When evidence is missing, that part of the score stays at 50. A neutral AI review means we couldn’t verify a qualifying practice. The company may still use AI."
+            : "In this earlier method, an area with no facts is left out. For updates and AI helpers, a missing fact can count against the company."}{" "}
+          Without evidence about security, we give no score.
         </p>
         <p>
           We only use public facts. If we did not find something, it may still be there. A good
@@ -496,7 +506,7 @@ export function HeatCompany({
         named={!reportWarning(result, pending)}
       />
       <Evidence result={result} review={review} />
-      <NotChecked />
+      <NotChecked fixedWeights={result.metrics.some((m) => m.key === "aiNative")} />
       {score !== null && scoreBasis(result) === "percentile" && (
         <Share result={result} review={review} />
       )}
