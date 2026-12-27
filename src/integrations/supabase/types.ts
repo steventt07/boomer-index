@@ -467,9 +467,70 @@ export type Database = {
         }
         Relationships: []
       }
+      worker_read_cache: {
+        Row: {
+          bucket: string
+          build: string
+          checksum: string
+          payload: string
+          refreshed_at: string
+          revision: string
+          slot: number
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          build: string
+          checksum: string
+          payload: string
+          refreshed_at?: string
+          revision: string
+          slot: number
+        }
+        Update: {
+          bucket?: string
+          build?: string
+          checksum?: string
+          payload?: string
+          refreshed_at?: string
+          revision?: string
+          slot?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
-      [_ in never]: never
+      verified_worker_read_cache: {
+        Row: {
+          bucket: string | null
+          build: string | null
+          checksum: string | null
+          payload: string | null
+          refreshed_at: string | null
+          revision: string | null
+          slot: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          bucket?: string | null
+          build?: string | null
+          checksum?: string | null
+          payload?: string | null
+          refreshed_at?: string | null
+          revision?: string | null
+          slot?: number | null
+        }
+        Update: {
+          bucket?: string | null
+          build?: string | null
+          checksum?: string | null
+          payload?: string | null
+          refreshed_at?: string | null
+          revision?: string | null
+          slot?: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       acquire_job_lease: {
@@ -494,6 +555,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      worker_cache_revision: { Args: { p_bucket: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never

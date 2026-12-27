@@ -99,6 +99,13 @@
       "when": 1798408158479,
       "tag": "0013_limit_analysis_snapshot_cache_service_role_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798414005273,
+      "tag": "0014_add_worker_read_cache",
+      "breakpoints": true
     }
   ]
 }
