@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { workerFixture } from "./production-fixture.mjs";
 
-// A slow machine may legitimately cross one or more 30-second cache windows.
+// A slow machine may cross a refresh window (earliest at 20 seconds).
 // Check each synthetic query separately so a refresh cannot hide duplicate reads.
 const seen = new Map();
 const premature = new Set();
@@ -15,7 +15,7 @@ const worker = await workerFixture({
     if (!trackReads) return;
     const now = Date.now();
     const previous = seen.get(url.href);
-    if (previous !== undefined && now - previous < 30_000) premature.add(url.pathname);
+    if (previous !== undefined && now - previous < 20_000) premature.add(url.pathname);
     seen.set(url.href, now);
   },
 });
@@ -153,17 +153,13 @@ try {
   trackReads = true;
   assert.equal(
     await measure("cold export", 1024, 1024, analysis),
-    13,
-    "REST and MCP should share one snapshot",
+    8,
+    "Expect one rank scan, one news scan and six batches shared by both interfaces",
   );
-  assert.equal(
-    worker.peakReads,
-    6,
-    "A full export must use at most three independent pairs of reads",
-  );
+  assert.equal(worker.peakReads, 6, "A full export must use at most six simultaneous reads");
   await measure("mixed", 12288, 256, mixed);
   const uniqueReads = seen.size;
-  assert.ok(uniqueReads <= 13 + 597 * 5 + 4, "Expect a single set of reads per company");
+  assert.ok(uniqueReads <= 8 + 597 * 5 + 4, "Expect a single set of reads per company");
   await measure("warm burst", 4096, 1024, mixed);
   assert.equal(seen.size, uniqueReads, "Every query in the burst should already be known");
   assert.deepEqual([...premature], [], "A fresh read should never hit the database twice");

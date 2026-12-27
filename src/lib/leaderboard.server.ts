@@ -61,41 +61,106 @@ export async function readFeedHacksByDomains(
   }
 }
 
+type ScanRow = RawRankQueryRow & {
+  industry?: string | null;
+  scored_at?: string | null;
+  revision?: string;
+};
+const RANK_COLUMNS =
+  "domain, industry, score, incomplete, scored_at, method_version:result->>methodVersion, raw_score:result->>rawScore";
+
+// PostgreSQL assigns a new xmin to an updated row, including a same-score
+// correction. Treat it as an opaque, short-lived equality check, never a clock.
+async function rankRows(
+  db: AdminClient,
+  analysis: boolean,
+  versions = analysis,
+): Promise<ScanRow[]> {
+  const rows: ScanRow[] = [];
+  const size = analysis ? 1000 : 500;
+  const columns = versions ? RANK_COLUMNS + ", revision:xmin" : RANK_COLUMNS;
+  for (let offset = 0; ; offset += size) {
+    const page = await db
+      .from("lookups")
+      .select(columns)
+      .eq("incomplete", false)
+      .not("score", "is", null)
+      .not("scored_at", "is", null)
+      .order("domain")
+      .range(offset, offset + size - 1);
+    if (versions && page.error?.code === "42703") return rankRows(db, analysis, false);
+    if (page.error || !page.data) throw new Error("The board is unavailable right now.");
+    const batch = page.data as unknown as ScanRow[];
+    rows.push(...batch);
+    if (batch.length < size) return rows;
+  }
+}
+
+// Read the small eligible news set once for the entire export. If the window
+// fills a page, use the existing per-domain paginator instead of truncating it.
+async function analysisNews(db: AdminClient, now: number) {
+  const hacksByDomain = new Map<string, Report[]>();
+  try {
+    const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+    const { data, error } = await db
+      .from("feed_items")
+      .select("domain, headline, published_on, source_url, product")
+      .eq("source", "news")
+      .is("cve_id", null)
+      .gte("published_on", day(now - 1825 * 86_400_000))
+      .lte("published_on", day(now))
+      .order("domain")
+      .order("published_on", { ascending: false })
+      .order("id")
+      .limit(1000);
+    if (error || !data) throw new Error("Incident feed is unavailable.");
+    if (data.length >= 1000) return null;
+    for (const { domain, headline, published_on, source_url, product } of data) {
+      if (!domain) continue;
+      const list = hacksByDomain.get(domain) ?? [];
+      if (list.length < 20) list.push({ headline, published_on, source_url, product });
+      hacksByDomain.set(domain, list);
+    }
+    return { hacksByDomain, available: true };
+  } catch {
+    return { hacksByDomain, available: false };
+  }
+}
+
+export async function readAnalysisInputs(now: number) {
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+  const [rows, feed] = await Promise.all([rankRows(db, true), analysisNews(db, now)]);
+  let revision: string | null = null;
+  if (
+    feed?.available &&
+    rows.every((r) => typeof r.revision === "string" && /^[0-9]+$/.test(r.revision))
+  ) {
+    // Include membership, active news and the UTC day for time-based reviews.
+    // Only this internal digest is retained. No source records go into the public cache.
+    const input = JSON.stringify([
+      new Date(now).toISOString().slice(0, 10),
+      rows.map((r) => [r.domain, r.revision]),
+      [...feed.hacksByDomain],
+    ]);
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+    revision = Array.from(new Uint8Array(hash), (x) => x.toString(16).padStart(2, "0")).join("");
+  }
+  return { rows, feed, revision, now };
+}
+
 export async function readLeaderboard(
   industry: IndustryFilter = ALL_INDUSTRIES,
   limit = 10,
   only?: "least" | "most" | "recent",
   // Collect a narrow projection during the same reads that determine review status.
   // The research export needs every current row, including those awaiting review.
-  analysis?: { collect: (row: LeaderboardRow, report: BoomerResult) => void },
+  analysis?: {
+    inputs: Awaited<ReturnType<typeof readAnalysisInputs>>;
+    collect: (row: LeaderboardRow, report: BoomerResult) => void;
+  },
 ): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  type CompleteScanRow = RawRankQueryRow & {
-    industry?: string | null;
-    scored_at?: string | null;
-  };
-  // Scan every complete lookup once so global industry averages and current percentile ranks
-  // never truncate at 1,000 rows or sort by raw DB score instead of displayed rank score.
-  const scanRows: CompleteScanRow[] = [];
-  // A full analysis needs every rank, so use the same 1,000-row page
-  // as readRankPool. The smaller existing board reads retain their page size.
-  const scanSize = analysis ? 1000 : 500;
-  for (let offset = 0; ; offset += scanSize) {
-    const page = await supabaseAdmin
-      .from("lookups")
-      .select(
-        "domain, industry, score, incomplete, scored_at, method_version:result->>methodVersion, raw_score:result->>rawScore",
-      )
-      .eq("incomplete", false)
-      .not("score", "is", null)
-      .not("scored_at", "is", null)
-      .order("domain")
-      .range(offset, offset + scanSize - 1);
-    if (page.error || !page.data) throw new Error("The board is unavailable right now.");
-    const batch = (page.data ?? []) as unknown as CompleteScanRow[];
-    scanRows.push(...batch);
-    if (batch.length < scanSize) break;
-  }
+  const scanRows = analysis?.inputs.rows ?? (await rankRows(supabaseAdmin, false));
 
   const rankPool = computeRankPool(
     scanRows
@@ -112,6 +177,7 @@ export async function readLeaderboard(
     return {
       domain: row.domain ?? "",
       industry: row.industry ?? null,
+      revision: row.revision,
       scoredAt: row.scored_at ?? "",
       incomplete: Boolean(row.incomplete),
       score: displayScore,
@@ -166,15 +232,17 @@ export async function readLeaderboard(
     );
     const domains = [...wanted.keys()];
     const batchSize = 100;
-    const now = Date.now();
+    const now = analysis?.inputs.now ?? Date.now();
+    const sharedFeed = analysis?.inputs.feed;
+    const columns = analysis?.inputs.revision ? COLUMNS + ", revision:xmin" : COLUMNS;
     const loadBatch = async (start: number) => {
       const batch = domains.slice(start, start + batchSize);
       const [res, feed] = await Promise.all([
-        supabaseAdmin.from("lookups").select(COLUMNS).in("domain", batch),
-        readFeedHacksByDomains(supabaseAdmin, batch, now),
+        supabaseAdmin.from("lookups").select(columns).in("domain", batch),
+        sharedFeed ?? readFeedHacksByDomains(supabaseAdmin, batch, now),
       ]);
       if (res.error) throw new Error("The board is unavailable right now.");
-      const rows = (res.data ?? []) as unknown as StoredLeaderboardRow[];
+      const rows = (res.data ?? []) as unknown as (StoredLeaderboardRow & { revision?: string })[];
       const broken = rows.filter((r) => isBrokenLogoUrl(r.logo)).map((r) => r.domain);
       const logos =
         !analysis && broken.length
@@ -187,6 +255,7 @@ export async function readLeaderboard(
         // Don't attach a newer report to an older rank if a rescore landed mid-read.
         if (
           row.scored_at !== input.scoredAt ||
+          (analysis?.inputs.revision && row.revision !== input.revision) ||
           (saved?.methodVersion && saved.methodVersion !== input.methodVersion)
         )
           continue;
@@ -238,10 +307,9 @@ export async function readLeaderboard(
         details.set(row.domain, detail);
       }
     };
-    // Export batches are independent and the final snapshot is sorted by rank.
-    // Keep at most three report/incident pairs in flight. Ordinary board reads
-    // still fetch one batch at a time and stop when the list is full.
-    const width = analysis ? 3 : 1;
+    // Stay within six simultaneous database requests whether the incident
+    // query is shared or each batch needs its own paginated feed.
+    const width = analysis ? (sharedFeed ? 6 : 3) : 1;
     for (let start = 0; start < domains.length; start += batchSize * width) {
       const pending: Promise<void>[] = [];
       for (let slot = 0; slot < width && start + slot * batchSize < domains.length; slot++) {

@@ -1,5 +1,6 @@
 import { publicReadPool } from "./public-read-pool.server";
-import { freshPool } from "./gate-snapshot.mjs";
+import { PublicReadCache } from "./public-read-cache.server";
+import { freshPool, RANK_POOL_CACHE_TTL_MS } from "./gate-snapshot.mjs";
 import { readAllCohorts } from "./cohorts.server";
 import type { CohortData } from "./cohorts";
 import type { PublicFeedData } from "./feeds";
@@ -28,7 +29,14 @@ const leaderboardCache = new KeyedTtlCache<PanelData<LeaderboardData>>({
 
 // Traffic from notebooks and MCP clients often arrives in bursts. Keep the public
 // ranking independent from the UI's stale-on-error policy, and share nearby limits.
-const publicBoardCache = new KeyedTtlCache<LeaderboardData>({
+const publicBoardCache = new PublicReadCache<LeaderboardData>({
+  bucket: "board",
+  aheadMs: 8_000,
+  cacheable: (data, key) =>
+    key.length <= 256 &&
+    ![...data.leastCooked, ...data.mostCooked, ...data.recent, ...(data.unranked ?? [])].some(
+      (r) => r.reviewUnknown,
+    ),
   scope: "leaderboard",
   ttlMs: 30_000,
   staleTtlMs: 30_000,
@@ -41,16 +49,8 @@ export async function getPublicLeaderboard(
   sort: "least" | "most" | "recent",
 ) {
   const size = [25, 100, 250, 500].find((n) => limit <= n) ?? 500;
-  const board = await publicBoardCache.getOrLoad(
-    JSON.stringify([industry, size, sort]),
-    () => publicReadPool.run(() => readLeaderboard(industry, size, sort)),
-    {
-      allowStale: false,
-      shouldCache: (data) =>
-        ![...data.leastCooked, ...data.mostCooked, ...data.recent, ...(data.unranked ?? [])].some(
-          (r) => r.reviewUnknown,
-        ),
-    },
+  const board = await publicBoardCache.read(JSON.stringify([industry, size, sort]), () =>
+    publicReadPool.run(() => readLeaderboard(industry, size, sort)),
   );
   return {
     ...board,
@@ -84,7 +84,18 @@ const cohortsCache = new KeyedTtlCache<PanelData<{ aiLabs: CohortData; yc: Cohor
 
 // Allow a full pass over the directory without constantly evicting the next company.
 // Large reports and vendor lists are also limited by serialized payload size.
-const lookupCache = new KeyedTtlCache<CachedLookupResponse>({
+const lookupCache = new PublicReadCache<CachedLookupResponse>({
+  bucket: "score",
+  aheadMs: 7_000,
+  cacheable: (res) =>
+    res.ok &&
+    !res.result.feedUnavailable &&
+    res.result.scoreBasis !== "unavailable" &&
+    (!res.result.rankPool || freshPool(res.result.rankPool.asOf)),
+  deadline: (res) =>
+    res.ok && res.result.rankPool
+      ? Date.parse(res.result.rankPool.asOf ?? "") + RANK_POOL_CACHE_TTL_MS
+      : Infinity,
   scope: "lookup",
   ttlMs: 30_000,
   staleTtlMs: 10 * 60_000,
@@ -92,7 +103,10 @@ const lookupCache = new KeyedTtlCache<CachedLookupResponse>({
   maxSerializedBytes: 16 * 1024 * 1024,
 });
 
-const subprocessorsCache = new KeyedTtlCache<PublicSubprocessors>({
+const subprocessorsCache = new PublicReadCache<PublicSubprocessors>({
+  bucket: "suppliers",
+  aheadMs: 10_000,
+  cacheable: (value) => Array.isArray(value.vendors),
   scope: "subprocessors",
   ttlMs: 60_000,
   staleTtlMs: 15 * 60_000,
@@ -155,13 +169,7 @@ export function getCachedCompanyLookup(
   if (!key || !key.includes(".")) {
     return readCachedLookup(rawDomain);
   }
-  return lookupCache.getOrLoad(key, () => publicReadPool.run(() => readCachedLookup(key)), {
-    allowStale,
-    isFresh: (res, now) =>
-      !res.ok || !res.result.rankPool || freshPool(res.result.rankPool.asOf, now),
-    shouldCache: (res) =>
-      res.ok && !res.result.feedUnavailable && res.result.scoreBasis !== "unavailable",
-  });
+  return lookupCache.read(key, () => publicReadPool.run(() => readCachedLookup(key)), allowStale);
 }
 
 export function getCachedSubprocessors(
@@ -172,9 +180,11 @@ export function getCachedSubprocessors(
   if (!key || !key.includes(".")) {
     return readSubprocessors(rawDomain);
   }
-  return subprocessorsCache.getOrLoad(key, () => publicReadPool.run(() => readSubprocessors(key)), {
+  return subprocessorsCache.read(
+    key,
+    () => publicReadPool.run(() => readSubprocessors(key)),
     allowStale,
-  });
+  );
 }
 
 export function getCachedScoredCompanies(): Promise<ScoredCompanyWire[]> {

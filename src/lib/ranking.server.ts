@@ -1,5 +1,6 @@
 // Cached read-time percentile rank pool for the current scoring method.
 // Strictly DB-read-only: never calls paid lookup APIs or context.dev.
+import { keepReadAlive } from "./public-read-cache.server";
 import { freshPool } from "./gate-snapshot.mjs";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { computeRankPool, type RankInputRow, type RankPool } from "./ranking";
@@ -76,7 +77,9 @@ export async function readRankPool(): Promise<RankPool> {
 }
 
 export function getCachedRankPool(): Promise<RankPool> {
-  return rankPoolCache.getOrLoad(CURRENT_METHOD_VERSION, readRankPool);
+  return rankPoolCache.getOrLoad(CURRENT_METHOD_VERSION, readRankPool, {
+    refresh: { aheadMs: 20_000, keepAlive: keepReadAlive },
+  });
 }
 
 export async function safeGetCachedRankPool(): Promise<RankPool | null> {

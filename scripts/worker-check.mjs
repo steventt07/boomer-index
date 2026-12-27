@@ -216,6 +216,9 @@ const analysisCall = (name, args) =>
   );
 
 async function analysisChecks() {
+  // An unchanged comparison runs inside one UTC day even on a midnight CI run.
+  const baseTime = Date.parse("2026-12-15T12:00:00Z");
+  Date.now = () => baseTime;
   const start = worker.dbRequests.length;
   const discovery = await (await render(readOnly)).json();
   const names = discovery.tools.map((t) => t.name);
@@ -304,7 +307,9 @@ async function analysisChecks() {
   assert.equal(next.points[4].restated, true);
   assert.equal((await render(historyPath + "missing.example")).status, 404);
   assert.equal((await render(historyPath + "offline.example")).status, 503);
-  // A simultaneous REST and MCP refresh must share the same complete read.
+  // A simultaneous REST and MCP refresh needs only the version and news
+  // scans. The private revision must never enter a public result.
+  assert.equal("revision" in first, false);
   const now = Date.now();
   Date.now = () => now + 31_000;
   const beforeRefresh = worker.dbRequests.length;
@@ -312,11 +317,25 @@ async function analysisChecks() {
     render(researchPath + "&limit=4").then((r) => r.json()),
     analysisCall("analyze_companies", { limit: 4 }).then(toolBody),
   ]);
-  assert.equal(worker.dbRequests.length - beforeRefresh, 13);
+  assert.equal(worker.dbRequests.length - beforeRefresh, 2);
+  assert.notEqual(refreshed[0].asOf, first.asOf);
   assert.equal(refreshed[0].snapshot, first.snapshot);
   assert.deepEqual(refreshed[0], refreshed[1]);
-  // An expired successful snapshot must fail closed on a database outage.
+  // A hot reader gets the original verified value immediately while a single
+  // Worker lifetime task rechecks it. The next expiry costs no waiting reader.
+  Date.now = () => now + 52_000;
+  const beforeBackground = worker.dbRequests.length;
+  const early = await (await render(researchPath + "&limit=4")).json();
+  assert.deepEqual(early, refreshed[0]);
+  await worker.finishBackground();
+  assert.equal(worker.dbRequests.length - beforeBackground, 2);
   Date.now = () => now + 62_000;
+  const hot = await (await render(researchPath + "&limit=4")).json();
+  assert.notEqual(hot.asOf, early.asOf);
+  assert.equal(hot.snapshot, first.snapshot);
+  assert.equal(worker.dbRequests.length - beforeBackground, 2);
+  // An expired successful snapshot must fail closed on a database outage.
+  Date.now = () => now + 83_000;
   worker.faults.add("lookups");
   assert.equal((await render(researchPath)).status, 503);
   assert.equal((await analysisCall("analyze_companies", {})).status, 503);

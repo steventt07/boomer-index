@@ -59,4 +59,5 @@ export class PublicReadPool {
   }
 }
 
-export const publicReadPool = new PublicReadPool(96, 2048, 4000);
+// Each cold direct history read may run two database queries in parallel.
+export const publicReadPool = new PublicReadPool(48, 2048, 4000);

@@ -13,8 +13,11 @@ import {
 } from "@/lib/public-analysis.server";
 import { clearAllServerCachesForTest, invalidateServerCaches } from "@/lib/server-cache";
 
-const mock = vi.hoisted(() => ({ board: vi.fn(), history: vi.fn() }));
-vi.mock("@/lib/leaderboard.server", () => ({ readLeaderboard: mock.board }));
+const mock = vi.hoisted(() => ({ board: vi.fn(), inputs: vi.fn(), history: vi.fn() }));
+vi.mock("@/lib/leaderboard.server", () => ({
+  readLeaderboard: mock.board,
+  readAnalysisInputs: mock.inputs,
+}));
 vi.mock("@/lib/history.server", () => ({ readAnalysisHistory: mock.history }));
 
 const day = "2026-12-01";
@@ -122,6 +125,7 @@ beforeEach(() => {
   clearAllServerCachesForTest();
   vi.resetAllMocks();
   rows = dataset();
+  mock.inputs.mockResolvedValue({ revision: null });
   mock.board.mockImplementation(async (_industry, _limit, _order, collector) => {
     for (const { row, report } of rows) collector.collect(row, report);
     return { mostCooked: rows.map((x) => x.row) };

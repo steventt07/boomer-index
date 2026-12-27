@@ -2,7 +2,7 @@ import { publicReadPool } from "./public-read-pool.server";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { readAnalysisHistory } from "./history.server";
 import { ALL_INDUSTRIES } from "./industry-stats";
-import { readLeaderboard } from "./leaderboard.server";
+import { readAnalysisInputs, readLeaderboard } from "./leaderboard.server";
 import {
   analysisCsv,
   analysisInput,
@@ -17,26 +17,33 @@ import {
 } from "./public-analysis";
 import { MAX_CSV_ROWS, MAX_JSON_ROWS, MAX_MCP_ROWS } from "./analysis-options";
 import { WEIGHTS } from "./scoring";
-import { KeyedTtlCache } from "./server-cache";
+import { PublicReadCache } from "./public-read-cache.server";
 import { PUBLIC_CORS_HEADERS } from "./trust-policy";
 
-function cache<T>(maxEntries: number) {
-  // Feed and lookup writes already invalidate this scope. Analysis must never
-  // silently fall back to an expired snapshot after a failed read.
-  return new KeyedTtlCache<T>({
-    scope: "leaderboard",
-    ttlMs: 30_000,
-    staleTtlMs: 30_000,
-    maxEntries,
-  });
-}
+type VerifiedSnapshot = AnalysisSnapshot & { revision: string | null };
 
-const snapshots = cache<AnalysisSnapshot>(1);
+const snapshots = new PublicReadCache<VerifiedSnapshot>({
+  bucket: "analysis",
+  scope: "leaderboard",
+  ttlMs: 30_000,
+  // A previous projection is only a candidate for a database comparison.
+  // It must never be served after expiry when either source fails.
+  compareMs: 5 * 60_000,
+  aheadMs: 10_000,
+  maxEntries: 1,
+  cacheable: (data) => Array.isArray(data.rows) && !data.rows.some((r) => r.review === "unknown"),
+});
 
-export async function readAnalysisSnapshot(): Promise<AnalysisSnapshot> {
+export async function readAnalysisSnapshot(previous?: VerifiedSnapshot): Promise<VerifiedSnapshot> {
+  const now = Date.now();
+  const asOf = new Date(now).toISOString();
+  const inputs = await readAnalysisInputs(now);
+  if (inputs.revision && inputs.revision === previous?.revision) {
+    return { ...previous, asOf };
+  }
   const rows: AnalysisRow[] = [];
-  const asOf = new Date().toISOString();
   const board = await readLeaderboard(ALL_INDUSTRIES, Number.MAX_SAFE_INTEGER, "most", {
+    inputs,
     collect(row, result) {
       rows.push(analysisRow(row, result));
     },
@@ -47,7 +54,13 @@ export async function readAnalysisSnapshot(): Promise<AnalysisSnapshot> {
   const data = new TextEncoder().encode(JSON.stringify([CURRENT_METHOD_VERSION, WEIGHTS, rows]));
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
   const snapshot = Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("");
-  return { snapshot, asOf, rows, totalRanks: board.mostCooked[0]?.rankPool?.totalRanks ?? 0 };
+  return {
+    snapshot,
+    asOf,
+    rows,
+    revision: inputs.revision,
+    totalRanks: board.mostCooked[0]?.rankPool?.totalRanks ?? 0,
+  };
 }
 
 const selections = new WeakMap<AnalysisSnapshot, Map<string, ReturnType<typeof selectAnalysis>>>();
@@ -86,13 +99,8 @@ export async function analyzeCompanies(args: unknown, format: keyof typeof input
       "Check domains, filters, limit, offset and snapshot against the analysis reference.",
     );
   try {
-    const dataset = await snapshots.getOrLoad(
-      "current",
-      () => publicReadPool.run(readAnalysisSnapshot),
-      {
-        allowStale: false,
-        shouldCache: (value) => !value.rows.some((r) => r.review === "unknown"),
-      },
+    const dataset = await snapshots.read("current", (previous) =>
+      publicReadPool.run(() => readAnalysisSnapshot(previous)),
     );
     const query = parsed.data;
     if (query.snapshot && query.snapshot !== dataset.snapshot) {

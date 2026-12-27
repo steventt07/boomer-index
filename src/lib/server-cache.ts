@@ -20,6 +20,7 @@ type CacheEntry<V> = {
   expiresAt: number;
   staleUntil: number;
   bytes?: number;
+  retryAt?: number;
 };
 
 /**
@@ -83,6 +84,12 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     opts?: {
       now?: number;
       shouldCache?: (value: V) => boolean;
+      /** Shared reads keep their original deadline when copied into this cache. */
+      expiresAt?: (value: V) => number;
+      /** Only the current, cacheable loader may publish to a second cache. */
+      onStore?: (value: V) => void;
+      /** Refresh a still-valid, actively read entry. Never move its deadline on failure. */
+      refresh?: { aheadMs: number; keepAlive: (work: Promise<void>) => void };
       /** An embedded snapshot can expire before the containing cache entry. */
       isFresh?: (value: V, now: number) => boolean;
       allowStale?: boolean;
@@ -91,11 +98,22 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
   ): Promise<V> {
     const now = opts?.now ?? Date.now();
     const hit = this.entries.get(key);
+    const active = this.inFlight.get(key);
+    const shared = active && now - active.startedAt < SHARE_LOAD_MS ? active.promise : null;
+    let refreshing = false;
     if (hit && hit.expiresAt > now && (!opts?.isFresh || opts.isFresh(hit.value, now))) {
       // Refresh insertion order for true LRU eviction.
       this.entries.delete(key);
       this.entries.set(key, hit);
-      return Promise.resolve(hit.value);
+      if (
+        !opts?.refresh ||
+        shared ||
+        hit.expiresAt - now > opts.refresh.aheadMs ||
+        (hit.retryAt ?? 0) > now
+      )
+        return Promise.resolve(hit.value);
+      refreshing = true;
+      hit.retryAt = now + 2_000;
     }
 
     // The underlying read is shared, while each consumer chooses its own fallback.
@@ -109,10 +127,7 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
             }
             throw error;
           });
-    const active = this.inFlight.get(key);
-    if (active && now - active.startedAt < SHARE_LOAD_MS) {
-      return respond(active.promise);
-    }
+    if (shared) return respond(shared);
 
     const genAtStart = this.generation;
     const token = {};
@@ -124,17 +139,21 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
         const start = async () => loader();
         const value = await start();
         const isCurrentGen = genAtStart === this.generation;
-        if (
-          isCurrentGen &&
-          this.inFlight.get(key)?.token === token &&
-          (!opts?.shouldCache || opts.shouldCache(value))
-        ) {
+        if (isCurrentGen && this.inFlight.get(key)?.token === token) {
+          // An authoritative miss or unknown review supersedes a prior clearance.
+          if (opts?.shouldCache && !opts.shouldCache(value)) {
+            if (refreshing) this.forget(key);
+            return value;
+          }
           const settleNow = opts?.now ?? Date.now();
+          const expiresAt = Math.min(settleNow + this.ttlMs, opts?.expiresAt?.(value) ?? Infinity);
           this.setBounded(key, {
             value,
-            expiresAt: settleNow + this.ttlMs,
-            staleUntil: settleNow + this.staleTtlMs,
+            expiresAt,
+            staleUntil: expiresAt + (this.staleTtlMs - this.ttlMs),
           });
+          if (expiresAt > settleNow && this.entries.get(key)?.value === value)
+            opts?.onStore?.(value);
         }
         return value;
       } finally {
@@ -145,6 +164,17 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     })();
 
     this.inFlight.set(key, { token, startedAt: now, promise });
+    if (refreshing && hit) {
+      // Keep the *original* promise in flight so an expired caller waits for
+      // the result or sees the error under its own stale policy.
+      opts!.refresh!.keepAlive(
+        promise.then(
+          () => {},
+          () => {},
+        ),
+      );
+      return Promise.resolve(hit.value);
+    }
     return respond(promise);
   }
 
