@@ -69,6 +69,8 @@ export function presentLookup(
   reports: Report[],
   now: number,
   available = true,
+  // A current-method analysis projection reads only these two trial fields.
+  trialIncidents?: { events: Episode[] | null; at: string | null },
 ): BoomerResult {
   const {
     _trial,
@@ -110,13 +112,14 @@ export function presentLookup(
     domain,
     now,
     reports,
-    previous: _incidentLedger ?? _trial?.events ?? [],
+    previous: _incidentLedger ?? _trial?.events ?? trialIncidents?.events ?? [],
     reviews: INCIDENT_REVIEWS,
   });
   const watch = watchFor(
     events,
     now,
-    available && (!!_incidentLedger || _trial?.latest.at === result.researchedAt),
+    available &&
+      (!!_incidentLedger || (_trial?.latest.at ?? trialIncidents?.at) === result.researchedAt),
   );
   if (!available) watch.stale = true;
   return {

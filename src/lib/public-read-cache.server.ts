@@ -18,6 +18,32 @@ export function keepReadAlive(task: Promise<void>) {
   }
 }
 
+// A request can use more than one public read. Keep only fixed labels and
+// elapsed times outside the cached values, never domains, tokens or error text.
+const timings = new WeakMap<Request, string[]>();
+type Source = "local" | "shared" | "regional" | "checked" | "cold" | "direct";
+function recordTiming(bucket: Options<unknown>["bucket"], path: Source, start: number) {
+  try {
+    const request = getRequest();
+    const values = timings.get(request) ?? [];
+    if (values.length >= 4) return;
+    values.push(bucket + ';desc="' + path + '";dur=' + Math.max(0, Date.now() - start));
+    timings.set(request, values);
+  } catch {
+    // No HTTP context in standalone readers.
+  }
+}
+
+export function publicReadHeaders(): Record<string, string> {
+  try {
+    const values = timings.get(getRequest());
+    if (values?.length) return { "Server-Timing": values.join(", ") };
+  } catch {
+    // No HTTP context in standalone readers.
+  }
+  return {};
+}
+
 async function regionalCache() {
   try {
     if (!globalThis.caches || new URL(getRequest().url).origin !== SITE_URL) return null;
@@ -109,6 +135,9 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
 
   async read(key: string, load: (previous?: T) => Promise<T>, allowStale = false): Promise<T> {
     const { bucket, aheadMs, cacheable } = this.options;
+    const start = Date.now();
+    const local = this.peek(key, start);
+    let path: Source = "shared";
     let previousAt: number | undefined;
     let publish: ((entry: Entry<T>) => void) | undefined;
     const entry = await this.getOrLoad(
@@ -120,10 +149,14 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
         if (cache) {
           const url = SITE_URL + "/_boomer/" + bucket + "?key=" + encodeURIComponent(key);
           const hit = await this.shared(cache, url, key, previous?.at ?? -Infinity);
-          if (hit && this.deadline(hit) > Date.now()) return hit;
+          if (hit && this.deadline(hit) > Date.now()) {
+            path = "regional";
+            return hit;
+          }
           if (hit && this.options.compareMs) previous = hit;
           publish = (data) => keepReadAlive(this.publish(cache, url, data));
         }
+        path = previous && this.options.compareMs ? "checked" : cache ? "cold" : "direct";
         const at = Date.now();
         const value = await load(previous?.value);
         return { at, value };
@@ -143,6 +176,7 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
         refresh: { aheadMs, keepAlive: keepReadAlive },
       },
     );
+    recordTiming(bucket, entry === local ? "local" : path, start);
     return entry.value;
   }
 }

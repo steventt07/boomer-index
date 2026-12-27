@@ -164,12 +164,17 @@ export function getCachedCohorts(): Promise<PanelData<{ aiLabs: CohortData; yc: 
 export function getCachedCompanyLookup(
   rawDomain: string,
   allowStale = false,
+  confirmed?: (canonical: string) => void,
 ): Promise<CachedLookupResponse> {
   const key = normalizeDomainKey(rawDomain);
   if (!key || !key.includes(".")) {
     return readCachedLookup(rawDomain);
   }
-  return lookupCache.read(key, () => publicReadPool.run(() => readCachedLookup(key)), allowStale);
+  return lookupCache.read(
+    key,
+    () => publicReadPool.run(() => readCachedLookup(key, confirmed)),
+    allowStale,
+  );
 }
 
 export function getCachedSubprocessors(

@@ -41,6 +41,8 @@ The snapshot identifies the current export content. It checks consistency betwee
 
 The API and MCP share a ranking for up to 30 seconds. While requests are coming in, the server starts checking for changes before that deadline. It compares the complete set of report revisions, incident evidence and UTC day. An expired ranking is eligible for reuse only after a successful comparison. A failed source check cannot renew a previous review clearance.
 
+JSON responses can include a `Server-Timing` header for each public read. The duration is in milliseconds. `local` and `regional` indicate hits on the worker and in the regional cache. `shared` means another request was already loading the data. `checked` includes comparing an existing export with fresh source data and rebuilding it if anything changed. `cold` and `direct` mean a database read after a cache miss or without a regional cache. Timings may overlap. The first request on a new worker can take longer than repeated reads.
+
 ```python
 import json
 from urllib.error import HTTPError

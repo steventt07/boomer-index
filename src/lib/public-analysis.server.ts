@@ -17,7 +17,7 @@ import {
 } from "./public-analysis";
 import { MAX_CSV_ROWS, MAX_JSON_ROWS, MAX_MCP_ROWS } from "./analysis-options";
 import { WEIGHTS } from "./scoring";
-import { PublicReadCache } from "./public-read-cache.server";
+import { PublicReadCache, publicReadHeaders } from "./public-read-cache.server";
 import { PUBLIC_CORS_HEADERS } from "./trust-policy";
 
 type VerifiedSnapshot = AnalysisSnapshot & { revision: string | null };
@@ -176,7 +176,7 @@ function json(data: Awaited<ReturnType<typeof analyzeCompanies | typeof getCompa
         : data.code === "snapshot_changed"
           ? 409
           : 503;
-  return Response.json(data, { status, headers });
+  return Response.json(data, { status, headers: { ...headers, ...publicReadHeaders() } });
 }
 
 /** REST query parameters are strings. Only the HTTP layer converts them. */
@@ -226,6 +226,7 @@ export async function analysisResponse(url: URL) {
   return new Response(csvFor(response), {
     headers: {
       ...headers,
+      ...publicReadHeaders(),
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition":
         'attachment; filename="boomer-index-' + response.methodVersion + '.csv"',

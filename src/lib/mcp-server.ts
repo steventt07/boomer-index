@@ -1,4 +1,4 @@
-import { publicScore } from "@/lib/public-score";
+import { readScorecard } from "@/lib/public-score";
 import { observeHold } from "@/lib/gate-observations.server";
 import { ANALYSIS_MCP_TOOLS, MCP_TOOLS, PUBLIC_MCP_TOOLS } from "./mcp-registry";
 export { MCP_TOOLS, PUBLIC_MCP_TOOLS, ROAST_MCP_TOOLS } from "./mcp-registry";
@@ -22,7 +22,10 @@ export type McpServerDependencies = {
   analysisOnly?: boolean;
   analyzeCompanies: typeof import("./public-analysis.server").analyzeCompanies;
   getCompanyHistory: typeof import("./public-analysis.server").getCompanyHistory;
-  readCachedLookup: (domain: string) => Promise<LookupResponse>;
+  readCachedLookup: (
+    domain: string,
+    confirmed?: (canonical: string) => void,
+  ) => Promise<LookupResponse>;
   readSubprocessors: (domain: string) => Promise<PublicSubprocessors>;
   readVendorBlastRadius: (
     vendor: string,
@@ -197,7 +200,11 @@ export async function handleMcpJsonRpc(
           result: toolText({ error: "Invalid domain argument. Example: 'stripe.com'." }, true),
         };
       }
-      const lookup = await deps.readCachedLookup(domain).catch(() => ({
+      const lookup = await readScorecard(
+        domain,
+        deps.readCachedLookup,
+        deps.readSubprocessors,
+      ).catch(() => ({
         ok: false as const,
         code: "service_unavailable",
         message: "Saved reports are temporarily unavailable.",
@@ -220,17 +227,10 @@ export async function handleMcpJsonRpc(
           ),
         };
       }
-      const subprocessors = await deps
-        .readSubprocessors(lookup.result.company.domain)
-        .catch(() => null);
       return {
         jsonrpc: "2.0",
         id,
-        result: toolText(
-          publicScore(domain, lookup.result, subprocessors),
-          false,
-          deps.analysisOnly,
-        ),
+        result: toolText(lookup.data, false, deps.analysisOnly),
       };
     }
 

@@ -281,12 +281,22 @@ async function analysisChecks() {
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  assert.match(response.headers.get("Server-Timing"), /^analysis;desc="direct";dur=\d+$/);
+  const details = worker.dbRequests.filter((q) => q.select?.includes("saved_domain:"));
+  assert.equal(details.length, 6);
+  assert.ok(
+    details.every(
+      (q) => !q.select.split(",").includes("result") && !q.select.includes("observations"),
+    ),
+  );
   const first = await response.json();
   assert.equal(first.total, 599);
   assert.equal(first.summary.count, 599);
   assert.equal(first.companies[0].rank, 1);
   assert.equal(first.nextOffset, 4);
-  const rpcPage = await (await modern("tools/call", params, { "Mcp-Name": params.name })).json();
+  const rpcResponse = await modern("tools/call", params, { "Mcp-Name": params.name });
+  assert.match(rpcResponse.headers.get("Server-Timing"), /^analysis;desc="local";dur=\d+$/);
+  const rpcPage = await rpcResponse.json();
   assert.equal(rpcPage.result.resultType, "complete");
   assert.deepEqual(rpcPage.result.structuredContent, first);
   const csv = await render(researchPath + "&format=csv");

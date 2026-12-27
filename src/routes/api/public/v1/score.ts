@@ -1,4 +1,5 @@
-import { publicScore } from "@/lib/public-score";
+import { publicReadHeaders } from "@/lib/public-read-cache.server";
+import { readScorecard } from "@/lib/public-score";
 import { createFileRoute } from "@tanstack/react-router";
 import { getCachedCompanyLookup, getCachedSubprocessors } from "@/lib/cached-reads.server";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
@@ -29,7 +30,11 @@ export const Route = createFileRoute("/api/public/v1/score")({
         }
 
         try {
-          const lookup = await getCachedCompanyLookup(domain);
+          const lookup = await readScorecard(
+            domain,
+            (key, confirmed) => getCachedCompanyLookup(key, false, confirmed),
+            getCachedSubprocessors,
+          );
           if (!lookup.ok) {
             return Response.json(
               {
@@ -43,14 +48,12 @@ export const Route = createFileRoute("/api/public/v1/score")({
             );
           }
 
-          const subprocessors = await getCachedSubprocessors(lookup.result.company.domain).catch(
-            () => null,
-          );
           return Response.json(
-            { ok: true, cached: true, ...publicScore(domain, lookup.result, subprocessors) },
+            { ok: true, cached: true, ...lookup.data },
             {
               status: 200,
               headers: {
+                ...publicReadHeaders(),
                 ...PUBLIC_CORS_HEADERS,
                 "Cache-Control": "no-store",
               },

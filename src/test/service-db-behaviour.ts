@@ -192,6 +192,40 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
           'researchedAt',${time}::text,'incomplete',false,'metrics','[]'::jsonb)
          from (select i,'perf-'||lpad(i::text,4,'0')||'.example' as domain
               from generate_series(1,1001) as i) r`;
+      // Both the original direct incident ledger and the trial-only fallback
+      // affect the review. A present empty ledger wins over older trial reports.
+      for (const [id, ledger] of [
+        ["0001", false],
+        ["0002", true],
+      ] as const) {
+        const domain = "perf-" + id + ".example";
+        const event = {
+          domain,
+          id: domain,
+          service: domain,
+          basis: "report",
+          status: "unknown",
+          finding: "reported",
+          role: "direct",
+          reviewedOn: day,
+          publishedOn: day,
+          firstSeen: day,
+          headline: "Company reports data breach",
+          sources: ["https://news.example/" + id],
+        };
+        const addition = {
+          _trial: {
+            events: [event],
+            latest: { at: time },
+            observations: [{ internal: "never-select" }],
+          },
+          ...(ledger ? { _incidentLedger: [] } : {}),
+          annualControl: { filedOn: day },
+          rescoredAt: time,
+          metrics: [{ key: "security", signals: [], score: 0, usedWeight: 0, noData: false }],
+        };
+        await sql`update public.lookups set result=result || ${sql.json(addition)}::jsonb where domain=${domain}`;
+      }
       vi.stubGlobal("crypto", webcrypto);
       const original = globalThis.fetch;
       const capture = vi
@@ -200,6 +234,14 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
       try {
         const first = await readAnalysisSnapshot();
         expect(first.rows).toHaveLength(1001);
+        expect(first.rows.find((r) => r.domain === "perf-0001.example")).toMatchObject({
+          review: "pending",
+          limitedEvidence: true,
+          rescoredAt: time,
+          metrics: { security: { score: 0, weight: 0 } },
+        });
+        expect(first.rows.find((r) => r.domain === "perf-0002.example")?.review).toBe("clear");
+        expect(JSON.stringify(first)).not.toContain("never-select");
         expect(first.revision).toMatch(/^[0-9a-f]{64}$/);
         capture.mockClear();
         const verified = await readAnalysisSnapshot(first);

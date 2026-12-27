@@ -1,5 +1,5 @@
 import { latestIncidents } from "./domain-pages.server";
-import type { Report } from "./incident-watch";
+import type { Episode, Report } from "./incident-watch";
 import { presentLookup } from "./scoring-trial.server";
 import { readDomainFeedEvidence } from "./feeds.server";
 import { isBrokenLogoUrl, resolveDisplayLogo } from "./logos";
@@ -33,6 +33,82 @@ export type CachedLookupResponse =
 
 const COLUMNS =
   "domain, name, logo, score, incomplete, scored_at, industry, result, control_filing:result->annualControl->>filedOn";
+// Analysis needs metric evidence and review inputs, not every source archive,
+// paired trial observation or brand snapshot stored in a full company report.
+// -> retains JSON types (notably false and zero). Preserve the saved domain,
+// score and method independently so the rank/detail race checks still apply.
+const ANALYSIS_COLUMNS = [
+  "domain,name,score,incomplete,scored_at,industry",
+  "saved_domain:result->company->>domain,saved_name:result->company->>name",
+  "saved_score:result->score,saved_raw:result->rawScore,saved_incomplete:result->incomplete",
+  "saved_method:result->>methodVersion,metrics:result->metrics",
+  "researched:result->>researchedAt,rescored:result->>rescoredAt",
+  "annual:result->annualControl,confirmed:result->confirmedIncident",
+  "ledger:result->_incidentLedger,trial_events:result->_trial->events",
+  "trial_at:result->_trial->latest->>at,revisions:result->reportRevisions",
+  "feed_unavailable:result->feedUnavailable",
+].join(",");
+
+type AnalysisDetail = Omit<StoredLeaderboardRow, "result" | "logo"> & {
+  saved_domain: string;
+  saved_name: string | null;
+  saved_score: number | null;
+  saved_raw: number | null;
+  saved_incomplete: boolean;
+  saved_method: string;
+  metrics: BoomerResult["metrics"];
+  researched: string;
+  rescored: string | null;
+  annual: BoomerResult["annualControl"] | null;
+  confirmed: boolean | null;
+  ledger: Episode[] | null;
+  trial_events: Episode[] | null;
+  trial_at: string | null;
+  revisions: string[] | null;
+  feed_unavailable: boolean | null;
+  revision?: string;
+};
+
+function analysisDetail(input: AnalysisDetail) {
+  if (
+    !input.saved_domain ||
+    input.saved_method !== CURRENT_METHOD_VERSION ||
+    !Array.isArray(input.metrics) ||
+    input.saved_incomplete !== false
+  )
+    throw new Error("Invalid ranked report.");
+  const report: BoomerResult & { _incidentLedger?: Episode[] } = {
+    company: { domain: input.saved_domain, name: input.saved_name ?? "", logo: null },
+    industry: input.industry ?? null,
+    score: input.saved_score,
+    rawScore: input.saved_raw,
+    incomplete: input.saved_incomplete,
+    methodVersion: input.saved_method,
+    metrics: input.metrics,
+    missingMetrics: [],
+    cached: true,
+    researchedAt: input.researched,
+    ...(input.rescored != null ? { rescoredAt: input.rescored } : {}),
+    ...(input.annual ? { annualControl: input.annual } : {}),
+    ...(input.confirmed ? { confirmedIncident: true } : {}),
+    ...(input.revisions ? { reportRevisions: input.revisions } : {}),
+    ...(input.ledger ? { _incidentLedger: input.ledger } : {}),
+    ...(input.feed_unavailable ? { feedUnavailable: true } : {}),
+  };
+  return {
+    domain: input.domain,
+    name: input.name,
+    score: input.score,
+    incomplete: input.incomplete,
+    scored_at: input.scored_at,
+    industry: input.industry ?? null,
+    ...(input.revision ? { revision: input.revision } : {}),
+    logo: null,
+    result: report,
+    trial: { events: input.trial_events, at: input.trial_at },
+  };
+}
+
 type AdminClient = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 
 export async function readFeedHacksByDomains(
@@ -234,7 +310,9 @@ export async function readLeaderboard(
     const batchSize = 100;
     const now = analysis?.inputs.now ?? Date.now();
     const sharedFeed = analysis?.inputs.feed;
-    const columns = analysis?.inputs.revision ? COLUMNS + ", revision:xmin" : COLUMNS;
+    const columns = analysis
+      ? ANALYSIS_COLUMNS + (analysis.inputs.revision ? ",revision:xmin" : "")
+      : COLUMNS;
     const loadBatch = async (start: number) => {
       const batch = domains.slice(start, start + batchSize);
       const [res, feed] = await Promise.all([
@@ -242,8 +320,15 @@ export async function readLeaderboard(
         sharedFeed ?? readFeedHacksByDomains(supabaseAdmin, batch, now),
       ]);
       if (res.error) throw new Error("The board is unavailable right now.");
-      const rows = (res.data ?? []) as unknown as (StoredLeaderboardRow & { revision?: string })[];
-      const broken = rows.filter((r) => isBrokenLogoUrl(r.logo)).map((r) => r.domain);
+      const rows: (StoredLeaderboardRow & {
+        revision?: string;
+        trial?: ReturnType<typeof analysisDetail>["trial"];
+      })[] = analysis
+        ? ((res.data ?? []) as unknown as AnalysisDetail[]).map(analysisDetail)
+        : ((res.data ?? []) as unknown as StoredLeaderboardRow[]);
+      const broken = analysis
+        ? []
+        : rows.filter((r) => isBrokenLogoUrl(r.logo)).map((r) => r.domain);
       const logos =
         !analysis && broken.length
           ? await readBrandLogos(broken).catch(() => new Map<string, string>())
@@ -261,14 +346,20 @@ export async function readLeaderboard(
           continue;
         const presented =
           saved?.company && Array.isArray(saved.metrics)
-            ? presentLookup(saved, feed.hacksByDomain.get(row.domain) ?? [], now, feed.available)
+            ? presentLookup(
+                saved,
+                feed.hacksByDomain.get(row.domain) ?? [],
+                now,
+                feed.available,
+                row.trial,
+              )
             : undefined;
         const detail: LeaderboardRow = {
           ...toLeaderboardRow(
             {
               ...row,
               score: input.score,
-              logo: resolveDisplayLogo(row.logo, logos.get(row.domain)),
+              logo: analysis ? null : resolveDisplayLogo(row.logo, logos.get(row.domain)),
             },
             presented,
             now,
@@ -347,7 +438,10 @@ export async function readLeaderboard(
   };
 }
 
-export async function readCachedLookup(rawDomain: string): Promise<CachedLookupResponse> {
+export async function readCachedLookup(
+  rawDomain: string,
+  confirmed?: (canonical: string) => void,
+): Promise<CachedLookupResponse> {
   let domain = rawDomain
     .trim()
     .toLowerCase()
@@ -394,6 +488,7 @@ export async function readCachedLookup(rawDomain: string): Promise<CachedLookupR
   const saved = data.result as unknown as BoomerResult;
   if (!saved?.company?.domain || saved.company.domain !== domain || !Array.isArray(saved.metrics))
     throw new Error("Invalid saved report.");
+  confirmed?.(domain);
   const needsFallbackLogo = Boolean(saved.company && isBrokenLogoUrl(saved.company.logo));
   const [fallbackLogos, hacks, rankPool] = await Promise.all([
     needsFallbackLogo
