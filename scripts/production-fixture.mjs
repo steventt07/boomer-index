@@ -79,7 +79,7 @@ const mime = {
   ".txt": "text/plain",
 };
 
-export async function workerFixture({ readDelayMs = 0 } = {}) {
+export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
   const requests = [],
     dbRequests = [],
     unexpected = [];
@@ -141,6 +141,7 @@ export async function workerFixture({ readDelayMs = 0 } = {}) {
       unexpected.push(request.method + " " + table);
       return Response.json({ message: "No database writes in browser fixtures" }, { status: 403 });
     }
+    onRead?.(url);
     if (readDelayMs) {
       peakReads = Math.max(peakReads, ++activeReads);
       await new Promise((done) => setTimeout(done, readDelayMs));

@@ -304,9 +304,19 @@ async function analysisChecks() {
   assert.equal(next.points[4].restated, true);
   assert.equal((await render(historyPath + "missing.example")).status, 404);
   assert.equal((await render(historyPath + "offline.example")).status, 503);
-  // An expired successful snapshot must fail closed on a database outage.
+  // A simultaneous REST and MCP refresh must share the same complete read.
   const now = Date.now();
   Date.now = () => now + 31_000;
+  const beforeRefresh = worker.dbRequests.length;
+  const refreshed = await Promise.all([
+    render(researchPath + "&limit=4").then((r) => r.json()),
+    analysisCall("analyze_companies", { limit: 4 }).then(toolBody),
+  ]);
+  assert.equal(worker.dbRequests.length - beforeRefresh, 13);
+  assert.equal(refreshed[0].snapshot, first.snapshot);
+  assert.deepEqual(refreshed[0], refreshed[1]);
+  // An expired successful snapshot must fail closed on a database outage.
+  Date.now = () => now + 62_000;
   worker.faults.add("lookups");
   assert.equal((await render(researchPath)).status, 503);
   assert.equal((await analysisCall("analyze_companies", {})).status, 503);
