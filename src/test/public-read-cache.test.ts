@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PublicReadCache, publicReadHeaders } from "@/lib/public-read-cache.server";
 import { SHARE_LOAD_MS } from "@/lib/server-cache";
 
+type Reads = typeof import("@/lib/public-read-cache.server");
+let PublicReadCache: Reads["PublicReadCache"];
+let publicReadHeaders: Reads["publicReadHeaders"];
 const request = vi.hoisted(() => ({ getRequest: vi.fn() }));
 vi.mock("@tanstack/react-start/server", () => request);
 const base = Date.parse("2026-12-07T13:00:00Z");
@@ -15,13 +17,13 @@ const cache = () =>
     cacheable: (n) => Number.isInteger(n) && n > 0,
   });
 const tasks = new Set<Promise<void>>();
-const entries = new Map<string, string>();
-const match = vi.fn(async (key: string) => {
-  const value = entries.get(key);
-  return value ? new Response(value) : undefined;
+const entries = new Map<string, { body: string; headers: Headers }>();
+const match = vi.fn(async (key: Request) => {
+  const value = entries.get(key.url);
+  return value ? new Response(value.body, { headers: value.headers }) : undefined;
 });
-const put = vi.fn(async (key: string, response: Response) => {
-  entries.set(key, await response.text());
+const put = vi.fn(async (key: Request, response: Response) => {
+  entries.set(key.url, { body: await response.text(), headers: response.headers });
 });
 const open = vi.fn(async () => ({ match, put }));
 async function drain() {
@@ -33,7 +35,10 @@ async function drain() {
 }
 const at = (ms: number) => vi.setSystemTime(base + ms);
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Each test starts on a new worker, without a previous failure or cooldown.
+  vi.resetModules();
+  ({ PublicReadCache, publicReadHeaders } = await import("@/lib/public-read-cache.server"));
   vi.useFakeTimers({ toFake: ["Date"] });
   at(0);
   entries.clear();
@@ -58,9 +63,14 @@ describe("public worker reads", () => {
     expect(await local.read("a", load)).toBe(1);
     await drain();
     expect(put).toHaveBeenCalledTimes(1);
-    expect(put.mock.calls[0]![0]).not.toContain("mcp");
+    const key = put.mock.calls[0]![0];
+    expect(key.url).toBe("https://boomerindex.com/_boomer/analysis/a.json");
+    expect(key.method).toBe("GET");
+    expect([...key.headers]).toEqual([]);
     at(18_000);
     expect(await other.read("a", load)).toBe(1);
+    expect(publicReadHeaders()["Server-Timing"]).toContain('analysis;desc="regional"');
+    expect(publicReadHeaders()["Server-Timing"]).toContain('edge;desc="present"');
     expect(load).toHaveBeenCalledTimes(1);
     expect(put).toHaveBeenCalledTimes(1);
     at(30_000);
@@ -318,6 +328,55 @@ describe("public worker reads", () => {
     expect(await snapshot().read("current", async (previous) => previous ?? 2)).toBe(2);
   });
 
+  it.each(["open", "read", "write", "check"])(
+    "backs off a failed %s across buckets, then recovers",
+    async (op) => {
+      const error = new TypeError("private key and query");
+      if (op === "open") open.mockRejectedValueOnce(error);
+      if (op === "read") match.mockRejectedValueOnce(error);
+      if (op === "write") put.mockRejectedValueOnce(error);
+      if (op === "check") match.mockResolvedValueOnce(undefined).mockRejectedValueOnce(error);
+      const first = cache();
+      expect(await first.read("a", async () => 1)).toBe(1);
+      await drain();
+      expect(publicReadHeaders()["Server-Timing"]).toContain('edgeop;desc="' + op + '-type"');
+      expect(publicReadHeaders()["Server-Timing"]).not.toContain("private");
+      at(59_999);
+      const other = new PublicReadCache<number>({
+        bucket: "history",
+        scope: "leaderboard",
+        maxEntries: 1,
+        ttlMs: 30_000,
+        aheadMs: 2000,
+        cacheable: () => true,
+      });
+      expect(await other.read("b", async () => 2)).toBe(2);
+      await drain();
+      expect(open).toHaveBeenCalledTimes(1);
+      at(60_000);
+      expect(await first.read("c", async () => 3)).toBe(3);
+      await drain();
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(publicReadHeaders()["Server-Timing"]).toContain('edge;desc="present"');
+      expect(publicReadHeaders()["Server-Timing"]).not.toContain("edgeop");
+      expect(await cache().read("c", async () => 4)).toBe(3);
+    },
+  );
+
+  it("avoids repeated writes when a host silently drops the cache entry", async () => {
+    put.mockResolvedValueOnce(undefined);
+    expect(await cache().read("a", async () => 7)).toBe(7);
+    await drain();
+    expect(publicReadHeaders()["Server-Timing"]).toContain('edge;desc="absent"');
+    expect(await cache().read("a", async () => 2)).toBe(2);
+    await drain();
+    expect(put).toHaveBeenCalledOnce();
+    at(60_000);
+    expect(await cache().read("a", async () => 9)).toBe(9);
+    await drain();
+    expect(put).toHaveBeenCalledTimes(2);
+  });
+
   it("ignores malformed data and cache failures, and never shares an ineligible read", async () => {
     const local = cache(),
       load = vi.fn(async () => 4);
@@ -325,8 +384,10 @@ describe("public worker reads", () => {
     put.mockRejectedValueOnce(Error("full"));
     expect(await local.read("a", load)).toBe(4);
     await drain();
+    at(60_000);
     open.mockRejectedValueOnce(Error("unavailable"));
     expect(await local.read("b", load)).toBe(4);
+    at(120_000);
     expect(await local.read("c", async () => 0)).toBe(0);
     expect(await local.read("c", load)).toBe(4);
     await drain();

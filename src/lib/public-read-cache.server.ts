@@ -9,7 +9,7 @@ import { SITE_URL } from "./site";
 declare const __BOOMER_ANALYSIS_BUILD__: string;
 export const workerBuild = () =>
   typeof __BOOMER_ANALYSIS_BUILD__ === "string" ? __BOOMER_ANALYSIS_BUILD__ : "";
-const namespace = "bi-v2-" + CURRENT_METHOD_VERSION + "-" + workerBuild().slice(0, 16);
+const namespace = "bi-v3-" + CURRENT_METHOD_VERSION + "-" + workerBuild().slice(0, 16);
 const MAX_BYTES = 4 * 1024 * 1024;
 type WorkerRequest = Request & { waitUntil?: (p: Promise<unknown>) => void };
 
@@ -26,8 +26,28 @@ export function keepReadAlive(task: Promise<void>) {
 const timings = new WeakMap<Request, string[]>();
 // Verify that the host actually retained a named cache write. Sample once per
 // minute per isolate, in the background. No cache keys or identifiers leave it.
+const PROBE_INTERVAL = 60_000;
 let nextProbe = 0;
+let retryAt = 0;
 let retention: "present" | "absent" | "error" | undefined;
+type EdgeOperation = "open" | "read" | "write" | "check";
+let failure: string | undefined;
+
+// Some hosts expose the Cache API but reject operations on a named cache.
+// Share the cooldown across all buckets on this worker. Never log or return
+// the host's exception, which may include keys, URLs or other request data.
+function failedEdge(operation: EdgeOperation, error: unknown) {
+  const reason =
+    error instanceof TypeError
+      ? "type"
+      : error instanceof Error && /disabled|not supported|not implemented/i.test(error.message)
+        ? "unsupported"
+        : "other";
+  failure = operation + "-" + reason;
+  retention = "error";
+  retryAt = nextProbe = Date.now() + PROBE_INTERVAL;
+}
+
 type Source = "local" | "shared" | "regional" | "verified" | "checked" | "cold" | "direct";
 function recordTiming(
   bucket: Options<unknown>["bucket"] | "projection" | "rankpool",
@@ -57,7 +77,9 @@ export function publicReadHeaders(): Record<string, string> {
   try {
     const values = timings.get(getRequest());
     if (values?.length) {
-      const headers = retention ? [...values, 'edge;desc="' + retention + '";dur=0'] : values;
+      const headers = [...values];
+      if (retention) headers.push('edge;desc="' + retention + '";dur=0');
+      if (failure) headers.push('edgeop;desc="' + failure + '";dur=0');
       return { "Server-Timing": headers.join(", ") };
     }
   } catch {
@@ -68,9 +90,15 @@ export function publicReadHeaders(): Record<string, string> {
 
 async function regionalCache() {
   try {
-    if (!globalThis.caches || new URL(getRequest().url).origin !== SITE_URL) return null;
-    return await caches.open(namespace);
+    if (Date.now() < retryAt || !globalThis.caches || new URL(getRequest().url).origin !== SITE_URL)
+      return null;
   } catch {
+    return null;
+  }
+  try {
+    return await caches.open(namespace);
+  } catch (error) {
+    failedEdge("open", error);
     return null;
   }
 }
@@ -127,9 +155,15 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
     return this.options.compareMs ? entry.at + this.options.compareMs : this.deadline(entry);
   }
 
-  private async shared(cache: Cache, url: string, key: string, newerThan: number) {
+  private async shared(cache: Cache, request: Request, key: string, newerThan: number) {
+    let response: Response | undefined;
     try {
-      const response = await cache.match(url);
+      response = await cache.match(request);
+    } catch (error) {
+      failedEdge("read", error);
+      return;
+    }
+    try {
       if (!response?.ok) return;
       const entry = (await response.json()) as Entry<T>;
       const now = Date.now();
@@ -147,19 +181,21 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
     return undefined;
   }
 
-  private async publish(cache: Cache, url: string, entry: Entry<T>) {
+  private async publish(cache: Cache, request: Request, entry: Entry<T>) {
+    if (Date.now() < retryAt) return;
     let probe = false;
+    let operation: EdgeOperation = "write";
     try {
       const seconds = Math.floor((this.retainUntil(entry) - Date.now()) / 1000);
       if (seconds < 1 || entry.at <= this.invalidatedAt) return;
       const bytes = new TextEncoder().encode(JSON.stringify(entry));
       if (bytes.byteLength > MAX_BYTES) return;
       if (Date.now() >= nextProbe) {
-        nextProbe = Date.now() + 60_000;
+        nextProbe = Date.now() + PROBE_INTERVAL;
         probe = true;
       }
       await cache.put(
-        url,
+        request,
         new Response(bytes, {
           headers: {
             "Content-Type": "application/json",
@@ -169,13 +205,19 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
         }),
       );
       if (probe) {
-        const saved = await cache.match(url);
-        retention =
-          saved?.headers.get("X-Boomer-Stored") === String(entry.at) ? "present" : "absent";
+        operation = "check";
+        const saved = await cache.match(request);
+        if (Date.now() >= retryAt) {
+          // A newer value can win the race between put and the readback.
+          const storedAt = Number(saved?.headers.get("X-Boomer-Stored"));
+          retention = saved?.ok && storedAt >= entry.at ? "present" : "absent";
+          failure = undefined;
+          if (!saved) retryAt = nextProbe;
+        }
         await saved?.body?.cancel().catch(() => {});
       }
-    } catch {
-      if (probe) retention = "error";
+    } catch (error) {
+      failedEdge(operation, error);
       // Publishing is opportunistic. Do not couple live reads to cache availability.
     }
   }
@@ -248,13 +290,15 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
         const cache = await regionalCache();
         if (cache) {
           const url = SITE_URL + "/_boomer/" + bucket + "/" + encodeURIComponent(key) + ".json";
-          const hit = await this.shared(cache, url, key, previous?.at ?? -Infinity);
+          // Both REST GETs and MCP POSTs use a new, header-free GET key.
+          const request = new Request(url, { method: "GET" });
+          const hit = await this.shared(cache, request, key, previous?.at ?? -Infinity);
           if (hit && this.deadline(hit) > Date.now()) {
             path = "regional";
             return hit;
           }
           if (hit && this.options.compareMs) previous = hit;
-          publish = (data) => keepReadAlive(this.publish(cache, url, data));
+          publish = (data) => keepReadAlive(this.publish(cache, request, data));
         }
         if (this.options.verified && workerBuild()) {
           try {
