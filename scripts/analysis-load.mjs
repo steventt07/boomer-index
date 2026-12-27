@@ -130,6 +130,11 @@ async function mixed(id) {
         : await call(id, "lookup_company_score", { domain });
     assert.equal(data.canonicalDomain, domain);
     assert.equal(data.result.company.domain, domain);
+    assert.equal(data.reviewUnknown, false);
+    assert.equal(data.result.scoreBasis, "percentile");
+    assert.equal(data.result.rankPool.size, 599);
+    assert.ok(data.result.rankPool.rank > 0);
+    assert.ok(Number.isFinite(Date.parse(data.result.rankPool.asOf)));
     return;
   }
   const data =

@@ -13,6 +13,7 @@ if (!scenario) {
     "lookup_aliases",
     "bad_payload",
     "rank",
+    "rank_reuse",
     "singleton",
     "stale",
     "feed_items",
@@ -214,6 +215,49 @@ const analysisCall = (name, args) =>
     readOnly,
     post({ jsonrpc: "2.0", id: "read", method: "tools/call", params: { name, arguments: args } }),
   );
+
+async function rankReuse() {
+  // A one-row page must still supply the full population to a later request.
+  const base = Date.parse("2026-12-15T12:00:00Z");
+  Date.now = () => base;
+  const page = await (await render(researchPath + "&limit=1")).json();
+  assert.equal(page.companies.length, 1);
+  assert.equal(page.total, 599);
+  worker.faults.add("rank");
+  Date.now = () => base + 15_000;
+  const lookup = (domain) => render("/api/public/v1/score?domain=" + domain);
+  const first = await lookup("acme.example");
+  assert.match(first.headers.get("Server-Timing"), /rankpool;desc="checked"/);
+  const api = await first.json();
+  const mcp = await toolBody(
+    await analysisCall("lookup_company_score", { domain: "beta.example" }),
+  );
+  for (const card of [api, mcp]) {
+    assert.equal(card.result.scoreBasis, "percentile");
+    assert.equal(card.result.rankPool.asOf, page.asOf);
+    assert.equal(card.result.rankPool.size, page.total);
+    assert.equal(card.reviewUnknown, false);
+  }
+  assert.equal(api.result.rankPool.rank, 1);
+  assert.equal(mcp.result.rankPool.rank, page.totalRanks);
+  const scans = () =>
+    worker.dbRequests.filter(
+      (q) =>
+        q.table === "lookups" && q.select?.startsWith("domain,score,incomplete,method_version:"),
+    ).length;
+  assert.equal(scans(), 0);
+  // The source verification time, not the later scorecard read, starts the TTL.
+  Date.now = () => base + 60_000;
+  const expired = await (await lookup("fixture3.example")).json();
+  assert.equal(scans(), 1);
+  assert.equal(expired.result.scoreBasis, "unavailable");
+  assert.equal(expired.result.rankPool, undefined);
+  const expiredMcp = await toolBody(
+    await analysisCall("lookup_company_score", { domain: "fixture4.example" }),
+  );
+  assert.equal(expiredMcp.result.scoreBasis, "unavailable");
+  assert.equal(expiredMcp.result.rankPool, undefined);
+}
 
 async function analysisChecks() {
   // An unchanged comparison runs inside one UTC day even on a midnight CI run.
@@ -458,6 +502,7 @@ async function healthy() {
 }
 try {
   if (scenario === "analysis") await analysisChecks();
+  else if (scenario === "rank_reuse") await rankReuse();
   else if (scenario === "healthy") await healthy();
   else await failure();
   assert.deepEqual(worker.unexpected, []);

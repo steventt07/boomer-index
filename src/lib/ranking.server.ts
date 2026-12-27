@@ -1,6 +1,7 @@
 // Cached read-time percentile rank pool for the current scoring method.
 // Strictly DB-read-only: never calls paid lookup APIs or context.dev.
-import { keepReadAlive } from "./public-read-cache.server";
+import { recentAnalysis } from "./analysis-cache.server";
+import { keepReadAlive, recordAnalysisPool } from "./public-read-cache.server";
 import { freshPool } from "./gate-snapshot.mjs";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { computeRankPool, type RankInputRow, type RankPool } from "./ranking";
@@ -76,8 +77,51 @@ export async function readRankPool(): Promise<RankPool> {
   };
 }
 
+// The unfiltered analysis and the live rank scan have the same eligibility
+// rules. Rebuild from the raw values, then check every score and tie before
+// sharing. An empty or singleton export cannot describe the ranking universe.
+function poolFromAnalysis(): RankPool | null {
+  const start = Date.now();
+  const data = recentAnalysis(start);
+  if (!data || data.rows.length < 2) return null;
+  const inputs: RankInputRow[] = [];
+  for (const row of data.rows) {
+    if (typeof row.domain !== "string" || !Number.isFinite(row.rawScore)) return null;
+    inputs.push({ domain: row.domain, score: row.rawScore, methodVersion: CURRENT_METHOD_VERSION });
+  }
+  const pool = computeRankPool(inputs, CURRENT_METHOD_VERSION);
+  if (pool.size !== data.rows.length || pool.places.size !== data.totalRanks) return null;
+  for (const row of data.rows) {
+    const place = pool.places.get(row.score);
+    if (
+      pool.rankByDomain.get(row.domain) !== row.score ||
+      !place ||
+      place.rank !== row.rank ||
+      place.companiesAtRank !== row.companiesAtRank
+    )
+      return null;
+  }
+  recordAnalysisPool(start);
+  return { ...pool, asOf: data.asOf };
+}
+
+async function loadRankPool() {
+  const ready = poolFromAnalysis();
+  if (ready) return ready;
+  try {
+    return await readRankPool();
+  } catch (error) {
+    // A concurrent export may have finished while this scan was in flight.
+    // Do not retry the database or turn a failed read into an expired rank.
+    const verified = poolFromAnalysis();
+    if (verified) return verified;
+    throw error;
+  }
+}
+
 export function getCachedRankPool(): Promise<RankPool> {
-  return rankPoolCache.getOrLoad(CURRENT_METHOD_VERSION, readRankPool, {
+  return rankPoolCache.getOrLoad(CURRENT_METHOD_VERSION, loadRankPool, {
+    expiresAt: (pool) => Date.parse(pool.asOf!) + RANK_POOL_CACHE_TTL_MS,
     refresh: { aheadMs: 20_000, keepAlive: keepReadAlive },
   });
 }

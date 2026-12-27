@@ -23,7 +23,7 @@ export function keepReadAlive(task: Promise<void>) {
 const timings = new WeakMap<Request, string[]>();
 type Source = "local" | "shared" | "regional" | "checked" | "cold" | "direct";
 function recordTiming(
-  bucket: Options<unknown>["bucket"] | "projection",
+  bucket: Options<unknown>["bucket"] | "projection" | "rankpool",
   path: Source,
   start: number,
 ) {
@@ -40,6 +40,10 @@ function recordTiming(
 
 export function recordVerifiedProjection(start: number) {
   recordTiming("projection", "checked", start);
+}
+
+export function recordAnalysisPool(start: number) {
+  recordTiming("rankpool", "checked", start);
 }
 
 export function publicReadHeaders(): Record<string, string> {

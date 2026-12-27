@@ -1,3 +1,4 @@
+import { snapshots } from "./analysis-cache.server";
 import { publicReadPool } from "./public-read-pool.server";
 import { readAnalysisHistory } from "./history.server";
 import { ALL_INDUSTRIES } from "./industry-stats";
@@ -26,18 +27,6 @@ import {
   recordVerifiedProjection,
 } from "./public-read-cache.server";
 import { PUBLIC_CORS_HEADERS } from "./trust-policy";
-
-const snapshots = new PublicReadCache<VerifiedSnapshot>({
-  bucket: "analysis",
-  scope: "leaderboard",
-  ttlMs: 30_000,
-  // A previous projection is only a candidate for a database comparison.
-  // It must never be served after expiry when either source fails.
-  compareMs: 5 * 60_000,
-  aheadMs: 10_000,
-  maxEntries: 1,
-  cacheable: (data) => Array.isArray(data.rows) && !data.rows.some((r) => r.review === "unknown"),
-});
 
 export async function readAnalysisSnapshot(
   previous?: VerifiedSnapshot | null,
