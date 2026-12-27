@@ -1,10 +1,23 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { CompanyLogo } from "@/components/company-logo";
+import { readFileSync, readdirSync } from "node:fs";
+import { renderToString } from "react-dom/server";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CompanyLogo, CompanyLogoDirectory } from "@/components/company-logo";
+import { HeatLogo } from "@/components/heat/parts";
+import { FALLBACK_ICONS, REVIEWED_ICONS } from "@/lib/logo-replacements";
+import { AI_LABS, YC_COMPANIES } from "@/lib/cohorts";
+import { FORTUNE_500 } from "@/lib/fortune500";
+import { VENDOR_DOMAINS as FEED_VENDORS } from "@/lib/feeds";
+import { VENDOR_DOMAINS as SUPPLIERS } from "@/lib/subprocessors";
+import { MANIFEST_LOGOS } from "@/lib/manifest-logos";
+import { STACK_PRESETS } from "@/lib/stack-audit";
+import { COMPARE_PRESETS } from "@/lib/compare-seo";
 import {
   BROKEN_LOGO_URLS,
+  companyLogoUrl,
   DARK_TILE_LOGO_URLS,
   inspectLogoSvg,
+  localCompanyIcon,
   rankBrandLogos,
   resolveDisplayLogo,
   TINY_LOGO_URLS,
@@ -12,6 +25,7 @@ import {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("logos ranking and hygiene", () => {
@@ -145,5 +159,173 @@ describe("logos ranking and hygiene", () => {
     expect(lightImg).not.toBeNull();
     expect(lightImg?.className).toContain("bg-logo-tile");
     expect(lightImg?.className).not.toContain("bg-logo-tile-dark");
+  });
+});
+
+describe("company marks across views", () => {
+  it("only uses overrides for an exact reviewed domain, even when there is no saved URL", () => {
+    const mark = companyLogoUrl(null, " MISTRAL.AI ");
+    expect(mark).toMatch(/^\/company-icons\//);
+    expect(companyLogoUrl("https://cdn.example/wide.svg", "mistral.ai")).toBe(mark);
+    expect(companyLogoUrl(null, "mistral.ai.example")).toBeNull();
+    expect(companyLogoUrl(null, "other.mistral.ai")).toBeNull();
+    expect(companyLogoUrl(null, "https://mistral.ai/")).toBeNull();
+    expect(companyLogoUrl(undefined, "unknown.example")).toBeNull();
+    for (const { a, b } of COMPARE_PRESETS) {
+      for (const domain of [a, b]) expect(companyLogoUrl(null, domain), domain).toBeTruthy();
+    }
+  });
+
+  it("keeps every reviewed local asset available and rejects broken URLs", () => {
+    for (const [domain, url] of [...REVIEWED_ICONS, ...FALLBACK_ICONS]) {
+      if (url.startsWith("/")) expect(localCompanyIcon(domain)).toBe(url);
+      else expect(companyLogoUrl(null, domain)).toBe(url);
+      expect(BROKEN_LOGO_URLS.has(url)).toBe(false);
+      if (url.startsWith("https://media.brand.dev/")) continue;
+      expect(url).toMatch(/^\/(?:company-icons\/[a-z0-9.-]+\.(?:png|jpg)|icon-192\.png)$/);
+      const bytes = readFileSync("public" + url);
+      expect(bytes.length, domain).toBeLessThan(36000);
+      const magic = bytes.subarray(0, 4).toString("hex");
+      expect(magic, domain).toMatch(/^(89504e47|ffd8ff..)$/);
+    }
+  });
+
+  it("has a local alternative for every listed organization and records every image source", () => {
+    const domains = new Set([...REVIEWED_ICONS.keys(), ...FALLBACK_ICONS.keys()]);
+    for (const domain of [
+      ...[...FORTUNE_500, ...AI_LABS, ...YC_COMPANIES].map((c) => c.domain),
+      ...Object.values(FEED_VENDORS),
+      ...Object.values(SUPPLIERS),
+      ...COMPARE_PRESETS.flatMap((pair) => [pair.a, pair.b]),
+    ])
+      expect(domains.has(domain), domain).toBe(true);
+    const files = new Set<string>();
+    const sources = readFileSync("docs/company-logos.md", "utf8");
+    for (const domain of domains) {
+      const path = localCompanyIcon(domain);
+      expect(path, domain).toBeTruthy();
+      if (path?.startsWith("/company-icons/")) {
+        expect(sources).toContain(`- [${domain}](https://`);
+        files.add(path.split("/").at(-1)!);
+      }
+    }
+    expect([...files].sort()).toEqual(readdirSync("public/company-icons").sort());
+  });
+
+  it("ships a fixed inline set of icons for local scans, with no vendor-specific requests", () => {
+    for (const { domains } of STACK_PRESETS) {
+      for (const domain of domains) expect(MANIFEST_LOGOS.has(domain), domain).toBe(true);
+    }
+    for (const [domain, src] of MANIFEST_LOGOS) {
+      expect(src, domain).toMatch(/^data:image\/(?:png|jpeg);base64,/);
+      expect(src.split(",")[1], domain).toBe(
+        readFileSync("public" + localCompanyIcon(domain)).toString("base64"),
+      );
+    }
+  });
+
+  it("expands saved host shortcuts without guessing logos for similar domains", () => {
+    const { container } = render(
+      <CompanyLogoDirectory
+        candidates={[{ domain: "b.example", logo: "https://media.brand.dev/b.png" }]}
+        wire={[
+          ["a.example", "A", "~a.png", 0, 0],
+          ["b.example", "B", null, 5, 0],
+        ]}
+      >
+        <CompanyLogo domain="a.example" name="A" size="xs" />
+        <CompanyLogo domain="b.example" name="B" />
+        <CompanyLogo domain="unknown.a.example" name="Unmapped" />
+      </CompanyLogoDirectory>,
+    );
+    const images = [...container.querySelectorAll("img")];
+    expect(images.map((img) => img.src)).toEqual([
+      "https://media.brand.dev/a.png",
+      "https://media.brand.dev/b.png",
+    ]);
+    for (const img of images) {
+      expect(img).toHaveAttribute("alt", "");
+      expect(img).toHaveAttribute("loading", "lazy");
+      expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
+    }
+    expect(screen.getByText("U")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("falls back on error or an unreadable image and recovers when the company changes", () => {
+    const { container, rerender } = render(
+      <CompanyLogo src="https://cdn.example/error.png" name=" Example" />,
+    );
+    fireEvent.error(container.querySelector("img")!);
+    expect(screen.getByText("E")).toHaveAttribute("aria-hidden", "true");
+    rerender(<CompanyLogo src="https://cdn.example/wide.png" name="Wide" />);
+    const wide = container.querySelector("img")!;
+    Object.defineProperties(wide, { naturalWidth: { value: 400 }, naturalHeight: { value: 52 } });
+    fireEvent.load(wide);
+    expect(screen.getByText("W")).toBeInTheDocument();
+    rerender(<CompanyLogo domain="openai.com" name="OpenAI" eager />);
+    expect(container.querySelector("img")).toHaveAttribute("loading", "eager");
+  });
+
+  it("uses the reviewed local fallback once when the saved logo fails", () => {
+    const { container } = render(
+      <CompanyLogo src="https://media.brand.dev/logo.svg" domain="amazon.com" name="Amazon" />,
+    );
+    const image = () => container.querySelector("img");
+    expect(image()).toHaveAttribute("src", "https://media.brand.dev/logo.svg");
+    fireEvent.error(image()!);
+    expect(image()).toHaveAttribute("src", localCompanyIcon("amazon.com"));
+    fireEvent.error(image()!);
+    expect(image()).toBeNull();
+    expect(screen.getByText("A")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it.each([
+    [0, 0],
+    [500, 40],
+  ])("recovers when a %i × %i image finished before hydration", (width, height) => {
+    const logo = (
+      <CompanyLogo
+        src="https://media.brand.dev/saved.svg"
+        domain="amazon.com"
+        name="Amazon"
+        eager
+      />
+    );
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(logo);
+    Object.defineProperties(container.querySelector("img")!, {
+      complete: { value: true },
+      naturalWidth: { value: width },
+      naturalHeight: { value: height },
+    });
+    render(logo, { container, hydrate: true });
+    expect(container.querySelector("img")).toHaveAttribute("src", localCompanyIcon("amazon.com"));
+  });
+
+  it("waits for visibility before using even a domain-only replacement", () => {
+    let intersect: (visible: boolean) => void = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          intersect = (visible) => callback([{ isIntersecting: visible }]);
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    const { container } = render(
+      <HeatLogo src={null} domain="mistral.ai" name="Mistral AI" score={null} />,
+    );
+    expect(container.querySelector(".bi-logo-none img")).toBeNull();
+    act(() => intersect(false));
+    expect(container.querySelector("img")).toBeNull();
+    act(() => intersect(true));
+    expect(container.querySelector(".bi-logo-none img")).toHaveAttribute(
+      "src",
+      companyLogoUrl(null, "mistral.ai"),
+    );
+    expect(disconnect).toHaveBeenCalled();
   });
 });

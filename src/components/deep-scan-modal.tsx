@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { FEEDBACK_NOTICE } from "@/lib/visitor-data";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -78,7 +79,7 @@ function DossierScoreHeader({
               className="mt-0.5 font-display text-3xl font-bold tabular-nums"
               style={{ color: heat(result.score) }}
             >
-              {result.rawScore ?? result.score}/100
+              {Number((result.rawScore ?? result.score).toFixed(2))}/100
               <span className="ml-1.5 text-xs font-normal text-muted-foreground">raw points</span>
             </p>
             {thinEvidence.thin && (
@@ -100,10 +101,10 @@ function DossierScoreHeader({
             className="mt-0.5 font-display text-3xl font-bold tabular-nums"
             style={{ color: heat(simulation.projectedScore) }}
           >
-            {simulation.projectedScore}/100
+            {Number(simulation.projectedScore.toFixed(2))}/100
             {simulation.delta > 0 && (
               <span className="ml-1.5 rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-xs font-semibold text-fresh">
-                −{simulation.delta} raw points
+                −{Number(simulation.delta.toFixed(2))} raw points
               </span>
             )}
           </p>
@@ -187,8 +188,8 @@ function PlaybookTabPanel({
                         {sanitizeText(action.title, 160)}
                       </span>
                       <span className="rounded-full bg-fresh/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-fresh tabular-nums">
-                        −{action.overallPointsSaved} overall (−{action.metricPointsSaved}{" "}
-                        {sanitizeText(action.category, 100)})
+                        −{Number(action.overallPointsSaved.toFixed(2))} overall (−
+                        {action.metricPointsSaved} {sanitizeText(action.category, 100)})
                       </span>
                     </span>
                     <span className="mt-1 block text-xs text-muted-foreground">
@@ -522,8 +523,15 @@ export function DeepScanModal({
                 : "Ultra Deep Scans · Early Access"}
             </span>
           </div>
-          <DialogTitle className="font-display text-2xl font-bold">
-            {sanitizeText(result.company.name, 120)} ({sanitizeText(result.company.domain, 253)})
+          <DialogTitle className="flex items-center gap-2.5 font-display text-2xl font-bold">
+            <CompanyLogo
+              src={result.company.logo}
+              domain={result.company.domain}
+              name={result.company.name}
+            />
+            <span className="min-w-0 wrap-anywhere">
+              {sanitizeText(result.company.name, 120)} ({sanitizeText(result.company.domain, 253)})
+            </span>
           </DialogTitle>
           <DialogDescription>{sanitizeText(report.dossier.verdict, 400)}</DialogDescription>
         </DialogHeader>

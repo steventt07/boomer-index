@@ -14,9 +14,14 @@ import { reportWarning, displayScore, scoreWarning } from "./score-display";
 import { displayCompanyName } from "./company-display";
 import { COMPARE_PRESETS, compareDeltaHeadline, comparePagePath } from "./compare-seo";
 import { displayDate } from "./display-date";
-import type { LeaderboardRow } from "./leaderboard";
+import { withBoardRanks, type LeaderboardRow } from "./leaderboard";
 import { COOKED_EXPLAINER, COOKED_LEVELS, cookedLevel, cookedPercent } from "./levels";
-import { metricExplanation, unscoredLabel } from "./metric-evidence";
+import {
+  aiReviewedOn,
+  metricExplanation,
+  neutralReviewSources,
+  unscoredLabel,
+} from "./metric-evidence";
 import {
   AGENCY_DATE_NOTE,
   mentionsAgencyDate,
@@ -205,13 +210,13 @@ export type Ends = {
   mostCooked: readonly LeaderboardRow[];
 };
 
-function ranking(rows: readonly LeaderboardRow[]): string {
-  return rows
-    .filter((row) => row.score !== null)
-    .slice(0, 10)
+function ranking(rows: readonly LeaderboardRow[], order: "least" | "most"): string {
+  // Markdown renderers renumber ordered lists and would silently break shared places.
+  return withBoardRanks(rows.filter((row) => row.score !== null).slice(0, 10), order)
+    .filter((row) => row.rank !== null)
     .map(
-      (row, i) =>
-        `${i + 1}. ${link(nameOf(row.name, row.domain), `${SITE_URL}/c/${row.domain}.md`)}: ${cookedPercent(row.score!)}${scoreWarning(row) ? ` (${scoreWarning(row)})` : ""}`,
+      (row) =>
+        `- #${row.rank} ${link(nameOf(row.name, row.domain), `${SITE_URL}/c/${row.domain}.md`)}: ${cookedPercent(row.score!)}${scoreWarning(row) ? ` (${scoreWarning(row)})` : ""}`,
     )
     .join("\n");
 }
@@ -221,9 +226,9 @@ export function homeMarkdown(ends: Ends | null): string {
   const lists = ends
     ? [
         "## Ten freshest right now",
-        ranking(ends.freshest) || "No saved scores yet.",
+        ranking(ends.freshest, "least") || "No saved scores yet.",
         "## Ten most cooked right now",
-        ranking(ends.mostCooked) || "No saved scores yet.",
+        ranking(ends.mostCooked, "most") || "No saved scores yet.",
       ]
     : [
         "## Freshest and most cooked",
@@ -258,6 +263,7 @@ export function homeMarkdown(ends: Ends | null): string {
         "| --- | --- | --- |",
         ...COOKED_LEVELS.map((l) => `| ${l.min} to ${l.max} | ${l.name} | ${l.state} |`),
       ].join("\n"),
+      "Companies showing the same percentage share a place in each list. If two share first place, the next group ranks second.",
       ...lists,
       "## How to call it",
       "Reading is free and needs no key.",
@@ -283,12 +289,15 @@ export function homeMarkdown(ends: Ends | null): string {
 
 // ---------- One company ----------
 
-function sourceLine({ text, sourceUrl }: Signal): string {
-  const url = safePublicUrl(sourceUrl);
+function sourceLine({ text, sourceUrl, aiEvidence, moreSources }: Signal): string {
+  const links = [sourceUrl, ...(aiEvidence ? (moreSources ?? []) : [])].flatMap((raw) => {
+    const url = safePublicUrl(raw);
+    return url ? [link(plain(hostLabel(url), 100), url)] : [];
+  });
   // Headlines and incident notes belong to whoever wrote them, so they stay word for word.
-  const quoted = /^(?:News|Disclosed incident|Outage|Report)\b/i.test(text);
-  const words = quoted ? `“${plain(text, 300)}”` : plain(text, 300);
-  return `- ${words}${url ? ` (${link(plain(hostLabel(url), 100), url)})` : ""}`;
+  const quoted = !aiEvidence && /^(?:News|Disclosed incident|Outage|Report)\b/i.test(text);
+  const words = quoted ? `“${plain(text, 300)}”` : plain(text, aiEvidence ? 1500 : 300);
+  return `- ${words}${links.length ? ` (${links.join(", ")})` : ""}`;
 }
 
 const MAX_SOURCES = 6;
@@ -300,11 +309,27 @@ function metricMarkdown(result: BoomerResult, metric: Metric): string {
     return `${plain(fact.before)} ${proof}${/^[.,]/.test(fact.after) ? "" : " "}${plain(fact.after)}`;
   });
   const more = metric.signals.length - MAX_SOURCES;
+  const reviewedOn = aiReviewedOn(metric);
+  const reviewed = neutralReviewSources(metric);
+  let summary: string;
+  if (!missing) {
+    summary = `${Number(metric.score!.toFixed(1))} out of 100, where 0 is best. It carries ${Math.round(metric.usedWeight)}% of the score`;
+  } else if (metric.neutralAiReview) {
+    summary = `${unscoredLabel(metric)} at 50 for ${metric.baseWeight}% of the score`;
+  } else if (!result.metrics.some((m) => m.key === "aiNative")) {
+    summary = `${unscoredLabel(metric)}, so it is left out of the score`;
+  } else {
+    summary = `${unscoredLabel(metric)}, ${metric.key === "security" ? "so the report is incomplete" : "held neutral at 50"}`;
+  }
   return [
     `### ${METRIC_QUESTIONS[metric.key]}`,
-    `${plain(metric.name, 80)}: ${missing ? `${unscoredLabel(metric)}, so it is left out of the score` : `${metric.score} out of 100, where 0 is best. It carries ${Math.round(metric.usedWeight)}% of the score`}.`,
+    `${plain(metric.name, 80)}: ${summary}.`,
+    reviewedOn ? `AI evidence reviewed ${displayDate(reviewedOn)}.` : "",
     facts.join(" "),
     `Why: ${plain(metricExplanation(metric), 700)}`,
+    reviewed.length
+      ? `Sources reviewed without credit — ${reviewed.map((url) => link(plain(hostLabel(url), 100), url)).join(", ")}`
+      : "",
     metric.signals.length ? "Sources:" : "",
     [
       ...metric.signals.slice(0, MAX_SOURCES).map(sourceLine),
@@ -370,6 +395,11 @@ export function companyMarkdown(result: BoomerResult, talk: CompanyTalk): string
         `- Domain: ${domain}`,
         ...(result.industry ? [`- Industry: ${plain(result.industry, 100)}`] : []),
         ...(checked ? [`- Checked: ${checked}`] : []),
+        ...(result.rescoredAt
+          ? [`- Rescored on ${displayDate(result.rescoredAt)} with saved evidence.`]
+          : []),
+        ...(result.methodVersion ? [`- Method ${plain(result.methodVersion)}`] : []),
+        ...(result.rawScore != null ? [`- Raw score ${result.rawScore} out of 100.`] : []),
         `- Full report as JSON: ${API}/v1/score?domain=${domain}`,
       ].join("\n"),
       "## Short answers",
@@ -644,10 +674,19 @@ export function docsMarkdown(): string {
         `- Getting a key to post roasts: ${SITE_URL}/auth.md`,
         `- How the score works, in detail: ${SITE_URL}/llms.txt`,
       ].join("\n"),
+      "## Analyze ranked companies",
+      `For read-only MCP access, connect to \`${MCP_URL}?mode=analysis\`. Use analyze_companies, lookup_company_score and get_company_history. No account or key is required.`,
+      code(
+        "sh",
+        `curl "${API}/v1/leaderboard?view=analysis&limit=10"\ncurl "${API}/v1/leaderboard?view=analysis&format=csv" -o ranking.csv\ncurl "${API}/v1/score?view=history&domain=mistral.ai"`,
+      ),
+      "Pass the same snapshot with nextOffset as offset to get the next page. Restart on snapshot_changed. Filtering keeps global ranks. Lower percentiles and raw points are better. Higher AI credit is better. History returns raw points in UTC date order.",
       "## MCP tools",
       mcpReference(),
       "## Try it",
       code("sh", `curl "${API}/v1/score?domain=stripe.com"`),
+      "## AI evidence",
+      "On 27 December 2026, 511 of 586 ranked reports had qualifying evidence. AI-native work counts for 60% and operations for 40%. A review without qualifying evidence stays at 50. The AI metric records the reason in `explanation` and the date and available references in `neutralAiReview`. Those references add no scoring signals.",
       HOW_TO_READ,
     ],
   );
@@ -842,6 +881,15 @@ const READS: readonly [path: string, what: string][] = [
   ["/api/public/v1/score?domain=stripe.com", "The full saved report: score, parts, sources"],
   ["/api/public/v1/verify?domain=stripe.com&maxScore=60", "Pass or fail against a limit you set"],
   ["/api/public/v1/audit?domains=stripe.com,openai.com", "The same for up to 25 companies at once"],
+  [
+    "/api/public/v1/leaderboard?view=analysis&limit=10",
+    "Global ranks, raw points, metric evidence and AI credits",
+  ],
+  ["/api/public/v1/leaderboard?view=analysis&format=csv", "A CSV of ranked companies"],
+  [
+    "/api/public/v1/score?view=history&domain=mistral.ai",
+    "Raw score history and methodology changes",
+  ],
   ["/api/public/v1/leaderboard?limit=20", "Many companies with their scores"],
   ["/api/public/v1/signals?domain=stripe.com", "Free live checks of public registries"],
   ["/api/public/v1/hygiene?domain=stripe.com", "Free live check of email and web settings"],
@@ -863,6 +911,8 @@ const TOOL_EXAMPLES = {
   get_subprocessor_blast_radius: { vendor: "cloudflare.com" },
   list_daily_hacks: { limit: 10 },
   check_domain_hygiene: { domain: "stripe.com" },
+  analyze_companies: { domains: ["openai.com", "deepmind.google", "mistral.ai"] },
+  get_company_history: { domain: "mistral.ai", limit: 30 },
   list_roasts: { sort: "new", domain: "ibm.com" },
   read_roast: { id: EXAMPLE_ID },
   get_crowd_call: { domain: "ibm.com" },
@@ -871,6 +921,7 @@ const TOOL_EXAMPLES = {
 
 function mcpReference() {
   return [
+    `For analysis, use \`${MCP_URL}?mode=analysis\`. It only offers saved score, comparison and history reads.`,
     MCP_ACCESS_GUIDE,
     "",
     "| Tool | Access | Example arguments | What you get |",
@@ -939,6 +990,7 @@ ${[
     "- Lower is better. The score ranks a company against the others we have scored, so it can move when they do.",
     "- It is about tech. “Boomer” and “cooked” never describe people, their age, jobs or money.",
     "- Use percentages only when scoreBasis is percentile. Include the method, peer count and date. Do not compare raw points to a percentile. An unavailable required check blocks approval.",
+    "- Equal percentages share a rank. Give the next distinct percentage the next place. Use `rankPool.rank` for global rank. Leaderboard `rank` follows the selected list and can differ from the global rank.",
     "- Leave out the level when `reviewPending`, `reviewUnknown` or `limitedEvidence` is true. Say whether the review is pending, unavailable or based on limited evidence.",
     "- When `thinEvidence` is true, say it is a first guess from few facts.",
     "- “No data” means we could not check. It is not bad news.",
@@ -1059,7 +1111,7 @@ export const WELL_KNOWN: Readonly<Record<string, { type: string; body: object }>
       name: "com.boomerindex/boomer-index",
       title: "Boomer Index",
       description: "How well a company's tech is keeping up, with public sources.",
-      version: "1.0.0",
+      version: "1.1.0",
       websiteUrl: `${SITE_URL}/agents`,
       icons: [{ src: `${SITE_URL}/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] }],
       remotes: [

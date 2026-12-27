@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { AnalysisGuide } from "@/components/analysis-guide";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
@@ -30,7 +31,7 @@ import {
   PUBLIC_SOURCE_COUNT,
 } from "@/lib/public-metrics";
 import { METHODOLOGY_ROWS } from "@/lib/methodology";
-import { WEIGHTS } from "@/lib/scoring";
+import { LIMITED_FIX_BASIS } from "@/lib/scoring";
 import { normalizePublicDomain } from "@/lib/trust-policy";
 import { sanitizeRawPreview, sanitizeText } from "@/lib/safe-text";
 
@@ -66,6 +67,30 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     format: "json",
     summary: `Read the cached ${CURRENT_METHOD_SHORT} score, rawScore, rankPool, incident watch, eight metrics and cited evidence.`,
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
+  },
+  {
+    id: "analysis",
+    method: "GET",
+    path: "/api/public/v1/leaderboard?view=analysis",
+    tag: "DB-only",
+    format: "json",
+    summary:
+      "Compare the two test domains with their global ranks, metrics and AI evidence. Omit domains for the entire ranking.",
+    buildPath: (a, b) =>
+      "/api/public/v1/leaderboard?view=analysis&domains=" +
+      encodeURIComponent(a) +
+      "," +
+      encodeURIComponent(b),
+  },
+  {
+    id: "history",
+    method: "GET",
+    path: "/api/public/v1/score?view=history",
+    tag: "DB-only",
+    format: "json",
+    summary: "Get the 30 latest raw scores with methodology changes and restatements.",
+    buildPath: (d) =>
+      "/api/public/v1/score?view=history&domain=" + encodeURIComponent(d) + "&limit=30",
   },
   {
     id: "signals",
@@ -272,10 +297,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
     mcp: JSON.stringify(
       {
         mcpServers: {
-          "boomer-index": {
-            type: "http",
-            url: `${origin}/api/public/mcp`,
-          },
+          "boomer-index-analysis": { type: "http", url: origin + "/api/public/mcp?mode=analysis" },
         },
       },
       null,
@@ -548,7 +570,7 @@ const SNIPPET_TABS: ReadonlyArray<[SnippetLang, string]> = [
   ["typescript", "TypeScript"],
   ["python", "Python"],
   ["action", "GitHub Action"],
-  ["mcp", "MCP Config"],
+  ["mcp", "Read-only MCP"],
 ];
 
 function QuickstartSnippetsSection({
@@ -642,8 +664,9 @@ function McpToolsSection({ origin }: { origin: string }) {
                 Streamable HTTP MCP Tools ({PUBLIC_MCP_TOOLS.length})
               </h2>
               <p className="text-xs text-muted-foreground">
-                Endpoint: <code className="font-mono text-foreground">{origin}/api/public/mcp</code>{" "}
-                · JSON-RPC 2.0
+                Full tool catalog at{" "}
+                <code className="font-mono text-foreground">{origin}/api/public/mcp</code> ·
+                JSON-RPC 2.0
               </p>
             </div>
             <Code2 className="size-5 text-ember" aria-hidden="true" />
@@ -766,11 +789,17 @@ function MethodologySpecSection() {
           </div>
 
           <section
-            id="v10"
-            aria-labelledby="v10-heading"
+            id={CURRENT_METHOD_SHORT}
+            aria-labelledby="current-method-heading"
             className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
           >
-            <h3 id="v10-heading" className="font-display text-lg font-bold text-foreground">
+            <span id="v12" className="scroll-mt-24" aria-hidden="true" />
+            <span id="v11" className="scroll-mt-24" aria-hidden="true" />
+            <span id="v10" className="scroll-mt-24" aria-hidden="true" />
+            <h3
+              id="current-method-heading"
+              className="font-display text-lg font-bold text-foreground"
+            >
               {CURRENT_METHOD_ANNOTATION.title}
             </h3>
             <p>
@@ -780,6 +809,52 @@ function MethodologySpecSection() {
               automatic incident minimum has been retired. Confirmed direct incidents add 10, 30 or
               55 security points depending on impact. Each contribution halves every 365 days and
               expires after 1,825 days. A report under review remains visible in the incident watch.
+            </p>
+            <p>
+              <strong>Operations.</strong> Security counts for 40%, hygiene for 15%, and
+              remediation, release cadence, reliability and developer readiness for 10% each.
+              Release trend accounts for the final 5%. We round the operating subtotal once. The
+              table below shows each component’s share of the combined score. A company can earn up
+              to 30 raw points of improvement from AI evidence. We still measure security,
+              reliability and release speed independently.
+            </p>
+            <p>
+              <strong>AI evidence on 27 December 2026.</strong> We reviewed the remaining 529 ranked
+              domains. Of these, 454 qualified and 75 stayed neutral. That brings coverage to 511
+              qualifying reviews among 586 ranked reports. A team’s documented use can include a
+              pilot on real work. It does not establish adoption across the company. A plan,
+              training session or feature for sale alone earns no internal credit. For neutral
+              reviews, the AI metric includes the reason in <code>explanation</code>
+              and the date and available sources in <code>neutralAiReview</code>.
+            </p>
+            <p>
+              <strong>Model evidence.</strong> For a named developer’s strongest model in the 112
+              accessible releases in our{" "}
+              <a className="underline" href="https://epoch.ai/eci">
+                Epoch AI snapshot
+              </a>
+              , model credit is twice its percentile minus 100, floored at zero. Equal benchmark
+              results share a position. We use releases from 27 December 2025 through 26 December
+              2026, inclusive. We adapted the{" "}
+              <a className="underline" href="https://epoch.ai/data/eci_scores.csv">
+                ECI data
+              </a>{" "}
+              under{" "}
+              <a className="underline" href="https://creativecommons.org/licenses/by/4.0/">
+                CC BY 4.0
+              </a>
+              .
+            </p>
+            <p>
+              Product credit applies when AI powers the core business. Completed work earns up to 40
+              points, technology up to 30 and demonstrated outcomes up to 30. Multiply by 0 for
+              unknown outcomes, 0.5 for use or tests, 0.75 for vendor measurements and 1 for
+              customer-published results. Internal deployment evidence covers context, permissions,
+              independent execution or recovery, verification, run history and spending limits. Only
+              published evidence earns credit, so quieter companies may be underrepresented. We take
+              the higher model or product credit. Each documented internal practice closes 1/24 of
+              the remaining gap to 100. The AI penalty is 50 minus half the final credit. Raw points
+              equal 0.6 times this penalty plus 0.4 times the operating subtotal.
             </p>
             <p>
               <strong>Review pending &amp; thin evidence.</strong> Scorecards with unreviewed recent
@@ -814,15 +889,14 @@ function MethodologySpecSection() {
               method.
             </p>
             <p>
-              <strong>Limited sample.</strong> One or two verified release dates contribute at most
-              {(WEIGHTS.vulnerabilities / 3).toFixed(2)}% or{" "}
-              {((2 * WEIGHTS.vulnerabilities) / 3).toFixed(2)}% respectively. Without dates we
-              measure the share of verified issues still open, up to{" "}
-              {(WEIGHTS.vulnerabilities / 6).toFixed(2)}% per issue and{" "}
-              {(WEIGHTS.vulnerabilities / 3).toFixed(2)}% total (one third of the{" "}
-              {WEIGHTS.vulnerabilities}% base weight). If fewer than half the sample is usable,
-              multiply that weight by twice the usable fraction. A fixed version confirms patch
-              availability only. Research claims and advisory dates alone cannot establish a fix.
+              <strong>Limited sample.</strong> Within operations, one or two dated fixes can use at
+              most {(LIMITED_FIX_BASIS / 3).toFixed(2)}% or{" "}
+              {((2 * LIMITED_FIX_BASIS) / 3).toFixed(2)}%. With only patch status, the cap is{" "}
+              {(LIMITED_FIX_BASIS / 6).toFixed(2)}% per verified issue and{" "}
+              {(LIMITED_FIX_BASIS / 3).toFixed(2)}% in total. If fewer than half the sample is
+              usable, multiply that weight by twice the usable fraction. A fixed version confirms
+              patch availability only. Research claims and advisory dates alone cannot establish a
+              fix.
             </p>
           </section>
 
@@ -855,31 +929,24 @@ function MethodologySpecSection() {
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
-            <strong className="text-foreground">
-              Missing metrics, 2× cap &amp; percentile rank.
-            </strong>{" "}
-            Weights are fixed (
-            <span className="font-mono">
-              {Object.values(WEIGHTS)
-                .map((w) => w + "%")
-                .join(" / ")}
-            </span>
-            ). Tool tiers has {WEIGHTS.toolTiers}% base weight but currently{" "}
-            <code className="font-mono">No data</code> pending a within-category benchmark source.
-            Rate of change always produces a score (unknown halves count as 100). Unscored metrics
-            with sources show <code className="font-mono">Partial evidence</code>. Those without
-            evidence show <code className="font-mono">No data</code>. Neither contributes points.
-            After reserving any limited sample weight, available weights scale proportionally up to{" "}
-            <strong className="text-foreground">2× base weight</strong> per non-security pillar
-            (Rate of change caps at{" "}
-            <strong className="text-foreground">{WEIGHTS.rateOfChange * 2}%</strong>, Agentic
-            readiness at <strong className="text-foreground">{WEIGHTS.agentic * 2}%</strong>), and
-            any overflow routes back to Security posture. Missing Security posture makes the report{" "}
-            <strong className="text-foreground">Incomplete</strong>. When two or more companies have
-            complete {CURRENT_METHOD_SHORT} scores, their positions become percentiles. Ties share
-            the average position. Raw points stay in <code className="font-mono">rawScore</code> and
-            score history. Earlier scores and companies without comparable peers stay unranked. The
-            trust gate requires a current percentile and holds on unavailable data.
+            <strong className="text-foreground">Missing evidence and percentile rank.</strong> Each
+            unobserved share stays at 50. Other weights stay fixed. Missing Security posture makes
+            the report <strong className="text-foreground">Incomplete</strong>. When two or more
+            companies have complete {CURRENT_METHOD_SHORT} scores, their positions become
+            percentiles. Companies with equal raw points at six decimal places use the average
+            position for that calculation. The site rounds each percentile to a whole number.
+            Companies with the same displayed percentage share a rank, so 0%, 0% and 2% can rank #1,
+            #1 and #2. Raw points stay in <code className="font-mono">rawScore</code> and the
+            history record. The chart uses whole points. Earlier scores and companies without
+            comparable peers stay unranked. The trust gate requires a current percentile and holds
+            on unavailable data.
+          </p>
+          <p className="mt-4 text-xs text-muted-foreground">
+            <strong className="text-foreground">Shared ranks.</strong> The global rank appears in{" "}
+            <code>rankPool.rank</code>. <code>rankPool.companiesAtRank</code> counts all companies
+            sharing that place, including this one. <code>rankPool.totalRanks</code> counts distinct
+            percentages. The leaderboard’s <code>rank</code> follows the selected direction and
+            filters. It is null for recent and unranked rows. Row limits can split a tie.
           </p>
         </FramePanel>
       </Frame>
@@ -907,7 +974,7 @@ function DocsPage() {
 
   const copyText = async (id: string, value: string) => {
     try {
-      await navigator.clipboard?.writeText(value);
+      await navigator.clipboard.writeText(value);
       setCopiedId(id);
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopiedId(null), 2000);
@@ -988,6 +1055,11 @@ function DocsPage() {
           rawCompareDomain={rawCompareDomain}
           onDomainChange={setRawDomain}
           onCompareChange={setRawCompareDomain}
+        />
+        <AnalysisGuide
+          origin={origin}
+          copiedId={copiedId}
+          onCopy={(id, val) => void copyText(id, val)}
         />
         <EndpointExplorerSection
           origin={origin}

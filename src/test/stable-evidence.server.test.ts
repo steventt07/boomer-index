@@ -341,9 +341,9 @@ describe("GitHub stale-while-error snapshot reuse", () => {
     expect(liveEmpty.result.evidenceSnapshots?.github?.repos).toEqual([]);
     expect(liveEmpty.result.metrics.find((m) => m.key === "deployment")?.noData).toBe(true);
     const emptyAgentic = liveEmpty.result.metrics.find((m) => m.key === "agentic");
-    // Verified GitHub org returned 0 repos -> sdkOrCli not_found and remaining unknown checks count with full penalty -> 100.
+    // No SDK was found. The other four checks split their 85 points at the midpoint.
     expect(emptyAgentic?.noData).toBe(false);
-    expect(emptyAgentic?.score).toBe(100);
+    expect(emptyAgentic?.score).toBe(58);
     expect(emptyAgentic?.agenticChecks?.sdkOrCli.status).toBe("not_found");
   });
 
@@ -432,7 +432,7 @@ describe("GitHub stale-while-error snapshot reuse", () => {
     expect(res.result.metrics.find((m) => m.key === "deployment")?.noData).toBe(true);
     const rejectedAgentic = res.result.metrics.find((m) => m.key === "agentic");
     expect(rejectedAgentic?.noData).toBe(false);
-    expect(rejectedAgentic?.score).toBe(100);
+    expect(rejectedAgentic?.score).toBe(50);
     expect(rejectedAgentic?.agenticChecks?.sdkOrCli.status).toBe("unknown");
   });
 });

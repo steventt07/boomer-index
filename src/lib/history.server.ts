@@ -1,6 +1,8 @@
+import { publicReadPool } from "./public-read-pool.server";
 import { readClosedHistory, type HistoryRollup as Rollup } from "./history-aggregate.server";
 import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { KeyedTtlCache } from "./server-cache";
 import type { BoomerResult } from "./scoring";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import {
@@ -42,6 +44,8 @@ let syncedAnnotationKey: string | null = null;
 
 function invalidateReadCache(changedDay?: string) {
   if (older && (!changedDay || changedDay < older.before)) older = undefined;
+  publicHistory.clear();
+  publicNotes.clear();
   cacheGeneration += 1;
   readCache = undefined;
   readInFlight = undefined;
@@ -51,7 +55,7 @@ function storedRow(row: HistoryRow): TablesInsert<"score_history"> {
   return {
     domain: row.domain,
     snapshot_date: row.snapshotDate,
-    score: row.score,
+    score: row.score === null ? null : Math.round(row.score),
     incomplete: row.incomplete,
     security: row.security,
     agentic: row.agentic,
@@ -151,20 +155,22 @@ async function readPoints(domain?: string, onDate?: string): Promise<StoredPoint
   return rows;
 }
 
-async function readAnnotations(): Promise<Annotation[]> {
+async function readAnnotations(includeImpacts = true): Promise<Annotation[]> {
   const db = await admin();
   const annotations: Annotation[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const page = await db
-      .from("methodology_annotations")
-      .select("key, effective_at, title, description, impacts")
+    const table = db.from("methodology_annotations");
+    const query = includeImpacts
+      ? table.select("key, effective_at, title, description, impacts")
+      : table.select("key, effective_at, title, description");
+    const page = await query
       .order("effective_at")
       .order("key")
       .range(offset, offset + PAGE_SIZE - 1);
     if (page.error) throw new Error("Methodology notes are unavailable right now.");
     for (const row of page.data ?? []) {
       const impacts: Annotation["impacts"] = [];
-      for (const impact of Array.isArray(row.impacts) ? row.impacts : []) {
+      for (const impact of "impacts" in row && Array.isArray(row.impacts) ? row.impacts : []) {
         if (
           impact &&
           typeof impact === "object" &&
@@ -470,34 +476,93 @@ type CurrentLookupRow = {
   created_at: string | null;
   method_version: string | null;
   researched_at: string | null;
+  rescored_at?: string | null;
 };
+
+async function lookupScoreRow(domain: string): Promise<CurrentLookupRow | null> {
+  const db = await admin();
+  const { data, error } = await db
+    .from("lookups")
+    .select(
+      "score, incomplete, scored_at, created_at, method_version:result->>methodVersion, researched_at:result->>researchedAt, rescored_at:result->>rescoredAt",
+    )
+    .eq("domain", domain)
+    .maybeSingle();
+  if (error) throw new Error("Saved score unavailable.");
+  return data as unknown as CurrentLookupRow | null;
+}
+
+function currentSnapshot(row: CurrentLookupRow | null): CurrentScoreSnapshot | null {
+  if (!row || row.incomplete || typeof row.score !== "number" || !Number.isFinite(row.score))
+    return null;
+  const researchedAt = row.rescored_at ?? row.scored_at ?? row.researched_at ?? row.created_at;
+  if (!researchedAt) return null;
+  return {
+    score: row.score,
+    incomplete: false,
+    methodVersion: typeof row.method_version === "string" ? row.method_version : null,
+    researchedAt,
+  };
+}
 
 async function readCurrentLookupScore(domain: string): Promise<CurrentScoreSnapshot | null> {
   try {
-    const db = await admin();
-    const { data, error } = await db
-      .from("lookups")
-      .select(
-        "score, incomplete, scored_at, created_at, method_version:result->>methodVersion, researched_at:result->>researchedAt",
-      )
-      .eq("domain", domain)
-      .maybeSingle();
-    if (error || !data) return null;
-    const row = data as unknown as CurrentLookupRow;
-    if (row.incomplete || typeof row.score !== "number" || !Number.isFinite(row.score)) {
-      return null;
-    }
-    const researchedAt = row.scored_at ?? row.researched_at ?? row.created_at ?? null;
-    if (!researchedAt) return null;
-    return {
-      score: row.score,
-      incomplete: false,
-      methodVersion: typeof row.method_version === "string" ? row.method_version : null,
-      researchedAt,
-    };
+    return currentSnapshot(await lookupScoreRow(domain));
   } catch {
     return null;
   }
+}
+
+// Notebook requests for different companies can share the same short-lived notes.
+// The public time series never needs a full lookup, a rank scan, or impact arrays.
+type PublicHistory = { canonicalDomain: string; points: HistoryPoint[]; annotations: Annotation[] };
+const publicCacheOptions = { scope: "leaderboard", ttlMs: 30_000, staleTtlMs: 30_000 } as const;
+const publicNotes = new KeyedTtlCache<Annotation[]>({ ...publicCacheOptions, maxEntries: 1 });
+const publicHistory = new KeyedTtlCache<PublicHistory | null>({
+  ...publicCacheOptions,
+  maxEntries: 768,
+  maxSerializedBytes: 8 * 1024 * 1024,
+});
+
+export function readAnalysisHistory(domain: string) {
+  return publicHistory.getOrLoad(
+    domain,
+    () =>
+      publicReadPool.run(async () => {
+        let canonicalDomain = domain;
+        let row = await lookupScoreRow(domain);
+        if (!row) {
+          const db = await admin();
+          const alias = await db
+            .from("lookup_aliases")
+            .select("domain")
+            .eq("input", "domain:" + domain)
+            .maybeSingle();
+          if (alias.error) throw new Error("Company directory unavailable.");
+          if (!alias.data?.domain || alias.data.domain === domain) return null;
+          canonicalDomain = alias.data.domain;
+          row = await lookupScoreRow(canonicalDomain);
+          if (!row) return null;
+        }
+        const [rows, annotations] = await Promise.all([
+          readPoints(canonicalDomain),
+          publicNotes.getOrLoad("notes", () => readAnnotations(false), { allowStale: false }),
+        ]);
+        return {
+          canonicalDomain,
+          points: reconcileLatestPoint(
+            deriveRestatedPoints(rows.map(toPoint)),
+            currentSnapshot(row),
+          ),
+          annotations,
+        };
+      }),
+    {
+      allowStale: false,
+      // Keep the cache small even if years of daily scores become available.
+      shouldCache: (value) => value !== null && value.points.length <= 366,
+    },
+  );
 }
 
 export async function readCompanyHistory(

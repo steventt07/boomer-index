@@ -19,6 +19,7 @@ type CacheEntry<V> = {
   value: V;
   expiresAt: number;
   staleUntil: number;
+  bytes?: number;
 };
 
 /**
@@ -54,6 +55,8 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
   private readonly ttlMs: number;
   private readonly staleTtlMs: number;
   private readonly maxEntries: number;
+  private readonly maxSerializedBytes: number | undefined;
+  private storedBytes = 0;
   private readonly entries = new Map<string, CacheEntry<V>>();
   private readonly inFlight = new Map<string, InFlightEntry<V>>();
   private generation = 0;
@@ -63,11 +66,14 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     ttlMs: number;
     staleTtlMs: number;
     maxEntries?: number;
+    /** Optional budget for the JSON payloads retained across keys, independent of entry count. */
+    maxSerializedBytes?: number;
   }) {
     this.scope = opts.scope;
     this.ttlMs = Math.max(0, opts.ttlMs);
     this.staleTtlMs = Math.max(this.ttlMs, opts.staleTtlMs);
     this.maxEntries = Math.max(1, opts.maxEntries ?? 256);
+    this.maxSerializedBytes = opts.maxSerializedBytes;
     registerCache(opts.scope, this);
   }
 
@@ -148,25 +154,43 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     return hit && hit.staleUntil > now ? hit.value : null;
   }
 
+  private forget(key: string) {
+    this.storedBytes -= this.entries.get(key)?.bytes ?? 0;
+    this.entries.delete(key);
+  }
+
   private setBounded(key: string, entry: CacheEntry<V>): void {
-    if (this.entries.has(key)) {
-      this.entries.delete(key);
-    } else if (this.entries.size >= this.maxEntries) {
-      const oldestKey = this.entries.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.entries.delete(oldestKey);
+    this.forget(key);
+    const budget = this.maxSerializedBytes;
+    if (budget !== undefined) {
+      try {
+        entry.bytes = new TextEncoder().encode(JSON.stringify(entry.value)).byteLength;
+      } catch {
+        // A value that cannot be measured is still returned to the caller.
+        return;
       }
+      if (entry.bytes > budget) return;
     }
+    while (
+      this.entries.size >= this.maxEntries ||
+      (budget !== undefined && this.storedBytes + (entry.bytes ?? 0) > budget)
+    ) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.forget(oldestKey);
+    }
+    this.storedBytes += entry.bytes ?? 0;
     this.entries.set(key, entry);
   }
 
   invalidate(key?: string): void {
     if (key !== undefined) {
-      this.entries.delete(key);
+      this.forget(key);
       this.inFlight.delete(key);
       return;
     }
     this.entries.clear();
+    this.storedBytes = 0;
     this.inFlight.clear();
     this.generation += 1;
   }

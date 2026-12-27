@@ -20,6 +20,7 @@ const makeRow = (i) => {
         : i === 599
           ? "legacy.example"
           : "fixture" + i + ".example";
+  const logo = i === 0 || i === 599 ? "/icon-192.png" : null;
   const name = i === 0 ? "Acme" : i === 1 ? "Beta" : i === 599 ? "Legacy Co" : "Fixture " + i;
   const score = i === 0 ? 0 : i === 1 ? 100 : 1 + ((i * 3) % 97);
   const metrics = ["security", "hygiene", "deployment"].map((key, index) => ({
@@ -36,7 +37,7 @@ const makeRow = (i) => {
   }));
   const version = i === 599 ? "v10.7-verified-vuln-sources" : methodVersion;
   const result = {
-    company: { name, domain, logo: null },
+    company: { name, domain, logo },
     methodVersion: version,
     score,
     rawScore: score,
@@ -57,7 +58,7 @@ const makeRow = (i) => {
     created_at: checked,
     scored_at: checked,
     industry: "Technology",
-    logo: null,
+    logo,
     incomplete: false,
     control_filing: null,
     result,
@@ -78,12 +79,14 @@ const mime = {
   ".txt": "text/plain",
 };
 
-export async function workerFixture() {
+export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
   const requests = [],
     dbRequests = [],
     unexpected = [];
   // Each test can simulate an outage before the worker cache is warmed.
   const faults = new Set();
+  let activeReads = 0;
+  let peakReads = 0;
   let allowSeeding = false;
   const config = {
     SUPABASE_URL: "https://db.fixture.invalid",
@@ -116,7 +119,13 @@ export async function workerFixture() {
       unexpected.push(url.hostname);
       return new Response("External traffic disabled", { status: 403 });
     }
-    dbRequests.push({ table, method: request.method, select: params.get("select") });
+    dbRequests.push({
+      table,
+      method: request.method,
+      select: params.get("select"),
+      limit: params.get("limit"),
+      count: request.headers.get("prefer")?.match(/count=(\w+)/)?.[1] ?? null,
+    });
     if (!["GET", "HEAD"].includes(request.method)) {
       // The public home maintenance check is allowed to read, but it must never get a job lease.
       if (table.startsWith("rpc/")) return Response.json(false);
@@ -131,6 +140,12 @@ export async function workerFixture() {
         return Response.json([]);
       unexpected.push(request.method + " " + table);
       return Response.json({ message: "No database writes in browser fixtures" }, { status: 403 });
+    }
+    onRead?.(url);
+    if (readDelayMs) {
+      peakReads = Math.max(peakReads, ++activeReads);
+      await new Promise((done) => setTimeout(done, readDelayMs));
+      activeReads--;
     }
     const domain = params.get("domain") ?? "";
     const select = params.get("select") ?? "";
@@ -161,10 +176,29 @@ export async function workerFixture() {
               .split(",")
               .some((item) => item.replaceAll('"', "") === r.domain)),
       );
+      if (
+        faults.has("analysis_race") &&
+        select.startsWith("domain,name,logo,score,incomplete,scored_at,")
+      ) {
+        rows = rows.map((r) => ({ ...r, scored_at: "2026-12-20T00:00:00Z" }));
+      }
       if (failure === "rank" && faults.has("singleton"))
         rows = rows.filter((r) => r.domain === "acme.example");
       if (faults.has("bad_payload") && (select === "result" || select === "domain,result"))
         rows = rows.map((r) => ({ ...r, result: null }));
+    } else if (table === "score_history" && domain.startsWith("eq.")) {
+      const saved = companies.find((r) => domain === "eq." + r.domain);
+      if (saved) {
+        rows = Array.from({ length: 10 }, (_, i) => ({
+          domain: saved.domain,
+          snapshot_date: new Date(Date.parse(checked) - (9 - i) * 86_400_000)
+            .toISOString()
+            .slice(0, 10),
+          score: i === 2 ? null : saved.score,
+          method_version: i < 4 ? "earlier-test-method" : saved.method_version,
+          restated: i === 4,
+        }));
+      }
     } else if (table === "subprocessor_lists" && domain.includes("acme.example")) {
       rows = [
         {
@@ -199,6 +233,20 @@ export async function workerFixture() {
     );
   };
   const entry = (await import("../.output/server/index.mjs")).default;
+  const ASSETS = {
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (
+        request.method !== "GET" ||
+        url.origin !== "https://boomerindex.com" ||
+        !/^\/(?:company-icons\/[a-z0-9.-]+\.(?:png|jpg)|icon-192\.png)$/.test(url.pathname)
+      ) {
+        unexpected.push(request.url);
+        return new Response(null, { status: 403 });
+      }
+      return new Response(readFileSync(output + url.pathname));
+    },
+  };
   const tasks = new Set();
   async function render(path, init = {}) {
     const ctx = {
@@ -209,7 +257,11 @@ export async function workerFixture() {
       },
       passThroughOnException() {},
     };
-    return entry.fetch(new Request(new URL(path, "https://boomerindex.com"), init), config, ctx);
+    return entry.fetch(
+      new Request(new URL(path, "https://boomerindex.com"), init),
+      { ...config, ASSETS },
+      ctx,
+    );
   }
   async function start() {
     const server = createServer(async (req, res) => {
@@ -258,6 +310,9 @@ export async function workerFixture() {
     start,
     requests,
     dbRequests,
+    get peakReads() {
+      return peakReads;
+    },
     unexpected,
     faults,
     allowQueueSeeding() {

@@ -15,8 +15,7 @@ import { fetchHygieneRecords } from "./hygiene.server";
 import { fetchSecurityOfficialRecords } from "./security-registries.server";
 import { fetchChangelogFeed, fetchStatusPageRecords } from "./status-page.server";
 import { fetchSiteDiscovery } from "./site-discovery.server";
-import { readCachedFoundingYear } from "./company-founding";
-import { fetchCompanyFoundingYear } from "./company-founding.server";
+import { aiEvidenceFor } from "./ai-native-evidence.server";
 import { applyRankToResult } from "./ranking";
 import { safeGetCachedRankPool } from "./ranking.server";
 import {
@@ -725,19 +724,7 @@ async function lookupOnce(
       includeExternalAudits: true,
     }).catch(() => null);
 
-    const cachedFoundingYear = !options.refreshBrand
-      ? readCachedFoundingYear(priorLookupResult, domain, now)
-      : null;
-    const foundingPromise = cachedFoundingYear
-      ? Promise.resolve({
-          ok: true,
-          quota: false,
-          status: 200,
-          record: cachedFoundingYear,
-        })
-      : fetchCompanyFoundingYear(title, domain, key, now);
-
-    const [answers, news, siteDiscovery, foundingSearch] = await Promise.allSettled([
+    const [answers, news, siteDiscovery] = await Promise.allSettled([
       post("/web/answers", key, answersBody(researchTask(title, domain)), 85_000),
       post(
         "/news/search",
@@ -750,20 +737,15 @@ async function lookupOnce(
         40_000,
       ),
       fetchSiteDiscovery(domain, key, now),
-      foundingPromise,
     ]);
     const discoveryRes = siteDiscovery.status === "fulfilled" ? siteDiscovery.value : null;
     const discovery = discoveryRes?.discovery ?? null;
-    const foundingRes = foundingSearch.status === "fulfilled" ? foundingSearch.value : null;
-    const foundingYear = foundingRes?.record ?? null;
     const providerQuota =
       [answers, news].some(
         (response) =>
           response.status === "fulfilled" &&
           (response.value.status === 402 || response.value.status === 429),
-      ) ||
-      Boolean(discoveryRes?.quota) ||
-      Boolean(foundingRes?.quota);
+      ) || Boolean(discoveryRes?.quota);
     if (providerQuota)
       return {
         ok: false,
@@ -1241,7 +1223,7 @@ async function lookupOnce(
     official.security = securityOfficial;
     official.subprocessorBreaches = subprocessorBreaches;
     official.hygiene = hygieneOfficial;
-    official.foundingYear = foundingYear;
+    official.aiNative = aiEvidenceFor(domain);
 
     // Merge verified HIBP catalog breaches and stored daily hacks (SEC 8-K / RSS / news) into scoring inputs.
     const existingBreaches = [...(research.breaches ?? [])];
@@ -1354,7 +1336,6 @@ async function lookupOnce(
       industry,
       ...scored,
       rawScore: scored.incomplete ? null : scored.score,
-      ...(foundingYear ? { foundingYear } : {}),
       researchedAt: new Date(now).toISOString(),
       cached: false,
       methodVersion: CURRENT_METHOD_VERSION,
@@ -1458,7 +1439,8 @@ async function lookupOnce(
       created_at: stored.researchedAt,
       name: title,
       logo,
-      score: storedRawScore,
+      // Keep six-place tie precision in JSON. The indexed column is an integer.
+      score: storedRawScore === null ? null : Math.round(storedRawScore),
       incomplete: stored.incomplete,
       scored_at: stored.researchedAt,
       ...industryFields,

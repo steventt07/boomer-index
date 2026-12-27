@@ -1,7 +1,7 @@
 import { safePublicUrl } from "./incident-watch";
 import { parseStrictDay } from "./strict-date";
 import {
-  WEIGHTS,
+  LIMITED_FIX_BASIS,
   combine,
   fixSpeedPenalty,
   type BoomerResult,
@@ -75,11 +75,9 @@ export function withRemediation(
     const timingPenalty = fixes.p50 !== null ? fixSpeedPenalty(fixes.p50) : 0;
     score = Math.round(100 * shareOpen + (1 - shareOpen) * timingPenalty);
     evidence.mode = timed ? "limited-lag" : "status-only";
-    const vulnBase = WEIGHTS.vulnerabilities;
-    // Full base weight (5.6%) is earned at three dated fixes (5.6/3% ≈ 1.87% per dated fix).
-    // Status alone can contribute at most 1/3 of base weight (5.6/3% ≈ 1.87%),
-    // at 1/6 of base weight per verified issue (5.6/6% ≈ 0.93%).
-    // Further discount majority-unknown samples.
+    // Small samples retain the original 5.6-point basis inside operations.
+    // Three or more dated fixes are handled upstream at the full weight.
+    const vulnBase = LIMITED_FIX_BASIS;
     const perDatedCap = vulnBase / 3;
     const maxStatusCap = vulnBase / 3;
     const perStatusCap = vulnBase / 6;

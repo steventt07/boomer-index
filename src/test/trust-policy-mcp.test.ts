@@ -121,6 +121,12 @@ describe("trust policy and badge helpers", () => {
 
 describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
   const deps: McpServerDependencies = {
+    analyzeCompanies: async () => {
+      throw new Error("Unexpected analysis call");
+    },
+    getCompanyHistory: async () => {
+      throw new Error("Unexpected history call");
+    },
     readCachedLookup: async (domain) =>
       domain === "acme.test"
         ? { ok: true, result: makeSampleResult() }
@@ -237,10 +243,9 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
     });
     const listRes = await handleMcpJsonRpc({ jsonrpc: "2.0", id: 3, method: "tools/list" }, deps);
     expect(listRes?.result).toEqual({ tools: MCP_TOOLS });
-    expect(MCP_TOOLS[0].description).toContain("Tool tiers 24%");
-    expect(MCP_TOOLS[0].description).toContain("Security 24%");
-    expect(MCP_TOOLS[0].description).toContain("Rate of change 20%");
-    expect(MCP_TOOLS[0].description).toContain("Agentic 8%");
+    expect(MCP_TOOLS[0].description).toContain("operations for 40%");
+    expect(MCP_TOOLS[0].description).toContain("AI-native work counts for 60%");
+    expect(MCP_TOOLS[0].description).toContain("Security is required");
     expect(MCP_TOOLS[0].description).toContain("8-metric");
     expect(MCP_TOOLS.map((t) => t.name)).toEqual([
       "lookup_company_score",
@@ -249,10 +254,12 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
       "list_daily_hacks",
       "audit_vendor_stack",
       "check_domain_hygiene",
+      "analyze_companies",
+      "get_company_history",
     ]);
   });
 
-  it("executes all 6 tools and handles invalid inputs / unknown methods", async () => {
+  it("executes the score and audit tools and handles invalid inputs / unknown methods", async () => {
     const scoreRes = await handleMcpJsonRpc(
       {
         jsonrpc: "2.0",

@@ -13,11 +13,14 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
-import { CompareMetricsGrid, CompareSubpillarsGrid } from "@/components/compare-breakdown";
-import { LevelArtwork } from "@/components/level-artwork";
+import {
+  CompareCompanySummary,
+  CompareMetricsGrid,
+  CompareSubpillarsGrid,
+} from "@/components/compare-breakdown";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { compareFailed, compareHeaders, getComparePageData } from "@/lib/compare-page.functions";
-import { displayScore, isPercentile, reportWarning } from "@/lib/score-display";
+import { displayScore, reportWarning } from "@/lib/score-display";
 import {
   buildComparePageHead,
   COMPARE_PRESETS,
@@ -25,10 +28,11 @@ import {
   comparePagePath,
 } from "@/lib/compare-seo";
 import { companyPagePath } from "@/lib/company-seo";
-import { COOKED_EXPLAINER, cookedLevel, heat } from "@/lib/levels";
-import { assessReviewPending, assessThinEvidence, THIN_EVIDENCE_TAG } from "@/lib/review-pending";
+import { COOKED_EXPLAINER } from "@/lib/levels";
+import { assessReviewPending } from "@/lib/review-pending";
 import type { BoomerResult } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
+import { browserCardLogos } from "@/lib/card-logos";
 import { buildCompareCardSvg } from "@/lib/share-card";
 import { normalizePublicDomain } from "@/lib/trust-policy";
 
@@ -111,10 +115,14 @@ function CompareTopHeader() {
 function ComparePickerHero({
   domainA,
   domainB,
+  companyA,
+  companyB,
   onNavigatePair,
 }: {
   domainA: string | null;
   domainB: string | null;
+  companyA: BoomerResult["company"] | undefined;
+  companyB: BoomerResult["company"] | undefined;
   onNavigatePair: (nextA: string, nextB: string) => void;
 }) {
   const baseA = domainA ?? COMPARE_PRESETS[0]!.a;
@@ -123,6 +131,14 @@ function ComparePickerHero({
   const [draftB, setDraftB] = useState<{ base: string; value: string } | null>(null);
   const inputA = draftA && draftA.base === baseA ? draftA.value : baseA;
   const inputB = draftB && draftB.base === baseB ? draftB.value : baseB;
+  const inputMark = (raw: string) => {
+    const domain = normalizePublicDomain(raw);
+    if (!domain) return null;
+    const company = [companyA, companyB].find((c) => c?.domain === domain);
+    return (
+      <CompanyLogo domain={domain} src={company?.logo} name={company?.name ?? domain} size="xs" />
+    );
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -144,9 +160,9 @@ function ComparePickerHero({
         Compare Two Companies Side by Side
       </h1>
       <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-        Compare Tool tiers, verified Security posture, Email &amp; web hygiene, CVE fix turnaround,
-        Deployment cadence, Reliability, and Agentic readiness using cached database reports (zero
-        paid credits spent).
+        Compare AI-native work, release trends, verified Security posture, Email &amp; web hygiene,
+        CVE fix turnaround, Deployment cadence, Reliability, and Agentic readiness using cached
+        database reports (zero paid credits spent).
       </p>
 
       <div className="mt-4 flex flex-wrap gap-1.5">
@@ -161,13 +177,15 @@ function ComparePickerHero({
                 setDraftB(null);
                 onNavigatePair(preset.a, preset.b);
               }}
-              className={`rounded-xs px-2.5 py-1 text-xs font-medium transition ${
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-xs px-2.5 py-1 text-xs font-medium transition max-[490px]:w-full max-[490px]:justify-between ${
                 active
                   ? "paper-btn border-foreground/50 font-semibold text-foreground"
                   : "paper-btn text-muted-foreground hover:text-foreground"
               }`}
             >
+              <CompanyLogo domain={preset.a} name={preset.a} size="xs" />
               {preset.label}
+              <CompanyLogo domain={preset.b} name={preset.b} size="xs" />
             </button>
           );
         })}
@@ -178,7 +196,9 @@ function ComparePickerHero({
         className="mt-5 grid gap-2.5 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-end"
       >
         <label className="text-xs font-medium text-foreground">
-          Company A domain
+          <span className="flex min-h-5 items-center gap-1.5">
+            {inputMark(inputA)} Company A domain
+          </span>
           <input
             type="text"
             inputMode="url"
@@ -202,7 +222,9 @@ function ComparePickerHero({
         </button>
 
         <label className="text-xs font-medium text-foreground">
-          Company B domain
+          <span className="flex min-h-5 items-center gap-1.5">
+            {inputMark(inputB)} Company B domain
+          </span>
           <input
             type="text"
             inputMode="url"
@@ -229,58 +251,9 @@ function ComparePickerHero({
 }
 
 function ComparePageCompanyLinkCard({ company }: { company: BoomerResult }) {
-  const level = !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
-  const warning = reportWarning(company, assessReviewPending(company).pending);
-  const thinEvidence = assessThinEvidence(company);
   return (
-    <Link
-      to={companyPagePath(company.company.domain)}
-      className="paper-clipping flex min-w-0 items-center justify-between gap-3 rounded-sm p-4 transition hover:border-ember"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <CompanyLogo src={company.company.logo} name={company.company.name} size="lg" />
-        <div className="min-w-0">
-          <h2 className="truncate font-display text-lg font-bold tracking-[-0.015em]">
-            {sanitizeText(company.company.name, 120)}
-          </h2>
-          <p className="truncate font-mono text-xs text-muted-foreground">
-            {sanitizeText(company.company.domain, 253)}
-            {company.industry ? ` · ${sanitizeText(company.industry, 100)}` : ""}
-          </p>
-        </div>
-      </div>
-      {level && company.score !== null ? (
-        <div className="flex shrink-0 items-center gap-2.5">
-          {!warning && (
-            <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
-          )}
-          <div className="text-right">
-            <span
-              className="block font-mono text-3xl font-bold leading-none tabular-nums"
-              style={{ color: heat(company.score) }}
-            >
-              {displayScore(company, true)}
-              <span className="sr-only">{isPercentile(company) ? " cooked" : " raw points"}</span>
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground">
-              {warning ? (
-                <span className="font-medium text-warning-foreground">{warning}</span>
-              ) : (
-                `${level.emoji} ${level.name}`
-              )}
-            </span>
-            {thinEvidence.thin && (
-              <span className="block font-mono text-[10px] text-muted-foreground">
-                {THIN_EVIDENCE_TAG}
-              </span>
-            )}
-          </div>
-        </div>
-      ) : (
-        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
-          Incomplete
-        </span>
-      )}
+    <Link to={companyPagePath(company.company.domain)} className="min-w-0">
+      <CompareCompanySummary company={company} linked />
     </Link>
   );
 }
@@ -317,11 +290,14 @@ function CompareVerifiedSection({
   };
 
   const downloadCompareSvg = async () => {
-    const art = await import("@/lib/level-art-data").then(
-      (mod) => mod.LEVEL_ART.light,
-      () => undefined,
-    );
-    const svg = buildCompareCardSvg(resultA, resultB, { art });
+    const [art, logos] = await Promise.all([
+      import("@/lib/level-art-data").then(
+        (mod) => mod.LEVEL_ART.light,
+        () => undefined,
+      ),
+      browserCardLogos([resultA.company.domain, resultB.company.domain]),
+    ]);
+    const svg = buildCompareCardSvg(resultA, resultB, { art, logos });
     const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -403,8 +379,8 @@ function CompareVerifiedSection({
             Security sub-pillars (0–100 penalty breakdown)
           </h2>
           <CompareSubpillarsGrid
-            primaryName={resultA.company.name}
-            secondaryName={resultB.company.name}
+            primaryCompany={resultA.company}
+            secondaryCompany={resultB.company}
             primaryBreakdown={secBreakdownA}
             secondaryBreakdown={secBreakdownB}
           />
@@ -434,7 +410,15 @@ function CompareUnscoredFallback({
         ({ domain, result }) =>
           domain && (
             <div key={domain} className="paper-sheet rounded-sm p-5 text-left">
-              <p className="font-mono text-xs text-muted-foreground">{domain}</p>
+              <div className="flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground">
+                <CompanyLogo
+                  src={result?.company.logo}
+                  domain={domain}
+                  name={result?.company.name ?? domain}
+                  size="sm"
+                />
+                <span className="break-all">{domain}</span>
+              </div>
               {result ? (
                 <div className="mt-2 space-y-2">
                   <p className="font-display text-xl font-bold tracking-[-0.015em]">
@@ -514,6 +498,8 @@ function ComparePage() {
         <ComparePickerHero
           domainA={data.domainA}
           domainB={data.domainB}
+          companyA={resultA?.company}
+          companyB={resultB?.company}
           onNavigatePair={navigatePair}
         />
 

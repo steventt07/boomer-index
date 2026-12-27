@@ -128,3 +128,11 @@ it("never computes a delta between raw points, singleton and current percentiles
     );
   }
 });
+
+it("shares a place when different raw points yield the same displayed percentile", () => {
+  const a = { ...makeResult("First", "first.example", 0), rawScore: 10.666667 };
+  const b = { ...makeResult("Second", "second.example", 0), rawScore: 12 };
+  expect(compareDeltaHeadline(a, b)).toContain("are tied at 0%");
+  expect(compareDeltaHeadline(b, a)).toContain("are tied at 0%");
+  expect(compareDeltaHeadline({ ...a, rawScore: 12 }, b)).toContain("are tied");
+});

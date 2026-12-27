@@ -167,7 +167,7 @@ function CompanyPicker({ onPick }: { onPick: (company: RoastCompany) => void }) 
               onPointerMove={() => i !== active && setActive(i)}
               onClick={() => pick(item)}
             >
-              <HeatLogo src={item.logo} name={item.name} score={item.score} />
+              <HeatLogo src={item.logo} domain={item.domain} name={item.name} score={item.score} />
               <span>
                 {sanitizeText(item.name, 80)} <small>{item.domain}</small>
               </span>
@@ -376,7 +376,7 @@ export function Composer({
           {!parentId &&
             (to ? (
               <p className="bi-composer-to">
-                <HeatLogo src={to.logo} name={to.name} score={to.score} eager />
+                <HeatLogo src={to.logo} domain={to.domain} name={to.name} score={to.score} eager />
                 <span>To {sanitizeText(to.name, 80)}</span>
                 {!company && (
                   <button

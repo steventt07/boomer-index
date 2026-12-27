@@ -33,6 +33,7 @@ import {
   maintainFeeds,
   refreshSecuritySummary,
 } from "@/lib/boomer.functions";
+import { CompanyLogoDirectory } from "@/components/company-logo";
 import { OptionalPanel, PanelNotice } from "@/components/optional-panel";
 import {
   BRAND_PROMISE,
@@ -698,7 +699,7 @@ function HomeMainContent({
   });
   const line = directory.data ?? { companies: [], flags: null };
   const { data: ends = EMPTY_BOARD } = useQuery({ ...leaderboardQueryOptions(), enabled: extras });
-  return (
+  const content = (
     <main>
       <SiteHeader />
       <HeatHome
@@ -791,6 +792,11 @@ function HomeMainContent({
         <FeedbackForm />
       </div>
     </main>
+  );
+  return (
+    <CompanyLogoDirectory wire={line.companies} candidates={searchIndex}>
+      {content}
+    </CompanyLogoDirectory>
   );
 }
 
@@ -1395,7 +1401,10 @@ function HowWeScore() {
         </p>
         <p>
           Reports, rankings and default automated checks use{" "}
-          <a href="/docs#v10" className="font-medium text-foreground underline">
+          <a
+            href={`/docs#${CURRENT_METHOD_SHORT}`}
+            className="font-medium text-foreground underline"
+          >
             {CURRENT_METHOD_ANNOTATION.title}
           </a>
           . A limited-evidence label identifies scores supported by an issuer’s documented controls.
@@ -1436,15 +1445,18 @@ function HowWeScore() {
           ))}
         </ul>
         <p>
-          Security evidence is required. When data is missing, each other metric can use at most
-          twice its base weight. The balance goes to Security. The report shows the weights actually
-          used.
+          Security evidence is required. Unknown portions stay at 50. Documented AI-native work
+          accounts for 60% of the score. The seven operating metrics share the remaining 40%.
         </p>
         <p>
-          The displayed score is a percentile among complete {CURRENT_METHOD_SHORT} reports. Tied
-          companies share the average rank. Earlier methods and companies with no comparable peers
-          show raw points. History also uses raw points.{" "}
-          <a href="/docs#v10" className="font-medium text-foreground underline">
+          The displayed score is a percentile among complete {CURRENT_METHOD_SHORT} reports.
+          Companies with the same percentage share a rank. After a tie for first, the next group
+          ranks second. Earlier methods and companies with no comparable peers show raw points.
+          History also uses raw points.{" "}
+          <a
+            href={`/docs#${CURRENT_METHOD_SHORT}`}
+            className="font-medium text-foreground underline"
+          >
             See the sources and calculations
           </a>
         </p>

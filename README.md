@@ -19,14 +19,17 @@
 
 ## How the score works
 
-The public method is **v10.10-rank-rate-of-change**. A company at the 38th percentile scores higher than roughly 38% of its peers. Higher scores mean further behind. A score is a relative position, and carries no assurance about security.
+The public method is **v13-ai-evidence**. A company at the 38th percentile scores higher than roughly 38% of its peers. Higher scores mean further behind. A score is a relative position, and carries no assurance about security.
 
-- `result.rawScore` is the weighted assessment on a 0–100 scale. Company history and simulated improvements use raw points.
-- `result.scoreBasis` tells you how to interpret `result.score`. Percentiles require at least two complete reports from the current method. Ties share their average position. Earlier methods and single-company pools stay unranked. Missing security evidence makes the report incomplete.
-- `evidence.coverage` counts observed, assumed and unavailable metrics and lists effective weights. Rate of change always has a number. Each missing input contributes a default of 100. Fewer than three observed metrics triggers the thin-evidence warning. A pending incident review, an unavailable review or limited evidence replaces the usual level.
+- Documented AI-native work counts for 60% and operations for 40%. Security is required. Unobserved portions stay at 50 and founding year has no weight. See the [v13 evidence and calculations](docs/scoring-v13.md).
+- The 27 December 2026 [AI evidence review](src/lib/ai-native/coverage-2026-12-27.json) covers the 529 remaining ranked domains. A neutral review keeps its date, reason and available references separate from scored signals.
+- `result.rawScore` is the weighted assessment on a 0–100 scale. Ranking uses six decimal places. The integer lookup and history columns use whole points. Precise scores remain in the report and the history weights JSON.
+- `result.scoreBasis` tells you how to interpret `result.score`. Percentiles require at least two complete reports from the current method. Exact raw ties share their average position when calculating the percentile. Earlier methods and single-company pools stay unranked. Missing security evidence makes the report incomplete.
+- Companies with the same displayed percentile share a rank. Distinct percentages take consecutive places. `rankPool.rank` is global, `rankPool.companiesAtRank` includes the company itself and `rankPool.totalRanks` counts distinct percentages. Leaderboard rows also have a list-specific `rank` after filters, or null for recent and unranked rows.
+- `evidence.coverage` counts observed, assumed and unavailable metrics and lists effective weights. Unobserved component shares stay at 50. An unverified check receives half its possible penalty. Fewer than three observed metrics triggers the thin-evidence warning. A pending incident review, an unavailable review or limited evidence replaces the usual level.
 - Confirmed direct incidents carry severity and recency points. The public method retired the old automatic five-year breach floor. An active critical direct incident blocks the default CI check independently of the score.
 
-The [interactive methodology](https://boomerindex.com/docs#v10) uses the [metric rules](src/lib/methodology.ts) and [scoring constants](src/lib/scoring.ts). The [private comparison](SCORING-TRIAL.md) uses separate historical calculators. A change to scoring formulas or signals requires a new `CURRENT_METHOD_VERSION` and a methodology annotation through the managed process.
+The [interactive methodology](https://boomerindex.com/docs#v13) uses the [metric rules](src/lib/methodology.ts) and [scoring constants](src/lib/scoring.ts). The [private comparison](SCORING-TRIAL.md) uses separate historical calculators. A change to scoring formulas or signals requires a new `CURRENT_METHOD_VERSION` and a methodology annotation through the managed process.
 
 ## Data sources
 
@@ -48,15 +51,16 @@ All reads are public. Server-side code calls them; the browser never does.
 
 ### Public signals only, no scanning or probing
 
-The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known/root files it checks are RFC 9116 `/.well-known/security.txt`, CSAF `/.well-known/csaf/provider-metadata.json`, `/llms.txt`, and standard public SDK/CLI docs paths (`/cli/`, `/sdk/`, `/sdks/`, `/libraries/`, `/docs/cli/`, `/docs/sdks/`) on the company's own apex or developer/docs subdomains. Sub-processor pages come only from URLs found by search, and each is fetched once. Most unavailable metrics have zero weight. Rate of change uses the defaults described above. Within the Agentic checklist, `unknown` items remain labeled `unknown` and earn no points toward readiness.
+The Boomer Index reads published pages, DNS records, feeds, registries and APIs. It never port-scans, fuzzes, brute-forces paths, or tests anyone's infrastructure. Feed URLs come only from links a page declares. The standard well-known/root files it checks are RFC 9116 `/.well-known/security.txt`, CSAF `/.well-known/csaf/provider-metadata.json`, `/llms.txt`, and standard public SDK/CLI docs paths (`/cli/`, `/sdk/`, `/sdks/`, `/libraries/`, `/docs/cli/`, `/docs/sdks/`) on the company's own apex or developer/docs subdomains. Sub-processor pages come only from URLs found by search, and each is fetched once. Unobserved shares stay neutral. Unknown checks remain labeled `unknown`.
 
 ## Developer API & MCP Server
 
 [Developer Docs](https://boomerindex.com/docs), [OpenAPI](public/openapi.json) and [the agent guide](https://boomerindex.com/skill.md) list the endpoints. The canonical company URL is `/c/<domain>`. The long `/company/<domain>` alias points to the same canonical URL. Only a saved report has a Report schema and a share image.
 
+- [Analyze the rankings](docs/developer-analysis.md) with JSON, [CSV](https://boomerindex.com/api/public/v1/leaderboard?view=analysis&format=csv) and the [read-only MCP server](https://boomerindex.com/api/public/mcp?mode=analysis). No key is required. The [interactive guide](https://boomerindex.com/docs#analysis) includes a filter preview.
 - Read saved scores via `GET /api/public/v1/score?domain=stripe.com` and verify policy via `GET /api/public/v1/verify?domain=stripe.com`.
 - Submit up to 25 unique domains to `GET` or `POST /api/public/v1/audit`. The response preserves each requested domain and identifies a differing canonical domain. Verification uses the canonical saved supplier list.
-- Discover MCP tools with `GET /api/public/mcp` or JSON-RPC `tools/list`. The [registry](src/lib/mcp-registry.ts) defines nine public reads and one write. Only `post_roast` publishes an opinion. It requires a bearer key and approval of the exact text. See [agent access and revocation](https://boomerindex.com/auth.md).
+- Discover MCP tools with `GET /api/public/mcp` or JSON-RPC `tools/list`. The [registry](src/lib/mcp-registry.ts) defines eleven public reads and one write. Only `post_roast` publishes an opinion. It requires a bearer key and approval of the exact text. See [agent access and revocation](https://boomerindex.com/auth.md).
 - Missing records return 404 for single-domain verification. A stack permits confirmed misses unless `failOnUnscored` is true. A missing required read or stale ranking returns 503 and `Cache-Control: no-store`. A completed policy rejection returns 422 when `strictStatus=true`. Always inspect the decision, including on 200 responses.
 
 ### GitHub Action (CI Vendor Gate)
@@ -126,6 +130,7 @@ npm test
 npm run test:db
 npm run build
 npm run test:worker
+npm run test:load
 npx playwright install chromium
 npm run test:browser
 ```

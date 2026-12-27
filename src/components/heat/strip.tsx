@@ -81,6 +81,21 @@ export function Strip({
   const pending = useMemo(() => new Set(flags?.pending), [flags]);
   const isPending = (company: Company) =>
     flags && !flags.unknown?.includes(company.domain) ? pending.has(company.domain) : null;
+  // A few recognizable marks make each range visible before zooming, without loading
+  // the full atlas. Only show a level for reports whose status is known and clear.
+  const examples = useMemo(() => {
+    const hidden = new Set([...pending, ...(flags?.unknown ?? [])]);
+    return LEVELS.map((level) =>
+      flags
+        ? companies
+            .filter(
+              (c) =>
+                c.score >= level.min && c.score <= level.max && !c.limited && !hidden.has(c.domain),
+            )
+            .slice(0, 3)
+        : [],
+    );
+  }, [companies, flags, pending]);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
   const stage = useRef<HTMLDivElement>(null);
@@ -418,14 +433,26 @@ export function Strip({
             <button
               type="button"
               className="bi-step"
-              aria-label="Fresher company"
+              aria-label="Previous company"
               disabled={shown.index === 0}
               onClick={() => visit(shown.index - 1)}
             >
               <span aria-hidden="true">←</span>
             </button>
             <div className="bi-peek-text">
-              <strong>{shown.name}</strong>
+              <strong>
+                <HeatLogo
+                  src={shown.logo}
+                  domain={shown.domain}
+                  name={shown.name}
+                  score={shown.score}
+                  eager
+                />
+                <span>
+                  {shown.rank !== null && `#${shown.rank} · `}
+                  {shown.name}
+                </span>
+              </strong>
               <span className="bi-peek-score">
                 <span className="bi-display">{shown.score}% cooked</span>{" "}
                 <span>
@@ -445,7 +472,7 @@ export function Strip({
             <button
               type="button"
               className="bi-step"
-              aria-label="More cooked company"
+              aria-label="Next company"
               disabled={shown.index === LAST}
               onClick={() => visit(shown.index + 1)}
             >
@@ -466,7 +493,7 @@ export function Strip({
         </div>
 
         <ol className="bi-levels" data-zoomed={zoomed ? "" : undefined}>
-          {LEVELS.map((level) => {
+          {LEVELS.map((level, index) => {
             const on = range[0] === rangeOf(level)[0] && range[1] === rangeOf(level)[1];
             return (
               <li
@@ -491,6 +518,13 @@ export function Strip({
                   <span className="bi-level-range">
                     {level.min}–{level.max}% <span>{level.state}</span>
                   </span>
+                  <span className="bi-level-examples" aria-hidden="true">
+                    {examples[index]?.map((c) => (
+                      <span key={c.domain} title={c.name}>
+                        <HeatLogo src={c.logo} domain={c.domain} name={c.name} score={c.score} />
+                      </span>
+                    ))}
+                  </span>
                   <span className="sr-only">{on ? "Zoom out" : "Zoom in"}</span>
                 </button>
               </li>
@@ -501,7 +535,13 @@ export function Strip({
 
       {falling && (
         <div ref={flyer} className="bi-flyer" aria-hidden="true">
-          <HeatLogo src={falling.logo} name={falling.name} score={falling.score} eager />
+          <HeatLogo
+            src={falling.logo}
+            domain={falling.domain}
+            name={falling.name}
+            score={falling.score}
+            eager
+          />
         </div>
       )}
       <p role="status" className="sr-only">

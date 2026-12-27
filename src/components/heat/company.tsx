@@ -1,4 +1,5 @@
-import { evidenceCoverage } from "@/lib/metric-evidence";
+import { aiReviewedOn, evidenceCoverage } from "@/lib/metric-evidence";
+import { NeutralReviewSources } from "@/components/neutral-review-sources";
 import { scoreBasis } from "@/lib/ranking";
 import { reportWarning } from "@/lib/score-display";
 import { CURRENT_METHOD_SHORT } from "@/lib/history";
@@ -93,7 +94,13 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
         }
       >
         <h1 className="bi-hero-name">
-          <HeatLogo src={result.company.logo} name={name} score={score} eager />
+          <HeatLogo
+            src={result.company.logo}
+            domain={result.company.domain}
+            name={name}
+            score={score}
+            eager
+          />
           {name}
         </h1>
         {score !== null && level ? (
@@ -149,12 +156,23 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
                 {ranked && result.rankPool && (
                   <>
                     Percentile among {result.rankPool.size.toLocaleString("en-US")} companies scored
-                    with {CURRENT_METHOD_SHORT}.{" "}
+                    with {CURRENT_METHOD_SHORT}
+                    {result.rankPool.totalRanks
+                      ? ` across ${result.rankPool.totalRanks} distinct ${result.rankPool.totalRanks === 1 ? "rank" : "ranks"}`
+                      : ""}
+                    .{" "}
                   </>
                 )}
                 {checked && (
                   <>
                     Checked <time dateTime={result.researchedAt}>{checked}</time> UTC.{" "}
+                  </>
+                )}
+                {result.rescoredAt && (
+                  <>
+                    Rescored{" "}
+                    <time dateTime={result.rescoredAt}>{displayDate(result.rescoredAt)}</time>{" "}
+                    UTC.{" "}
                   </>
                 )}
                 {coverage.observed} observed · {coverage.assumed} based on defaults ·{" "}
@@ -261,12 +279,11 @@ function Scale({ score, named }: { score: number | null; named: boolean }) {
 }
 
 const PART_HELP: Record<AnswerId, string> = {
-  ai: "This looks at how often it puts out updates, when it was founded, and how well it works with AI helpers.",
+  ai: "We look for documented AI work, changes in release frequency and tools that AI assistants can use.",
   safety: "These are signs that anyone can see. We can’t see inside the company.",
 };
 
 function Evidence({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
-  const checked = displayDate(result.researchedAt);
   const coverage = evidenceCoverage(result.metrics);
   return plainAnswers(result, review).map((answer) => (
     <section key={answer.id} className="bi-part" aria-labelledby={`part-${answer.id}`}>
@@ -279,7 +296,9 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
       <ul className="bi-checks">
         {ANSWER_GROUPS[answer.id].map((key) => {
           const metric = result.metrics.find((m) => m.key === key);
-          // Tool tiers has no source yet, so it only shows up once it has data.
+          if (key === "aiNative" && !metric) return null;
+          const checkedAt = key === "aiNative" ? aiReviewedOn(metric) : result.researchedAt;
+          const checked = checkedAt && displayDate(checkedAt);
           if (key === "toolTiers" && (!metric || metric.noData)) return null;
           const facts = plainFacts(result, key);
           const input = coverage.inputs.find((i) => i.key === key);
@@ -293,14 +312,28 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
                     <Fact fact={fact} />
                   </p>
                 ))}
-                {!facts.length && (
-                  <p>{missing ? "Couldn’t check." : "What we found is in the details below."}</p>
+                {metric?.neutralAiReview && (
+                  <p>
+                    {sanitizeText(metric.explanation, 500)}
+                    <NeutralReviewSources metric={metric} />
+                  </p>
+                )}
+                {!facts.length && !metric?.neutralAiReview && (
+                  <p>
+                    {missing
+                      ? key === "aiNative"
+                        ? "No qualifying AI review is on file. This part stays neutral."
+                        : "Couldn’t check."
+                      : "What we found is in the details below."}
+                  </p>
                 )}
               </div>
               <p className="bi-check-meta">
                 {input && (
                   <span>
-                    {Number(input.weight.toFixed(1))}% effective weight
+                    {metric?.neutralAiReview
+                      ? `${metric.baseWeight}% of the score held neutral at 50`
+                      : `${Number(input.weight.toFixed(1))}% effective weight`}
                     {input.defaults.length
                       ? " · Default used for " + input.defaults.join(", ")
                       : ""}
@@ -308,7 +341,7 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
                 )}
                 {checked && (
                   <span>
-                    Checked <time dateTime={result.researchedAt}>{checked}</time>
+                    Checked <time dateTime={checkedAt}>{checked}</time>
                   </span>
                 )}
                 <a href="/#feedback-title">
@@ -324,7 +357,7 @@ function Evidence({ result, review }: { result: BoomerResult; review: ReviewPend
   ));
 }
 
-function NotChecked() {
+function NotChecked({ fixedWeights }: { fixedWeights: boolean }) {
   return (
     <section id="not-checked" className="bi-part" aria-labelledby="not-checked-title">
       <h2 id="not-checked-title" className="bi-display">
@@ -332,9 +365,10 @@ function NotChecked() {
       </h2>
       <div className="bi-limits">
         <p>
-          Some sites block us, and some facts are not public. An area with no facts at all is left
-          out of the score. In two areas, updates and AI helpers, a missing fact counts against the
-          company until we find it. If we know nothing about its security, we give no score.
+          {fixedWeights
+            ? "When evidence is missing, that part of the score stays at 50. A neutral AI review means we couldn’t verify a qualifying practice. The company may still use AI."
+            : "In this earlier method, an area with no facts is left out. For updates and AI helpers, a missing fact can count against the company."}{" "}
+          Without evidence about security, we give no score.
         </p>
         <p>
           We only use public facts. If we did not find something, it may still be there. A good
@@ -348,6 +382,7 @@ function NotChecked() {
 
 function Share({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const { domain } = result.company;
   const [said, setSaid] = useState("");
   const score = result.score!;
   const name = nameOf(result);
@@ -358,24 +393,28 @@ function Share({ result, review }: { result: BoomerResult; review: ReviewPending
 
   useEffect(() => {
     const el = canvas.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      void drawShareCard(el, { name, domain, score, label });
+      return;
+    }
     // Drawn only when someone scrolls near it.
     const watch = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;
         watch.disconnect();
-        void drawShareCard(el, { name, score, label });
+        void drawShareCard(el, { name, domain, score, label });
       },
       { rootMargin: "300px" },
     );
     watch.observe(el);
     return () => watch.disconnect();
-  }, [name, score, label]);
+  }, [name, domain, score, label]);
 
   const save = async () => {
     const el = canvas.current;
     if (!el) return;
-    await drawShareCard(el, { name, score, label });
+    await drawShareCard(el, { name, domain, score, label });
     const blob = await new Promise<Blob | null>((done) => el.toBlob(done, "image/png"));
     if (!blob) return setSaid("Sorry, that did not work. Try again.");
     const file = new File([blob], `${result.company.domain}-${score}-cooked.png`, {
@@ -400,7 +439,13 @@ function Share({ result, review }: { result: BoomerResult; review: ReviewPending
   return (
     <section className="bi-share" aria-labelledby="share-title">
       <div>
-        <h2 id="share-title" className="bi-display">
+        <h2 id="share-title" className="bi-display flex items-center gap-3">
+          <HeatLogo
+            src={result.company.logo}
+            domain={result.company.domain}
+            name={name}
+            score={score}
+          />
           Pass it on
         </h2>
         <button type="button" className="bi-solid" onClick={() => void save()}>
@@ -435,6 +480,8 @@ export function HeatCompany({
   const details = useRef<HTMLDetailsElement>(null);
   const [opened, setOpened] = useState(false);
   useEffect(() => {
+    // The browser can open the server-rendered panel before onToggle is attached.
+    if (details.current?.open) setOpened(true);
     // Links to a metric land inside the full report, so open it for them.
     const observer = new MutationObserver(() => scrollToMetric());
     function scrollToMetric() {
@@ -478,7 +525,7 @@ export function HeatCompany({
         named={!reportWarning(result, pending)}
       />
       <Evidence result={result} review={review} />
-      <NotChecked />
+      <NotChecked fixedWeights={result.metrics.some((m) => m.key === "aiNative")} />
       {score !== null && scoreBasis(result) === "percentile" && (
         <Share result={result} review={review} />
       )}

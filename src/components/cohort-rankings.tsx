@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { matchesCookedBand } from "@/lib/cohort-distribution";
 import { displayDate } from "@/lib/display-date";
 import {
+  cohortRanks,
   filterAndSortCohort,
   type CohortData,
   type CohortRow,
@@ -305,7 +306,7 @@ function CohortRowItem({
   loading,
 }: {
   row: CohortRow;
-  displayPos: number;
+  displayPos: number | null;
   onSelect: (domain: string) => void;
   onLookup: (domain: string) => void;
   loading: boolean;
@@ -326,14 +327,14 @@ function CohortRowItem({
         type="button"
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${safeCompany} (${safeMeta}), #${displayPos}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        aria-label={`${safeCompany} (${safeMeta}), ${displayPos === null ? "" : `#${displayPos}, `}${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
         className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-            #{displayPos}
+            {displayPos === null ? "—" : `#${displayPos}`}
           </span>
-          <CompanyLogo src={row.logo} name={safeName} size="md" />
+          <CompanyLogo src={row.logo} domain={row.domain} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="break-words font-semibold leading-tight sm:truncate">
@@ -391,7 +392,7 @@ function Fortune500RowItem({
           <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
             #{row.rank}
           </span>
-          <CompanyLogo src={row.logo} name={safeName} size="md" />
+          <CompanyLogo src={row.logo} domain={row.domain} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="block break-words font-semibold leading-tight sm:truncate">
               {safeName}
@@ -427,15 +428,16 @@ function computeCohortState(
     activeBand !== null
       ? basePool.filter((row) => matchesCookedBand(row.score, activeBand))
       : basePool;
-  const filteredMain = filterAndSortCohort(bandFiltered, search, sort);
-  const filteredUnscored = filterAndSortCohort(unscoredAll, search, "featured");
+  const ranks = cohortRanks(rows, sort);
+  const filteredMain = filterAndSortCohort(bandFiltered, search, sort, ranks);
+  const filteredUnscored = filterAndSortCohort(unscoredAll, search, "featured", ranks);
   const isFiltering = search.trim().length > 0 || activeBand !== null;
   const visible = expanded || isFiltering ? filteredMain : filteredMain.slice(0, 20);
   const quickLookup =
     statusFilter === "scored" && activeBand === null
       ? (isFiltering ? filteredUnscored : unscoredAll).slice(0, 12)
       : [];
-  return { basePool, filteredMain, isFiltering, visible, quickLookup };
+  return { basePool, filteredMain, isFiltering, visible, quickLookup, ranks };
 }
 
 function CohortPanel({
@@ -462,7 +464,7 @@ function CohortPanel({
         .map((row) => row.score),
     [data.rows],
   );
-  const { basePool, filteredMain, isFiltering, visible, quickLookup } = computeCohortState(
+  const { basePool, filteredMain, isFiltering, visible, quickLookup, ranks } = computeCohortState(
     data.rows,
     statusFilter,
     activeBand,
@@ -481,7 +483,7 @@ function CohortPanel({
     const csv = buildRowsCsv(
       ["Rank", "Company", "Domain", "Cohort/Batch", "Status", "Score", "Researched Date (UTC)"],
       filteredMain.map((row) => [
-        row.rank,
+        ranks.get(row.domain),
         row.name,
         row.domain,
         row.meta,
@@ -560,11 +562,11 @@ function CohortPanel({
       ) : (
         <>
           <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-            {visible.map((row, idx) => (
+            {visible.map((row) => (
               <CohortRowItem
                 key={row.domain}
                 row={row}
-                displayPos={sort === "featured" ? row.rank : idx + 1}
+                displayPos={ranks.get(row.domain) ?? null}
                 onSelect={onSelect}
                 onLookup={onLookup}
                 loading={loading}
@@ -602,7 +604,7 @@ function CohortPanel({
                   onClick={() => onLookup(row.domain)}
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
-                  <CompanyLogo src={row.logo} name={row.name} size="sm" />
+                  <CompanyLogo src={row.logo} domain={row.domain} name={row.name} size="sm" />
                   <span>{sanitizeText(row.company, 120)}</span>
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
                     {sanitizeText(row.meta, 80)}
@@ -839,6 +841,7 @@ function Fortune500Panel({
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <span>#{row.rank}</span>
+                  <CompanyLogo src={row.logo} domain={row.domain} name={row.company} size="xs" />
                   <span>{sanitizeText(row.company, 120)}</span>
                   <Search className="size-3 text-muted-foreground" aria-hidden="true" />
                 </button>

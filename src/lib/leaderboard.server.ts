@@ -20,7 +20,12 @@ import {
 } from "./industry-stats";
 import { CURRENT_METHOD_VERSION } from "./history";
 import { UNCATEGORIZED_LABEL } from "./industry";
-import { applyRankToResult, computeRankPool, resolveDisplayedScore } from "./ranking";
+import {
+  applyRankToResult,
+  compareRankedScores,
+  computeRankPool,
+  resolveDisplayedScore,
+} from "./ranking";
 import { parseRankQueryRow, safeGetCachedRankPool, type RawRankQueryRow } from "./ranking.server";
 
 export type CachedLookupResponse =
@@ -60,16 +65,22 @@ export async function readLeaderboard(
   industry: IndustryFilter = ALL_INDUSTRIES,
   limit = 10,
   only?: "least" | "most" | "recent",
+  // Collect a narrow projection during the same reads that determine review status.
+  // The research export needs every current row, including those awaiting review.
+  analysis?: { collect: (row: LeaderboardRow, report: BoomerResult) => void },
 ): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   type CompleteScanRow = RawRankQueryRow & {
     industry?: string | null;
     scored_at?: string | null;
   };
-  // Scan every complete lookup once so global industry averages and v10.10 percentile ranks
+  // Scan every complete lookup once so global industry averages and current percentile ranks
   // never truncate at 1,000 rows or sort by raw DB score instead of displayed rank score.
   const scanRows: CompleteScanRow[] = [];
-  for (let offset = 0; ; offset += 500) {
+  // A full analysis needs every rank, so use the same 1,000-row page
+  // as readRankPool. The smaller existing board reads retain their page size.
+  const scanSize = analysis ? 1000 : 500;
+  for (let offset = 0; ; offset += scanSize) {
     const page = await supabaseAdmin
       .from("lookups")
       .select(
@@ -79,11 +90,11 @@ export async function readLeaderboard(
       .not("score", "is", null)
       .not("scored_at", "is", null)
       .order("domain")
-      .range(offset, offset + 499);
-    if (page.error) throw new Error("The board is unavailable right now.");
+      .range(offset, offset + scanSize - 1);
+    if (page.error || !page.data) throw new Error("The board is unavailable right now.");
     const batch = (page.data ?? []) as unknown as CompleteScanRow[];
     scanRows.push(...batch);
-    if (batch.length < 500) break;
+    if (batch.length < scanSize) break;
   }
 
   const rankPool = computeRankPool(
@@ -105,6 +116,7 @@ export async function readLeaderboard(
       incomplete: Boolean(row.incomplete),
       score: displayScore,
       ranked: resolved?.ranked === true,
+      place: resolved?.place,
       rawScore: resolved?.rawScore ?? parsed?.score ?? null,
       methodVersion: typeof row.method_version === "string" ? row.method_version : null,
     };
@@ -132,28 +144,31 @@ export async function readLeaderboard(
   const least =
     only && only !== "least"
       ? []
-      : [...matchingEntries].sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || byDateDesc(a, b));
+      : [...matchingEntries].sort((a, b) => compareRankedScores(a, b) || byDateDesc(a, b));
   const most =
     only && only !== "most"
       ? []
       : [...matchingEntries]
-          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || byDateDesc(a, b))
+          .sort((a, b) => compareRankedScores(b, a) || byDateDesc(a, b))
           .slice(0, limit);
   const recent =
     only && only !== "recent" ? [] : [...matchingEntries].sort(byDateDesc).slice(0, limit);
-  const unranked = entries
-    .filter((e) => !e.ranked && matches(e))
-    .sort(byDateDesc)
-    .slice(0, limit);
+  const unranked = analysis
+    ? []
+    : entries
+        .filter((e) => !e.ranked && matches(e))
+        .sort(byDateDesc)
+        .slice(0, limit);
   const details = new Map<string, LeaderboardRow>();
   const load = async (selected: typeof entries) => {
     const wanted = new Map(
       selected.filter((e) => !details.has(e.domain)).map((e) => [e.domain, e]),
     );
     const domains = [...wanted.keys()];
-    for (let start = 0; start < domains.length; start += 100) {
-      const batch = domains.slice(start, start + 100);
-      const now = Date.now();
+    const batchSize = 100;
+    const now = Date.now();
+    const loadBatch = async (start: number) => {
+      const batch = domains.slice(start, start + batchSize);
       const [res, feed] = await Promise.all([
         supabaseAdmin.from("lookups").select(COLUMNS).in("domain", batch),
         readFeedHacksByDomains(supabaseAdmin, batch, now),
@@ -161,9 +176,10 @@ export async function readLeaderboard(
       if (res.error) throw new Error("The board is unavailable right now.");
       const rows = (res.data ?? []) as unknown as StoredLeaderboardRow[];
       const broken = rows.filter((r) => isBrokenLogoUrl(r.logo)).map((r) => r.domain);
-      const logos = broken.length
-        ? await readBrandLogos(broken).catch(() => new Map<string, string>())
-        : new Map<string, string>();
+      const logos =
+        !analysis && broken.length
+          ? await readBrandLogos(broken).catch(() => new Map<string, string>())
+          : new Map<string, string>();
       for (const row of rows) {
         const input = wanted.get(row.domain);
         if (!input || row.incomplete || row.score === null) continue;
@@ -178,7 +194,7 @@ export async function readLeaderboard(
           saved?.company && Array.isArray(saved.metrics)
             ? presentLookup(saved, feed.hacksByDomain.get(row.domain) ?? [], now, feed.available)
             : undefined;
-        details.set(row.domain, {
+        const detail: LeaderboardRow = {
           ...toLeaderboardRow(
             {
               ...row,
@@ -198,6 +214,7 @@ export async function readLeaderboard(
           ...(input.methodVersion === CURRENT_METHOD_VERSION
             ? {
                 rankPool: {
+                  ...input.place,
                   size: rankPool.size,
                   asOf: rankPool.asOf!,
                   methodVersion: CURRENT_METHOD_VERSION,
@@ -205,8 +222,32 @@ export async function readLeaderboard(
               }
             : {}),
           ...(!presented || !feed.available ? { reviewUnknown: true } : {}),
-        });
+        };
+        if (analysis) {
+          if (
+            !presented ||
+            presented.company.domain !== row.domain ||
+            presented.methodVersion !== CURRENT_METHOD_VERSION ||
+            presented.incomplete ||
+            (presented.rawScore ?? presented.score) !== input.rawScore ||
+            (row.industry ?? null) !== input.industry
+          )
+            throw new Error("The ranking changed during the export.");
+          analysis.collect(detail, presented);
+        }
+        details.set(row.domain, detail);
       }
+    };
+    // Export batches are independent and the final snapshot is sorted by rank.
+    // Keep at most three report/incident pairs in flight. Ordinary board reads
+    // still fetch one batch at a time and stop when the list is full.
+    const width = analysis ? 3 : 1;
+    for (let start = 0; start < domains.length; start += batchSize * width) {
+      const pending: Promise<void>[] = [];
+      for (let slot = 0; slot < width && start + slot * batchSize < domains.length; slot++) {
+        pending.push(loadBatch(start + slot * batchSize));
+      }
+      await Promise.all(pending);
     }
   };
   const selectRows = (list: typeof entries) =>
@@ -218,6 +259,10 @@ export async function readLeaderboard(
   // A long run of pending reports must not hide all eligible companies.
   const pageSize = Math.min(100, Math.max(20, limit));
   await load([...least.slice(0, pageSize), ...most, ...recent, ...unranked]);
+  const comparableCount = rankPool.size < 2 ? 0 : rankPool.size;
+  if (analysis && (details.size !== comparableCount || rankedEntries.length !== comparableCount)) {
+    throw new Error("The ranking changed during the export.");
+  }
   const leastCooked: LeaderboardRow[] = [];
   for (let start = 0; start < least.length && leastCooked.length < limit; start += pageSize) {
     const batch = least.slice(start, start + pageSize);

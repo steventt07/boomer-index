@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { readLeaderboard } from "@/lib/leaderboard.server";
-import type { LeaderboardRow } from "@/lib/leaderboard";
+import { getPublicLeaderboard } from "@/lib/cached-reads.server";
+import { withBoardRanks, type BoardPosition } from "@/lib/leaderboard";
 import { scoreWarning } from "@/lib/score-display";
 import { companyCohortBadges } from "@/lib/company-badges";
 import { companyPagePath } from "@/lib/company-seo";
@@ -18,6 +18,16 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
       GET: async ({ request }) => {
         try {
           const url = new URL(request.url);
+          if (url.searchParams.has("view")) {
+            if (url.searchParams.get("view") !== "analysis") {
+              return Response.json(
+                { ok: false, code: "invalid_params", message: "Unknown view." },
+                { status: 400, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
+              );
+            }
+            const { analysisResponse } = await import("@/lib/public-analysis.server");
+            return await analysisResponse(url);
+          }
           const industryParam = url.searchParams.get("industry")?.trim() ?? "";
           const industry = (industryParam || ALL_INDUSTRIES) as IndustryFilter;
           const rawLimit = Number(url.searchParams.get("limit") ?? "100");
@@ -28,8 +38,8 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
           const sort: "least" | "most" | "recent" =
             sortParam === "most" || sortParam === "recent" ? sortParam : "least";
 
-          const board = await readLeaderboard(industry, limit, sort);
-          const present = (row: LeaderboardRow) => ({
+          const board = await getPublicLeaderboard(industry, limit, sort);
+          const present = (row: BoardPosition) => ({
             ...row,
             rankPoolSize: row.rankPool?.size ?? null,
             reviewPending: !!row.reviewPending,
@@ -42,12 +52,13 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
             cohorts: companyCohortBadges(row.domain).map((b) => b.cohort),
             reportUrl: url.origin + companyPagePath(row.domain),
           });
-          const companies = (
+          const companies = withBoardRanks(
             sort === "most"
               ? board.mostCooked
               : sort === "recent"
                 ? board.recent
-                : board.leastCooked
+                : board.leastCooked,
+            sort,
           ).map(present);
           return Response.json(
             {
@@ -59,7 +70,7 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
               industry,
               count: companies.length,
               companies,
-              unranked: (board.unranked ?? []).map(present),
+              unranked: (board.unranked ?? []).map((row) => present({ ...row, rank: null })),
               industryAverages: board.industryAverages,
             },
             {

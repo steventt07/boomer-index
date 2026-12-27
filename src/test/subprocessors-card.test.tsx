@@ -50,7 +50,13 @@ describe("SubprocessorsCard", () => {
       {
         name: "Okta",
         purpose: "Identity",
-        linked: { domain: "okta.com", name: "Okta", score: null, incomplete: true },
+        linked: {
+          domain: "okta.com",
+          name: "Okta",
+          logo: "https://media.brand.dev/okta.png",
+          score: null,
+          incomplete: true,
+        },
         recentBreach: true,
         kev: true,
         hackSeverity: "critical",
@@ -58,7 +64,7 @@ describe("SubprocessorsCard", () => {
         hackPoints: 14,
       },
       ...Array.from({ length: 12 }, (_, i) => ({
-        name: `Vendor ${String(i + 1).padStart(2, "0")}`,
+        name: i === 1 ? "Drata, Inc." : `Vendor ${String(i + 1).padStart(2, "0")}`,
         purpose: i === 11 ? "Analytics" : "Support",
         linked: null,
         recentBreach: false,
@@ -80,6 +86,13 @@ describe("SubprocessorsCard", () => {
 
     expect(await screen.findByText("14 supplier risk pts")).toBeInTheDocument();
     expect(screen.getByText("Critical hack · +14 pts")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Okta, incomplete/ }).querySelector("img"),
+    ).toHaveAttribute("src", "https://media.brand.dev/okta.png");
+    expect(screen.getByText("Vendor 01").closest("li")?.querySelector("img")).toBeNull();
+    const drata = screen.getByText("Drata, Inc.").closest("li");
+    expect(drata?.querySelector("img")).toHaveAttribute("src", "/company-icons/drata.com.png");
+    expect(drata?.querySelector("button,a")).toBeNull();
     expect(
       screen.getByText("Listed as a sub-processor by 4 companies scored here."),
     ).toBeInTheDocument();

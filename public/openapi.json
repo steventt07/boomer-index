@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Boomer Index Public API",
-    "version": "1.0.0",
-    "description": "Boomer Index v10.10-rank-rate-of-change explains public evidence for a company. Higher percentiles mean further behind. Public reads use saved reports or passive checks. Community opinions never affect scores. Publishing and deleting a letter require authorization. MCP post_roast requires a bearer key and approval of the exact text."
+    "version": "1.1.0",
+    "description": "Boomer Index v13-ai-evidence weights documented AI-native work at 60% and operations at 40%. Higher percentiles mean further behind. Public reads use saved reports or passive checks. Community opinions never affect scores. Publishing and deleting a letter require authorization. MCP post_roast requires a bearer key and approval of the exact text."
   },
   "servers": [
     {
@@ -175,7 +175,7 @@
     },
     "/api/public/v1/score": {
       "get": {
-        "summary": "Read a saved report with its score basis, peer group, effective weights and evidence flags",
+        "summary": "Read a saved company report or UTC raw score history",
         "parameters": [
           {
             "name": "domain",
@@ -184,21 +184,57 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["history"]
+            },
+            "description": "Set to history for raw scores and method versions."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "History only. Exclusive upper date in UTC."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 90
+            },
+            "description": "History only. Number of observations to return."
           }
         ],
         "responses": {
           "200": {
-            "description": "Only percentile scores use a percent sign. For other numeric results show raw points and the reason the score is unranked.",
+            "description": "Only percentile scores use a percent sign. For other numeric results show raw points and the reason the score is unranked. For view=history the response is HistoryPage.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Scorecard"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Scorecard"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HistoryPage"
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid domain"
+            "description": "Invalid domain or history parameters."
           },
           "404": {
             "description": "Domain not scored yet"
@@ -214,7 +250,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Omit view for the full saved scorecard. Use view=history for the latest observations in chronological order. Pass nextBefore as before to page backward. The total includes all dates for this company."
       }
     },
     "/api/public/v1/signals": {
@@ -322,6 +359,9 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid domain."
+          },
           "404": {
             "description": "No saved report for this domain. No approval was issued."
           },
@@ -334,9 +374,6 @@
                 }
               }
             }
-          },
-          "400": {
-            "description": "Invalid domain."
           },
           "503": {
             "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
@@ -578,47 +615,173 @@
     },
     "/api/public/v1/leaderboard": {
       "get": {
-        "summary": "Bulk research dataset JSON of scored companies and industry averages",
+        "summary": "Read the leaderboard or export ranked companies as JSON or CSV",
+        "description": "Each distinct percentage gets one place in the selected direction after filters. Rows can share a rank. The limit counts companies and may split a tie. Global ranks are available in rankPool. With view=analysis, rows keep their global rank and include pending and unknown reviews by default. Summaries cover all matches. Reuse snapshot and filters with nextOffset as offset. The view only contains current, complete, ranked reports.",
         "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["analysis"]
+            },
+            "description": "Set to analysis for reproducible research exports."
+          },
           {
             "name": "industry",
             "in": "query",
-            "required": false,
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "enum": [
+                "all",
+                "Tech/Software",
+                "Finance",
+                "Telecom",
+                "Healthcare",
+                "Retail",
+                "Industrial",
+                "Energy",
+                "Media",
+                "Government/Education",
+                "Other",
+                "Uncategorized"
+              ]
+            },
+            "description": "Industry from saved records. Omit to include all."
           },
           {
-            "name": "limit",
+            "name": "domains",
             "in": "query",
-            "required": false,
             "schema": {
-              "type": "integer",
-              "default": 100,
-              "minimum": 1,
-              "maximum": 500
-            }
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "minItems": 1,
+              "maxItems": 25
+            },
+            "description": "Analysis only. Comma-separated canonical company domains.",
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "cohort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["AI Labs", "Fortune 500", "YC"]
+            },
+            "description": "Analysis only. Omit to include all cohorts."
+          },
+          {
+            "name": "review",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["all", "clear", "pending", "unknown"]
+            },
+            "description": "Analysis only. Clear excludes pending and unknown incident reviews."
           },
           {
             "name": "sort",
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["least", "most", "recent"],
-              "default": "least"
-            }
+              "enum": ["least", "most", "recent", "rank", "aiCredit", "domain"]
+            },
+            "description": "Use least (default), most or recent for the leaderboard. Analysis supports rank (default), aiCredit descending or domain."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "description": "The leaderboard defaults to 100 with a maximum of 500. JSON analysis defaults to 50 with a maximum of 100. CSV defaults to its maximum of 10,000."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "description": "Analysis only. Zero-based starting position."
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "description": "Analysis only. Copy the token from the first page."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["json", "csv"]
+            },
+            "description": "Analysis only. Omit for JSON."
           }
         ],
         "responses": {
           "200": {
-            "description": "Current percentiles, unranked reports in a separate group and comparable averages.",
+            "description": "Current percentiles, unranked reports in a separate group and comparable averages. With view=analysis, the response is AnalysisPage or CSV.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Leaderboard"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Leaderboard"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnalysisPage"
+                    }
+                  ]
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "X-Boomer-Snapshot": {
+                "description": "CSV snapshot identifier.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "X-Total-Count": {
+                "description": "Total matching rows in the CSV query.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-Next-Offset": {
+                "description": "Next position when more CSV rows remain.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid parameters."
+          },
+          "409": {
+            "description": "snapshot_changed. Discard previous pages and restart without a snapshot."
           },
           "503": {
             "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
@@ -1383,13 +1546,39 @@
           "200": {
             "description": "MCP tool catalog"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["analysis"]
+            },
+            "description": "Use analysis for the read-only tools lookup_company_score, analyze_companies and get_company_history. Omit for the full catalog."
+          }
+        ]
       },
       "post": {
         "summary": "Streamable HTTP JSON-RPC 2.0 MCP endpoint. Only post_roast needs a key, in the Authorization header",
         "responses": {
           "200": {
             "description": "JSON-RPC 2.0 response"
+          },
+          "202": {
+            "description": "Notification accepted."
+          },
+          "400": {
+            "description": "Invalid request or protocol headers."
+          },
+          "403": {
+            "description": "Invalid Origin."
+          },
+          "404": {
+            "description": "Unknown method for stateless requests."
+          },
+          "413": {
+            "description": "Body exceeds 64 KiB."
           },
           "503": {
             "description": "A required read is unavailable or the comparison group is stale. Retry later. No approval was issued.",
@@ -1403,7 +1592,54 @@
             }
           }
         },
-        "description": "Get names, input schemas and readOnlyHint annotations with tools/list. Read tools require no key. Only post_roast publishes an opinion. Require approval of the exact text and send the bearer key in the Authorization header. Check publication before retrying an uncertain send."
+        "description": "Get names, input schemas and readOnlyHint annotations with tools/list. Read tools require no key. Only post_roast publishes an opinion. Require approval of the exact text and send the bearer key in the Authorization header. Check publication before retrying an uncertain send. The analysis mode returns structuredContent and matching JSON text for successful calls. Use up to 25 companies per page and reuse the snapshot for pagination.",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["analysis"]
+            },
+            "description": "Use analysis for the read-only tools lookup_company_score, analyze_companies and get_company_history. Omit for the full catalog."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["jsonrpc", "method"],
+                "properties": {
+                  "jsonrpc": {
+                    "const": "2.0"
+                  },
+                  "id": {
+                    "type": ["integer", "string"]
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              },
+              "example": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                  "name": "analyze_companies",
+                  "arguments": {
+                    "limit": 5
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/public/health": {
@@ -1644,6 +1880,21 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Global place, starting at 1 for the lowest displayed percentile. Equal percentages share a place. Each new percentage takes the next place."
+          },
+          "companiesAtRank": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of companies at this global rank, including the company itself."
+          },
+          "totalRanks": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of distinct displayed percentages in the global pool."
           }
         },
         "required": ["size", "methodVersion", "asOf"]
@@ -1980,6 +2231,11 @@
                 },
                 "verdict": {
                   "type": "string"
+                },
+                "rank": {
+                  "type": ["integer", "null"],
+                  "minimum": 1,
+                  "description": "Consecutive rank within this filtered list in the chosen direction. Equal displayed scores share a rank. Null on recent rows."
                 }
               }
             }
@@ -2032,6 +2288,10 @@
                 },
                 "verdict": {
                   "type": "string"
+                },
+                "rank": {
+                  "type": "null",
+                  "description": "Unranked reports have no place on the leaderboard."
                 }
               }
             }
@@ -2096,6 +2356,618 @@
           }
         },
         "required": ["domains"]
+      },
+      "AnalysisMetric": {
+        "type": "object",
+        "required": ["score", "weight", "state"],
+        "properties": {
+          "score": {
+            "type": ["number", "null"]
+          },
+          "weight": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["scored", "provisional", "partial", "none", "assumed"]
+          }
+        }
+      },
+      "AnalysisAi": {
+        "type": "object",
+        "required": [
+          "status",
+          "reviewedOn",
+          "credit",
+          "modelCredit",
+          "productCredit",
+          "deploymentChecks",
+          "sources"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["qualifying", "neutral", "unreviewed"]
+          },
+          "reviewedOn": {
+            "type": ["string", "null"],
+            "format": "date"
+          },
+          "credit": {
+            "type": ["number", "null"]
+          },
+          "modelCredit": {
+            "type": ["number", "null"]
+          },
+          "productCredit": {
+            "type": ["number", "null"]
+          },
+          "deploymentChecks": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      },
+      "AnalysisCompany": {
+        "type": "object",
+        "required": [
+          "domain",
+          "name",
+          "industry",
+          "cohorts",
+          "rank",
+          "companiesAtRank",
+          "score",
+          "rawScore",
+          "review",
+          "thinEvidence",
+          "limitedEvidence",
+          "researchedAt",
+          "rescoredAt",
+          "ai",
+          "metrics",
+          "reportUrl",
+          "scoreUrl"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "industry": {
+            "type": ["string", "null"]
+          },
+          "cohorts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["AI Labs", "Fortune 500", "YC"]
+            }
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Global dense rank shared by equal displayed percentiles."
+          },
+          "companiesAtRank": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "score": {
+            "type": "number"
+          },
+          "rawScore": {
+            "type": "number"
+          },
+          "review": {
+            "type": "string",
+            "enum": ["clear", "pending", "unknown"]
+          },
+          "thinEvidence": {
+            "type": "boolean"
+          },
+          "limitedEvidence": {
+            "type": "boolean"
+          },
+          "researchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rescoredAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "ai": {
+            "$ref": "#/components/schemas/AnalysisAi"
+          },
+          "metrics": {
+            "type": "object",
+            "required": [
+              "security",
+              "hygiene",
+              "vulnerabilities",
+              "deployment",
+              "reliability",
+              "agentic",
+              "rateOfChange",
+              "aiNative"
+            ],
+            "properties": {
+              "security": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              },
+              "hygiene": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              },
+              "vulnerabilities": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              },
+              "deployment": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              },
+              "reliability": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              },
+              "agentic": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              },
+              "rateOfChange": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              },
+              "aiNative": {
+                "$ref": "#/components/schemas/AnalysisMetric"
+              }
+            }
+          },
+          "reportUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "scoreUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "AnalysisSummary": {
+        "type": "object",
+        "required": [
+          "count",
+          "meanScore",
+          "meanRawScore",
+          "qualifying",
+          "neutral",
+          "unreviewed",
+          "meanQualifyingCredit",
+          "pending",
+          "unknown",
+          "metrics"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "meanScore": {
+            "type": ["number", "null"]
+          },
+          "meanRawScore": {
+            "type": ["number", "null"]
+          },
+          "qualifying": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "neutral": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unreviewed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "meanQualifyingCredit": {
+            "type": ["number", "null"]
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "metrics": {
+            "type": "object",
+            "required": [
+              "security",
+              "hygiene",
+              "vulnerabilities",
+              "deployment",
+              "reliability",
+              "agentic",
+              "rateOfChange",
+              "aiNative"
+            ],
+            "properties": {
+              "security": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              },
+              "hygiene": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              },
+              "vulnerabilities": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              },
+              "deployment": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              },
+              "reliability": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              },
+              "agentic": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              },
+              "rateOfChange": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              },
+              "aiNative": {
+                "type": "object",
+                "required": ["count", "mean"],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "mean": {
+                    "type": ["number", "null"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "AnalysisPage": {
+        "type": "object",
+        "required": [
+          "ok",
+          "paidCreditsUsed",
+          "methodVersion",
+          "snapshot",
+          "asOf",
+          "scoreBasis",
+          "rankPoolSize",
+          "totalRanks",
+          "lowerIsBetter",
+          "baseWeights",
+          "filters",
+          "sort",
+          "unmatchedDomains",
+          "summary",
+          "total",
+          "offset",
+          "limit",
+          "count",
+          "nextOffset",
+          "companies"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "paidCreditsUsed": {
+            "const": 0
+          },
+          "methodVersion": {
+            "type": "string"
+          },
+          "snapshot": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scoreBasis": {
+            "const": "percentile"
+          },
+          "rankPoolSize": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalRanks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lowerIsBetter": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "baseWeights": {
+            "type": "object",
+            "required": [
+              "security",
+              "hygiene",
+              "vulnerabilities",
+              "deployment",
+              "reliability",
+              "agentic",
+              "rateOfChange",
+              "aiNative"
+            ],
+            "properties": {
+              "security": {
+                "type": "number"
+              },
+              "hygiene": {
+                "type": "number"
+              },
+              "vulnerabilities": {
+                "type": "number"
+              },
+              "deployment": {
+                "type": "number"
+              },
+              "reliability": {
+                "type": "number"
+              },
+              "agentic": {
+                "type": "number"
+              },
+              "rateOfChange": {
+                "type": "number"
+              },
+              "aiNative": {
+                "type": "number"
+              }
+            }
+          },
+          "filters": {
+            "type": "object",
+            "required": ["domains", "industry", "cohort", "review"],
+            "properties": {
+              "domains": {
+                "type": ["array", "null"],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "industry": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "Tech/Software",
+                  "Finance",
+                  "Telecom",
+                  "Healthcare",
+                  "Retail",
+                  "Industrial",
+                  "Energy",
+                  "Media",
+                  "Government/Education",
+                  "Other",
+                  "Uncategorized"
+                ]
+              },
+              "cohort": {
+                "enum": [null, "AI Labs", "Fortune 500", "YC"]
+              },
+              "review": {
+                "type": "string",
+                "enum": ["all", "clear", "pending", "unknown"]
+              }
+            }
+          },
+          "sort": {
+            "type": "string",
+            "enum": ["rank", "aiCredit", "domain"]
+          },
+          "unmatchedDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AnalysisSummary"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nextOffset": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisCompany"
+            }
+          }
+        }
+      },
+      "HistoryPage": {
+        "type": "object",
+        "required": [
+          "ok",
+          "paidCreditsUsed",
+          "domain",
+          "canonicalDomain",
+          "scoreBasis",
+          "count",
+          "total",
+          "nextBefore",
+          "points",
+          "annotations"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "paidCreditsUsed": {
+            "const": 0
+          },
+          "domain": {
+            "type": "string"
+          },
+          "canonicalDomain": {
+            "type": "string"
+          },
+          "scoreBasis": {
+            "const": "raw"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nextBefore": {
+            "type": ["string", "null"],
+            "format": "date"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["date", "rawScore", "methodVersion", "restated"],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "rawScore": {
+                  "type": ["number", "null"]
+                },
+                "methodVersion": {
+                  "type": ["string", "null"]
+                },
+                "restated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["key", "effectiveAt", "title", "description"],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "effectiveAt": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

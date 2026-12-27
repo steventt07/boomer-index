@@ -175,7 +175,17 @@ async function waterfall(warm) {
   const first = ranked.getByRole("link", { name: "Acme" });
   assert.equal(await first.getAttribute("href"), "/c/acme.example");
   const unranked = page.getByRole("table", { name: /^Unranked reports/ });
-  await unranked.getByRole("link", { name: "Legacy Co" }).waitFor();
+  const legacy = unranked.getByRole("link", { name: "Legacy Co" });
+  await legacy.waitFor();
+  for (const row of [first, legacy]) {
+    // Keep the lower panels outside the viewport during the cold-start check.
+    await row.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    const mark = row.locator(".bi-logo img");
+    await mark.waitFor();
+    await mark.evaluate((img) => img.decode());
+    assert.equal(await mark.getAttribute("src"), "/icon-192.png");
+    assert.equal(await mark.getAttribute("alt"), "");
+  }
   assert.equal(await unranked.getByText(/% cooked/).count(), 0);
   await button(page, "Next").first().click();
   await page.getByRole("table", { name: /^Ranked companies · page 2 / }).waitFor();
@@ -243,14 +253,70 @@ async function waterfall(warm) {
   await page.context().close();
 }
 
+async function earlyReportDisclosure() {
+  const page = await session(390, 844, "light", true);
+  const scripts = Promise.withResolvers();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "script") await scripts.promise;
+    await route.fallback();
+  });
+  try {
+    // Let the browser finish the native toggle before React can observe it.
+    await page.goto(http.origin + "/c/acme.example", { waitUntil: "commit" });
+    const details = page.locator("details.bi-all");
+    await details.evaluate((node) => {
+      node.addEventListener("toggle", () => (node.toggledBeforeScripts = node.open), {
+        once: true,
+      });
+    });
+    await details.locator("summary").first().tap();
+    await page.waitForFunction(
+      () => document.querySelector("details.bi-all")?.toggledBeforeScripts,
+    );
+    scripts.resolve();
+    await details.locator("#metric-security").waitFor();
+    console.log("Evidence opened before hydration appeared on the first tap");
+  } finally {
+    scripts.resolve();
+    await page.context().close();
+  }
+}
+
 async function docs(width, theme) {
   const page = await session(width, width < 480 ? 844 : 950, theme, width < 480);
   await open(page, "/docs");
   const title = "Docs " + width + " " + theme;
   assert.ok((await page.locator("article").count()) >= 10);
   await noOverflow(page, "main,article,[data-tool],article pre,article code,article button", title);
-  const count = await page.locator("[data-tool]").count();
-  assert.equal(count, 10);
+  const catalog = await (await app.render("/api/public/mcp")).json();
+  const tools = await page
+    .locator("[data-tool]")
+    .evaluateAll((items) => items.map((item) => item.dataset.tool));
+  assert.deepEqual(
+    tools,
+    catalog.tools.map((tool) => tool.name),
+  );
+  const analysis = page.locator("#analysis");
+  const readOnly = await (await app.render("/api/public/mcp?mode=analysis")).json();
+  assert.ok(readOnly.readOnly);
+  assert.deepEqual(
+    readOnly.tools.map((tool) => tool.name),
+    ["lookup_company_score", "analyze_companies", "get_company_history"],
+  );
+  assert.ok((await analysis.innerText()).includes(http.origin + "/api/public/mcp?mode=analysis"));
+  await button(page, "Preview results").click();
+  const preview = analysis.getByRole("table", { name: "Ranked company preview" });
+  await preview.waitFor();
+  assert.equal(await preview.locator("tbody tr").count(), 5);
+  await analysis.getByRole("combobox", { name: "Sort by", exact: true }).selectOption("aiCredit");
+  await preview.waitFor();
+  const csv = await analysis.getByRole("link", { name: "Download CSV" }).getAttribute("href");
+  assert.equal(csv, "/api/public/v1/leaderboard?view=analysis&sort=aiCredit&format=csv");
+  await noOverflow(
+    page,
+    "#analysis, #analysis code, #analysis button, #analysis table",
+    title + " analysis",
+  );
   check(
     (await page.locator("main").innerText()).includes(http.origin + "/api/public/mcp"),
     title + " preview origin",
@@ -269,7 +335,7 @@ async function docs(width, theme) {
   const enlarged = await page.addStyleTag({ content: ":root{font-size:200% !important}" });
   await noOverflow(
     page,
-    "main,article,[data-tool],article pre,article code,article button",
+    "main,article,[data-tool],article pre,article code,article button,#analysis,#analysis code,#analysis button,#analysis table",
     title + " 200% text",
   );
   await enlarged.evaluate((el) => el.remove());
@@ -288,7 +354,8 @@ async function revisit() {
   try {
     await open(page, "/");
     await button(page, "Table").click();
-    const row = page.getByRole("row", { name: /^Acme / });
+    const row = page.getByRole("row", { name: /^#1 Acme / });
+    assert.equal(await row.locator("td").first().innerText(), "#1");
     const level = row.locator("td").last();
     const initial = await level.innerText();
     assert.doesNotMatch(initial, /unavailable|pending/i);
@@ -405,6 +472,7 @@ async function panelFailure(fn, name) {
 try {
   await waterfall(false);
   await waterfall(true);
+  await earlyReportDisclosure();
   await revisit();
   for (const theme of ["light", "dark"]) {
     for (const width of [320, 390, 768, 1440]) await docs(width, theme);

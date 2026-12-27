@@ -1,0 +1,805 @@
+{
+  "source": "https://epoch.ai/data/eci_scores.csv",
+  "attribution": "Epoch AI, Epoch Capabilities Index",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "asOf": "2026-12-26",
+  "developers": {
+    "OpenAI": "openai.com",
+    "Anthropic": "anthropic.com",
+    "Google DeepMind": "deepmind.google",
+    "Google": "google.com",
+    "Meta AI": "meta.com",
+    "Thinking Machines": "thinkingmachines.ai",
+    "Mistral AI": "mistral.ai",
+    "xAI": "x.ai",
+    "Amazon": "amazon.com",
+    "Nvidia": "nvidia.com",
+    "DeepSeek": "deepseek.com"
+  },
+  "models": [
+    {
+      "name": "Claude Opus 5.6",
+      "developer": "Anthropic",
+      "date": "2026-12-21",
+      "eci": 174.7,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6.3 Astra",
+      "developer": "OpenAI",
+      "date": "2026-12-11",
+      "eci": 174.66,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Fable 5.2",
+      "developer": "Anthropic",
+      "date": "2026-11-09",
+      "eci": 172.09,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6.2 Astra",
+      "developer": "OpenAI",
+      "date": "2026-11-17",
+      "eci": 171.04,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 4 Neon",
+      "developer": "Google DeepMind",
+      "date": "2026-11-18",
+      "eci": 170.89,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 4 Carbon",
+      "developer": "Google DeepMind",
+      "date": "2026-11-10",
+      "eci": 169.61,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6 Astra",
+      "developer": "OpenAI",
+      "date": "2026-09-03",
+      "eci": 169.43,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6.2 Sol",
+      "developer": "OpenAI",
+      "date": "2026-11-17",
+      "eci": 169.33,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Sonnet 5.6",
+      "developer": "Anthropic",
+      "date": "2026-12-21",
+      "eci": 168.94,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Opus 5.5",
+      "developer": "Anthropic",
+      "date": "2026-09-22",
+      "eci": 168.29,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6.1 Sol",
+      "developer": "OpenAI",
+      "date": "2026-09-29",
+      "eci": 168.0,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6.1 Terra",
+      "developer": "OpenAI",
+      "date": "2026-10-26",
+      "eci": 167.52,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 4 Argon",
+      "developer": "Google DeepMind",
+      "date": "2026-10-13",
+      "eci": 166.5,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Fable 5.1",
+      "developer": "Anthropic",
+      "date": "2026-09-01",
+      "eci": 166.26,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Sonnet 5.5",
+      "developer": "Anthropic",
+      "date": "2026-09-28",
+      "eci": 165.94,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 4 Hydrogen",
+      "developer": "Google DeepMind",
+      "date": "2026-11-12",
+      "eci": 165.63,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Opus 5",
+      "developer": "Anthropic",
+      "date": "2026-07-24",
+      "eci": 164.26,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6 Sol",
+      "developer": "OpenAI",
+      "date": "2026-09-22",
+      "eci": 163.85,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Fable 5",
+      "developer": "Anthropic",
+      "date": "2026-06-09",
+      "eci": 163.62,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-5.5 Pro",
+      "developer": "OpenAI",
+      "date": "2026-04-23",
+      "eci": 163.01,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-5.6 Sol",
+      "developer": "OpenAI",
+      "date": "2026-07-09",
+      "eci": 162.92,
+      "access": "API access"
+    },
+    {
+      "name": "Muse Wonder",
+      "developer": "Meta AI",
+      "date": "2026-10-12",
+      "eci": 161.66,
+      "access": "API access"
+    },
+    {
+      "name": "Kimi K3.1 Pro",
+      "developer": "Moonshot",
+      "date": "2026-10-23",
+      "eci": 161.08,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "GPT-5.6 Terra",
+      "developer": "OpenAI",
+      "date": "2026-07-09",
+      "eci": 160.56,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-5.4 Pro",
+      "developer": "OpenAI",
+      "date": "2026-03-05",
+      "eci": 160.3,
+      "access": "API access"
+    },
+    {
+      "name": "Tencent Hy4",
+      "developer": "Tencent",
+      "date": "2026-11-04",
+      "eci": 160.29,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Muse Ember 1.1",
+      "developer": "Meta AI",
+      "date": "2026-12-08",
+      "eci": 160.28,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-5.5",
+      "developer": "OpenAI",
+      "date": "2026-04-23",
+      "eci": 160.16,
+      "access": "API access"
+    },
+    {
+      "name": "Mistral 5 Flash Preview",
+      "developer": "Mistral AI,Nvidia",
+      "date": "2026-12-17",
+      "eci": 160.13,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Claude Haiku 5.5",
+      "developer": "Anthropic",
+      "date": "2026-10-07",
+      "eci": 160.05,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Opus 4.8",
+      "developer": "Anthropic",
+      "date": "2026-05-28",
+      "eci": 159.6,
+      "access": "API access"
+    },
+    {
+      "name": "Qwen4-Max",
+      "developer": "Alibaba",
+      "date": "2026-11-16",
+      "eci": 159.55,
+      "access": "API access"
+    },
+    {
+      "name": "DeepSeek V4.1 Flash 1017",
+      "developer": "DeepSeek",
+      "date": "2026-10-17",
+      "eci": 158.75,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Inkling 2 Small",
+      "developer": "Thinking Machines",
+      "date": "2026-11-05",
+      "eci": 158.46,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Kimi K3",
+      "developer": "Moonshot",
+      "date": "2026-07-16",
+      "eci": 158.36,
+      "access": "Open weights (non-commercial)"
+    },
+    {
+      "name": "Gemini 3.7 Flash",
+      "developer": "Google DeepMind",
+      "date": "2026-08-13",
+      "eci": 158.32,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 3.8 Flash",
+      "developer": "Google DeepMind",
+      "date": "2026-09-02",
+      "eci": 158.17,
+      "access": "API access"
+    },
+    {
+      "name": "Muse Spark 1.3",
+      "developer": "Meta AI",
+      "date": "2026-09-02",
+      "eci": 158.15,
+      "access": "API access"
+    },
+    {
+      "name": "Muse Ember",
+      "developer": "Meta AI",
+      "date": "2026-11-09",
+      "eci": 158.09,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-5.4",
+      "developer": "OpenAI",
+      "date": "2026-03-05",
+      "eci": 157.69,
+      "access": "API access"
+    },
+    {
+      "name": "Grok 4.6",
+      "developer": "xAI",
+      "date": "2026-08-12",
+      "eci": 157.62,
+      "access": "API access"
+    },
+    {
+      "name": "GLM-5.4",
+      "developer": "Z.ai (Zhipu AI)",
+      "date": "2026-11-23",
+      "eci": 157.52,
+      "access": "API access"
+    },
+    {
+      "name": "Mistral 5 Nano Preview",
+      "developer": "Mistral AI,Nvidia",
+      "date": "2026-12-17",
+      "eci": 157.43,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Qwen 3.8 Max",
+      "developer": "Alibaba",
+      "date": "2026-08-02",
+      "eci": 157.4,
+      "access": "API access"
+    },
+    {
+      "name": "Amazon Ergo",
+      "developer": "Amazon",
+      "date": "2026-12-01",
+      "eci": 157.22,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Claude Opus 4.7",
+      "developer": "Anthropic",
+      "date": "2026-04-16",
+      "eci": 156.92,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-6 Luna",
+      "developer": "OpenAI",
+      "date": "2026-09-22",
+      "eci": 156.86,
+      "access": "API access"
+    },
+    {
+      "name": "GLM-5.3",
+      "developer": "Z.ai (Zhipu AI)",
+      "date": "2026-08-14",
+      "eci": 156.81,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Muse Glimmer 1.5",
+      "developer": "Meta AI",
+      "date": "2026-12-18",
+      "eci": 156.81,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "GPT-5.6 Luna",
+      "developer": "OpenAI",
+      "date": "2026-07-09",
+      "eci": 156.71,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Sonnet 5",
+      "developer": "Anthropic",
+      "date": "2026-06-30",
+      "eci": 156.7,
+      "access": "API access"
+    },
+    {
+      "name": "DeepSeek V4.1 Flash",
+      "developer": "DeepSeek",
+      "date": "2026-09-09",
+      "eci": 156.66,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Grok 4.7",
+      "developer": "xAI",
+      "date": "2026-09-21",
+      "eci": 156.2,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Opus 4.6",
+      "developer": "Anthropic",
+      "date": "2026-02-05",
+      "eci": 155.96,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 3.1 Pro",
+      "developer": "Google DeepMind",
+      "date": "2026-02-19",
+      "eci": 155.75,
+      "access": "API access"
+    },
+    {
+      "name": "DeepSeek V4 Pro 0813",
+      "developer": "DeepSeek",
+      "date": "2026-08-13",
+      "eci": 155.68,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen3.8 Max (0902)",
+      "developer": "Alibaba",
+      "date": "2026-09-01",
+      "eci": 155.64,
+      "access": "API access"
+    },
+    {
+      "name": "Muse Spark Open",
+      "developer": "Meta AI",
+      "date": "2026-10-15",
+      "eci": 155.25,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Gemini 3.5 Flash",
+      "developer": "Google DeepMind",
+      "date": "2026-05-19",
+      "eci": 154.94,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 3.6 Flash",
+      "developer": "Google DeepMind",
+      "date": "2026-07-21",
+      "eci": 154.83,
+      "access": "API access"
+    },
+    {
+      "name": "Muse Glimmer 1.5 INT4",
+      "developer": "Meta AI",
+      "date": "2026-12-18",
+      "eci": 154.76,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Grok 4.5",
+      "developer": "xAI",
+      "date": "2026-07-08",
+      "eci": 154.74,
+      "access": "API access"
+    },
+    {
+      "name": "Muse Spark 1.2",
+      "developer": "Meta AI",
+      "date": "2026-08-05",
+      "eci": 154.69,
+      "access": "API access"
+    },
+    {
+      "name": "Muse Spark 1.1",
+      "developer": "Meta AI",
+      "date": "2026-07-09",
+      "eci": 154.59,
+      "access": "API access"
+    },
+    {
+      "name": "Qwen3.7-Max",
+      "developer": "Alibaba",
+      "date": "2026-05-19",
+      "eci": 154.38,
+      "access": "API access"
+    },
+    {
+      "name": "DeepSeek V4 Flash 0731",
+      "developer": "DeepSeek",
+      "date": "2026-07-31",
+      "eci": 154.09,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Mistral Large 4",
+      "developer": "Mistral AI",
+      "date": "2026-10-29",
+      "eci": 153.9,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "GLM-5.3-Flash",
+      "developer": "Z.ai (Zhipu AI)",
+      "date": "2026-08-20",
+      "eci": 153.42,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "GLM-5.2",
+      "developer": "Z.ai (Zhipu AI)",
+      "date": "2026-06-16",
+      "eci": 153.0,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Mistral Large 4 Preview",
+      "developer": "Mistral AI",
+      "date": "2026-10-06",
+      "eci": 152.47,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Muse Spark",
+      "developer": "Meta AI",
+      "date": "2026-04-08",
+      "eci": 151.93,
+      "access": "API access"
+    },
+    {
+      "name": "Claude Sonnet 4.6",
+      "developer": "Anthropic",
+      "date": "2026-02-17",
+      "eci": 151.88,
+      "access": "API access"
+    },
+    {
+      "name": "Grok 4.20",
+      "developer": "xAI",
+      "date": "2026-02-17",
+      "eci": 151.69,
+      "access": "API access"
+    },
+    {
+      "name": "Kimi K2.6",
+      "developer": "Moonshot",
+      "date": "2026-04-20",
+      "eci": 151.52,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Kimi K2.7 Code",
+      "developer": "Moonshot",
+      "date": "2026-06-12",
+      "eci": 151.02,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Inkling 2 Mini",
+      "developer": "Thinking Machines",
+      "date": "2026-11-20",
+      "eci": 150.96,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Beam 1.0",
+      "developer": "Reflection",
+      "date": "2026-10-05",
+      "eci": 150.88,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen4-35B-A3B",
+      "developer": "Alibaba",
+      "date": "2026-12-04",
+      "eci": 150.88,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen 3.8 27B",
+      "developer": "Alibaba",
+      "date": "2026-08-14",
+      "eci": 150.7,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Inkling-Small",
+      "developer": "Thinking Machines",
+      "date": "2026-07-15",
+      "eci": 150.49,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "GLM-5.1",
+      "developer": "Z.ai (Zhipu AI)",
+      "date": "2026-04-07",
+      "eci": 150.35,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "DeepSeek-V4-Pro",
+      "developer": "DeepSeek",
+      "date": "2026-04-24",
+      "eci": 149.94,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Doubao-Seed-2.0 Pro",
+      "developer": "ByteDance",
+      "date": "2026-02-14",
+      "eci": 149.81,
+      "access": "API access"
+    },
+    {
+      "name": "Grok 4.3 Beta",
+      "developer": "xAI",
+      "date": "2026-04-17",
+      "eci": 149.62,
+      "access": "Hosted access (no API)"
+    },
+    {
+      "name": "Qwen 3.6 Max (Preview)",
+      "developer": "Alibaba",
+      "date": "2026-04-20",
+      "eci": 149.23,
+      "access": "API access"
+    },
+    {
+      "name": "Doubao Seed 2.0 Lite (Apr 2026)",
+      "developer": "ByteDance",
+      "date": "2026-04-28",
+      "eci": 149.23,
+      "access": "API access"
+    },
+    {
+      "name": "GPT-5.4 Mini",
+      "developer": "OpenAI",
+      "date": "2026-03-17",
+      "eci": 149.23,
+      "access": "API access"
+    },
+    {
+      "name": "MiniMax-M3",
+      "developer": "MiniMax",
+      "date": "2026-06-01",
+      "eci": 148.75,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Qwen 3.6 Plus",
+      "developer": "Alibaba",
+      "date": "2026-03-31",
+      "eci": 148.59,
+      "access": "API access"
+    },
+    {
+      "name": "Kimi K2.5",
+      "developer": "Moonshot",
+      "date": "2026-01-27",
+      "eci": 148.48,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Inkling",
+      "developer": "Thinking Machines",
+      "date": "2026-07-15",
+      "eci": 147.92,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen3.7-Plus",
+      "developer": "Alibaba",
+      "date": "2026-06-02",
+      "eci": 147.6,
+      "access": "API access"
+    },
+    {
+      "name": "Qwen3.5 397B-A17B",
+      "developer": "Alibaba",
+      "date": "2026-02-13",
+      "eci": 147.58,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen 3.5 Plus (hosted 397B-A17B)",
+      "developer": "Alibaba",
+      "date": "2026-02-16",
+      "eci": 146.86,
+      "access": "API access"
+    },
+    {
+      "name": "Nemotron 3 Ultra",
+      "developer": "Nvidia",
+      "date": "2026-06-04",
+      "eci": 146.79,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen3.6 27B",
+      "developer": "Alibaba",
+      "date": "2026-04-22",
+      "eci": 146.67,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "DeepSeek-V4-Flash",
+      "developer": "DeepSeek",
+      "date": "2026-04-24",
+      "eci": 146.65,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "GPT-5.4 Nano",
+      "developer": "OpenAI",
+      "date": "2026-03-17",
+      "eci": 146.61,
+      "access": "API access"
+    },
+    {
+      "name": "GLM-5",
+      "developer": "Z.ai (Zhipu AI)",
+      "date": "2026-02-11",
+      "eci": 146.32,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Gemma 4 31B IT",
+      "developer": "Google DeepMind",
+      "date": "2026-04-02",
+      "eci": 145.85,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "MiniMax-M2.5",
+      "developer": "MiniMax",
+      "date": "2026-02-12",
+      "eci": 145.65,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Gemini 3.5 Flash-Lite",
+      "developer": "Google DeepMind",
+      "date": "2026-07-21",
+      "eci": 145.51,
+      "access": "API access"
+    },
+    {
+      "name": "Gemma 4 31B IT QAT",
+      "developer": "Google DeepMind",
+      "date": "2026-06-05",
+      "eci": 145.34,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen3.7 Flash",
+      "developer": "Alibaba",
+      "date": "2026-07-27",
+      "eci": 144.41,
+      "access": "API access"
+    },
+    {
+      "name": "Gemini 3.1 Flash-Lite",
+      "developer": "Google",
+      "date": "2026-03-03",
+      "eci": 144.2,
+      "access": "API access"
+    },
+    {
+      "name": "Qwen 3.5 Flash (hosted 35B-A3B)",
+      "developer": "Alibaba",
+      "date": "2026-02-25",
+      "eci": 144.06,
+      "access": "API access"
+    },
+    {
+      "name": "Qwen 3.6 Flash",
+      "developer": "Alibaba",
+      "date": "2026-04-27",
+      "eci": 143.98,
+      "access": "API access"
+    },
+    {
+      "name": "Qwen 3.6 35B-A3B",
+      "developer": "Alibaba",
+      "date": "2026-04-14",
+      "eci": 143.91,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Qwen3.5-35B-A3B",
+      "developer": "Alibaba",
+      "date": "2026-02-24",
+      "eci": 143.87,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Gemma 4 26B A4B",
+      "developer": "Google DeepMind",
+      "date": "2026-04-02",
+      "eci": 141.17,
+      "access": "Open weights (unrestricted)"
+    },
+    {
+      "name": "Mistral Medium 3.5",
+      "developer": "Mistral AI",
+      "date": "2026-04-28",
+      "eci": 139.62,
+      "access": "Open weights (restricted use)"
+    },
+    {
+      "name": "Qwen3.5-9B",
+      "developer": "Alibaba",
+      "date": "2026-02-24",
+      "eci": 139.42,
+      "access": "Open weights (restricted use)"
+    }
+  ]
+}

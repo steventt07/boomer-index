@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  aiReviewedOn,
   coverageNote,
   metricEvidence,
   metricExplanation,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/metric-evidence";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IncidentWatch } from "@/components/incident-watch";
+import { NeutralReviewSources } from "@/components/neutral-review-sources";
 import { CompanyLogo } from "@/components/company-logo";
 import { LevelArtwork } from "@/components/level-artwork";
 import { ScoreHistory } from "@/components/score-history";
@@ -71,6 +73,7 @@ import {
 const INITIAL_SIGNALS = 5;
 
 const SHORT_METRIC_LABELS: Record<MetricKey, string> = {
+  aiNative: "AI-native work",
   toolTiers: "Tool tiers",
   security: "Security",
   rateOfChange: "Rate of change",
@@ -459,7 +462,7 @@ function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
               {SHORT_METRIC_LABELS[m.key]}
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-muted-foreground tabular-nums">
-              {fmtW(m.usedWeight)} weight
+              {m.neutralAiReview ? `${fmtW(m.baseWeight)} base` : `${fmtW(m.usedWeight)} weight`}
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">
@@ -470,7 +473,7 @@ function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
                 className="font-mono text-lg font-bold tabular-nums"
                 style={{ color: heat(m.score) }}
               >
-                {m.score}%
+                {Number(m.score.toFixed(1))}%
                 {metricEvidence(m) === "provisional" && (
                   <span className="ml-1 text-[10px] font-normal text-muted-foreground">
                     Limited sample
@@ -793,7 +796,13 @@ export function ResultView({
         )}
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-12 sm:gap-4 sm:pr-0">
-            <CompanyLogo src={r.company.logo} name={safeName} size="xl" eager />
+            <CompanyLogo
+              src={r.company.logo}
+              domain={r.company.domain}
+              name={safeName}
+              size="xl"
+              eager
+            />
             <div className="min-w-0">
               <h2 className="break-words font-display text-2xl font-extrabold tracking-[-0.025em] sm:truncate sm:text-4xl">
                 {safeName}
@@ -869,7 +878,7 @@ export function ResultView({
         {isCurrentMethod && (
           <p className="mx-auto mt-4 max-w-lg text-center text-xs leading-relaxed text-muted-foreground">
             <a
-              href="/docs#v10"
+              href={`/docs#${CURRENT_METHOD_SHORT}`}
               className="font-semibold text-foreground underline underline-offset-4"
             >
               {CURRENT_METHOD_ANNOTATION.title}
@@ -891,9 +900,9 @@ export function ResultView({
       <ScoreHistory
         key={`history-${r.company.domain}-${r.researchedAt}-${historyScore ?? "na"}-${r.methodVersion ?? ""}`}
         domain={r.company.domain}
-        score={historyScore}
+        score={historyScore === null ? null : Math.round(historyScore)}
         methodVersion={r.methodVersion ?? null}
-        researchedAt={r.researchedAt}
+        researchedAt={r.rescoredAt ?? r.researchedAt}
       />
 
       {coverage && (
@@ -908,12 +917,13 @@ export function ResultView({
           <MetricCard
             key={m.key}
             m={m}
-            checkedAt={r.researchedAt}
+            checkedAt={m.key === "aiNative" ? aiReviewedOn(m) : r.researchedAt}
             companyDomain={r.company.domain}
             wide={
               m.key === "security" ||
               m.key === "hygiene" ||
               m.key === "rateOfChange" ||
+              m.key === "aiNative" ||
               m.key === "toolTiers"
             }
           />
@@ -982,7 +992,7 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
                 </span>
               ) : (
                 <span className="font-mono font-semibold tabular-nums" style={{ color: tone }}>
-                  {item.points}/{item.maxPoints} pts
+                  {Number(item.points.toFixed(1))}/{item.maxPoints} pts
                 </span>
               )}
             </div>
@@ -1006,8 +1016,8 @@ function MetricBreakdownPanel({ m }: { m: Metric }) {
           if (unchecked.length === 0) return null;
           return (
             <p className="col-span-full border-t border-border/60 pt-2 text-xs text-muted-foreground">
-              Not checked (counts against score): {unchecked.join(", ")}. Unchecked checklist items
-              carry their full penalty.
+              We couldn’t verify {unchecked.join(", ")}. The points above show how this method
+              treats those gaps.
             </p>
           );
         })()}
@@ -1113,7 +1123,7 @@ function MetricSignalsPanel({
       <ul className="space-y-2">
         {visibleSignals.map((s) => {
           const tag = signalSourceTag(s, companyDomain);
-          const safeSignalText = sanitizeText(s.text, 500);
+          const safeSignalText = sanitizeText(s.text, m.key === "aiNative" ? 1500 : 500);
           const inferredSourceLabel =
             s.sourceLabel ??
             (/\(\s*vendor advisory\s*\)/i.test(s.text) ? "Vendor advisory" : undefined);
@@ -1211,14 +1221,24 @@ export function MetricCard({
             {sanitizeText(m.name, 100)}
           </h3>
           <p className="font-mono text-xs text-muted-foreground">
-            weight {fmtW(m.usedWeight)}
-            {m.usedWeight !== m.baseWeight && ` (base ${m.baseWeight}%)`}
+            {m.neutralAiReview ? (
+              `${fmtW(m.baseWeight)} of the score held neutral at 50`
+            ) : (
+              <>
+                weight {fmtW(m.usedWeight)}
+                {m.usedWeight !== m.baseWeight && ` (base ${fmtW(m.baseWeight)})`}
+              </>
+            )}
             {checkedAt && (
               <span className="block mt-1 text-[11px]">
                 Checked {displayDate(checkedAt)} ·{" "}
-                {metricEvidence(m) === "none"
-                  ? "No public sources"
-                  : m.signals.length + " cited " + (m.signals.length === 1 ? "signal" : "signals")}
+                {m.neutralAiReview
+                  ? "No qualifying evidence"
+                  : metricEvidence(m) === "none"
+                    ? "No public sources"
+                    : m.signals.length +
+                      " cited " +
+                      (m.signals.length === 1 ? "signal" : "signals")}
               </span>
             )}
           </p>
@@ -1232,7 +1252,7 @@ export function MetricCard({
             className="font-mono text-2xl font-bold tabular-nums"
             style={{ color: heat(m.score) }}
           >
-            {m.score}%
+            {Number(m.score.toFixed(1))}%
           </span>
         )}
       </div>
@@ -1241,6 +1261,7 @@ export function MetricCard({
           <strong className="text-foreground">Limited sample. </strong>
         )}
         {sanitizeText(metricExplanation(m), 500)}
+        {m.neutralAiReview && <NeutralReviewSources metric={m} />}
       </p>
       <MetricBreakdownPanel m={m} />
       <MetricSignalsPanel m={m} companyDomain={companyDomain} />
