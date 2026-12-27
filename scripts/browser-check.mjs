@@ -243,6 +243,35 @@ async function waterfall(warm) {
   await page.context().close();
 }
 
+async function earlyReportDisclosure() {
+  const page = await session(390, 844, "light", true);
+  const scripts = Promise.withResolvers();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "script") await scripts.promise;
+    await route.fallback();
+  });
+  try {
+    // Let the browser finish the native toggle before React can observe it.
+    await page.goto(http.origin + "/c/acme.example", { waitUntil: "commit" });
+    const details = page.locator("details.bi-all");
+    await details.evaluate((node) => {
+      node.addEventListener("toggle", () => (node.toggledBeforeScripts = node.open), {
+        once: true,
+      });
+    });
+    await details.locator("summary").first().tap();
+    await page.waitForFunction(
+      () => document.querySelector("details.bi-all")?.toggledBeforeScripts,
+    );
+    scripts.resolve();
+    await details.locator("#metric-security").waitFor();
+    console.log("Evidence opened before hydration appeared on the first tap");
+  } finally {
+    scripts.resolve();
+    await page.context().close();
+  }
+}
+
 async function docs(width, theme) {
   const page = await session(width, width < 480 ? 844 : 950, theme, width < 480);
   await open(page, "/docs");
@@ -406,6 +435,7 @@ async function panelFailure(fn, name) {
 try {
   await waterfall(false);
   await waterfall(true);
+  await earlyReportDisclosure();
   await revisit();
   for (const theme of ["light", "dark"]) {
     for (const width of [320, 390, 768, 1440]) await docs(width, theme);

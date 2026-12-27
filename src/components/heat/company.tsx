@@ -463,6 +463,8 @@ export function HeatCompany({
   const details = useRef<HTMLDetailsElement>(null);
   const [opened, setOpened] = useState(false);
   useEffect(() => {
+    // The browser can open the server-rendered panel before onToggle is attached.
+    if (details.current?.open) setOpened(true);
     // Links to a metric land inside the full report, so open it for them.
     const observer = new MutationObserver(() => scrollToMetric());
     function scrollToMetric() {
