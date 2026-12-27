@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { autoScoreConfig } from "./lib/score-budget";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -11,6 +12,10 @@ let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
+    const budget = autoScoreConfig(process.env["AUTO_SCORE_DAILY_CAP"]);
+    if (budget.source === "invalid")
+      console.warn("[feed] Invalid AUTO_SCORE_DAILY_CAP. Automatic scoring is paused.");
+    console.info("[feed] Scheduled score slots per UTC day", budget);
     serverEntryPromise = import("@tanstack/react-start/server-entry").then(
       (m) => (m.default ?? m) as ServerEntry,
     );

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { drainScoreQueue } from "@/lib/feeds.server";
 
 const state = vi.hoisted(() => ({
@@ -273,6 +274,20 @@ afterEach(() => {
 });
 
 describe("parallel-safe score queue drain", () => {
+  it.each(["0", "-10", "2.5", "invalid"])(
+    "refuses a disabled score budget %s before claiming a slot",
+    async (raw) => {
+      vi.stubEnv("AUTO_SCORE_DAILY_CAP", raw);
+      state.scoreQueue = [queuedRow("disabled.example")];
+      expect(await drainScoreQueue(1)).toEqual({
+        drained: 0,
+        reason: "daily_cap_or_provider_pause",
+      });
+      expect(state.capClaimAttempts).toBe(0);
+      expect(state.runLookupCalls).toHaveLength(0);
+      expect(state.scoreQueue[0]).toMatchObject({ status: "queued", attempts: 0 });
+    },
+  );
   it("runs two concurrent drainScoreQueue calls on distinct slot leases and never double-claims any domain", async () => {
     state.scoreQueue = Array.from({ length: 6 }, (_, i) =>
       queuedRow(`co-${i}.example`, 100 + i, i),
@@ -437,13 +452,13 @@ describe("parallel-safe score queue drain", () => {
     expect(r1.drained + r2.drained).toBe(4);
     expect(afterDrain).toHaveBeenCalledTimes(1);
 
-    // Another tick within the 55s score-maintenance cooldown skips maintenance.
+    // Another tick within the 180s score-maintenance cooldown skips maintenance.
     await vi.advanceTimersByTimeAsync(20_000);
     await drainScoreQueue({ afterDrain });
     expect(afterDrain).toHaveBeenCalledTimes(1);
 
-    // Once cooldown expires (>55s), maintenance runs again.
-    await vi.advanceTimersByTimeAsync(40_000);
+    // Once cooldown expires (>180s), maintenance runs again.
+    await vi.advanceTimersByTimeAsync(165_000);
     await drainScoreQueue({ afterDrain });
     expect(afterDrain).toHaveBeenCalledTimes(2);
 
@@ -460,5 +475,55 @@ describe("parallel-safe score queue drain", () => {
     const tightSummary = await drainScoreQueue({ budgetMs: 120_000, afterDrain: tightAfterDrain });
     expect(tightSummary).toEqual({ drained: 3, reason: "time_budget" });
     expect(tightAfterDrain).not.toHaveBeenCalled();
+  });
+});
+
+describe("durable queue acknowledgements", () => {
+  it("does not count a completion which lost ownership", async () => {
+    state.scoreQueue = [queuedRow("changed.example")];
+    state.onBeforeScoreQueueUpdate = (_filters, values) => {
+      if (values["status"] === "done") state.scoreQueue[0]!["attempts"] = 2;
+    };
+    expect(await drainScoreQueue(1)).toEqual({ drained: 0, reason: "completion_unconfirmed" });
+    expect(state.runLookupCalls).toHaveLength(1);
+    expect(state.scoreQueue[0]?.["status"]).toBe("running");
+  });
+  it("acknowledges a durable save after the previous worker lost its acknowledgement without another purchase", async () => {
+    const domain = "saved.example";
+    state.scoreQueue = [{ ...queuedRow(domain), attempts: 1, status: "running" }];
+    state.lookups = [
+      {
+        domain,
+        created_at: "2026-12-10T00:02:00+00:00",
+        method_version: CURRENT_METHOD_VERSION,
+        score: 14,
+        incomplete: false,
+      },
+    ];
+    expect(await drainScoreQueue(1)).toMatchObject({ drained: 0 });
+    expect(state.scoreQueue[0]).toMatchObject({ status: "done", attempts: 1 });
+    expect(state.capClaimAttempts).toBe(0);
+    expect(state.runLookupCalls).toEqual([]);
+  });
+  it("parks a failed save for investigation without repurchasing it", async () => {
+    state.scoreQueue = [queuedRow("unsaved.example")];
+    state.runLookupImpl = async () => ({ ok: false, code: "save_failed", message: "Not stored." });
+    expect(await drainScoreQueue(1)).toMatchObject({ drained: 0, reason: "save_failed" });
+    expect(state.scoreQueue[0]).toMatchObject({ status: "failed", last_error: "save_failed" });
+    await drainScoreQueue(1);
+    expect(state.runLookupCalls).toEqual(["unsaved.example"]);
+  });
+  it("honors the remaining cron time even if the configured budget is bigger", async () => {
+    state.scoreQueue = [queuedRow("late.example")];
+    const afterDrain = vi.fn();
+    const result = await drainScoreQueue({
+      deadline: Date.now() + 2000,
+      budgetMs: 120_000,
+      afterDrain,
+    });
+    expect(result).toEqual({ drained: 0, reason: "time_budget" });
+    expect(state.capClaimAttempts).toBe(0);
+    expect(state.runLookupCalls).toHaveLength(0);
+    expect(afterDrain).not.toHaveBeenCalled();
   });
 });

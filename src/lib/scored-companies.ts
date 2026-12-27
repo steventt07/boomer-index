@@ -1,3 +1,4 @@
+import { compareRankedScores, placesByScore } from "./ranking";
 // The home page line: every scored company, kept small on the wire. Pure and browser-safe.
 import { displayCompanyName } from "./company-display";
 import { cookedLevel } from "./levels";
@@ -5,17 +6,22 @@ import { sanitizeText } from "./safe-text";
 
 const BRAND_HOST = "https://media.brand.dev/";
 
+export function unpackLogo(logo: string | null): string | null {
+  return logo?.startsWith("~") ? BRAND_HOST + logo.slice(1) : logo;
+}
+
 /** Scored with an older method, so its number was never ranked. */
 export const FLAG_OLDER = 1;
 /** Supported by an issuer's own documented controls. */
 export const FLAG_LIMITED = 2;
 
-/** [domain, name, logo, score, flags]. The common logo host is cut to "~" to save bytes. */
-export type ScoredCompanyWire = readonly [string, string, string | null, number, number];
+/** [domain, name, logo, score, flags, raw score for tie ordering]. The common logo host is cut to "~" to save bytes. */
+export type ScoredCompanyWire = readonly [string, string, string | null, number, number, number?];
 
 export type ScoredCompany = {
-  /** Place in the list, freshest first. */
+  /** Unique array index for map navigation, even when several companies share a rank. */
   index: number;
+  rank: number | null;
   domain: string;
   name: string;
   logo: string | null;
@@ -28,7 +34,7 @@ export type ScoredCompany = {
   seed: number;
 };
 
-export type ReportFlags = { pending: string[]; thin: string[] };
+export type ReportFlags = { pending: string[]; thin: string[]; unknown?: string[] };
 
 export function packCompany(row: {
   domain: string;
@@ -37,6 +43,7 @@ export function packCompany(row: {
   score: number;
   older: boolean;
   limited: boolean;
+  rawScore?: number | null;
 }): ScoredCompanyWire {
   const logo = row.logo?.startsWith(BRAND_HOST)
     ? `~${row.logo.slice(BRAND_HOST.length)}`
@@ -47,6 +54,7 @@ export function packCompany(row: {
     logo,
     row.score,
     (row.older ? FLAG_OLDER : 0) | (row.limited ? FLAG_LIMITED : 0),
+    ...(row.rawScore == null ? ([] as const) : ([row.rawScore] as const)),
   ];
 }
 
@@ -61,21 +69,23 @@ const seedOf = (text: string) => {
 export function unpackCompanies(rows: readonly ScoredCompanyWire[]): ScoredCompany[] {
   const list = rows
     .filter((row) => Number.isFinite(row[3]))
-    .map(([domain, name, logo, score, flags]) => ({
+    .map(([domain, name, logo, score, flags, rawScore]) => ({
+      rawScore: rawScore ?? null,
       domain,
       name: displayCompanyName(sanitizeText(name, 80)) || domain,
-      logo: logo?.startsWith("~") ? BRAND_HOST + logo.slice(1) : logo,
+      logo: unpackLogo(logo),
       score,
       older: (flags & FLAG_OLDER) !== 0,
       limited: (flags & FLAG_LIMITED) !== 0,
       seed: seedOf(domain),
     }))
-    .sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, "en"));
+    .sort((a, b) => compareRankedScores(a, b) || a.name.localeCompare(b.name, "en"));
 
   // Scores are whole numbers and dozens can tie. The score is a rank, so a tie really does cover a
   // stretch of the line. Spread it over that stretch, never past half way to the next score and never
   // into another level.
   const scores = [...new Set(list.map((row) => row.score))];
+  const ranks = placesByScore(list.map((row) => (row.older ? null : row.score)));
   const at = new Map(scores.map((score, i) => [score, i]));
   const tied = new Map<number, number>();
   for (const { score } of list) tied.set(score, (tied.get(score) ?? 0) + 1);
@@ -99,6 +109,7 @@ export function unpackCompanies(rows: readonly ScoredCompanyWire[]): ScoredCompa
     );
     const t = many > 1 ? nth / (many - 1) : 0.5;
     const place = many > 1 ? row.score - left + t * (left + right) : row.score;
-    return { ...row, index, place: Math.round(place * 100) / 100 };
+    const rank = row.older ? null : (ranks.get(row.score)?.rank ?? null);
+    return { ...row, index, rank, place: Math.round(place * 100) / 100 };
   });
 }

@@ -4,10 +4,10 @@
 import { MIN_AGE } from "./legal-age";
 import { AGENT_POSTS_PER_DAY, AGENTS_PER_PERSON } from "./roasts";
 import { CONTACT_EMAIL, GOVERNING_LAW, OPERATOR, X_HANDLE } from "./site";
+import { ADDRESS_DAYS } from "./visitor-data";
 
-export const LEGAL_UPDATED = "2026-12-25T00:00:00Z";
-/** How long we keep the internet addresses we save. address-retention.server.ts clears them. */
-export const ADDRESS_DAYS = 30;
+export const LEGAL_UPDATED = "2026-12-27T00:00:00Z";
+export { ADDRESS_DAYS };
 
 /** A paragraph, or a list. Links are written as [words](/address). */
 export type LegalBlock = string | readonly string[];
@@ -77,14 +77,14 @@ export const PRIVACY: LegalPage = {
       title: "When you look up a company",
       blocks: [
         "If we already have a recent report, you just get it. If we don’t, we send what you typed to context.dev, which finds public facts about the company. We don’t tell them who asked. The finished report is public, and so is the fact that we have one, but not that you asked for it.",
-        `Each new report costs us money, so we save the internet address that asked for one and the time. That is how we stop one visitor from using up the day’s budget. We don’t save which company it was for next to it. We delete the address and the time after ${ADDRESS_DAYS} days.`,
+        `Each new report costs us money. To limit how many reports one visitor requests, we save a token made from their IP address and the time of the request. We don’t save the company name with the token. Scheduled cleanup removes this record after ${ADDRESS_DAYS} days.`,
       ],
     },
     {
       id: "feedback",
       title: "When you send feedback",
       blocks: [
-        `We keep your message, your email if you add it, and your internet address, which we use to stop spam. We delete the address after ${ADDRESS_DAYS} days. We read your message, and so may an automated helper that sorts messages for us. We only use your email to answer you.`,
+        `We keep your message and your email if you add it. To stop spam, we also keep a separate token made from your IP address. Scheduled cleanup removes the token after ${ADDRESS_DAYS} days. We read your message, and so may an automated helper that sorts messages for us. We only use your email to answer you.`,
       ],
     },
     {
@@ -139,7 +139,7 @@ export const PRIVACY: LegalPage = {
         [
           "Your account and everything you posted: until you delete it.",
           "Your feedback, and your email with it: until we no longer need it, or until you ask us to delete it.",
-          `The internet address we save when you ask for a new report or send feedback: ${ADDRESS_DAYS} days.`,
+          `Tokens made from your IP address when you ask for a new report or send feedback are kept for ${ADDRESS_DAYS} days.`,
           "Visit counts and server records: as long as Lovable and Cloudflare keep them.",
           "Backups can hold deleted information for a little longer, until they are replaced.",
         ],

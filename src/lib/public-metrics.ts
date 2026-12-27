@@ -1,6 +1,6 @@
 // Pure public-metrics provenance, confidence assessment, and canonical source catalog.
 // Browser-safe: no network, no filesystem, no server secrets.
-import { metricEvidence, type MetricEvidenceState } from "./metric-evidence";
+import { metricEvidence, evidenceCoverage, type MetricEvidenceState } from "./metric-evidence";
 import { CURRENT_METHOD_SHORT } from "./history";
 import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import { evidenceSummary, type BoomerResult, type MetricKey } from "./scoring";
@@ -9,6 +9,7 @@ import { signalSourceTag } from "./signal-tags";
 export type EvidenceConfidence = "high" | "moderate" | "limited";
 
 export type EvidenceAssessment = {
+  coverage: ReturnType<typeof evidenceCoverage>;
   metricStates: Partial<Record<MetricKey, MetricEvidenceState>>;
   confidence: EvidenceConfidence;
   label: string;
@@ -67,7 +68,7 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
   } else if (base.scoredMetrics >= 2 && (independentSourceCount >= 1 || base.signalCount >= 3)) {
     confidence = "moderate";
     label = "Moderate confidence";
-    reason = `${base.scoredMetrics}/${base.totalMetrics} pillars verified across ${independentSourceCount} official ${independentSourceCount === 1 ? "source" : "sources"} and ${base.signalCount} cited signals.`;
+    reason = `${base.scoredMetrics}/${base.totalMetrics} pillars have observations across ${independentSourceCount} official ${independentSourceCount === 1 ? "source" : "sources"} and ${base.signalCount} cited signals.`;
   } else {
     confidence = "limited";
     label = "Limited public data";
@@ -75,6 +76,7 @@ export function assessEvidence(r: BoomerResult): EvidenceAssessment {
   }
 
   return {
+    coverage: evidenceCoverage(r.metrics),
     metricStates: Object.fromEntries(r.metrics.map((m) => [m.key, metricEvidence(m)])),
     confidence,
     label,
@@ -367,6 +369,16 @@ export const PUBLIC_SIGNAL_SOURCES: readonly PublicSignalSourceSpec[] = [
     description: "Declared uptime RSS/Atom incident timelines over a 2-year window.",
   },
   {
+    id: "epoch-eci",
+    name: "Epoch AI Capabilities Index",
+    category: "ecosystem",
+    pillar: "aiNative",
+    url: "https://epoch.ai/eci",
+    zeroProbing: true,
+    liveFreeCheck: false,
+    description: "Dated model benchmark snapshot for named developers, adapted under CC BY 4.0.",
+  },
+  {
     id: "is-agentic",
     name: "Is Agentic (Vercel / Ora)",
     category: "ecosystem",
@@ -425,13 +437,13 @@ export const PUBLIC_METRICS_GUARANTEES = [
     id: "cited-urls",
     title: "Every signal cites a public URL",
     detail:
-      "Unscored metrics with citations show Partial evidence. Metrics without evidence show No data. Both carry zero weight.",
+      "Unscored metrics with citations show Partial evidence. Metrics without evidence show No data. Unobserved portions stay neutral. Security evidence is required.",
   },
   {
-    id: "no-self-report",
-    title: "Zero self-reporting bias",
+    id: "evidence-limits",
+    title: "Vendor-reported results receive less credit",
     detail:
-      "Derived from regulatory filings, live exploitation feeds, passive DNS, and public registries rather than vendor questionnaires.",
+      "We use public records and first-party accounts. For AI products, vendor measurements carry less weight than customer-published results. Companies that publish more can be easier to assess.",
   },
   {
     id: "zero-probing",

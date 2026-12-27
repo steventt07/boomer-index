@@ -35,7 +35,12 @@ const { upsert, maybeSingle, from } = vi.hoisted(() => {
     }),
   };
 });
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from } }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    rpc: async () => ({ data: true, error: null }),
+    from,
+  },
+}));
 vi.mock("@/lib/history.server", () => ({ recordScoreHistoryInBackground: vi.fn() }));
 vi.mock("@/lib/official-records.server", () => ({
   fetchOfficialRecords: vi.fn(async () => ({})),
@@ -78,21 +83,25 @@ describe("industry lookup persistence", () => {
     expect(response.ok).toBe(true);
     if (!response.ok) throw new Error("Expected successful lookup");
     expect(response.result.industry).toBe(expected);
-    // Stubbed 200 { data: [] } completes Agentic checks with nothing found (100), Rate of change unknown (100):
-    // (24*27 + 20*100 + 8*100) / 52 = 66.3 -> 66.
-    expect(response.result.score).toBe(66);
+    // Whole operating penalty 45 and an unreviewed AI component at 50.
+    expect(response.result.score).toBe(48);
     expect(response.result.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(response.result).not.toHaveProperty("_trial");
     expect(response.result).not.toHaveProperty("reportRevisions");
     expect(response.result).toHaveProperty("incidentWatch");
-    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 66);
-    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 66);
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.baseline", 27);
+    expect(upsert.mock.calls.at(-1)?.[0]).toHaveProperty("result._trial.latest.score", 27);
     expect(upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({
         industry: expected,
         industry_raw: raw,
         industry_checked_at: expect.any(String),
-        result: expect.objectContaining({ industry: expected, score: 66 }),
+        score: 48,
+        result: expect.objectContaining({
+          industry: expected,
+          score: 48,
+          rawScore: 48,
+        }),
       }),
     );
     const row: unknown = upsert.mock.calls.at(-1)?.[0];
@@ -108,7 +117,12 @@ describe("industry lookup persistence", () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "unit-test-only");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    for (const result of [{ score: 42, industry: "Finance" }, { score: 42 }]) {
+    for (const fields of [{ score: 42, industry: "Finance" }, { score: 42 }]) {
+      const result = {
+        ...fields,
+        company: { name: "Linear", domain: "linear.app", logo: null },
+        metrics: [],
+      };
       maybeSingle.mockResolvedValueOnce({ data: { result }, error: null });
       const lookup = await runLookup("linear.app", "test");
       expect(lookup.ok && lookup.result.industry).toBe(

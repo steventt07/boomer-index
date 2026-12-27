@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import {
   Check,
   Code2,
@@ -18,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { browserCardLogos, type CardLogos } from "@/lib/card-logos";
 import { companyPagePath } from "@/lib/company-seo";
 import type { BoomerResult } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
@@ -81,9 +83,23 @@ export function ShareModal({
     };
   }, [open, art]);
 
+  const { domain: companyDomain } = result.company;
+  const [brand, setBrand] = useState<{ domain: string; logos: CardLogos }>();
+  const logos = brand?.domain === companyDomain ? brand.logos : undefined;
+  useEffect(() => {
+    if (!open || logos) return;
+    let active = true;
+    void browserCardLogos([companyDomain]).then((data) => {
+      if (active) setBrand({ domain: companyDomain, logos: data });
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, companyDomain, logos]);
+
   const cardSvg = useMemo(
-    () => buildScoreCardSvg(result, { theme: cardTheme, art: art?.[cardTheme] }),
-    [result, cardTheme, art],
+    () => buildScoreCardSvg(result, { theme: cardTheme, art: art?.[cardTheme], logos }),
+    [result, cardTheme, art, logos],
   );
   const previewSrc = useMemo(
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
@@ -102,7 +118,7 @@ export function ShareModal({
       type === "md"
         ? buildMarkdownSummary(result, origin)
         : type === "badge"
-          ? buildScoreBadgeSvg(result)
+          ? buildScoreBadgeSvg(result, logos)
           : type === "cardurl"
             ? ogPngUrl
             : type === "xpost"
@@ -188,8 +204,14 @@ export function ShareModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl bg-card text-foreground [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle className="pr-8 font-display text-xl font-bold">
-            Share {safeCompanyName} scorecard
+          <DialogTitle className="flex items-center gap-2 pr-8 font-display text-xl font-bold">
+            <CompanyLogo
+              src={result.company.logo}
+              domain={result.company.domain}
+              name={safeCompanyName}
+              size="sm"
+            />
+            <span className="min-w-0 break-words">Share {safeCompanyName} scorecard</span>
           </DialogTitle>
           <DialogDescription>
             Share the canonical page link, post to X with a 1200×630 PNG preview, or export SVG,
@@ -284,7 +306,7 @@ export function ShareModal({
           </button>
           <button
             type="button"
-            disabled={renderingPng}
+            disabled={renderingPng || !logos}
             onClick={downloadPng}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
           >
@@ -293,6 +315,7 @@ export function ShareModal({
           </button>
           <button
             type="button"
+            disabled={!logos}
             onClick={downloadSvg}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >
@@ -325,6 +348,7 @@ export function ShareModal({
           </button>
           <button
             type="button"
+            disabled={!logos}
             onClick={() => void copyText("badge")}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
           >

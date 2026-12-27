@@ -1,5 +1,16 @@
+import { scoreWarning } from "@/lib/score-display";
+import type { ReportFlags } from "@/lib/scored-companies";
 import { Download, Search, X } from "lucide-react";
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   CohortDistributionHistogram,
   CohortDistributionMiniBar,
@@ -9,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { matchesCookedBand } from "@/lib/cohort-distribution";
 import { displayDate } from "@/lib/display-date";
 import {
+  cohortRanks,
   filterAndSortCohort,
   type CohortData,
   type CohortRow,
@@ -230,6 +242,18 @@ function CohortFilterToolbar<TSort extends string>({
   );
 }
 
+const Flags = createContext<ReportFlags | null>(null);
+function useRowWarning(row: CohortRow | Fortune500Row) {
+  const flags = useContext(Flags);
+  if (row.unranked) return "Saved report · unranked";
+  if (row.status !== "scored") return null;
+  return scoreWarning({
+    reviewPending: flags?.pending.includes(row.domain),
+    limitedEvidence: row.limitedEvidence,
+    reviewUnknown: !flags || flags.unknown?.includes(row.domain),
+  });
+}
+
 function rowStatusLabel(status: string, score: number | null): string {
   if (status === "scored" && score !== null)
     return `${cookedPercent(score)}, level ${cookedLevel(score).name}`;
@@ -282,14 +306,17 @@ function CohortRowItem({
   loading,
 }: {
   row: CohortRow;
-  displayPos: number;
+  displayPos: number | null;
   onSelect: (domain: string) => void;
   onLookup: (domain: string) => void;
   loading: boolean;
 }) {
   const date = row.scoredAt ? displayDate(row.scoredAt) : null;
   const hasSaved = row.status === "scored" || row.status === "incomplete";
-  const label = rowStatusLabel(row.status, row.score);
+  const warning = useRowWarning(row);
+  const label = warning
+    ? (row.score !== null ? cookedPercent(row.score) + ", " : "") + warning
+    : rowStatusLabel(row.status, row.score);
   const safeCompany = sanitizeText(row.company, 120);
   const safeName = sanitizeText(row.name, 120);
   const safeMeta = sanitizeText(row.meta, 80);
@@ -300,14 +327,14 @@ function CohortRowItem({
         type="button"
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${safeCompany} (${safeMeta}), #${displayPos}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        aria-label={`${safeCompany} (${safeMeta}), ${displayPos === null ? "" : `#${displayPos}, `}${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
         className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-            #{displayPos}
+            {displayPos === null ? "—" : `#${displayPos}`}
           </span>
-          <CompanyLogo src={row.logo} name={safeName} size="md" />
+          <CompanyLogo src={row.logo} domain={row.domain} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="break-words font-semibold leading-tight sm:truncate">
@@ -324,9 +351,7 @@ function CohortRowItem({
           <RowScorePill status={row.status} score={row.score} />
         </span>
         <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>
-            {row.limitedEvidence ? "Limited evidence" : rowStatusDetail(row.status, row.score)}
-          </span>
+          <span>{warning ?? rowStatusDetail(row.status, row.score)}</span>
           {date && <time dateTime={row.scoredAt!}>{date}</time>}
         </span>
       </button>
@@ -347,7 +372,10 @@ function Fortune500RowItem({
 }) {
   const date = row.scoredAt ? displayDate(row.scoredAt) : null;
   const hasSaved = row.status === "scored" || row.status === "incomplete";
-  const label = rowStatusLabel(row.status, row.score);
+  const warning = useRowWarning(row);
+  const label = warning
+    ? (row.score !== null ? cookedPercent(row.score) + ", " : "") + warning
+    : rowStatusLabel(row.status, row.score);
   const safeCompany = sanitizeText(row.company, 120);
   const safeName = sanitizeText(row.name, 120);
   const safeDomain = sanitizeText(row.domain, 253);
@@ -357,14 +385,14 @@ function Fortune500RowItem({
         type="button"
         disabled={loading}
         onClick={() => (hasSaved ? onSelect(row.domain) : onLookup(row.domain))}
-        aria-label={`${safeCompany}, Fortune 500 rank ${row.rank}, ${label}${row.limitedEvidence ? ", limited evidence" : ""}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
+        aria-label={`${safeCompany}, Fortune 500 rank ${row.rank}, ${label}${date ? `, scored ${date}` : ""}. ${hasSaved ? "Open saved breakdown." : "Run live lookup."}`}
         className="paper-clipping h-full w-full rounded-sm p-3.5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
         <span className="flex items-center gap-3">
           <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
             #{row.rank}
           </span>
-          <CompanyLogo src={row.logo} name={safeName} size="md" />
+          <CompanyLogo src={row.logo} domain={row.domain} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="block break-words font-semibold leading-tight sm:truncate">
               {safeName}
@@ -376,9 +404,7 @@ function Fortune500RowItem({
           <RowScorePill status={row.status} score={row.score} />
         </span>
         <span className="mt-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span>
-            {row.limitedEvidence ? "Limited evidence" : rowStatusDetail(row.status, row.score)}
-          </span>
+          <span>{warning ?? rowStatusDetail(row.status, row.score)}</span>
           {date && <time dateTime={row.scoredAt!}>{date}</time>}
         </span>
       </button>
@@ -402,15 +428,16 @@ function computeCohortState(
     activeBand !== null
       ? basePool.filter((row) => matchesCookedBand(row.score, activeBand))
       : basePool;
-  const filteredMain = filterAndSortCohort(bandFiltered, search, sort);
-  const filteredUnscored = filterAndSortCohort(unscoredAll, search, "featured");
+  const ranks = cohortRanks(rows, sort);
+  const filteredMain = filterAndSortCohort(bandFiltered, search, sort, ranks);
+  const filteredUnscored = filterAndSortCohort(unscoredAll, search, "featured", ranks);
   const isFiltering = search.trim().length > 0 || activeBand !== null;
   const visible = expanded || isFiltering ? filteredMain : filteredMain.slice(0, 20);
   const quickLookup =
     statusFilter === "scored" && activeBand === null
       ? (isFiltering ? filteredUnscored : unscoredAll).slice(0, 12)
       : [];
-  return { basePool, filteredMain, isFiltering, visible, quickLookup };
+  return { basePool, filteredMain, isFiltering, visible, quickLookup, ranks };
 }
 
 function CohortPanel({
@@ -437,7 +464,7 @@ function CohortPanel({
         .map((row) => row.score),
     [data.rows],
   );
-  const { basePool, filteredMain, isFiltering, visible, quickLookup } = computeCohortState(
+  const { basePool, filteredMain, isFiltering, visible, quickLookup, ranks } = computeCohortState(
     data.rows,
     statusFilter,
     activeBand,
@@ -456,7 +483,7 @@ function CohortPanel({
     const csv = buildRowsCsv(
       ["Rank", "Company", "Domain", "Cohort/Batch", "Status", "Score", "Researched Date (UTC)"],
       filteredMain.map((row) => [
-        row.rank,
+        ranks.get(row.domain),
         row.name,
         row.domain,
         row.meta,
@@ -535,11 +562,11 @@ function CohortPanel({
       ) : (
         <>
           <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-            {visible.map((row, idx) => (
+            {visible.map((row) => (
               <CohortRowItem
                 key={row.domain}
                 row={row}
-                displayPos={sort === "featured" ? row.rank : idx + 1}
+                displayPos={ranks.get(row.domain) ?? null}
                 onSelect={onSelect}
                 onLookup={onLookup}
                 loading={loading}
@@ -577,7 +604,7 @@ function CohortPanel({
                   onClick={() => onLookup(row.domain)}
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
-                  <CompanyLogo src={row.logo} name={row.name} size="sm" />
+                  <CompanyLogo src={row.logo} domain={row.domain} name={row.name} size="sm" />
                   <span>{sanitizeText(row.company, 120)}</span>
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
                     {sanitizeText(row.meta, 80)}
@@ -814,6 +841,7 @@ function Fortune500Panel({
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <span>#{row.rank}</span>
+                  <CompanyLogo src={row.logo} domain={row.domain} name={row.company} size="xs" />
                   <span>{sanitizeText(row.company, 120)}</span>
                   <Search className="size-3 text-muted-foreground" aria-hidden="true" />
                 </button>
@@ -835,7 +863,9 @@ export function CohortRankings({
   onLookup,
   loading,
   embedded = false,
+  flags = null,
 }: {
+  flags?: ReportFlags | null;
   aiLabs: CohortData;
   yc: CohortData;
   fortune500: Fortune500Data;
@@ -920,107 +950,109 @@ export function CohortRankings({
   };
 
   return (
-    <section
-      id="rankings"
-      className={
-        embedded
-          ? "mt-6 scroll-mt-24"
-          : "mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
-      }
-      aria-labelledby={`${baseId}-title`}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`${baseId}-title`} className="font-display text-2xl font-bold sm:text-3xl">
-          Company Rankings
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Compare cohort averages across AI labs, YC alumni, and Fortune 500
-        </p>
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Company cohorts"
-        className="mt-4 grid grid-cols-3 gap-2 sm:gap-3"
+    <Flags.Provider value={flags}>
+      <section
+        id="rankings"
+        className={
+          embedded
+            ? "mt-6 scroll-mt-24"
+            : "mt-14 scroll-mt-28 border-t border-foreground/20 pt-8 md:scroll-mt-24"
+        }
+        aria-labelledby={`${baseId}-title`}
       >
-        {tabs.map((item, idx) => {
-          const active = tab === item.id;
-          const pct = item.total > 0 ? Math.round((item.scored / item.total) * 100) : 0;
-          return (
-            <button
-              key={item.id}
-              ref={(el) => {
-                tabRefs.current[item.id] = el;
-              }}
-              id={`${baseId}-tab-${item.id}`}
-              role="tab"
-              type="button"
-              tabIndex={active ? 0 : -1}
-              aria-selected={active}
-              aria-controls={`${baseId}-panel-${item.id}`}
-              onClick={() => setTab(item.id)}
-              onKeyDown={(event) => handleTabKeyDown(event, idx)}
-              className={`paper-clipping flex flex-col justify-between rounded-sm p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-3.5 ${
-                active ? "border-t-2 border-t-foreground shadow-sm" : "hover:border-foreground/35"
-              }`}
-            >
-              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
-                <span className="font-display text-xs leading-tight font-bold text-foreground sm:text-base">
-                  {item.label}
-                </span>
-                {item.average !== null ? (
-                  <Badge
-                    variant="outline"
-                    size="xs"
-                    className="bg-background font-mono font-semibold tabular-nums sm:text-xs"
-                    style={{ color: heat(item.average) }}
-                  >
-                    {item.average}% mean
-                  </Badge>
-                ) : (
-                  <Badge
-                    variant="secondary"
-                    size="xs"
-                    className="font-mono text-muted-foreground sm:text-[11px]"
-                  >
-                    Pending
-                  </Badge>
-                )}
-              </div>
-              <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:items-center sm:gap-2">
-                <div className="h-1.5 w-full overflow-hidden rounded-xs bg-muted sm:flex-1">
-                  <div
-                    className="h-full rounded-xs bg-primary transition-[width]"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <span className="font-mono text-[10px] tabular-nums text-muted-foreground sm:text-xs">
-                  {item.scored}/{item.total}
-                </span>
-              </div>
-              <CohortDistributionMiniBar scores={item.scores} />
-            </button>
-          );
-        })}
-      </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id={`${baseId}-title`} className="font-display text-2xl font-bold sm:text-3xl">
+            Company Rankings
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Compare cohort averages across AI labs, YC alumni, and Fortune 500
+          </p>
+        </div>
 
-      <div id={`${baseId}-panel-${tab}`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`}>
-        {tab === "ai-labs" && (
-          <CohortPanel data={aiLabs} onSelect={onSelect} onLookup={onLookup} loading={loading} />
-        )}
-        {tab === "yc" && (
-          <CohortPanel data={yc} onSelect={onSelect} onLookup={onLookup} loading={loading} />
-        )}
-        {tab === "fortune500" && (
-          <Fortune500Panel
-            data={fortune500}
-            summaryCard={fortune500Summary}
-            onSelect={onSelect}
-            onLookup={onLookup}
-            loading={loading}
-          />
-        )}
-      </div>
-    </section>
+        <div
+          role="tablist"
+          aria-label="Company cohorts"
+          className="mt-4 grid grid-cols-3 gap-2 sm:gap-3"
+        >
+          {tabs.map((item, idx) => {
+            const active = tab === item.id;
+            const pct = item.total > 0 ? Math.round((item.scored / item.total) * 100) : 0;
+            return (
+              <button
+                key={item.id}
+                ref={(el) => {
+                  tabRefs.current[item.id] = el;
+                }}
+                id={`${baseId}-tab-${item.id}`}
+                role="tab"
+                type="button"
+                tabIndex={active ? 0 : -1}
+                aria-selected={active}
+                aria-controls={`${baseId}-panel-${item.id}`}
+                onClick={() => setTab(item.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, idx)}
+                className={`paper-clipping flex flex-col justify-between rounded-sm p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:p-3.5 ${
+                  active ? "border-t-2 border-t-foreground shadow-sm" : "hover:border-foreground/35"
+                }`}
+              >
+                <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
+                  <span className="font-display text-xs leading-tight font-bold text-foreground sm:text-base">
+                    {item.label}
+                  </span>
+                  {item.average !== null ? (
+                    <Badge
+                      variant="outline"
+                      size="xs"
+                      className="bg-background font-mono font-semibold tabular-nums sm:text-xs"
+                      style={{ color: heat(item.average) }}
+                    >
+                      {item.average}% mean
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="secondary"
+                      size="xs"
+                      className="font-mono text-muted-foreground sm:text-[11px]"
+                    >
+                      Pending
+                    </Badge>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:items-center sm:gap-2">
+                  <div className="h-1.5 w-full overflow-hidden rounded-xs bg-muted sm:flex-1">
+                    <div
+                      className="h-full rounded-xs bg-primary transition-[width]"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[10px] tabular-nums text-muted-foreground sm:text-xs">
+                    {item.scored}/{item.total}
+                  </span>
+                </div>
+                <CohortDistributionMiniBar scores={item.scores} />
+              </button>
+            );
+          })}
+        </div>
+
+        <div id={`${baseId}-panel-${tab}`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`}>
+          {tab === "ai-labs" && (
+            <CohortPanel data={aiLabs} onSelect={onSelect} onLookup={onLookup} loading={loading} />
+          )}
+          {tab === "yc" && (
+            <CohortPanel data={yc} onSelect={onSelect} onLookup={onLookup} loading={loading} />
+          )}
+          {tab === "fortune500" && (
+            <Fortune500Panel
+              data={fortune500}
+              summaryCard={fortune500Summary}
+              onSelect={onSelect}
+              onLookup={onLookup}
+              loading={loading}
+            />
+          )}
+        </div>
+      </section>
+    </Flags.Provider>
   );
 }

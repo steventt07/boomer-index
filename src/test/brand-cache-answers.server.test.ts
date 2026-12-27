@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   aliases: [] as Row[],
   lookupUpserts: [] as Row[],
   lookupUpdates: [] as Row[],
+  beforeMetadata: null as (() => void) | null,
   aliasUpserts: [] as Row[],
 }));
 
@@ -114,7 +115,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
       resolve?: (value: { data: Row[]; count: number; error: null }) => T | PromiseLike<T>,
     ) {
       if (this.pendingUpdate) {
-        return Promise.resolve({ data: [], count: 0, error: null }).then(resolve);
+        state.beforeMetadata?.();
+        const matches = this.rowsForTable().filter((row) => this.filters.every((fn) => fn(row)));
+        for (const row of matches) Object.assign(row, this.pendingUpdate);
+        return Promise.resolve({ data: matches, count: matches.length, error: null }).then(resolve);
       }
       const matched = this.rowsForTable().filter((row) => this.filters.every((fn) => fn(row)));
       return Promise.resolve({ data: matched, count: 0, error: null }).then(resolve);
@@ -123,6 +127,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
 
   return {
     supabaseAdmin: {
+      rpc: async () => ({ data: true, error: null }),
       from: (table: string) => new Query(table),
     },
   };
@@ -196,6 +201,7 @@ function installFetchStub(options?: {
 afterEach(() => {
   state.lookups = [];
   state.aliases = [];
+  state.beforeMetadata = null;
   state.lookupUpserts = [];
   state.lookupUpdates = [];
   state.aliasUpserts = [];
@@ -427,6 +433,63 @@ describe("Change 3: 30-day brand/retrieve cache", () => {
     });
   });
 
+  it("leaves a newer score untouched if a rescore races the brand metadata update", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", SECRET_KEY);
+    const { calls } = installFetchStub();
+    const saved = {
+      score: 17,
+      company: { name: "Acme", domain: "acme.test", logo: null },
+      metrics: [],
+      incomplete: false,
+      researchedAt: new Date().toISOString(),
+    };
+    const row = {
+      domain: "acme.test",
+      name: "Acme",
+      created_at: new Date(Date.now() - 1000).toISOString(),
+      result: saved,
+    };
+    state.lookups = [row];
+    state.beforeMetadata = () => {
+      row.created_at = new Date().toISOString();
+      row.result = { ...saved, score: 83 };
+    };
+    const res = await runLookup("Acme Cloud", "test", { queueJob: true });
+    expect(res.ok).toBe(true);
+    expect(state.lookupUpdates).toHaveLength(1);
+    expect(row.result.score).toBe(83);
+    expect(calls.filter((c) => c.url.includes("context.dev"))).toHaveLength(1);
+  });
+
+  it("serves exact and aliased cached reports with no provider key or visitor debit", async () => {
+    vi.stubEnv("CONTEXT_DEV_API_KEY", undefined);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", undefined);
+    const { fetchMock } = installFetchStub();
+    state.aliases = [{ input: "domain:old.test", domain: "acme.test" }];
+    const now = new Date().toISOString();
+    state.lookups = [
+      {
+        domain: "acme.test",
+        created_at: now,
+        result: {
+          score: 17,
+          incomplete: false,
+          company: { name: "Acme", domain: "acme.test", logo: null },
+          metrics: [],
+          researchedAt: now,
+        },
+      },
+    ];
+    for (const domain of ["old.test", "acme.test"]) {
+      const res = await runLookup(domain, "test");
+      expect(res).toMatchObject({
+        ok: true,
+        result: { company: { domain: "acme.test" }, cached: true },
+      });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("calls /brand/retrieve by name when there is no lookup_aliases hit", async () => {
     vi.useFakeTimers();
     const now = Date.parse("2026-12-16T12:00:00Z");
@@ -653,22 +716,13 @@ describe("v10.4 full-web /web/answers restoration (no controls.sources)", () => 
   });
 });
 
-describe("v10.10 methodology annotation", () => {
-  it("identifies the v10.10 method and notes Rate of change, rank-based spread, and approved weights", () => {
-    expect(CURRENT_METHOD_VERSION).toBe("v10.10-rank-rate-of-change");
+describe("v13 methodology annotation", () => {
+  it("identifies the new AI review, neutral gaps and the eligible ranking pool", () => {
+    expect(CURRENT_METHOD_VERSION).toBe("v13-ai-evidence");
     expect(CURRENT_METHOD_ANNOTATION.key).toBe(CURRENT_METHOD_VERSION);
-    expect(CURRENT_METHOD_ANNOTATION.title).toBe(
-      "v10.10 Rank-based spread & Rate of change metric",
-    );
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Rate of change/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/percentile rank/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Tool tiers 24/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Security 24/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Rate of change 20/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Agentic 8/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Hygiene 6\.4/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Deployment 6\.4/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Vulnerabilities 5\.6/i);
-    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/Reliability 5\.6/i);
+    expect(CURRENT_METHOD_ANNOTATION.title).toContain("AI-native work");
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/60% and operations for 40%/);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/unknowns stay neutral/i);
+    expect(CURRENT_METHOD_ANNOTATION.description).toMatch(/complete v13 reports only/i);
   });
 });

@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 // "Going out on X" on the moderator page. The server checks the role and every rule again.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -404,8 +405,16 @@ function Pick({ roast, busy, send }: { roast: Roast; busy: boolean; send: () => 
   return (
     <li>
       <p className="bi-rp-meta">
-        <Link to="/roast/$id" params={{ id: roast.id }} className="bi-link bi-rp-tap">
-          @{roast.author.handle} on {company}
+        <Link to="/roast/$id" params={{ id: roast.id }} className="bi-link bi-rp-tap gap-1.5">
+          <CompanyLogo
+            src={roast.company.logo}
+            domain={roast.company.domain}
+            name={company}
+            size="xs"
+          />
+          <span>
+            @{roast.author.handle} on {company}
+          </span>
         </Link>
         {`, ${burn} ${burn === 1 ? "burn" : "burns"}`}
         {roast.agent && `. Written by their AI agent, ${sanitizeText(roast.agent, 30)}`}

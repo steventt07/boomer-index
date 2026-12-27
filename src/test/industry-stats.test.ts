@@ -1,35 +1,51 @@
+import { industryFilterSchema } from "@/lib/industry-filter";
 import { describe, expect, it } from "vitest";
 import { INDUSTRY_CATEGORIES } from "@/lib/industry";
-import { availableIndustries, feedIndustry, groupIndustryAverages, industryFilterSchema, matchesIndustry } from "@/lib/industry-stats";
+import {
+  availableIndustries,
+  feedIndustry,
+  groupIndustryAverages,
+  matchesIndustry,
+} from "@/lib/industry-stats";
 
 describe("industry averages", () => {
   it("groups complete scores including zero, keeps null industry and sorts by exact mean", () => {
-    expect(groupIndustryAverages([
-      { industry: "Finance", score: 60, incomplete: false },
-      { industry: "Finance", score: 20, incomplete: false },
-      { industry: "Tech/Software", score: 0, incomplete: false },
-      { industry: null, score: 30, incomplete: false },
-      { industry: "Energy", score: 90, incomplete: true },
-      { industry: "Retail", score: null, incomplete: false },
-      { industry: "Media", score: 50, incomplete: null },
-      { industry: "Other", score: NaN, incomplete: false },
-    ])).toEqual([
+    expect(
+      groupIndustryAverages([
+        { industry: "Finance", score: 60, incomplete: false },
+        { industry: "Finance", score: 20, incomplete: false },
+        { industry: "Tech/Software", score: 0, incomplete: false },
+        { industry: null, score: 30, incomplete: false },
+        { industry: "Energy", score: 90, incomplete: true },
+        { industry: "Retail", score: null, incomplete: false },
+        { industry: "Media", score: 50, incomplete: null },
+        { industry: "Other", score: NaN, incomplete: false },
+      ]),
+    ).toEqual([
       { industry: "Tech/Software", average: 0, count: 1 },
       { industry: "Uncategorized", average: 30, count: 1 },
       { industry: "Finance", average: 40, count: 2 },
     ]);
   });
   it("does not round the mean before sorting or discard a small category", () => {
-    expect(groupIndustryAverages([
-      { industry: "Finance", score: 1, incomplete: false },
-      { industry: "Finance", score: 2, incomplete: false },
-      { industry: "Finance", score: 2, incomplete: false },
-      { industry: "Energy", score: 2, incomplete: false },
-    ])).toEqual([{ industry: "Finance", average: 5 / 3, count: 3 }, { industry: "Energy", average: 2, count: 1 }]);
+    expect(
+      groupIndustryAverages([
+        { industry: "Finance", score: 1, incomplete: false },
+        { industry: "Finance", score: 2, incomplete: false },
+        { industry: "Finance", score: 2, incomplete: false },
+        { industry: "Energy", score: 2, incomplete: false },
+      ]),
+    ).toEqual([
+      { industry: "Finance", average: 5 / 3, count: 3 },
+      { industry: "Energy", average: 2, count: 1 },
+    ]);
     expect(groupIndustryAverages([])).toEqual([]);
   });
   it("includes only present category options and Uncategorized", () => {
-    expect(availableIndustries(["Finance", "Uncategorized", "Finance"])).toEqual(["Finance", "Uncategorized"]);
+    expect(availableIndustries(["Finance", "Uncategorized", "Finance"])).toEqual([
+      "Finance",
+      "Uncategorized",
+    ]);
   });
 });
 

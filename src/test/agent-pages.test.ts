@@ -1,3 +1,4 @@
+import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -17,7 +18,7 @@ import {
   skillMarkdown,
   WELL_KNOWN,
 } from "@/lib/agent-pages";
-import { MCP_TOOLS } from "@/lib/mcp-server";
+import { PUBLIC_MCP_TOOLS as MCP_TOOLS } from "@/lib/mcp-registry";
 import { AGENT_READ_NOTICE, CLAIM_GRANT } from "@/lib/roast-agents";
 import { SAMPLE_REPLIES, SAMPLE_ROASTS } from "@/lib/roasts-fixtures";
 import type { BoomerResult, Metric } from "@/lib/scoring";
@@ -38,7 +39,8 @@ const result = (more: Partial<BoomerResult> = {}): BoomerResult => ({
   industry: "Finance",
   score: 9,
   incomplete: false,
-  rankPool: { size: 500, methodVersion: "v10.10" },
+  methodVersion: CURRENT_METHOD_VERSION,
+  rankPool: { size: 500, methodVersion: CURRENT_METHOD_VERSION },
   researchedAt: "2026-12-10T10:00:00Z",
   cached: true,
   missingMetrics: [],
@@ -209,6 +211,41 @@ describe("strangers' text", () => {
 });
 
 describe("pages", () => {
+  it("distinguishes reviewed neutral AI inputs and keeps long deployment evidence and its links", () => {
+    const review = metric("aiNative", {
+      name: "AI-native work",
+      noData: true,
+      score: null,
+      usedWeight: 0,
+      baseWeight: 60,
+      explanation: "The project is still a proposal.",
+      neutralAiReview: {
+        reviewedOn: "2026-12-27",
+        sources: ["https://acme.com/plan", "javascript:alert(1)"],
+      },
+    });
+    const neutral = companyMarkdown(result({ metrics: [review] }), null);
+    expect(neutral).toContain("Reviewed, neutral");
+    expect(neutral).toContain("The project is still a proposal.");
+    expect(neutral).toContain("Dec 27, 2026");
+    expect(neutral).toContain("https://acme.com/plan");
+    expect(neutral).not.toContain("javascript:");
+    const cited = metric("aiNative", {
+      name: "AI-native work",
+      signals: [
+        {
+          aiEvidence: "deployment",
+          text: "Outage estimates · " + "Example ".repeat(80) + "Final practice.",
+          sourceUrl: "https://acme.com/work",
+          moreSources: ["https://partner.example/proof"],
+        },
+      ],
+    });
+    const page = companyMarkdown(result({ metrics: [cited] }), null);
+    expect(page).toContain("- Outage estimates · ");
+    expect(page).toContain("Final practice.");
+    expect(page).toContain("https://partner.example/proof");
+  });
   it("starts with front matter that parses", () => {
     const page = companyMarkdown(
       result({ company: { name: 'A "B": c', domain: "acme.com", logo: null } }),
@@ -288,7 +325,7 @@ describe("pages", () => {
       scoredAt: "",
     }));
     const page = homeMarkdown({ freshest: rows, mostCooked: [] });
-    expect(page).toContain("10. [Co 9](<https://boomerindex.com/c/co9.com.md>): 9% cooked");
+    expect(page).toContain("- #10 [Co 9](<https://boomerindex.com/c/co9.com.md>): 9% cooked");
     expect(page).not.toContain("co10.com");
     expect(homeMarkdown(null)).toContain("could not load the lists");
   });

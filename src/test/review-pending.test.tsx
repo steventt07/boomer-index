@@ -498,6 +498,11 @@ describe("Fix 2: assessReviewPending", () => {
 
   it("never shows 'Fresh' across SVG cards, badges, share text, SEO, trust policy, MCP, and leaderboard while keeping score & threshold unchanged", async () => {
     const pendingFresh = makeResult({
+      rankPool: {
+        asOf: new Date().toISOString(),
+        size: 101,
+        methodVersion: CURRENT_METHOD_VERSION,
+      },
       score: 12,
       incidentWatch: {
         level: "review",
@@ -552,6 +557,12 @@ describe("Fix 2: assessReviewPending", () => {
     expect(policy.reviewPendingReasons).toEqual(["1 SEC 8-K Item 1.05 filing, not reviewed yet"]);
 
     const deps: McpServerDependencies = {
+      analyzeCompanies: async () => {
+        throw new Error("Unexpected analysis call");
+      },
+      getCompanyHistory: async () => {
+        throw new Error("Unexpected history call");
+      },
       readCachedLookup: async () => ({ ok: true, result: pendingFresh }),
       readSubprocessors: async () => {
         throw new Error("none");

@@ -114,7 +114,7 @@ describe("OG PNG score card endpoint and share copy", () => {
     const res = await handlers.GET({ request: req, params: { domain: "stripe.com" } });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
-    expect(res.headers.get("cache-control")).toBe("public, max-age=3600, s-maxage=86400");
+    expect(res.headers.get("cache-control")).toBe("public, no-cache, must-revalidate");
     const etag = res.headers.get("etag");
     expect(etag).toBeTruthy();
 
@@ -236,7 +236,7 @@ describe("OG PNG score card endpoint and share copy", () => {
   });
 
   it("uses neutral share text and SEO copy free of shaming language", () => {
-    const scored = makeResult();
+    const scored = makeResult({ rankPool: { size: 50, methodVersion: CURRENT_METHOD_VERSION } });
     const incomplete = makeResult({ score: null, incomplete: true });
 
     const scoredPost = buildSharePostText(scored);
@@ -253,7 +253,13 @@ describe("OG PNG score card endpoint and share copy", () => {
 
     expect(combined).not.toMatch(/\b(trash|worst|exposed|shame)\b/i);
 
-    const thinPost = buildSharePostText(makeResult({ metrics: makeResult().metrics.slice(0, 2) }));
+    const thinPost = buildSharePostText(
+      makeResult({
+        metrics: makeResult({
+          rankPool: { size: 50, methodVersion: CURRENT_METHOD_VERSION },
+        }).metrics.slice(0, 2),
+      }),
+    );
     expect(thinPost).toContain("Thin evidence: 2/8 metrics");
   });
 });

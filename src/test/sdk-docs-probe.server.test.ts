@@ -102,6 +102,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
 
   return {
     supabaseAdmin: {
+      rpc: async () => ({ data: true, error: null }),
       from: (table: string) => new Query(table),
     },
   };
@@ -244,18 +245,26 @@ describe("SDK/CLI docs-site probe in runLookup (GitLab regression)", () => {
       ),
     ).toBe(true);
 
-    // Tool tiers stays No data and weights match v10.10.
+    // An SDK probe cannot supply AI-native evidence.
     expect(WEIGHTS).toEqual({
-      toolTiers: 24,
-      security: 24,
-      rateOfChange: 20,
-      agentic: 8,
-      hygiene: 6.4,
-      deployment: 6.4,
-      vulnerabilities: 5.6,
-      reliability: 5.6,
+      aiNative: 60,
+      security: 16,
+      rateOfChange: 2,
+      agentic: 4,
+      hygiene: 6,
+      deployment: 4,
+      vulnerabilities: 4,
+      reliability: 4,
     });
-    expect(out.result.metrics.find((m) => m.key === "toolTiers")?.noData).toBe(true);
+    expect(out.result.metrics.find((m) => m.key === "aiNative")).toMatchObject({
+      score: 43.75,
+      aiNative: { productCredit: null, deploymentChecks: 3, credit: 12.5 },
+      signals: [
+        {
+          sourceUrl: "https://about.gitlab.com/blog/ai-agents-for-migrating-rate-limiting-system/",
+        },
+      ],
+    });
     expect(out.result.discovery?.sdkDocsUrl).toBeNull();
   });
 
@@ -295,9 +304,9 @@ describe("SDK/CLI docs-site probe in runLookup (GitLab regression)", () => {
     });
     expect(agentic?.breakdown?.find((b) => b.label === "SDK/CLI")).toMatchObject({
       status: "unknown",
-      points: 15,
+      points: 7.5,
       maxPoints: 15,
-      summary: "Not checked (counts against score) · HTTP 403",
+      summary: "Not checked (neutral) · HTTP 403",
     });
   });
 

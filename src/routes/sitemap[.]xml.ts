@@ -20,31 +20,25 @@ export const Route = createFileRoute("/sitemap.xml")({
           .filter((path) => roasts || !ROAST_PAGES.includes(path))
           .map((path) => ({ path }));
 
+        let complete = true;
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const { data, error } = await supabaseAdmin
-            .from("lookups")
-            .select("domain, scored_at")
-            .eq("incomplete", false)
-            .not("score", "is", null)
-            .order("scored_at", { ascending: false })
-            .limit(2000);
-
-          if (!error && data) {
-            for (const row of data) {
-              const clean = normalizePublicDomain(row.domain);
-              if (!clean) continue;
-              const lastmod =
-                typeof row.scored_at === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.scored_at)
-                  ? row.scored_at.slice(0, 10)
-                  : undefined;
-              entries.push({
-                path: companyPagePath(clean),
-                ...(lastmod ? { lastmod } : {}),
-              });
-            }
+          const { sitemapCompanies } = await import("@/lib/domain-pages.server");
+          const data = await sitemapCompanies(supabaseAdmin);
+          for (const row of data) {
+            const clean = normalizePublicDomain(row.domain);
+            if (!clean) continue;
+            const lastmod =
+              typeof row.scored_at === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.scored_at)
+                ? row.scored_at.slice(0, 10)
+                : undefined;
+            entries.push({
+              path: companyPagePath(clean),
+              ...(lastmod ? { lastmod } : {}),
+            });
           }
         } catch {
+          complete = false;
           // Keep static sitemap routes even if DB credentials are unavailable.
         }
 
@@ -55,7 +49,10 @@ export const Route = createFileRoute("/sitemap.xml")({
           });
         }
         return new Response(sitemapXML(BASE_URL, entries), {
-          headers: { "Content-Type": "application/xml", "Cache-Control": "public, max-age=3600" },
+          headers: {
+            "Content-Type": "application/xml",
+            "Cache-Control": complete ? "public, max-age=3600" : "no-store",
+          },
         });
       },
     },

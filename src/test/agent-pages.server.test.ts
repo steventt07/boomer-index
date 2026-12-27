@@ -85,11 +85,15 @@ describe("agentAnswer", () => {
     expect(await ask("/roasts.md", "text/markdown", "POST")).toBeNull();
   });
 
-  it("falls through to the normal page when a read fails", async () => {
+  it("reports outages without redirecting or inventing a missing report", async () => {
     read.lookup.mockRejectedValue(new Error("down"));
-    expect(await ask("/c/stripe.com", "text/markdown")).toBeNull();
+    expect((await ask("/c/stripe.com", "text/markdown"))?.status).toBe(503);
     const file = (await ask("/c/stripe.com.md"))!;
-    expect([file.status, file.headers.get("location")]).toEqual([302, "/c/stripe.com"]);
+    expect([
+      file.status,
+      file.headers.get("cache-control"),
+      file.headers.get("retry-after"),
+    ]).toEqual([503, "no-store", "60"]);
     read.feed.mockRejectedValue(new Error("down"));
     expect(await ask("/auth.md")).toBeNull();
   });
@@ -100,6 +104,7 @@ describe("agentAnswer", () => {
   });
 
   it("says a company is not checked instead of looking it up", async () => {
+    expect((await ask("/c/nobody.com.md"))?.status).toBe(404);
     expect(await (await ask("/c/nobody.com.md"))!.text()).toContain("**Not checked yet.**");
   });
 

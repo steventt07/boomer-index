@@ -14,7 +14,7 @@ inputs:
     required: false
     default: ""
   max-score:
-    description: "Maximum acceptable Boomer Index score (0-100; lower = fresher)."
+    description: "Maximum acceptable current percentile (0-100). A lower percentile is fresher."
     required: false
     default: "60"
   block-breached:
@@ -42,7 +42,7 @@ outputs:
     description: "Whether the entire vendor stack passed policy ('true' or 'false')."
     value: ${{ steps.gate.outputs.pass }}
   stack-score:
-    description: "Average Boomer Index score across scored stack vendors."
+    description: "Mean of the current, comparable vendor percentiles."
     value: ${{ steps.gate.outputs.stack-score }}
   worst-score:
     description: "Highest (most cooked) score among audited vendors."

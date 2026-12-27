@@ -1,4 +1,5 @@
 import { canReuseMethod } from "./history";
+import { compareRankedScores, placesByScore } from "./ranking";
 // AI Labs & YC Companies cohorts (rank, company, domain, meta).
 // Public reference lists used only to decide which real companies to look up and rank.
 // No scores live here: every score comes from a real lookup of public signals.
@@ -17,6 +18,8 @@ export type CohortLookup = {
   name: string | null;
   logo: string | null;
   score: number | null;
+  rawScore?: number | null;
+  unranked?: boolean;
   incomplete: boolean | null;
   scored_at: string | null;
   method_version?: string | null;
@@ -39,6 +42,8 @@ export type CohortRow = {
   name: string;
   logo: string | null;
   score: number | null;
+  rawScore?: number | null;
+  unranked?: boolean;
   scoredAt: string | null;
   limitedEvidence?: boolean;
 };
@@ -227,7 +232,9 @@ export function buildCohortRows(
         name: lookup?.name || entry.company,
         logo: lookup?.logo ?? null,
         score: complete ? lookup!.score : null,
+        ...(complete && lookup?.rawScore != null ? { rawScore: lookup.rawScore } : {}),
         scoredAt: lookup?.scored_at ?? null,
+        ...(lookup?.unranked ? { unranked: true } : {}),
         ...(lookup?.control_filing ? { limitedEvidence: true } : {}),
       };
     });
@@ -285,10 +292,30 @@ export function cohortStaleToRequeue(
     .map((company) => company.domain);
 }
 
+/** Keep ranks stable across text searches, score bands and the "show all" control.
+ * Featured order is the source list, independent of the score. */
+export function cohortRanks(rows: readonly CohortRow[], sort: CohortSort) {
+  if (sort === "featured") return new Map(rows.map((row) => [row.domain, row.rank]));
+  const ranked = rows.filter(
+    (row) => row.status === "scored" && !row.unranked && row.score !== null,
+  );
+  const places = placesByScore(
+    ranked.map((row) => row.score),
+    sort === "freshest" ? "asc" : "desc",
+  );
+  const ranks = new Map<string, number>();
+  for (const row of ranked) {
+    const place = places.get(row.score!);
+    if (place) ranks.set(row.domain, place.rank);
+  }
+  return ranks;
+}
+
 export function filterAndSortCohort(
   rows: readonly CohortRow[],
   query: string,
   sort: CohortSort,
+  ranks = cohortRanks(rows, sort),
 ): CohortRow[] {
   const needle = query.trim().toLowerCase();
   const rankNeedle = needle.startsWith("#") ? needle.slice(1) : needle;
@@ -299,7 +326,7 @@ export function filterAndSortCohort(
           row.name.toLowerCase().includes(needle) ||
           row.domain.toLowerCase().includes(needle) ||
           row.meta.toLowerCase().includes(needle) ||
-          (/^\d+$/.test(rankNeedle) && String(row.rank) === rankNeedle),
+          (/^\d+$/.test(rankNeedle) && String(ranks.get(row.domain)) === rankNeedle),
       )
     : [...rows];
 
@@ -310,9 +337,7 @@ export function filterAndSortCohort(
     const aScored = a.score !== null;
     const bScored = b.score !== null;
     if (aScored !== bScored) return aScored ? -1 : 1;
-    if (aScored && bScored && a.score !== b.score) {
-      return sort === "freshest" ? a.score! - b.score! : b.score! - a.score!;
-    }
-    return a.rank - b.rank;
+    const difference = sort === "freshest" ? compareRankedScores(a, b) : compareRankedScores(b, a);
+    return difference || a.rank - b.rank;
   });
 }

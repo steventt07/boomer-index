@@ -19,6 +19,7 @@ vi.mock("@/lib/history.server", () => ({
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
+    rpc: async () => ({ data: true, error: null }),
     from: (table: string) => {
       let queriedDomain: string | null = null;
       const chain = {

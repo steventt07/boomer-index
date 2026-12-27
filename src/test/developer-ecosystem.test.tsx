@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_MCP_TOOLS } from "@/lib/mcp-registry";
+import { MANIFEST_LOGOS } from "@/lib/manifest-logos";
 import { DeveloperEcosystemSection } from "@/components/developer-ecosystem";
 
 const mocks = vi.hoisted(() => ({
@@ -198,6 +200,11 @@ describe("DeveloperEcosystemSection", () => {
       /Domains \(comma or newline separated/i,
     ) as HTMLTextAreaElement;
     expect(textarea.value).toBe("supabase.com, openai.com");
+    for (const domain of ["supabase.com", "openai.com"]) {
+      const mark = screen.getByText(domain).closest("[data-slot=badge]")?.querySelector("img");
+      expect(mark).toHaveAttribute("src", MANIFEST_LOGOS.get(domain));
+      expect(mark?.src).toMatch(/^data:image\/(png|jpeg);base64,/);
+    }
   });
 
   it("switches across Free Hygiene Check, Badges & CI Gate, and AI Agents & MCP tabs with live results", async () => {
@@ -215,7 +222,15 @@ describe("DeveloperEcosystemSection", () => {
     expect(screen.getByAltText("Boomer Index badge for anthropic.com")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "AI Agents & MCP" }));
-    expect(screen.getByText("Available MCP Tools (6)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Available MCP Tools (" + PUBLIC_MCP_TOOLS.length + ")"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("analyze_companies")).toBeInTheDocument();
+    expect(screen.getByText("get_company_history")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute(
+      "href",
+      "/api/public/v1/leaderboard?view=analysis&format=csv",
+    );
     expect(screen.getByText("audit_vendor_stack")).toBeInTheDocument();
     expect(screen.getByText("check_domain_hygiene")).toBeInTheDocument();
     expect(screen.getByText(/\/api\/public\/mcp/)).toBeInTheDocument();

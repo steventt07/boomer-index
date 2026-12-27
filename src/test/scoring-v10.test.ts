@@ -102,6 +102,18 @@ function fixture(title?: string) {
 const compare = (reviews: IncidentReview[]) =>
   compareMethods(fixture().current, r, official, reconcileIncidents({ domain, now, reviews }), now);
 describe("paired scoring", () => {
+  it.each(["v10.10-rank-rate-of-change", "v11-ai-native", "v12-ai-first"])(
+    "keeps saved %s scores under their own method during rollout",
+    (methodVersion) => {
+      const { current } = fixture();
+      const stored = { ...current, methodVersion, score: 28.123456, rawScore: 28.123456 };
+      expect(presentLookup(stored, [], now)).toMatchObject({
+        methodVersion,
+        score: 28.123456,
+        rawScore: 28.123456,
+      });
+    },
+  );
   it.each([
     "Cedar denies data breach",
     "Cedar investigates alleged data breach",
@@ -111,9 +123,10 @@ describe("paired scoring", () => {
     const before = structuredClone(current);
     const stored = attachTrial(current, { domain, now, news, research: r, official }, null);
     expect(stored._trial?.latest).toMatchObject({
-      baseline: 91,
-      withoutFloor: 51,
-      score: 44,
+      baseline: 86,
+      withoutFloor: 28,
+      score: 19,
+      inputRevision: "a4423cd-v1",
       alert: "review",
       confirmed: 0,
       changed: true,
@@ -122,26 +135,43 @@ describe("paired scoring", () => {
     expect(current).toEqual(before);
     const out = presentLookup(JSON.parse(JSON.stringify(stored)), [], now);
     expect(out.incidentWatch?.level).toBe("review");
-    expect(out.score).toBe(44);
+    expect(out.score).toBe(38.8);
     expect(out.methodVersion).toBe(CURRENT_METHOD_VERSION);
     expect(out.legacyIncidentFlag).toBe(true);
     expect(out.autoCookedReason).toBeUndefined();
-    expect(out.metrics.find((m) => m.key === "toolTiers")).toMatchObject({
-      key: "toolTiers",
-      name: "Tool tiers",
-      baseWeight: 24,
+    expect(out.metrics.find((m) => m.key === "aiNative")).toMatchObject({
+      key: "aiNative",
+      name: "AI-native work",
+      baseWeight: 60,
       usedWeight: 0,
       score: null,
       noData: true,
     });
-    expect(out.missingMetrics).toContain("Tool tiers");
+    expect(out.missingMetrics).toContain("AI-native work");
     expect(out.metrics.some((m) => m.breachFloor || m.rawScore !== undefined)).toBe(false);
+    expect(stored._trial?.latest.metrics.map((m) => m.key)).toEqual([
+      "security",
+      "hygiene",
+      "vulnerabilities",
+      "deployment",
+      "reliability",
+      "agentic",
+    ]);
+    expect(out.metrics).toHaveLength(8);
     expect(out.metrics.map((m) => ({ key: m.key, score: m.score, weight: m.usedWeight }))).toEqual(
-      stored._trial?.latest.metrics,
+      compareMethods(current, r, official, stored._incidentLedger ?? [], now).metrics,
     );
-    expect(evaluateTrustPolicy(out, null, parseTrustPolicyParams({})).pass).toBe(true);
+    const ranked = {
+      ...out,
+      rankPool: {
+        asOf: new Date().toISOString(),
+        size: 101,
+        methodVersion: CURRENT_METHOD_VERSION,
+      },
+    };
+    expect(evaluateTrustPolicy(ranked, null, parseTrustPolicyParams({})).pass).toBe(true);
     expect(
-      evaluateTrustPolicy(out, null, parseTrustPolicyParams({ blockBreached: true })).pass,
+      evaluateTrustPolicy(ranked, null, parseTrustPolicyParams({ blockBreached: true })).pass,
     ).toBe(false);
     expect(JSON.stringify(out)).not.toMatch(
       /_trial|_incidentLedger|reportRevisions|withoutFloor|newBlock|oldBlock|observations|baselineMethod/,
@@ -153,11 +183,22 @@ describe("paired scoring", () => {
     const trial = saved._trial!;
     const read = (patch: Partial<typeof trial.latest>) =>
       presentLookup(
-        { ...current, _trial: { ...trial, latest: { ...trial.latest, ...patch } } },
+        {
+          ...current,
+          score: trial.latest.baseline,
+          _trial: { ...trial, latest: { ...trial.latest, ...patch } },
+        },
         [],
         now,
       );
-    expect(read({})).toEqual(presentLookup(saved, [], now));
+    expect(read({})).toMatchObject({
+      methodVersion: SHADOW_METHOD_VERSION,
+      score: trial.latest.score,
+    });
+    expect(presentLookup(saved, [], now)).toMatchObject({
+      methodVersion: CURRENT_METHOD_VERSION,
+      score: 38.8,
+    });
     expect(read({ score: 0 }).score).toBe(0);
     expect(read({ score: null })).toMatchObject({ score: null, incomplete: true });
     for (const patch of [
@@ -181,21 +222,21 @@ describe("paired scoring", () => {
     ).toEqual({ methodVersion: CURRENT_METHOD_VERSION, restated: true });
   });
   it("has no floor and decays by occurrence date, with no points for suppliers", () => {
-    expect(compare([notice])).toMatchObject({ score: 61, alert: "urgent", newBlock: true });
+    expect(compare([notice])).toMatchObject({ score: 47.6, alert: "urgent", newBlock: true });
     expect(compare([{ ...notice, role: "supplier" }])).toMatchObject({
-      score: 44,
+      score: 38.8,
       alert: "review",
     });
     expect(compare([{ ...notice, impact: "limited", status: "resolved" }])).toMatchObject({
-      score: 47,
+      score: 40.4,
       alert: "none",
     });
     expect(compare([{ ...notice, occurredOn: date(365), status: "resolved" }]).history.points).toBe(
       27.5,
     );
-    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(45);
+    expect(compare([{ ...notice, occurredOn: date(1460), status: "resolved" }]).score).toBe(39.2);
     expect(compare([{ ...notice, occurredOn: date(1826) }])).toMatchObject({
-      score: 44,
+      score: 38.8,
       alert: "urgent",
     });
     expect(compare([notice, notice]).history.items).toHaveLength(1);
@@ -279,6 +320,12 @@ describe("paired scoring", () => {
   it("holds active critical incidents by default unless explicitly disabled", () => {
     const result = {
       ...fixture().current,
+      methodVersion: CURRENT_METHOD_VERSION,
+      rankPool: {
+        asOf: new Date().toISOString(),
+        size: 101,
+        methodVersion: CURRENT_METHOD_VERSION,
+      },
       incidentWatch: watchFor(reconcileIncidents({ domain, now, reviews: [notice] }), now),
     };
     expect(evaluateTrustPolicy(result, null, parseTrustPolicyParams({})).pass).toBe(false);
@@ -296,7 +343,7 @@ describe("paired scoring", () => {
       ).overallPass,
     ).toBe(false);
   });
-  it("replays cached evidence, preserves distinct same-day revisions, and bounds retention", () => {
+  it("replays cached evidence, preserves distinct same-day revisions, and retains the original observations", () => {
     const { current } = fixture();
     const row = { headline: "Cedar investigates breach", source_url: src, published_on: day };
     const input = { now, domain, official, research: r, reports: [row] };
@@ -313,8 +360,9 @@ describe("paired scoring", () => {
       { ...input, now: later },
       b,
     );
-    expect(c._trial?.observations).toHaveLength(1);
-    expect(c._trial?.observations[0]?.at).toBe(new Date(later).toISOString());
+    expect(c._trial?.observations).toHaveLength(2);
+    expect(c._trial?.observations[0]).toEqual(a._trial?.observations[0]);
+    expect(c._trial?.observations[1]?.at).toBe(new Date(later).toISOString());
   });
   it("insufficient data does not imply a clean rating", () => {
     const only = { ...fixture().current, ...buildScore({}, [], now) };
@@ -368,7 +416,7 @@ describe("release evidence", () => {
     });
     expect(remediationStats({}, { cves: [fixes[0]!, fixes[0]!, fixes[1]!] }, now).score).toBeNull();
   });
-  it("scores Ivanti-like overdue/undated KEVs without silent reweighting, blends Microsoft-like mostly-unknown lags, keeps no-KEV <3 dated as noData, and preserves 2x cap weights", () => {
+  it("scores Ivanti-like overdue/undated KEVs without silent reweighting, blends Microsoft-like mostly-unknown lags, keeps no-KEV <3 dated as noData, and keeps each observed share fixed", () => {
     const ivantiKevs = Array.from({ length: 26 }, (_, i) => ({
       id: `CVE-2024-${1000 + i}`,
       dateAdded: date(120 + i),
@@ -426,8 +474,8 @@ describe("release evidence", () => {
         }),
       ]),
     );
-    expect(ivantiVuln.usedWeight).toBeLessThanOrEqual(ivantiVuln.baseWeight * 2);
-    expect(Math.round(ivantiPublic.metrics.reduce((sum, m) => sum + m.usedWeight, 0))).toBe(100);
+    expect(ivantiVuln.usedWeight).toBe(ivantiVuln.baseWeight);
+    expect(ivantiPublic.metrics.reduce((sum, m) => sum + m.usedWeight, 0)).toBeCloseTo(32);
 
     // Microsoft-like: 25 dated (p50 = 0), 146 total sample (121 unknown > 50%), 120 KEVs
     const msftDated = Array.from({ length: 25 }, (_, i) => ({
@@ -507,7 +555,7 @@ describe("release evidence", () => {
       ),
     ).toBe(true);
 
-    // No-KEV company with 0, 1, or 2 dated fixes stays noData and respects 2x reweight cap
+    // The candidate has no KEV or fix evidence. Other weights stay fixed.
     expect(remediationStats({}, { cves: [] }, now).score).toBeNull();
     expect(remediationStats({}, { cves: fixes.slice(0, 2) }, now).score).toBeNull();
     const noKevPair = compareMethods(
@@ -519,10 +567,9 @@ describe("release evidence", () => {
     );
     expect(noKevPair.metrics.find((m) => m.key === "vulnerabilities")?.score).toBeNull();
     for (const m of noKevPair.metrics) {
-      const base = WEIGHTS[m.key];
-      if (m.key !== "security") expect(m.weight).toBeLessThanOrEqual(base * 2);
+      expect(m.weight).toBe(m.score === null || m.key === "toolTiers" ? 0 : WEIGHTS[m.key]);
     }
-    expect(Math.round(noKevPair.metrics.reduce((s, m) => s + m.weight, 0))).toBe(100);
+    expect(noKevPair.metrics.reduce((s, m) => s + m.weight, 0)).toBeCloseTo(16);
   });
 
   it("reports identical KEV totals (5 overdue, 1 dated fix, 4 without) across v10 stats, signals, and review-pending while dropping third-party PoC sources", () => {

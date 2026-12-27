@@ -167,6 +167,9 @@ describe("public metrics provenance catalog and evidence assessment", () => {
     expect(PUBLIC_SOURCE_COUNT).toBe(PUBLIC_SIGNAL_SOURCES.length);
     expect(PUBLIC_SOURCE_COUNT).toBeGreaterThanOrEqual(24);
     expect(PUBLIC_METRICS_GUARANTEES).toHaveLength(4);
+    expect(PUBLIC_METRICS_GUARANTEES.map((item) => item.title)).toContain(
+      "Vendor-reported results receive less credit",
+    );
 
     const ids = new Set<string>();
     const categoryIds = new Set(PUBLIC_SIGNAL_CATEGORIES.map((c) => c.id));
@@ -278,8 +281,8 @@ describe("public metrics provenance catalog and evidence assessment", () => {
     expect(first.audit.paidCreditsUsed).toBe(0);
     expect(first.audit.hygiene.metric.score).toBe(0);
     expect(first.audit.agentic.metric.noData).toBe(false);
-    // API 25 + OpenAPI 15 + MCP 35 = 75 found, llmsTxt 10 not_found, sdkOrCli 15 unknown counts against score -> checklist round(100*25/100)=25; Is Agentic 80 -> 20 cooked; round(25*0.65 + 20*0.35) = 23
-    expect(first.audit.agentic.metric.score).toBe(23);
+    // Checklist 18 (10 missing + 7.5 unknown), blended with the external penalty of 20.
+    expect(first.audit.agentic.metric.score).toBe(19);
     expect(first.audit.cachedSnapshot.indexed).toBe(false);
     expect(first.audit.liveSignalCount).toBeGreaterThanOrEqual(7);
     expect(first.audit.liveSourcesChecked).toContain("Is Agentic (Vercel/Ora)");

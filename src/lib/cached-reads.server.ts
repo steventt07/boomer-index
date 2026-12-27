@@ -1,3 +1,5 @@
+import { publicReadPool } from "./public-read-pool.server";
+import { freshPool } from "./gate-snapshot.mjs";
 import { readAllCohorts } from "./cohorts.server";
 import type { CohortData } from "./cohorts";
 import type { PublicFeedData } from "./feeds";
@@ -8,50 +10,94 @@ import { ALL_INDUSTRIES, type IndustryFilter } from "./industry-stats";
 import type { LeaderboardData } from "./leaderboard";
 import { readCachedLookup, readLeaderboard, type CachedLookupResponse } from "./leaderboard.server";
 import type { ReportFlags, ScoredCompanyWire } from "./scored-companies";
-import { readReportFlags, readScoredCompanies } from "./scored-companies.server";
+import { readFlagRevisions, readReportFlags, readScoredCompanies } from "./scored-companies.server";
 import { KeyedTtlCache } from "./server-cache";
 import { readSubprocessors, type PublicSubprocessors } from "./subprocessors.server";
 
-const leaderboardCache = new KeyedTtlCache<LeaderboardData>({
+type PanelData<T> = T & { stale?: true };
+const panelFallback = {
+  markStale: <T extends object>(data: T) => ({ ...data, stale: true as const }),
+};
+
+const leaderboardCache = new KeyedTtlCache<PanelData<LeaderboardData>>({
   scope: "leaderboard",
   ttlMs: 45_000,
   staleTtlMs: 15 * 60_000,
   maxEntries: 64,
 });
 
-const feedCache = new KeyedTtlCache<PublicFeedData>({
+// Traffic from notebooks and MCP clients often arrives in bursts. Keep the public
+// ranking independent from the UI's stale-on-error policy, and share nearby limits.
+const publicBoardCache = new KeyedTtlCache<LeaderboardData>({
+  scope: "leaderboard",
+  ttlMs: 30_000,
+  staleTtlMs: 30_000,
+  maxEntries: 24,
+});
+
+export async function getPublicLeaderboard(
+  industry: IndustryFilter,
+  limit: number,
+  sort: "least" | "most" | "recent",
+) {
+  const size = [25, 100, 250, 500].find((n) => limit <= n) ?? 500;
+  const board = await publicBoardCache.getOrLoad(
+    JSON.stringify([industry, size, sort]),
+    () => publicReadPool.run(() => readLeaderboard(industry, size, sort)),
+    {
+      allowStale: false,
+      shouldCache: (data) =>
+        ![...data.leastCooked, ...data.mostCooked, ...data.recent, ...(data.unranked ?? [])].some(
+          (r) => r.reviewUnknown,
+        ),
+    },
+  );
+  return {
+    ...board,
+    leastCooked: board.leastCooked.slice(0, limit),
+    mostCooked: board.mostCooked.slice(0, limit),
+    recent: board.recent.slice(0, limit),
+    unranked: (board.unranked ?? []).slice(0, limit),
+  };
+}
+
+const feedCache = new KeyedTtlCache<PanelData<PublicFeedData>>({
   scope: "feed",
   ttlMs: 45_000,
   staleTtlMs: 15 * 60_000,
   maxEntries: 64,
 });
 
-const fortune500Cache = new KeyedTtlCache<Fortune500Data>({
+const fortune500Cache = new KeyedTtlCache<PanelData<Fortune500Data>>({
   scope: "fortune500",
   ttlMs: 60_000,
   staleTtlMs: 15 * 60_000,
   maxEntries: 4,
 });
 
-const cohortsCache = new KeyedTtlCache<{ aiLabs: CohortData; yc: CohortData }>({
+const cohortsCache = new KeyedTtlCache<PanelData<{ aiLabs: CohortData; yc: CohortData }>>({
   scope: "cohorts",
   ttlMs: 60_000,
   staleTtlMs: 15 * 60_000,
   maxEntries: 4,
 });
 
+// Allow a full pass over the directory without constantly evicting the next company.
+// Large reports and vendor lists are also limited by serialized payload size.
 const lookupCache = new KeyedTtlCache<CachedLookupResponse>({
   scope: "lookup",
   ttlMs: 30_000,
   staleTtlMs: 10 * 60_000,
-  maxEntries: 500,
+  maxEntries: 768,
+  maxSerializedBytes: 16 * 1024 * 1024,
 });
 
 const subprocessorsCache = new KeyedTtlCache<PublicSubprocessors>({
   scope: "subprocessors",
   ttlMs: 60_000,
   staleTtlMs: 15 * 60_000,
-  maxEntries: 500,
+  maxEntries: 768,
+  maxSerializedBytes: 4 * 1024 * 1024,
 });
 
 const scoredCompaniesCache = new KeyedTtlCache<ScoredCompanyWire[]>({
@@ -61,11 +107,11 @@ const scoredCompaniesCache = new KeyedTtlCache<ScoredCompanyWire[]>({
   maxEntries: 1,
 });
 
-// Reads every saved report, so it is kept longer than the rest.
+// Do not present stale review clearances if a refresh fails.
 const reportFlagsCache = new KeyedTtlCache<ReportFlags>({
   scope: "report-flags",
-  ttlMs: 10 * 60_000,
-  staleTtlMs: 60 * 60_000,
+  ttlMs: 30_000,
+  staleTtlMs: 30_000,
   maxEntries: 1,
 });
 
@@ -83,44 +129,67 @@ function normalizeDomainKey(rawDomain: string): string {
 
 export function getCachedLeaderboard(
   industry: IndustryFilter = ALL_INDUSTRIES,
-): Promise<LeaderboardData> {
-  return leaderboardCache.getOrLoad(industry, () => readLeaderboard(industry));
+): Promise<PanelData<LeaderboardData>> {
+  return leaderboardCache.getOrLoad(industry, () => readLeaderboard(industry), panelFallback);
 }
 
 export function getCachedVulnerabilityFeed(
   industry: IndustryFilter = ALL_INDUSTRIES,
-): Promise<PublicFeedData> {
-  return feedCache.getOrLoad(industry, () => readVulnerabilityFeed(industry));
+): Promise<PanelData<PublicFeedData>> {
+  return feedCache.getOrLoad(industry, () => readVulnerabilityFeed(industry), panelFallback);
 }
 
-export function getCachedFortune500(): Promise<Fortune500Data> {
-  return fortune500Cache.getOrLoad("default", () => readFortune500());
+export function getCachedFortune500(): Promise<PanelData<Fortune500Data>> {
+  return fortune500Cache.getOrLoad("default", () => readFortune500(), panelFallback);
 }
 
-export function getCachedCohorts(): Promise<{ aiLabs: CohortData; yc: CohortData }> {
-  return cohortsCache.getOrLoad("default", () => readAllCohorts());
+export function getCachedCohorts(): Promise<PanelData<{ aiLabs: CohortData; yc: CohortData }>> {
+  return cohortsCache.getOrLoad("default", () => readAllCohorts(), panelFallback);
 }
 
-export function getCachedCompanyLookup(rawDomain: string): Promise<CachedLookupResponse> {
+export function getCachedCompanyLookup(
+  rawDomain: string,
+  allowStale = false,
+): Promise<CachedLookupResponse> {
   const key = normalizeDomainKey(rawDomain);
   if (!key || !key.includes(".")) {
     return readCachedLookup(rawDomain);
   }
-  return lookupCache.getOrLoad(key, () => readCachedLookup(key), {
-    shouldCache: (res) => res.ok,
+  return lookupCache.getOrLoad(key, () => publicReadPool.run(() => readCachedLookup(key)), {
+    allowStale,
+    isFresh: (res, now) =>
+      !res.ok || !res.result.rankPool || freshPool(res.result.rankPool.asOf, now),
+    shouldCache: (res) =>
+      res.ok && !res.result.feedUnavailable && res.result.scoreBasis !== "unavailable",
   });
 }
 
-export function getCachedSubprocessors(rawDomain: string): Promise<PublicSubprocessors> {
+export function getCachedSubprocessors(
+  rawDomain: string,
+  allowStale = true,
+): Promise<PublicSubprocessors> {
   const key = normalizeDomainKey(rawDomain);
   if (!key || !key.includes(".")) {
     return readSubprocessors(rawDomain);
   }
-  return subprocessorsCache.getOrLoad(key, () => readSubprocessors(key));
+  return subprocessorsCache.getOrLoad(key, () => publicReadPool.run(() => readSubprocessors(key)), {
+    allowStale,
+  });
 }
 
 export function getCachedScoredCompanies(): Promise<ScoredCompanyWire[]> {
   return scoredCompaniesCache.getOrLoad("all", () => readScoredCompanies());
+}
+
+export async function getCachedDirectory() {
+  let stale = false;
+  const companies = await scoredCompaniesCache.getOrLoad("all", readScoredCompanies, {
+    markStale: (rows) => {
+      stale = true;
+      return rows;
+    },
+  });
+  return { companies, flags: stale ? null : peekReportFlags(), stale };
 }
 
 /** The flags if someone asked a short while ago, so the page can start with them. Never waits. */
@@ -129,7 +198,18 @@ export function peekReportFlags(): ReportFlags | null {
 }
 
 export function getCachedReportFlags(): Promise<ReportFlags> {
-  return reportFlagsCache.getOrLoad("all", async () =>
-    readReportFlags((await getCachedScoredCompanies()).map(([domain]) => domain)),
+  return reportFlagsCache.getOrLoad(
+    "all",
+    async () => {
+      const [companies, revisions] = await Promise.all([
+        scoredCompaniesCache.getOrLoad("all", readScoredCompanies, { allowStale: false }),
+        readFlagRevisions(),
+      ]);
+      return readReportFlags(
+        companies.map(([domain]) => domain),
+        revisions,
+      );
+    },
+    { allowStale: false, shouldCache: (flags) => !flags.unknown?.length },
   );
 }

@@ -1,3 +1,5 @@
+import { CompanyLogo } from "@/components/company-logo";
+import { feedLogo } from "@/lib/feed-logos";
 import { ArrowDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { PublicFeedRow } from "@/lib/feeds";
@@ -85,6 +87,13 @@ export function DailyHacksBanner({
                 }
                 className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50"
               >
+                <CompanyLogo
+                  src={feedLogo(item)}
+                  domain={item.domain}
+                  name={displayLabel}
+                  size="xs"
+                  shape="circle"
+                />
                 <span className="max-w-[160px] truncate">{displayLabel}</span>
                 <span className="font-mono text-[10px] text-cooked">{originShort}</span>
               </a>
@@ -102,6 +111,13 @@ export function DailyHacksBanner({
               }
               className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground transition hover:border-cooked/50 disabled:opacity-50"
             >
+              <CompanyLogo
+                src={feedLogo(item)}
+                domain={item.domain}
+                name={displayLabel}
+                size="xs"
+                shape="circle"
+              />
               <span className="max-w-[160px] truncate">{displayLabel}</span>
               <span className="font-mono text-[10px] text-cooked">{originShort}</span>
               {item.score !== null && (

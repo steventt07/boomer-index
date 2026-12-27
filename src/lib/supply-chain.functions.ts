@@ -7,7 +7,7 @@ export type SupplyChainMapResponse = {
 };
 
 export const getSupplyChainMap = createServerFn({ method: "GET" })
-  .inputValidator((data: { vendor?: string | undefined } | undefined) => ({
+  .validator((data: { vendor?: string | undefined } | undefined) => ({
     vendor: typeof data?.vendor === "string" ? data.vendor.trim().slice(0, 120) : undefined,
   }))
   .handler(async ({ data }): Promise<SupplyChainMapResponse> => {

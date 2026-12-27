@@ -1,10 +1,12 @@
 import type { BoomerResult, MetricKey } from "./scoring";
 
 export const BASELINE_METHOD_VERSION = "v9-ecosystem-signals";
-export const CURRENT_METHOD_VERSION = "v10.10-rank-rate-of-change";
+export const PREVIOUS_METHOD_VERSION = "v12-ai-first";
+export const CURRENT_METHOD_VERSION = "v13-ai-evidence";
 export const CURRENT_METHOD_SHORT = CURRENT_METHOD_VERSION.split("-")[0] ?? CURRENT_METHOD_VERSION;
 // Keep the private comparison pinned to its original pair across releases.
 export const SHADOW_METHOD_VERSION = "v10-incident-response";
+export const TRIAL_INPUT_REVISION = "a4423cd-v1";
 export const SHADOW_METHOD_ANNOTATION: Annotation = {
   key: SHADOW_METHOD_VERSION,
   effectiveAt: "2026-12-15T00:00:00Z",
@@ -12,17 +14,17 @@ export const SHADOW_METHOD_ANNOTATION: Annotation = {
   description: "Paired comparison against the v9 five-year incident rule.",
   impacts: [],
 };
-// Only fresh v10.10 results include Rate of change and read-time percentile ranking.
+// Reuse only a stored result that actually carries the requested methodology.
 export function canReuseMethod(saved: string | null | undefined, target: string) {
   return saved === target;
 }
 
 export const CURRENT_METHOD_ANNOTATION: Annotation = {
   key: CURRENT_METHOD_VERSION,
-  effectiveAt: "2026-12-19T19:30:00Z",
-  title: "v10.10 Rank-based spread & Rate of change metric",
+  effectiveAt: "2026-12-27T00:33:00Z",
+  title: "v13 · AI-native work reviewed for all 586 ranked reports",
   description:
-    "Adds the Rate of change metric (20% base weight: 50/50 average of shipping acceleration over the last 90d vs prior 90d distinct UTC release days and pre-AI vs post-AI founding era >= 2022 via context.dev; unknown halves count as 100), rebalances base weights (Tool tiers 24 / Security 24 / Rate of change 20 / Agentic 8 / Hygiene 6.4 / Deployment 6.4 / Vulnerabilities 5.6 / Reliability 5.6; 2x cap for non-security metrics with overflow to Security), and displays a read-time 0-100 percentile rank among complete v10.10 companies while storing raw weighted score and recording raw weighted score in history.",
+    "We reviewed the remaining 529 ranked domains for AI evidence. AI-native work still counts for 60% and operations for 40%. Unknowns stay neutral and security evidence is required. Percentiles compare complete v13 reports only.",
   impacts: [],
 };
 export function snapshotMethod(
@@ -30,12 +32,18 @@ export function snapshotMethod(
   currentScore: number | null,
   recordedMethod?: string,
 ): { methodVersion: string; restated: boolean } {
-  if (recordedMethod && prev && recordedMethod !== prev.methodVersion) {
-    return { methodVersion: recordedMethod, restated: true };
+  if (recordedMethod) {
+    return {
+      methodVersion: recordedMethod,
+      restated: !!prev && prev.methodVersion !== recordedMethod,
+    };
   }
   return prev && prev.score === currentScore
     ? { methodVersion: prev.methodVersion, restated: false }
-    : { methodVersion: CURRENT_METHOD_VERSION, restated: prev !== null };
+    : {
+        methodVersion: CURRENT_METHOD_VERSION,
+        restated: !!prev && prev.methodVersion !== CURRENT_METHOD_VERSION,
+      };
 }
 
 type HistorySource = "scored" | "snapshot" | "seed";
@@ -44,6 +52,7 @@ export type HistoryRow = {
   snapshotDate: string;
   score: number | null;
   incomplete: boolean;
+  aiNative?: number | null;
   toolTiers: number | null;
   security: number | null;
   rateOfChange: number | null;
@@ -87,6 +96,7 @@ export function historyRowFromResult(
   opts: { methodVersion?: string; restated?: boolean } = {},
 ): HistoryRow {
   const scores: Record<MetricKey, number | null> = {
+    aiNative: null,
     toolTiers: null,
     security: null,
     rateOfChange: null,
@@ -97,6 +107,7 @@ export function historyRowFromResult(
     reliability: null,
   };
   const weights: Record<MetricKey, number> = {
+    aiNative: 0,
     toolTiers: 0,
     security: 0,
     rateOfChange: 0,
@@ -122,9 +133,55 @@ export function historyRowFromResult(
     ...scores,
     weights,
     source,
-    methodVersion: opts.methodVersion ?? CURRENT_METHOD_VERSION,
+    methodVersion: opts.methodVersion ?? result.methodVersion ?? CURRENT_METHOD_VERSION,
     restated: opts.restated ?? false,
   };
+}
+
+// Keep every existing numeric weight at its original key. The existing JSONB
+// field holds newer metrics and precise raw scores alongside the integer history column.
+export function historyWeights(row: HistoryRow) {
+  const precise = [CURRENT_METHOD_VERSION, PREVIOUS_METHOD_VERSION, "v11-ai-native"].includes(
+    row.methodVersion,
+  );
+  return {
+    ...row.weights,
+    ...(precise ? { _rawScore: row.score } : {}),
+    _scores: {
+      aiNative: row.aiNative ?? null,
+      toolTiers: row.toolTiers,
+      rateOfChange: row.rateOfChange,
+      hygiene: row.hygiene,
+    },
+  };
+}
+
+export function readHistoryComponents(row: {
+  weights: unknown;
+  security: number | null;
+  agentic: number | null;
+  deployment: number | null;
+  vulnerabilities: number | null;
+  reliability: number | null;
+}) {
+  const data = (row.weights ?? {}) as Record<string, unknown>;
+  const extra = (data["_scores"] ?? {}) as Record<string, unknown>;
+  const finite = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n : null);
+  const scores: Record<MetricKey, number | null> = {
+    aiNative: finite(extra["aiNative"]),
+    toolTiers: finite(extra["toolTiers"]),
+    hygiene: finite(extra["hygiene"]),
+    rateOfChange: finite(extra["rateOfChange"]),
+    security: row.security,
+    agentic: row.agentic,
+    deployment: row.deployment,
+    vulnerabilities: row.vulnerabilities,
+    reliability: row.reliability,
+  };
+  const weights = Object.fromEntries(
+    Object.keys(scores).map((k) => [k, finite(data[k])]),
+  ) as Record<MetricKey, number | null>;
+  return { scores, weights };
 }
 
 export function deriveRestatedPoints(points: readonly HistoryPoint[]): HistoryPoint[] {
@@ -306,6 +363,12 @@ export function compositeSeries(
     total.restated ||= Boolean(row.restated);
     totals.set(row.date, total);
   }
+  return finishCompositeSeries(totals);
+}
+
+export function finishCompositeSeries(
+  totals: Map<string, { sum: number; n: number; restated: boolean }>,
+) {
   return [...totals]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, { sum, n, restated }]) => ({

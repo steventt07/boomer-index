@@ -10,16 +10,13 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
-import { CompareMetricsGrid, CompareSubpillarsGrid } from "@/components/compare-breakdown";
-import { LevelArtwork } from "@/components/level-artwork";
-import { comparePagePath } from "@/lib/compare-seo";
-import { COOKED_EXPLAINER, cookedLevel, cookedPercent, heat } from "@/lib/levels";
 import {
-  assessReviewPending,
-  assessThinEvidence,
-  REVIEW_PENDING_BADGE,
-  THIN_EVIDENCE_TAG,
-} from "@/lib/review-pending";
+  CompareCompanySummary,
+  CompareMetricsGrid,
+  CompareSubpillarsGrid,
+} from "@/components/compare-breakdown";
+import { comparePagePath, compareDeltaHeadline } from "@/lib/compare-seo";
+import { COOKED_EXPLAINER, heat } from "@/lib/levels";
 import type { BoomerResult } from "@/lib/scoring";
 import { sanitizeText } from "@/lib/safe-text";
 import {
@@ -27,19 +24,6 @@ import {
   pickQuickTryCompanies,
   type SearchCandidate,
 } from "@/lib/search-suggestions";
-
-function deltaCopy(a: BoomerResult, b: BoomerResult): string {
-  const nameA = sanitizeText(a.company.name, 120);
-  const nameB = sanitizeText(b.company.name, 120);
-  if (a.incomplete || a.score === null || b.incomplete || b.score === null) {
-    return "One or both companies lack enough public security data for a numeric delta.";
-  }
-  const diff = a.score - b.score;
-  if (diff === 0) return `${nameA} and ${nameB} are tied at ${cookedPercent(a.score)}.`;
-  return diff < 0
-    ? `${nameA} is ${Math.abs(diff)} pts fresher than ${nameB}.`
-    : `${nameB} is ${diff} pts fresher than ${nameA}.`;
-}
 
 function CompareSuggestionList({
   suggestions,
@@ -59,7 +43,7 @@ function CompareSuggestionList({
               onClick={() => onPickCandidate({ domain: item.domain, hasLookup: item.hasLookup })}
               className="flex w-full items-center gap-3 rounded-xl border border-border bg-background p-3 text-left transition hover:border-foreground/30 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
             >
-              <CompanyLogo src={item.logo} name={item.name} size="sm" />
+              <CompanyLogo src={item.logo} domain={item.domain} name={item.name} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-foreground">
                   {sanitizeText(item.name, 120)}
@@ -120,7 +104,12 @@ function CompareTargetPicker({
     <section aria-label="Compare companies" className="paper-sheet rounded-sm p-4 sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <CompanyLogo src={primary.company.logo} name={primary.company.name} size="lg" />
+          <CompanyLogo
+            src={primary.company.logo}
+            domain={primary.company.domain}
+            name={primary.company.name}
+            size="lg"
+          />
           <div>
             <h2 className="font-display text-2xl font-bold tracking-[-0.015em]">
               Compare {sanitizeText(primary.company.name, 120)} against…
@@ -198,62 +187,6 @@ function CompareTargetPicker({
   );
 }
 
-function CompareCompanyCard({ company }: { company: BoomerResult }) {
-  const level = !company.incomplete && company.score !== null ? cookedLevel(company.score) : null;
-  const reviewPending = assessReviewPending(company);
-  const thinEvidence = assessThinEvidence(company);
-  return (
-    <div className="paper-clipping flex flex-col justify-between gap-2.5 rounded-sm p-3 sm:flex-row sm:items-center sm:p-4">
-      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-        <CompanyLogo src={company.company.logo} name={company.company.name} size="lg" />
-        <div className="min-w-0">
-          <h2 className="truncate font-display text-sm font-bold tracking-[-0.015em] sm:text-lg">
-            {sanitizeText(company.company.name, 120)}
-          </h2>
-          <p className="truncate font-mono text-[11px] text-muted-foreground sm:text-xs">
-            {sanitizeText(company.company.domain, 253)}
-          </p>
-        </div>
-      </div>
-      {level && company.score !== null ? (
-        <div className="flex items-center justify-between gap-2.5 sm:shrink-0">
-          {!reviewPending.pending && (
-            <LevelArtwork level={level} size="xs" eager className="hidden sm:inline-flex" />
-          )}
-          <div className="flex w-full items-baseline justify-between gap-2 sm:block sm:w-auto sm:text-right">
-            <span
-              className="block font-mono text-2xl font-bold tabular-nums leading-none sm:text-3xl"
-              style={{ color: heat(company.score) }}
-            >
-              {company.score}%<span className="sr-only"> cooked</span>
-            </span>
-            <span className="block truncate text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
-              {reviewPending.pending ? (
-                <span className="font-medium text-warning-foreground">{REVIEW_PENDING_BADGE}</span>
-              ) : (
-                <>
-                  <span aria-hidden="true">{level.emoji} </span>
-                  <span className="sm:hidden">{level.short}</span>
-                  <span className="hidden sm:inline">{level.name}</span>
-                </>
-              )}
-            </span>
-            {thinEvidence.thin && (
-              <span className="block font-mono text-[10px] text-muted-foreground">
-                {THIN_EVIDENCE_TAG}
-              </span>
-            )}
-          </div>
-        </div>
-      ) : (
-        <span className="self-start rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:self-auto">
-          Incomplete
-        </span>
-      )}
-    </div>
-  );
-}
-
 export function CompareView({
   primary,
   secondary,
@@ -325,7 +258,7 @@ export function CompareView({
             Side-by-side comparison
           </p>
           <p className="mt-0.5 text-sm font-medium text-foreground">
-            {deltaCopy(primary, secondary)}
+            {compareDeltaHeadline(primary, secondary)}
           </p>
         </div>
         <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
@@ -374,9 +307,9 @@ export function CompareView({
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-4">
-        <CompareCompanyCard company={primary} />
-        <CompareCompanyCard company={secondary} />
+      <div className="mt-5 grid gap-2.5 min-[520px]:grid-cols-2 sm:gap-4">
+        <CompareCompanySummary company={primary} />
+        <CompareCompanySummary company={secondary} />
       </div>
 
       <div className="mt-6 space-y-3">
@@ -393,8 +326,8 @@ export function CompareView({
             Security sub-pillars (points contributed to 0–100 penalty)
           </h3>
           <CompareSubpillarsGrid
-            primaryName={primary.company.name}
-            secondaryName={secondary.company.name}
+            primaryCompany={primary.company}
+            secondaryCompany={secondary.company}
             primaryBreakdown={primarySecBreakdown}
             secondaryBreakdown={secondarySecBreakdown}
           />

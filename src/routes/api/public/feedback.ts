@@ -20,17 +20,31 @@ export const Route = createFileRoute("/api/public/feedback")({
         }
         const status = statusParam.data;
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        let q = supabaseAdmin.from("feedback").select("id, message, email, status, bot_note, created_at").order("created_at").limit(100);
+        let q = supabaseAdmin
+          .from("feedback")
+          .select("id, message, email, status, bot_note, created_at")
+          .order("created_at")
+          .limit(100);
         if (status !== "all") q = q.eq("status", status);
         const { data, error } = await q;
         if (error) return Response.json({ ok: false }, { status: 500 });
-        return Response.json({ ok: true, items: data });
+        return Response.json(
+          { ok: true, items: data },
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
       },
       PATCH: async ({ request }) => {
         const denied = await checkBotToken(request);
         if (denied) return denied;
-        const parsed = z.object({ id: z.string().uuid(), status: z.enum(STATUSES), bot_note: z.string().max(2000).optional() }).safeParse(await request.json().catch(() => null));
-        if (!parsed.success) return Response.json({ ok: false, message: "Bad body" }, { status: 400 });
+        const parsed = z
+          .object({
+            id: z.string().uuid(),
+            status: z.enum(STATUSES),
+            bot_note: z.string().max(2000).optional(),
+          })
+          .safeParse(await request.json().catch(() => null));
+        if (!parsed.success)
+          return Response.json({ ok: false, message: "Bad body" }, { status: 400 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { id, status, bot_note } = parsed.data;
         const rest = { status, ...(bot_note !== undefined ? { bot_note } : {}) };

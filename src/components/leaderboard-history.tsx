@@ -141,7 +141,12 @@ function MoversList({
                   className="paper-clipping grid h-full min-h-[116px] w-full grid-cols-1 justify-items-start gap-2 rounded-sm whitespace-normal px-3 py-3 text-left transition hover:border-foreground/45"
                 >
                   <span className="flex w-full min-w-0 items-center gap-2">
-                    <CompanyLogo src={mover.logo} name={safeMoverName} size="sm" />
+                    <CompanyLogo
+                      src={mover.logo}
+                      domain={mover.domain}
+                      name={safeMoverName}
+                      size="sm"
+                    />
                     <span className="min-w-0 break-words font-semibold leading-tight">
                       {safeMoverName}
                     </span>
@@ -222,5 +227,15 @@ export function MethodologyChangelog() {
         })}
       </Timeline>
     </details>
+  );
+}
+
+export function BoardHistory(props: { onSelect: (domain: string) => void; loading: boolean }) {
+  return (
+    <>
+      <CompositeHistory />
+      <BiggestMovers {...props} />
+      <MethodologyChangelog />
+    </>
   );
 }

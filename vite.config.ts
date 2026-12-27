@@ -43,6 +43,47 @@ function resvgWasmPlugins(): Plugin[] {
   ];
 }
 
+// Merge only the small modules shared by the home page and reports. A
+// catch-all for src/lib would pull in graphs, full details and developer tools.
+const reportModules = new Set([
+  "heat",
+  "score-display",
+  "company-seo",
+  "compare-seo",
+  "roast-seo",
+  "review-pending",
+  "metric-evidence",
+  "public-metrics",
+  "incidents",
+  "scoring",
+  "methodology",
+  "levels",
+  "history",
+  "ranking",
+  "company-display",
+  "display-date",
+  "safe-text",
+  "site",
+  "manifest",
+  "url-host",
+  "scored-companies",
+  "roasts",
+  "roast-agents",
+  "theme",
+  "visitor-data",
+  "industry",
+  "industry-stats",
+  "boomer.functions",
+  "feedback.functions",
+  "company-page.functions",
+  "roasts.functions",
+  "roast-agents.functions",
+]);
+function sharedReportModule(id: string) {
+  const name = /\/src\/lib\/([^/]+)\.m?[jt]s$/.exec(id)?.[1];
+  return name !== undefined && reportModules.has(name);
+}
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
@@ -58,6 +99,51 @@ export default defineConfig({
         ],
       },
     } as { nodeCompat?: boolean; deployConfig?: boolean },
+  },
+  // The router and lazy panels share many tiny modules. Group only common
+  // dependencies on the client so unopened panels stay out of the initial JS.
+  vite: {
+    environments: {
+      client: {
+        build: {
+          rolldownOptions: {
+            output: {
+              strictExecutionOrder: true,
+              codeSplitting: {
+                includeDependenciesRecursively: false,
+                groups: [
+                  {
+                    name: "framework",
+                    tags: ["$initial"],
+                    test: /node_modules\/(@tanstack|react|react-dom|scheduler|use-sync-external-store|cookie-es|seroval|seroval-plugins|tslib)\//,
+                  },
+                  { name: "bootstrap", tags: ["$initial"], test: /\/src\// },
+                  {
+                    name: "ui-deps",
+                    test: /node_modules\/(lucide-react|tailwind-merge|class-variance-authority|clsx|@radix-ui\/react-(slot|compose-refs))\//,
+                    minShareCount: 2,
+                  },
+                  {
+                    name: "remote-data",
+                    test: /node_modules\/@tanstack\/(react-start|react-query|query-core)\//,
+                    minShareCount: 2,
+                  },
+                  {
+                    name: "companies",
+                    test: /\/src\/lib\/(search-suggestions|fortune500|cohorts|logos|logo-replacements)\.ts$/,
+                  },
+                  {
+                    name: "common-ui",
+                    test: /\/src\/components\/(ui\/(alert|badge|frame)|company-logo|level-artwork|theme-toggle|report-lookup|heat\/(ambient|parts|roasts\/account))\.tsx?$/,
+                  },
+                  { name: "reports", test: sharedReportModule, minShareCount: 2 },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
   },
   plugins: resvgWasmPlugins(),
 });

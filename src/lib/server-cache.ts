@@ -8,15 +8,18 @@ export type ServerCacheScope =
   | "lookup"
   | "rank-pool"
   | "subprocessors"
+  | "supplier-directory"
   | "supply-chain"
   | "monitors"
   | "scored-companies"
+  | "report-flag"
   | "report-flags";
 
 type CacheEntry<V> = {
   value: V;
   expiresAt: number;
   staleUntil: number;
+  bytes?: number;
 };
 
 /**
@@ -52,9 +55,10 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
   private readonly ttlMs: number;
   private readonly staleTtlMs: number;
   private readonly maxEntries: number;
+  private readonly maxSerializedBytes: number | undefined;
+  private storedBytes = 0;
   private readonly entries = new Map<string, CacheEntry<V>>();
   private readonly inFlight = new Map<string, InFlightEntry<V>>();
-  private readonly keyGenerations = new Map<string, number>();
   private generation = 0;
 
   constructor(opts: {
@@ -62,11 +66,14 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     ttlMs: number;
     staleTtlMs: number;
     maxEntries?: number;
+    /** Optional budget for the JSON payloads retained across keys, independent of entry count. */
+    maxSerializedBytes?: number;
   }) {
     this.scope = opts.scope;
     this.ttlMs = Math.max(0, opts.ttlMs);
     this.staleTtlMs = Math.max(this.ttlMs, opts.staleTtlMs);
     this.maxEntries = Math.max(1, opts.maxEntries ?? 256);
+    this.maxSerializedBytes = opts.maxSerializedBytes;
     registerCache(opts.scope, this);
   }
 
@@ -76,32 +83,52 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     opts?: {
       now?: number;
       shouldCache?: (value: V) => boolean;
+      /** An embedded snapshot can expire before the containing cache entry. */
+      isFresh?: (value: V, now: number) => boolean;
+      allowStale?: boolean;
+      markStale?: (value: V) => V;
     },
   ): Promise<V> {
     const now = opts?.now ?? Date.now();
     const hit = this.entries.get(key);
-    if (hit && hit.expiresAt > now) {
+    if (hit && hit.expiresAt > now && (!opts?.isFresh || opts.isFresh(hit.value, now))) {
       // Refresh insertion order for true LRU eviction.
       this.entries.delete(key);
       this.entries.set(key, hit);
       return Promise.resolve(hit.value);
     }
 
+    // The underlying read is shared, while each consumer chooses its own fallback.
+    const respond = (read: Promise<V>) =>
+      opts?.allowStale === false
+        ? read
+        : read.catch((error) => {
+            const stale = this.entries.get(key);
+            if (stale && stale.staleUntil > (opts?.now ?? Date.now())) {
+              return opts?.markStale ? opts.markStale(stale.value) : stale.value;
+            }
+            throw error;
+          });
     const active = this.inFlight.get(key);
     if (active && now - active.startedAt < SHARE_LOAD_MS) {
-      return active.promise;
+      return respond(active.promise);
     }
 
     const genAtStart = this.generation;
-    const keyGenAtStart = this.keyGenerations.get(key) ?? 0;
     const token = {};
 
     const promise = (async (): Promise<V> => {
       try {
-        const value = await loader();
-        const isCurrentGen =
-          genAtStart === this.generation && keyGenAtStart === (this.keyGenerations.get(key) ?? 0);
-        if (isCurrentGen && (!opts?.shouldCache || opts.shouldCache(value))) {
+        // Convert a synchronous throw into a rejection so the in-flight
+        // entry exists when finally checks ownership.
+        const start = async () => loader();
+        const value = await start();
+        const isCurrentGen = genAtStart === this.generation;
+        if (
+          isCurrentGen &&
+          this.inFlight.get(key)?.token === token &&
+          (!opts?.shouldCache || opts.shouldCache(value))
+        ) {
           const settleNow = opts?.now ?? Date.now();
           this.setBounded(key, {
             value,
@@ -110,13 +137,6 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
           });
         }
         return value;
-      } catch (error) {
-        const checkNow = opts?.now ?? Date.now();
-        const stale = this.entries.get(key);
-        if (stale && stale.staleUntil > checkNow) {
-          return stale.value;
-        }
-        throw error;
       } finally {
         if (this.inFlight.get(key)?.token === token) {
           this.inFlight.delete(key);
@@ -125,7 +145,7 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     })();
 
     this.inFlight.set(key, { token, startedAt: now, promise });
-    return promise;
+    return respond(promise);
   }
 
   /** What is already known, even if a little old. Never loads and never waits. */
@@ -134,28 +154,44 @@ export class KeyedTtlCache<V> implements InvalidatableCache {
     return hit && hit.staleUntil > now ? hit.value : null;
   }
 
+  private forget(key: string) {
+    this.storedBytes -= this.entries.get(key)?.bytes ?? 0;
+    this.entries.delete(key);
+  }
+
   private setBounded(key: string, entry: CacheEntry<V>): void {
-    if (this.entries.has(key)) {
-      this.entries.delete(key);
-    } else if (this.entries.size >= this.maxEntries) {
-      const oldestKey = this.entries.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.entries.delete(oldestKey);
+    this.forget(key);
+    const budget = this.maxSerializedBytes;
+    if (budget !== undefined) {
+      try {
+        entry.bytes = new TextEncoder().encode(JSON.stringify(entry.value)).byteLength;
+      } catch {
+        // A value that cannot be measured is still returned to the caller.
+        return;
       }
+      if (entry.bytes > budget) return;
     }
+    while (
+      this.entries.size >= this.maxEntries ||
+      (budget !== undefined && this.storedBytes + (entry.bytes ?? 0) > budget)
+    ) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.forget(oldestKey);
+    }
+    this.storedBytes += entry.bytes ?? 0;
     this.entries.set(key, entry);
   }
 
   invalidate(key?: string): void {
     if (key !== undefined) {
-      this.entries.delete(key);
+      this.forget(key);
       this.inFlight.delete(key);
-      this.keyGenerations.set(key, (this.keyGenerations.get(key) ?? 0) + 1);
       return;
     }
     this.entries.clear();
+    this.storedBytes = 0;
     this.inFlight.clear();
-    this.keyGenerations.clear();
     this.generation += 1;
   }
 

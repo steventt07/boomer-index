@@ -8,35 +8,35 @@ import {
   getCachedFortune500,
   getCachedLeaderboard,
   getCachedReportFlags,
-  getCachedScoredCompanies,
-  peekReportFlags,
+  getCachedDirectory,
   getCachedVulnerabilityFeed,
 } from "./cached-reads.server";
 import { maintainPublicFeeds } from "./feeds.server";
 import { generateSecuritySummary, readSecuritySummary } from "./security-summary.server";
-import { industryFilterSchema } from "./industry-stats";
+import { industryFilterSchema } from "./industry-filter";
 
 export const boomerScore = createServerFn({ method: "POST" })
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({ query: z.string().trim().min(2).max(200), refreshStale: z.boolean().optional() })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const ip = getRequestIP({ xForwardedFor: true }) ?? "unknown";
+    const ip =
+      getRequestIP({ xForwardedFor: process.env["TRUST_FORWARDED_IP"] !== "0" }) ?? "unknown";
     return runLookup(data.query, ip, data.refreshStale ? { refreshStale: true } : undefined);
   });
 
 export const getLeaderboard = createServerFn({ method: "GET" })
-  .inputValidator((input) => industryFilterSchema.parse(input))
+  .validator((input) => industryFilterSchema.parse(input))
   .handler(async ({ data }) => getCachedLeaderboard(data.industry));
 
 export const getCachedLookup = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ domain: z.string().trim().min(3).max(253) }).parse(d))
+  .validator((d) => z.object({ domain: z.string().trim().min(3).max(253) }).parse(d))
   .handler(async ({ data }) => getCachedCompanyLookup(data.domain));
 
 export const getVulnerabilityFeed = createServerFn({ method: "GET" })
-  .inputValidator((input) => industryFilterSchema.parse(input))
+  .validator((input) => industryFilterSchema.parse(input))
   .handler(async ({ data }) => getCachedVulnerabilityFeed(data.industry));
 
 export const getFortune500 = createServerFn({ method: "GET" }).handler(async () =>
@@ -47,11 +47,11 @@ export const getCohorts = createServerFn({ method: "GET" }).handler(async () => 
 
 /** The home page line. Database reads only. `flags` is the slower half, asked for after the page loads. */
 export const getScoredCompanies = createServerFn({ method: "GET" })
-  .inputValidator((input) => z.object({ part: z.enum(["companies", "flags"]) }).parse(input))
+  .validator((input) => z.object({ part: z.enum(["companies", "flags"]) }).parse(input))
   .handler(async ({ data }) =>
     data.part === "flags"
-      ? { companies: null, flags: await getCachedReportFlags() }
-      : { companies: await getCachedScoredCompanies(), flags: peekReportFlags() },
+      ? { companies: null, flags: await getCachedReportFlags(), stale: false }
+      : getCachedDirectory(),
   );
 
 export const maintainFeeds = createServerFn({ method: "POST" }).handler(async () =>

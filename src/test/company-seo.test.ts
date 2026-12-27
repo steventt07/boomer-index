@@ -64,7 +64,7 @@ describe("canonical company SEO helpers", () => {
 
   it("builds dynamic OG/Twitter PNG card metadata, canonical link, and Schema.org Report JSON-LD", () => {
     const scoredHead = buildCompanyPageHead("stripe.com", scoredResult, "https://boomerindex.com/");
-    expect(scoredHead.title).toBe("Stripe: 14% cooked on the Boomer Index (Frontier)");
+    expect(scoredHead.title).toBe("Stripe: 14 raw points on the Boomer Index (Earlier method)");
     expect(scoredHead.description).toBe(
       "What public signals show about Stripe's security, hygiene, patching, shipping, reliability and API readiness. Sources linked.",
     );
@@ -77,7 +77,7 @@ describe("canonical company SEO helpers", () => {
     );
     expect(scoredHead.meta.find((m) => m.property === "og:image:type")?.content).toBe("image/png");
     expect(scoredHead.meta.find((m) => m.property === "og:image:alt")?.content).toBe(
-      "Stripe: 14% cooked, level Frontier. Cooked means a company's tech is falling behind. 0% is best. Public-signal score, method v8-hygiene-kev",
+      "Stripe: 14 raw points, Earlier method. Cooked means a company's tech is falling behind. 0% is best. Public-signal score, method v8-hygiene-kev",
     );
     expect(scoredHead.meta.find((m) => m.property === "og:url")?.content).toBe(
       "https://boomerindex.com/c/stripe.com",
@@ -90,8 +90,8 @@ describe("canonical company SEO helpers", () => {
     );
     expect(scoredHead.meta.find((m) => m.property === "og:image:width")?.content).toBe("1200");
     expect(scoredHead.meta.find((m) => m.property === "og:image:height")?.content).toBe("630");
-    expect(scoredHead.jsonLd["@type"]).toBe("Report");
-    expect(scoredHead.jsonLd.about.url).toBe("https://stripe.com");
+    expect(scoredHead.jsonLd!["@type"]).toBe("Report");
+    expect(scoredHead.jsonLd!.about.url).toBe("https://stripe.com");
 
     const fallbackOriginHead = buildCompanyPageHead("stripe.com", scoredResult, "");
     expect(fallbackOriginHead.canonicalUrl).toMatch(/^https:\/\/boomerindex\.com\//);
@@ -101,7 +101,10 @@ describe("canonical company SEO helpers", () => {
       "stripe.com",
       "paypal.com",
       scoredResult,
-      null,
+      {
+        ...scoredResult,
+        company: { ...scoredResult.company, domain: "paypal.com", name: "PayPal" },
+      },
       "/relative",
     );
     expect(compareFallbackHead.canonicalUrl).toMatch(/^https:\/\/boomerindex\.com\/compare/);
@@ -119,6 +122,9 @@ describe("canonical company SEO helpers", () => {
     expect(incompleteHead.imageAlt).toContain("incomplete (security data missing)");
 
     const uncachedHead = buildCompanyPageHead("unknown.test", null);
+    expect(uncachedHead.jsonLd).toBeNull();
+    expect(uncachedHead.meta).toContainEqual({ name: "robots", content: "noindex, follow" });
+    expect(uncachedHead.meta.some((m) => "property" in m && m.property === "og:image")).toBe(false);
     expect(uncachedHead.title).toBe("unknown.test on the Boomer Index");
     expect(serializeJsonLd({ text: "<script>" })).not.toContain("<script>");
 

@@ -10,15 +10,26 @@ import { GrillRail } from "./grill";
 export function HomeRoasts({
   initial,
 }: {
-  initial: { feed: Gated<RoastPage>; grill: Gated<Grill> };
+  initial?: { feed: Gated<RoastPage>; grill: Gated<Grill> };
 }) {
   // The same reads as the parts below, already filled in by the page.
-  const { data } = useInfiniteQuery({
+  const { data, isError, refetch } = useInfiniteQuery({
     ...feedOptions({ sort: "hot" }),
-    initialData: { pages: [initial.feed], pageParams: [undefined] },
+    retry: 1,
+    ...(initial ? { initialData: { pages: [initial.feed], pageParams: [undefined] } } : {}),
   });
-  useQuery({ ...grillOptions(), initialData: initial.grill });
-  if (!data.pages[0]?.enabled) return null;
+  useQuery({
+    ...grillOptions(),
+    ...(initial ? { initialData: initial.grill } : {}),
+    enabled: !!data?.pages[0]?.enabled,
+  });
+  if (isError)
+    return (
+      <button type="button" className="bi-textbutton" onClick={() => void refetch()}>
+        Retry company letters
+      </button>
+    );
+  if (!data?.pages[0]?.enabled) return null;
   return (
     <section id="roasts" className="bi-roasts bi-roasts-home" aria-labelledby="roasts-title">
       <div className="bi-roasts-head">

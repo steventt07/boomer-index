@@ -148,14 +148,8 @@ export function resolveNewsCompany(
   return resolution.skipped ? null : resolution;
 }
 
-export const AUTO_SCORE_MAX = 1000;
-
-export function autoScoreDailyCap(raw: string | undefined): number {
-  // Hard max: the env value can only lower the cap, never raise it above 1000.
-  if (raw === undefined || raw.trim() === "") return AUTO_SCORE_MAX;
-  const value = Number(raw);
-  return Number.isInteger(value) && value >= 0 ? Math.min(AUTO_SCORE_MAX, value) : AUTO_SCORE_MAX;
-}
+export { AUTO_SCORE_MAX, autoScoreConfig, autoScoreDailyCap } from "./score-budget";
+export const STALE_RUNNING_MS = 5 * 60_000;
 
 export const SCORE_DRAIN_WORKERS_DEFAULT = 4;
 export const SCORE_DRAIN_WORKERS_MIN = 1;

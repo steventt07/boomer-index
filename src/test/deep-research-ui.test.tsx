@@ -134,11 +134,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
 });
 
 describe("DeepResearchSection (Spreadjam pricing & Work Credits)", () => {
   it("updates monthly price dynamically across presets, slider, and cadence toggles and submits reservation", async () => {
+    const network = vi.fn();
+    vi.stubGlobal("fetch", network);
     const onPreview = vi.fn();
     withQuery(
       <DeepResearchSection
@@ -160,8 +163,11 @@ describe("DeepResearchSection (Spreadjam pricing & Work Credits)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Preview Acme Cloud Dossier/i }));
     expect(onPreview).toHaveBeenCalledWith("acme.test");
+    expect(mocks.sendFeedback).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+    expect(screen.getByText(/Pricing preview · reservations only/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Start 50-Co Monitor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Reserve monitoring for 50 companies/i }));
     fireEvent.change(screen.getByLabelText(/Work email/i), { target: { value: "sec@acme.test" } });
     fireEvent.click(screen.getByRole("button", { name: /Reserve & Notify Me/i }));
 
@@ -216,7 +222,8 @@ describe("DeepScanModal", () => {
     expect(printSpy).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Join Early Access/i }));
-    fireEvent.change(screen.getByLabelText(/Work email for Deep Research report delivery/i), {
+    expect(screen.getByText(/We save your email and company domain/)).toHaveTextContent("30 days");
+    fireEvent.change(screen.getByLabelText(/Work email for Deep Research early access/i), {
       target: { value: "ciso@acme.test" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Submit Request/i }));
@@ -242,8 +249,10 @@ describe("DeepScanModal", () => {
       />,
     );
 
-    expect(await screen.findByText(/100 Work Credits \(\$39 single or Plan\)/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Request Ultra Scan/i })).toBeInTheDocument();
+    expect(
+      await screen.findByText(/100 Work Credits \(proposed \$39 per scan\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Request Ultra access/i })).toBeInTheDocument();
     expect(screen.queryByText(/Lovable/i)).not.toBeInTheDocument();
   });
 });

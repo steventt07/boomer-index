@@ -32,6 +32,14 @@ const agentPagesMiddleware = createMiddleware().server(async ({ request, handler
   const answer = await agentAnswer(request);
   if (answer) return answer;
   const result = await next();
+  // Router renders these pages normally to keep the local retry and search UI.
+  // Convert the server route's loader outcome to the HTTP status before streaming.
+  const status = result.response.headers.get("X-Report-Status");
+  if ((status === "404" || status === "503") && result.response.status === 200) {
+    const headers = new Headers(result.response.headers);
+    headers.delete("X-Report-Status");
+    return new Response(result.response.body, { status: Number(status), headers });
+  }
   pointAgents(request, result.response);
   return result;
 });

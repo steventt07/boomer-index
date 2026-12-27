@@ -1,3 +1,4 @@
+import { contextRequest } from "./boomer.server";
 // Server caller for context.dev company search (POST /v1/company/search, fast mode, 2 credits).
 // Failures/timeouts degrade cleanly to unknown (null); 402/429 surfaces quota status.
 import {
@@ -32,7 +33,7 @@ export async function fetchCompanyFoundingYear(
       : cleanDomain;
 
   try {
-    const res = await fetch(CONTEXT_DEV_COMPANY_SEARCH_URL, {
+    const res = await contextRequest(CONTEXT_DEV_COMPANY_SEARCH_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,

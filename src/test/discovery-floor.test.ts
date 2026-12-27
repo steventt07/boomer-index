@@ -43,6 +43,7 @@ vi.mock("@/lib/status-page.server", () => ({
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
+    rpc: async () => ({ data: true, error: null }),
     from: (table: string) => {
       const chain = {
         select: () => chain,
@@ -348,7 +349,10 @@ describe("discovery floor", () => {
           { status: 200 },
         ),
     });
-    const hubspot = await runLookup("hubspot.com", "127.0.0.1", { forceFresh: true, queueJob: true });
+    const hubspot = await runLookup("hubspot.com", "127.0.0.1", {
+      forceFresh: true,
+      queueJob: true,
+    });
     expect(hubspot.ok).toBe(true);
     if (!hubspot.ok) throw new Error("Expected ok");
     const hubspotUrls = new Set(
@@ -359,8 +363,7 @@ describe("discovery floor", () => {
     expect(hubspotUrls).toContain("https://status.hubspot.com/");
 
     // 2. Slack: map finds mcp.slack.com and ranks release-notes/mac ahead of /whats-new
-    const daysAgo = (d: number) =>
-      new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
+    const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -426,7 +429,9 @@ describe("discovery floor", () => {
     if (!slack.ok) throw new Error("Expected ok");
     const slackDeploy = slack.result.metrics.find((m) => m.key === "deployment");
     expect(slackDeploy?.noData).toBe(false);
-    expect(slackDeploy?.signals.some((s) => s.sourceUrl === "https://slack.com/release-notes/mac")).toBe(true);
+    expect(
+      slackDeploy?.signals.some((s) => s.sourceUrl === "https://slack.com/release-notes/mac"),
+    ).toBe(true);
     const slackAgentic = slack.result.metrics.find((m) => m.key === "agentic");
     expect(slackAgentic?.signals.some((s) => s.sourceUrl === "https://mcp.slack.com/")).toBe(true);
 

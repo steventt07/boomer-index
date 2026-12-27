@@ -260,7 +260,12 @@ export function RoastCard({
         <p className="bi-roast-to">
           {linkCompany && (
             <Link to="/c/$domain" params={{ domain: company.domain }}>
-              <HeatLogo src={company.logo} name={name} score={company.score} />
+              <HeatLogo
+                src={company.logo}
+                domain={company.domain}
+                name={name}
+                score={company.score}
+              />
               <span>To {name}</span>
             </Link>
           )}

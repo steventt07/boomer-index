@@ -116,22 +116,30 @@
   --accent-foreground: oklch(0.99 0 0);
   --fresh: oklch(0.55 0.145 152);
   --cooked: oklch(0.56 0.21 25);
-  --ember: oklch(0.61 0.195 34);
+  --ember: oklch(0.52 0.175 34);
   --logo-tile: oklch(1 0 0);
   --logo-tile-dark: oklch(0.205 0.01 260);
   --ink-rule: oklch(0.88 0.006 260);
   --paper-edge: oklch(1 0 0 / 0.85);
   --paper-crease: oklch(0.15 0.015 260 / 0.06);
-  --gradient-heat: linear-gradient(90deg, var(--fresh), oklch(0.76 0.14 92), var(--ember), var(--cooked));
-  --hero-glow: radial-gradient(ellipse 80% 45% at 50% -8%, oklch(0.61 0.195 34 / 0.055), transparent 68%);
+  --gradient-heat: linear-gradient(
+    90deg,
+    var(--fresh),
+    oklch(0.76 0.14 92),
+    var(--ember),
+    var(--cooked)
+  );
+  --hero-glow: radial-gradient(
+    ellipse 80% 45% at 50% -8%,
+    oklch(0.61 0.195 34 / 0.055),
+    transparent 68%
+  );
   --surface-glass: oklch(0.99 0.002 260 / 0.82);
   --hairline-highlight: oklch(1 0 0 / 0.85);
   --shadow-card:
-    0 1px 2px oklch(0.15 0.015 260 / 0.04),
-    0 8px 24px -16px oklch(0.15 0.015 260 / 0.08);
+    0 1px 2px oklch(0.15 0.015 260 / 0.04), 0 8px 24px -16px oklch(0.15 0.015 260 / 0.08);
   --shadow-frontpage:
-    0 1px 2px oklch(0.15 0.015 260 / 0.04),
-    0 20px 48px -24px oklch(0.15 0.015 260 / 0.12);
+    0 1px 2px oklch(0.15 0.015 260 / 0.04), 0 20px 48px -24px oklch(0.15 0.015 260 / 0.12);
   --shadow-pill: 0 1px 2px oklch(0.15 0.015 260 / 0.05);
   --destructive: oklch(0.56 0.21 25);
   --destructive-foreground: oklch(0.99 0 0);
@@ -187,16 +195,22 @@
   --ink-rule: oklch(0.29 0.01 260);
   --paper-edge: oklch(1 0 0 / 0.07);
   --paper-crease: oklch(0 0 0 / 0.35);
-  --gradient-heat: linear-gradient(90deg, var(--fresh), oklch(0.8 0.14 92), var(--ember), var(--cooked));
-  --hero-glow: radial-gradient(ellipse 80% 45% at 50% -8%, oklch(0.72 0.175 38 / 0.09), transparent 68%);
+  --gradient-heat: linear-gradient(
+    90deg,
+    var(--fresh),
+    oklch(0.8 0.14 92),
+    var(--ember),
+    var(--cooked)
+  );
+  --hero-glow: radial-gradient(
+    ellipse 80% 45% at 50% -8%,
+    oklch(0.72 0.175 38 / 0.09),
+    transparent 68%
+  );
   --surface-glass: oklch(0.145 0.008 260 / 0.8);
   --hairline-highlight: oklch(1 0 0 / 0.07);
-  --shadow-card:
-    0 1px 2px oklch(0 0 0 / 0.3),
-    0 10px 28px -14px oklch(0 0 0 / 0.45);
-  --shadow-frontpage:
-    0 1px 2px oklch(0 0 0 / 0.35),
-    0 24px 56px -20px oklch(0 0 0 / 0.55);
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 10px 28px -14px oklch(0 0 0 / 0.45);
+  --shadow-frontpage: 0 1px 2px oklch(0 0 0 / 0.35), 0 24px 56px -20px oklch(0 0 0 / 0.55);
   --shadow-pill: 0 1px 2px oklch(0 0 0 / 0.25);
   --destructive: oklch(0.68 0.19 25);
   --destructive-foreground: oklch(0.98 0.004 260);
@@ -249,14 +263,22 @@
     overflow-x: clip;
     font-family: var(--font-sans);
     background-color: var(--color-background);
-    background-image: radial-gradient(ellipse 80% 45% at 50% -8%, oklch(0.61 0.195 34 / 0.055), transparent 68%);
+    background-image: radial-gradient(
+      ellipse 80% 45% at 50% -8%,
+      oklch(0.61 0.195 34 / 0.055),
+      transparent 68%
+    );
     color: var(--color-foreground);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   .dark body {
-    background-image: radial-gradient(ellipse 80% 45% at 50% -8%, oklch(0.72 0.175 38 / 0.09), transparent 68%);
+    background-image: radial-gradient(
+      ellipse 80% 45% at 50% -8%,
+      oklch(0.72 0.175 38 / 0.09),
+      transparent 68%
+    );
   }
 
   a,
@@ -317,7 +339,10 @@
     background-color: var(--card);
     border: 1px solid var(--border);
     box-shadow: 0 1px 2px oklch(0.15 0.015 260 / 0.04);
-    transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      transform 120ms ease;
   }
 
   .paper-btn:hover:not(:disabled) {
@@ -348,7 +373,9 @@
     color: var(--primary-foreground);
     border: 1px solid transparent;
     box-shadow: 0 1px 2px oklch(0.15 0.015 260 / 0.14);
-    transition: opacity 150ms ease, transform 120ms ease;
+    transition:
+      opacity 150ms ease,
+      transform 120ms ease;
   }
 
   .paper-btn-ink:hover:not(:disabled) {
@@ -412,27 +439,43 @@
   .paper-plan-sage,
   .jog-plan-sage {
     background-color: var(--card);
-    background-image: radial-gradient(ellipse 90% 75% at 92% 8%, oklch(0.68 0.11 152 / 0.08), transparent 62%);
+    background-image: radial-gradient(
+      ellipse 90% 75% at 92% 8%,
+      oklch(0.68 0.11 152 / 0.08),
+      transparent 62%
+    );
     border: 1px solid var(--border);
     box-shadow: var(--shadow-card);
   }
 
   .dark .paper-plan-sage,
   .dark .jog-plan-sage {
-    background-image: radial-gradient(ellipse 90% 75% at 92% 8%, oklch(0.62 0.12 152 / 0.11), transparent 62%);
+    background-image: radial-gradient(
+      ellipse 90% 75% at 92% 8%,
+      oklch(0.62 0.12 152 / 0.11),
+      transparent 62%
+    );
   }
 
   .paper-plan-ember,
   .jog-plan-ember {
     background-color: var(--card);
-    background-image: radial-gradient(ellipse 90% 75% at 92% 8%, oklch(0.66 0.14 36 / 0.08), transparent 62%);
+    background-image: radial-gradient(
+      ellipse 90% 75% at 92% 8%,
+      oklch(0.66 0.14 36 / 0.08),
+      transparent 62%
+    );
     border: 1px solid var(--border);
     box-shadow: var(--shadow-card);
   }
 
   .dark .paper-plan-ember,
   .dark .jog-plan-ember {
-    background-image: radial-gradient(ellipse 90% 75% at 92% 8%, oklch(0.66 0.14 38 / 0.12), transparent 62%);
+    background-image: radial-gradient(
+      ellipse 90% 75% at 92% 8%,
+      oklch(0.66 0.14 38 / 0.12),
+      transparent 62%
+    );
   }
 }
 

@@ -1,3 +1,4 @@
+import { contextRequest } from "./boomer.server";
 // Server caller for vendor security-advisory and patch-release JSON scraping
 // (POST /v1/web/scrape, 5 credits) and CVE.org publish-date resolution. Capped, bounded-cached, neutral on failures.
 import type { CveOfficialRecord, KevRecords } from "./scoring";
@@ -50,7 +51,11 @@ export function clearVendorAdvisoryCaches(): void {
   cvePublishedCache.clear();
 }
 
-function scrapeCacheKey(mode: VendorScrapeMode, companyDomain: string, cleanPageUrl: string): string {
+function scrapeCacheKey(
+  mode: VendorScrapeMode,
+  companyDomain: string,
+  cleanPageUrl: string,
+): string {
   return `${mode}|${companyDomain.trim().toLowerCase()}|${cleanPageUrl}`;
 }
 
@@ -181,12 +186,11 @@ async function scrapeVendorPage(
     }
     entries = parseEntries(cachedScrape.rawData);
   } else {
-    const schema =
-      mode === "index" ? VENDOR_ADVISORIES_JSON_SCHEMA : PATCH_RELEASE_JSON_SCHEMA;
+    const schema = mode === "index" ? VENDOR_ADVISORIES_JSON_SCHEMA : PATCH_RELEASE_JSON_SCHEMA;
     const instructions =
       mode === "index" ? VENDOR_ADVISORIES_INSTRUCTIONS : PATCH_RELEASE_INSTRUCTIONS;
     try {
-      const res = await fetch(`${API}/web/scrape`, {
+      const res = await contextRequest(`${API}/web/scrape`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${key}`,

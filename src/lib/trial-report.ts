@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SHADOW_METHOD_VERSION } from "./history";
+import { SHADOW_METHOD_VERSION, TRIAL_INPUT_REVISION, BASELINE_METHOD_VERSION } from "./history";
 const observation = z.object({
   domain: z.string().min(1),
   at: z.string().datetime({ offset: true }),
@@ -12,7 +12,10 @@ const observation = z.object({
   oldBlock: z.boolean(),
   newBlock: z.boolean(),
   confirmed: z.number(),
-  methodVersion: z.literal(SHADOW_METHOD_VERSION),
+  methodVersion: z.string().nullish(),
+  baselineMethod: z.string().nullish(),
+  inputRevision: z.string().nullish(),
+  windowStart: z.string().datetime({ offset: true }).nullish(),
   alert: z.enum(["none", "urgent", "review", "unknown"]),
 });
 const label = z.object({
@@ -69,12 +72,32 @@ function delays(labels: Label[], start: "publicAt" | "recoveredAt", end: "alertA
   };
 }
 export function trialReport(data: unknown, reviewData: unknown = []) {
-  const rows = z
+  const all = z
     .array(z.object({ observations: z.array(observation) }))
     .parse(data)
     .flatMap((d) => d.observations)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.domain.localeCompare(b.domain));
-  const reviews = z.array(label).parse(reviewData);
+  const eligible = (row: Observation) => {
+    if (
+      row.methodVersion !== SHADOW_METHOD_VERSION ||
+      row.inputRevision !== TRIAL_INPUT_REVISION ||
+      row.baselineMethod !== BASELINE_METHOD_VERSION ||
+      !row.windowStart
+    )
+      return false;
+    const elapsed = Date.parse(row.at) - Date.parse(row.windowStart);
+    return elapsed >= 0 && elapsed < 30 * 86_400_000;
+  };
+  const rows = all.filter(eligible);
+  const windows = new Set(rows.map((r) => Date.parse(r.windowStart!)));
+  if (windows.size > 1) throw new Error("Review each trial window separately.");
+  const excluded = all.filter((r) => !eligible(r));
+  const excludedKeys = new Set(excluded.map(key));
+  const includedKeys = new Set(rows.map(key));
+  const reviews = z
+    .array(label)
+    .parse(reviewData)
+    .filter((r) => !excludedKeys.has(key(r)) || includedKeys.has(key(r)));
   const truth = index(reviews);
   const byKey = index(rows);
   const matched = rows.filter((r) => truth.has(key(r)));
@@ -131,6 +154,14 @@ export function trialReport(data: unknown, reviewData: unknown = []) {
   });
   return {
     version: SHADOW_METHOD_VERSION,
+    inputRevision: TRIAL_INPUT_REVISION,
+    windowStart: rows[0]?.windowStart ?? null,
+    excluded: {
+      count: excluded.length,
+      dates: [...new Set(excluded.map((r) => new Date(r.at).toISOString().slice(0, 10)))],
+      reason: "Missing or mismatched method, input revision or trial window",
+    },
+    hasEligiblePairs: rows.length > 0,
     from: rows[0]?.at ?? null,
     through: rows.at(-1)?.at ?? null,
     domains: new Set(rows.map((r) => r.domain)).size,

@@ -1,6 +1,9 @@
+import { reportWarning } from "./score-display";
+import { freshPool } from "./gate-snapshot.mjs";
+import { scoreBasis } from "./ranking";
 import { cookedLevel } from "./levels";
 import { assessEvidence, type EvidenceAssessment } from "./public-metrics";
-import { assessReviewPending, assessThinEvidence, REVIEW_PENDING_BADGE } from "./review-pending";
+import { assessReviewPending, assessThinEvidence } from "./review-pending";
 import type { BoomerResult } from "./scoring";
 import type { PublicSubprocessors } from "./subprocessors.server";
 
@@ -10,23 +13,8 @@ export const PUBLIC_CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
 };
 
-const CLEAN_DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
-
-export function normalizePublicDomain(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const cleaned =
-    raw
-      .trim()
-      .toLowerCase()
-      .replace(/^[a-z]+:\/\//, "")
-      .replace(/^www\./, "")
-      .split(/[/?#]/)[0]
-      ?.replace(/\.$/, "") ?? "";
-  if (!cleaned || cleaned.length > 253 || !CLEAN_DOMAIN_RE.test(cleaned)) {
-    return null;
-  }
-  return cleaned;
-}
+import { normalizePublicDomain } from "./manifest.mjs";
+export { normalizePublicDomain };
 
 export function canonicalCompanyPath(rawDomain: string): string {
   const clean =
@@ -49,12 +37,18 @@ export type TrustPolicyOptions = {
 export type TrustPolicyEvaluation = {
   domain: string;
   companyName: string;
+  scoreBasis: NonNullable<BoomerResult["scoreBasis"]>;
+  rankPool: BoomerResult["rankPool"] | null;
+  unavailable: boolean;
+  rawScore: number | null;
   pass: boolean;
   score: number | null;
   incomplete: boolean;
   verdict: string | null;
   breached: boolean;
   incidentLevel?: "urgent" | "review" | "none" | "unknown";
+  reviewUnknown?: boolean;
+  limitedEvidence?: boolean;
   reviewPending?: boolean;
   reviewPendingReasons?: string[];
   thinEvidence?: boolean;
@@ -138,9 +132,7 @@ export function evaluateTrustPolicy(
   const reviewPending = scored ? assessReviewPending(result) : { pending: false, reasons: [] };
   const thinEvidence = assessThinEvidence(result);
   const verdict = scored
-    ? reviewPending.pending
-      ? REVIEW_PENDING_BADGE
-      : cookedLevel(result.score!).name
+    ? (reportWarning(result, reviewPending.pending) ?? cookedLevel(result.score!).name)
     : null;
   const breachedSubprocessors = (subprocessors?.vendors ?? [])
     .filter((v) => (v.hackPoints ?? 0) > 0 || v.recentBreach)
@@ -150,7 +142,26 @@ export function evaluateTrustPolicy(
       points: v.hackPoints ?? 0,
     }));
 
+  const basis = scoreBasis(result);
   const reasons: string[] = [];
+  if (
+    (scored &&
+      (basis === "unavailable" || (basis === "percentile" && !freshPool(result.rankPool?.asOf)))) ||
+    (!result.incomplete && !scored)
+  ) {
+    reasons.push("The current percentile is unavailable. Retry when ranking data is fresh.");
+  }
+  if (policy.blockCriticalSubprocessor && subprocessors?.status !== "found") {
+    reasons.push("The required supplier evidence is unavailable.");
+  }
+  if (result.feedUnavailable && (policy.blockActiveCritical !== false || policy.blockBreached)) {
+    reasons.push("The required incident feed is unavailable.");
+  }
+  const unavailable = reasons.length > 0;
+  if (scored && basis === "singleton")
+    reasons.push("Too few comparable companies to apply a percentile threshold.");
+  if (scored && basis === "legacy")
+    reasons.push("This report needs a current-method score before percentile verification.");
 
   if (!scored && !policy.allowIncomplete) {
     reasons.push("Score is incomplete or unavailable under verified public signals.");
@@ -165,7 +176,7 @@ export function evaluateTrustPolicy(
     );
   }
 
-  if (scored && result.score! > policy.maxScore) {
+  if (scored && basis === "percentile" && result.score! > policy.maxScore) {
     reasons.push(`Score ${result.score}/100 exceeds policy threshold maxScore=${policy.maxScore}.`);
   }
 
@@ -186,12 +197,18 @@ export function evaluateTrustPolicy(
   return {
     domain: result.company.domain,
     companyName: result.company.name,
+    scoreBasis: basis,
+    rawScore: result.rawScore ?? (basis === "percentile" ? null : result.score),
+    rankPool: result.rankPool ?? null,
+    unavailable,
     pass: reasons.length === 0,
     score: scored ? result.score : null,
     incomplete: result.incomplete,
     verdict,
     breached,
     incidentLevel: result.incidentWatch?.level ?? "unknown",
+    reviewUnknown: !!result.feedUnavailable,
+    limitedEvidence: !!result.annualControl,
     reviewPending: reviewPending.pending,
     reviewPendingReasons: reviewPending.reasons,
     thinEvidence: thinEvidence.thin,

@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -132,8 +133,14 @@ function Thread({ roast, replies }: { roast: Roast; replies: Roast[] }) {
       )}
 
       <section className="bi-rp-part" aria-labelledby="more">
-        <h2 id="more" className="bi-display bi-rp-sub">
-          More about {company}
+        <h2 id="more" className="bi-display bi-rp-sub flex items-center gap-2">
+          <CompanyLogo
+            src={roast.company.logo}
+            domain={roast.company.domain}
+            name={company}
+            size="sm"
+          />
+          <span>More about {company}</span>
         </h2>
         <div className="bi-rp-body">
           <p>

@@ -1,3 +1,5 @@
+import { CompanyLogo } from "@/components/company-logo";
+import { useSiteOrigin } from "@/hooks/use-site-origin";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -26,9 +28,12 @@ import { Frame, FramePanel } from "@/components/ui/frame";
 import { checkDomainHygiene } from "@/lib/hygiene.functions";
 import { companyPagePath } from "@/lib/company-seo";
 import { heat } from "@/lib/levels";
-import { MCP_TOOLS } from "@/lib/mcp-server";
+import { MANIFEST_LOGOS } from "@/lib/manifest-logos";
+import { PUBLIC_MCP_TOOLS } from "@/lib/mcp-registry";
+import { McpToolReference } from "@/components/mcp-tool-reference";
+import { browserCardLogos } from "@/lib/card-logos";
 import { buildStackScoreCardSvg } from "@/lib/share-card";
-import { parseStackDomains, STACK_PRESETS } from "@/lib/stack-audit";
+import { inspectStackDomains, MAX_STACK_DOMAINS, STACK_PRESETS } from "@/lib/stack-audit";
 import { sanitizeMultilineText, sanitizeText } from "@/lib/safe-text";
 import { extractVendorsFromManifest, type VendorMatch } from "@/lib/stack-extractor";
 import { auditVendorStack } from "@/lib/stack-audit.functions";
@@ -82,6 +87,7 @@ function buildDeveloperSnippets(params: {
   cleanBadgeDomain: string;
   domainsText: string;
   includeManifestAction: boolean;
+  failOnUnscored: boolean;
   maxScore: number;
   blockBreached: boolean;
   blockCriticalSubprocessor: boolean;
@@ -96,19 +102,25 @@ function buildDeveloperSnippets(params: {
     blockCriticalSubprocessor,
   } = params;
   const badgeMarkdown = `[![Boomer Index](${origin}/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)})](${origin}${companyPagePath(cleanBadgeDomain)})`;
-  const parsedCurrentDomains = parseStackDomains(domainsText);
+  const { domains: parsedCurrentDomains, invalid } = inspectStackDomains(domainsText);
+  const invalidInput = Boolean(
+    invalid || !parsedCurrentDomains.length || parsedCurrentDomains.length > MAX_STACK_DOMAINS,
+  );
   const stackShareUrl = `${origin}/?stack=${encodeURIComponent(parsedCurrentDomains.join(","))}#developers`;
   const manifestLine = includeManifestAction
     ? 'manifest-files: "package.json, .env.example"\n    '
     : "";
-  const sanitizedDomains = domainsText.replace(/[\r\n]+/g, ", ").replace(/"/g, "");
-  const actionYaml = `- name: Vendor risk gate
+  const sanitizedDomains = parsedCurrentDomains.join(", ");
+  const actionYaml = invalidInput
+    ? ""
+    : `- name: Vendor risk gate
   uses: steventt07/boomer-index@main
   with:
     ${manifestLine}domains: "${sanitizedDomains}"
     max-score: "${maxScore}"
     block-breached: "${String(blockBreached)}"
     block-active-critical: "true"
+    fail-on-unscored: "${String(params.failOnUnscored)}"
     block-critical-subprocessor: "${String(blockCriticalSubprocessor)}"`;
   const curlGateCmd = `curl -fsS "${origin}/api/public/v1/verify?domain=${encodeURIComponent(cleanBadgeDomain)}&maxScore=${maxScore}&blockBreached=${String(blockBreached)}&strictStatus=true"`;
   const mcpConfigJson = JSON.stringify(
@@ -217,8 +229,13 @@ function StackAuditResultsPanel({
             onClick={() => (v.scored ? onSelect(v.domain) : onLookup(v.domain))}
             className="flex flex-col justify-between rounded-xl border border-border bg-background/70 p-3.5 text-left transition hover:border-ember"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <CompanyLogo
+                domain={v.scored ? (v.canonicalDomain ?? v.domain) : v.domain}
+                name={v.companyName}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-sm text-foreground">
                   {sanitizeText(v.companyName, 120)}
                 </p>
@@ -230,7 +247,11 @@ function StackAuditResultsPanel({
                 className="shrink-0 font-mono text-lg font-bold tabular-nums"
                 style={{ color: v.score !== null ? heat(v.score) : undefined }}
               >
-                {v.score ?? "—"}
+                {v.score === null
+                  ? "—"
+                  : v.scored && v.scoreBasis === "percentile"
+                    ? v.score + "%"
+                    : v.score + " raw"}
               </span>
             </div>
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/60 pt-2 text-[11px]">
@@ -264,13 +285,14 @@ function StackAuditResultsPanel({
             {auditData.sharedSubprocessors.slice(0, 8).map((sp) => (
               <div
                 key={sp.key}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
                   sp.breached
                     ? "border-cooked/40 bg-cooked/10 text-foreground"
                     : "border-border bg-card text-foreground"
                 }`}
               >
-                <span className="font-semibold">{sanitizeText(sp.name, 120)}</span>{" "}
+                <CompanyLogo domain={sp.domain} name={sp.name} size="xs" />
+                <span className="break-words font-semibold">{sanitizeText(sp.name, 120)}</span>
                 <span className="font-mono text-[11px] text-muted-foreground">
                   · {sp.count}/{auditData.requestedCount} ({sp.sharePct}%)
                 </span>
@@ -361,8 +383,19 @@ function StackAuditorTab({
                 type="button"
                 onClick={() => onDomainsChange(preset.domains.join(", "))}
                 title={preset.description}
-                className="paper-btn rounded-xs px-2.5 py-1 text-xs font-medium text-foreground transition"
+                className="paper-btn inline-flex min-h-9 items-center gap-2 rounded-xs px-2.5 py-1 text-xs font-medium text-foreground transition"
               >
+                <span className="inline-flex -space-x-1" aria-hidden="true">
+                  {preset.domains.slice(0, 3).map((domain) => (
+                    <CompanyLogo
+                      key={domain}
+                      src={MANIFEST_LOGOS.get(domain)}
+                      name={domain}
+                      size="xs"
+                      shape="circle"
+                    />
+                  ))}
+                </span>
                 {preset.label}
               </button>
             ))}
@@ -437,10 +470,17 @@ function StackAuditorTab({
                     key={`${match.domain}-${match.matchedToken}`}
                     variant="outline"
                     size="xs"
-                    className="bg-background font-mono text-muted-foreground"
+                    className="h-auto max-w-full justify-start gap-1.5 bg-background py-1 font-mono whitespace-normal text-muted-foreground"
                   >
-                    <strong className="text-foreground">{sanitizeText(match.domain, 253)}</strong> ←{" "}
-                    {sanitizeText(match.matchedToken, 80)}
+                    <CompanyLogo
+                      src={MANIFEST_LOGOS.get(match.domain)}
+                      name={match.domain}
+                      size="xs"
+                    />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      <strong className="text-foreground">{sanitizeText(match.domain, 253)}</strong>{" "}
+                      ← {sanitizeText(match.matchedToken, 80)}
+                    </span>
                   </Badge>
                 ))}
               </div>
@@ -574,8 +614,9 @@ function HygieneCheckTab({
                   onDomainChange(presetDomain);
                   onRunHygiene(presetDomain);
                 }}
-                className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
               >
+                <CompanyLogo domain={presetDomain} name={presetDomain} size="xs" />
                 {presetDomain}
               </button>
             ))}
@@ -627,9 +668,12 @@ function HygieneCheckTab({
         <div className="space-y-4">
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-background/70 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="font-mono text-xs text-muted-foreground">
-                {sanitizeText(hygieneData.domain, 253)} ·{" "}
-                {hygieneData.cached ? "Cached (10m)" : "Live passive"} check
+              <p className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                <CompanyLogo domain={hygieneData.domain} name={hygieneData.domain} size="xs" />
+                <span className="min-w-0 break-words">
+                  {sanitizeText(hygieneData.domain, 253)} ·{" "}
+                  {hygieneData.cached ? "Cached (10m)" : "Live passive"} check
+                </span>
               </p>
               <p className="mt-0.5 text-sm text-foreground">
                 {sanitizeText(hygieneData.metric.explanation, 500)}
@@ -749,12 +793,12 @@ function BadgesAndCiTab({
               className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
             />
           </label>
-          <div className="shrink-0 rounded-lg border border-border bg-card px-3 py-1.5">
+          <div className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5">
             <img
               src={`/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)}`}
               alt={`Boomer Index badge for ${cleanBadgeDomain}`}
               height={24}
-              className="h-6 w-auto"
+              className="h-6 min-w-0 w-auto object-contain"
             />
           </div>
         </div>
@@ -825,6 +869,7 @@ function BadgesAndCiTab({
             </label>
             <button
               type="button"
+              disabled={!actionYaml}
               onClick={() => onCopySnippet("action-yaml", actionYaml)}
               className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground hover:border-ember"
             >
@@ -837,8 +882,13 @@ function BadgesAndCiTab({
             </button>
           </div>
         </div>
-        <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-code text-[11px] leading-relaxed text-muted-foreground">
-          {actionYaml}
+        <pre
+          tabIndex={0}
+          aria-label="Action configuration"
+          role="region"
+          className="max-w-full overflow-x-auto rounded-lg border border-border bg-card p-3 font-code text-[11px] leading-relaxed text-muted-foreground"
+        >
+          {actionYaml || "Enter a valid stack in the audit tab before copying."}
         </pre>
       </div>
     </div>
@@ -863,7 +913,11 @@ function McpStudioTab({
               Stateless Streamable HTTP MCP Config
             </h3>
             <p className="text-[11px] text-muted-foreground">
-              Zero API key required. Paste into Claude Desktop, Cursor, or any MCP client.
+              Reading needs no key. For a read-only connection, open{" "}
+              <a href="/docs#analysis" className="underline">
+                API &amp; MCP for analysis
+              </a>
+              .
             </p>
           </div>
           <button
@@ -879,7 +933,12 @@ function McpStudioTab({
             {copiedId === "mcp-json" ? "Copied" : "Copy JSON"}
           </button>
         </div>
-        <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-code text-[11px] leading-relaxed text-muted-foreground">
+        <pre
+          tabIndex={0}
+          aria-label="MCP configuration"
+          role="region"
+          className="max-w-full overflow-x-auto rounded-lg border border-border bg-card p-3 font-code text-[11px] leading-relaxed text-muted-foreground"
+        >
           {mcpConfigJson}
         </pre>
         <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
@@ -906,12 +965,19 @@ function McpStudioTab({
             llms.txt <ExternalLink className="size-3" aria-hidden="true" />
           </a>
           <a
-            href="/api/public/v1/leaderboard"
+            href="/api/public/v1/leaderboard?view=analysis"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
           >
             Dataset JSON <ExternalLink className="size-3" aria-hidden="true" />
+          </a>
+          <a
+            href="/api/public/v1/leaderboard?view=analysis&format=csv"
+            download
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-foreground hover:border-ember"
+          >
+            Download CSV
           </a>
           <a
             href="/.well-known/security.txt"
@@ -926,16 +992,9 @@ function McpStudioTab({
 
       <div className="space-y-2 rounded-xl border border-border bg-background/60 p-4">
         <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Available MCP Tools ({MCP_TOOLS.length})
+          Available MCP Tools ({PUBLIC_MCP_TOOLS.length})
         </h3>
-        <ul className="space-y-2">
-          {MCP_TOOLS.map((tool) => (
-            <li key={tool.name} className="rounded-lg border border-border bg-card p-2.5">
-              <p className="font-mono text-xs font-semibold text-ember">{tool.name}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{tool.description}</p>
-            </li>
-          ))}
-        </ul>
+        <McpToolReference />
       </div>
     </div>
   );
@@ -957,9 +1016,12 @@ function formatManifestScanLabel(domainCount: number, filename: string): string 
   return `Extracted ${domainCount} vendor${suffix} from ${target}`;
 }
 
-function downloadStackSvgCard(audit: StackAuditData | undefined): void {
+async function downloadStackSvgCard(audit: StackAuditData | undefined): Promise<void> {
   if (!audit) return;
-  const svg = buildStackScoreCardSvg(audit);
+  const logos = await browserCardLogos(
+    audit.vendors.slice(0, 6).map((v) => (v.scored ? (v.canonicalDomain ?? v.domain) : v.domain)),
+  );
+  const svg = buildStackScoreCardSvg(audit, { logos });
   const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -969,11 +1031,6 @@ function downloadStackSvgCard(audit: StackAuditData | undefined): void {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function getWindowOrigin(): string {
-  if (typeof window === "undefined") return "https://boomerindex.com";
-  return window.location.origin.replace(/\/+$/, "");
 }
 
 function DeveloperToolTabs({
@@ -1057,8 +1114,21 @@ export function DeveloperEcosystemSection({
     };
   }, []);
 
-  const origin = getWindowOrigin();
+  const origin = useSiteOrigin();
   const cleanBadgeDomain = useMemo(() => cleanDomainForBadge(badgeDomain), [badgeDomain]);
+
+  const { domains, invalid } = inspectStackDomains(domainsText);
+  const inputError = invalid
+    ? "Remove invalid domains before auditing."
+    : domains.length > MAX_STACK_DOMAINS
+      ? "Found " +
+        domains.length +
+        " domains. Split the list into groups of up to " +
+        MAX_STACK_DOMAINS +
+        " before auditing."
+      : !domains.length
+        ? "Enter at least one domain to audit."
+        : null;
 
   const auditMutation = useMutation({
     mutationFn: (overrideDomains?: string) =>
@@ -1090,21 +1160,44 @@ export function DeveloperEcosystemSection({
 
   const triggerAudit = auditMutation.mutate;
   useEffect(() => {
-    if (!initialStackDomains || initialAutoAuditedRef.current === initialStackDomains) return;
+    if (
+      inputError ||
+      !initialStackDomains ||
+      domainsText !== initialStackDomains ||
+      initialAutoAuditedRef.current === initialStackDomains
+    )
+      return;
     initialAutoAuditedRef.current = initialStackDomains;
     triggerAudit(initialStackDomains);
-  }, [initialStackDomains, triggerAudit]);
+  }, [initialStackDomains, triggerAudit, inputError, domainsText]);
 
   const applyManifestText = (text: string, filename: string) => {
+    auditMutation.reset();
     const extracted = extractVendorsFromManifest(text, filename);
     setExtractedMatches(extracted.matches);
+    if (extracted.omitted) {
+      setDomainsText("");
+      setScanLabel(
+        "Found " +
+          (extracted.domains.length + extracted.omitted) +
+          " vendors. Split this file into groups of up to 25. No audit was started.",
+      );
+      return;
+    }
     setScanLabel(formatManifestScanLabel(extracted.domains.length, filename));
-    if (extracted.domains.length > 0) setDomainsText(extracted.domains.join(", "));
+    setDomainsText(extracted.domains.join(", "));
   };
 
   const handleManifestFile = async (file: File | undefined) => {
     if (!file) return;
-    applyManifestText(await file.text(), file.name);
+    try {
+      applyManifestText(await file.text(), file.name);
+    } catch {
+      auditMutation.reset();
+      setDomainsText("");
+      setExtractedMatches([]);
+      setScanLabel("Could not read the manifest. No audit was started.");
+    }
   };
 
   const copySnippet = async (id: string, text: string) => {
@@ -1123,6 +1216,7 @@ export function DeveloperEcosystemSection({
     cleanBadgeDomain,
     domainsText,
     includeManifestAction,
+    failOnUnscored,
     maxScore,
     blockBreached,
     blockCriticalSubprocessor,
@@ -1169,17 +1263,25 @@ export function DeveloperEcosystemSection({
               blockCriticalSubprocessor={blockCriticalSubprocessor}
               failOnUnscored={failOnUnscored}
               isPending={auditMutation.isPending}
-              auditError={getMutationError(
-                auditMutation.data,
-                auditMutation.isError,
-                "Could not complete stack audit right now.",
-              )}
+              auditError={
+                inputError ??
+                getMutationError(
+                  auditMutation.data,
+                  auditMutation.isError,
+                  "Could not complete stack audit right now.",
+                )
+              }
               auditData={auditData}
               stackShareUrl={snippets.stackShareUrl}
               copiedId={copiedId}
               loading={loading}
               fileInputRef={fileInputRef}
-              onDomainsChange={setDomainsText}
+              onDomainsChange={(value) => {
+                auditMutation.reset();
+                setScanLabel(null);
+                setExtractedMatches([]);
+                setDomainsText(value);
+              }}
               onDragChange={setIsDragging}
               onDrop={(e) => {
                 e.preventDefault();
@@ -1190,13 +1292,27 @@ export function DeveloperEcosystemSection({
                 void handleManifestFile(e.target.files?.[0]);
                 e.target.value = "";
               }}
-              onMaxScoreChange={setMaxScore}
-              onBlockBreachedChange={setBlockBreached}
-              onBlockSubprocessorChange={setBlockCriticalSubprocessor}
-              onFailOnUnscoredChange={setFailOnUnscored}
-              onRunAudit={() => auditMutation.mutate(undefined)}
+              onMaxScoreChange={(value) => {
+                auditMutation.reset();
+                setMaxScore(value);
+              }}
+              onBlockBreachedChange={(value) => {
+                auditMutation.reset();
+                setBlockBreached(value);
+              }}
+              onBlockSubprocessorChange={(value) => {
+                auditMutation.reset();
+                setBlockCriticalSubprocessor(value);
+              }}
+              onFailOnUnscoredChange={(value) => {
+                auditMutation.reset();
+                setFailOnUnscored(value);
+              }}
+              onRunAudit={() => {
+                if (!inputError) auditMutation.mutate(undefined);
+              }}
               onCopySnippet={(id, text) => void copySnippet(id, text)}
-              onDownloadSvg={() => downloadStackSvgCard(auditData ?? undefined)}
+              onDownloadSvg={() => void downloadStackSvgCard(auditData ?? undefined)}
               onSelect={onSelect}
               onLookup={onLookup}
             />

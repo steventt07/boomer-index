@@ -1,4 +1,5 @@
 import { canReuseMethod } from "./history";
+import { compareRankedScores } from "./ranking";
 // Fortune 500 companies (rank, legal-ish display name, primary public domain).
 // Public reference data used only to decide which real companies to look up.
 // No scores live here: every score comes from a real lookup of public signals.
@@ -516,6 +517,8 @@ export type Fortune500Lookup = {
   name: string | null;
   logo: string | null;
   score: number | null;
+  rawScore?: number | null;
+  unranked?: boolean;
   incomplete: boolean | null;
   scored_at: string | null;
   method_version?: string | null;
@@ -534,6 +537,8 @@ export type Fortune500Row = {
   name: string;
   logo: string | null;
   score: number | null;
+  rawScore?: number | null;
+  unranked?: boolean;
   scoredAt: string | null;
   limitedEvidence?: boolean;
 };
@@ -579,7 +584,9 @@ export function buildFortune500Rows(
     .map((company) => {
       const lookup = lookupByDomain.get(company.domain);
       const complete =
-        lookup?.incomplete === false && typeof lookup.score === "number" && Number.isFinite(lookup.score);
+        lookup?.incomplete === false &&
+        typeof lookup.score === "number" &&
+        Number.isFinite(lookup.score);
       const queued = statusByDomain.get(company.domain);
       const status: Fortune500Status = lookup
         ? complete
@@ -599,14 +606,23 @@ export function buildFortune500Rows(
         name: lookup?.name || company.company,
         logo: lookup?.logo ?? null,
         score: complete ? lookup!.score : null,
+        ...(complete && lookup?.rawScore != null ? { rawScore: lookup.rawScore } : {}),
         scoredAt: lookup?.scored_at ?? null,
+        ...(lookup?.unranked ? { unranked: true } : {}),
         ...(lookup?.control_filing ? { limitedEvidence: true } : {}),
       };
     });
 }
 
 export function fortune500Coverage(rows: readonly Fortune500Row[]): Fortune500Coverage {
-  const coverage: Fortune500Coverage = { total: rows.length, scored: 0, incomplete: 0, queued: 0, failed: 0, pending: 0 };
+  const coverage: Fortune500Coverage = {
+    total: rows.length,
+    scored: 0,
+    incomplete: 0,
+    queued: 0,
+    failed: 0,
+    pending: 0,
+  };
   for (const row of rows) coverage[row.status] += 1;
   return coverage;
 }
@@ -673,7 +689,7 @@ export function filterAndSortFortune500(
     if (a.score === null && b.score === null) return a.rank - b.rank;
     if (a.score === null) return 1;
     if (b.score === null) return -1;
-    const diff = sort === "freshest" ? a.score - b.score : b.score - a.score;
+    const diff = sort === "freshest" ? compareRankedScores(a, b) : compareRankedScores(b, a);
     return diff !== 0 ? diff : a.rank - b.rank;
   });
 }

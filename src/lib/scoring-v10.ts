@@ -394,7 +394,10 @@ export function compareMethods(
 // Old breakdowns include the retired incident floor and KEV penalties.
 export function publicV10(
   baseline: BoomerResult,
-  pair?: ReturnType<typeof compareMethods>,
+  pair?: Pick<ReturnType<typeof compareMethods>, "score" | "metrics" | "missing" | "confirmed"> & {
+    fixes: Pick<ReturnType<typeof remediationStats>, "sample" | "dated"> &
+      Partial<Pick<ReturnType<typeof remediationStats>, "mode" | "kevSummary">>;
+  },
 ): BoomerResult {
   const { autoCookedReason, ...rest } = baseline;
   const metrics = baseline.metrics.map((m) => {

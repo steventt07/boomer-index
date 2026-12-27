@@ -7,6 +7,8 @@ import {
   deriveRestatedPoints,
   deriveRestatedRows,
   historyRowFromResult,
+  historyWeights,
+  readHistoryComponents,
   methodShift,
   reconcileLatestPoint,
   scoreHistoryQueryKey,
@@ -112,6 +114,7 @@ describe("historyRowFromResult", () => {
       snapshotDate: "2026-12-05",
       score: 42,
       incomplete: false,
+      aiNative: null,
       toolTiers: null,
       security: 0,
       rateOfChange: 10,
@@ -121,6 +124,7 @@ describe("historyRowFromResult", () => {
       vulnerabilities: 50,
       reliability: 60,
       weights: {
+        aiNative: 0,
         toolTiers: 0,
         security: 40,
         rateOfChange: 20,
@@ -135,6 +139,14 @@ describe("historyRowFromResult", () => {
       restated: false,
     });
     expect(result).toEqual(before);
+    for (const methodVersion of ["v11-ai-native", "v12-ai-first", CURRENT_METHOD_VERSION]) {
+      const precise = historyRowFromResult(
+        { ...result, methodVersion, score: 2, rawScore: 17.123456 },
+        "snapshot",
+        "2026-12-26T20:00:00Z",
+      );
+      expect(historyWeights(precise)).toMatchObject({ _rawScore: 17.123456 });
+    }
 
     // Legacy cached results default missing toolTiers and rateOfChange to null and weight 0.
     const legacy = {
@@ -146,6 +158,22 @@ describe("historyRowFromResult", () => {
     expect(legacyRow.weights.toolTiers).toBe(0);
     expect(legacyRow.rateOfChange).toBeNull();
     expect(legacyRow.weights.rateOfChange).toBe(0);
+  });
+  it("round trips all eight components, preserving zero and leaving older observations unknown", () => {
+    const row = historyRowFromResult(result, "scored", result.researchedAt);
+    const saved = readHistoryComponents({ ...row, weights: historyWeights(row) });
+    for (const key of keys) {
+      expect(saved.scores[key]).toBe(row[key]);
+      expect(saved.weights[key]).toBe(row.weights[key]);
+    }
+    const legacy = readHistoryComponents({ ...row, weights: { security: 100 } });
+    expect(legacy.scores).toMatchObject({
+      toolTiers: null,
+      rateOfChange: null,
+      hygiene: null,
+      security: 0,
+    });
+    expect(legacy.weights).toMatchObject({ toolTiers: null, security: 100 });
   });
   it("forces incomplete overall scores to null", () => {
     expect(

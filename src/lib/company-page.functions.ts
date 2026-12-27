@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { companyCohortBadges, type CompanyCohortBadge } from "./company-badges";
 import type { CachedLookupResponse } from "./leaderboard.server";
 import type { Crowd, Gated, RoastPage } from "./roasts";
-import type { PublicSubprocessors } from "./subprocessors.server";
 import type { SupplyChainBlastRadius } from "./supply-chain";
 import { normalizePublicDomain } from "./trust-policy";
 
@@ -11,55 +10,38 @@ export type CompanyRoastData = { feed: Gated<RoastPage>; crowd: Gated<{ crowd: C
 
 export type CompanyPageData = {
   domain: string;
-  lookup: CachedLookupResponse;
-  subprocessors: PublicSubprocessors | null;
-  blastRadius: SupplyChainBlastRadius | null;
+  lookup:
+    | CachedLookupResponse
+    | { ok: false; code: "invalid_domain" | "service_unavailable"; message: string };
   cohorts: CompanyCohortBadge[];
   roasts: CompanyRoastData | null;
 };
 
 export const getCompanyPageData = createServerFn({ method: "GET" })
-  .inputValidator((data: { domain: string }) => ({
+  .validator((data: { domain: string }) => ({
     domain: String(data?.domain ?? "")
       .trim()
-      .slice(0, 253),
+      .slice(0, 254),
   }))
   .handler(async ({ data }): Promise<CompanyPageData> => {
-    const cleanDomain =
-      normalizePublicDomain(data.domain) ??
-      data.domain
-        .trim()
-        .toLowerCase()
-        .replace(/^www\./, "");
-
-    if (!cleanDomain || !cleanDomain.includes(".")) {
+    const cleanDomain = /^[a-zA-Z0-9.-]+$/.test(data.domain)
+      ? normalizePublicDomain(data.domain)
+      : null;
+    if (!cleanDomain)
       return {
-        domain: cleanDomain || data.domain,
-        lookup: {
-          ok: false,
-          code: "not_found",
-          message: "No saved result found for that domain. Run a search on Boomer Index.",
-        },
-        subprocessors: null,
-        blastRadius: null,
+        domain: data.domain,
+        lookup: { ok: false, code: "invalid_domain", message: "Enter a valid company domain." },
         cohorts: [],
         roasts: null,
       };
-    }
-
-    const [{ getCachedCompanyLookup, getCachedSubprocessors }, { readVendorBlastRadius }] =
-      await Promise.all([import("./cached-reads.server"), import("./supply-chain.server")]);
-
-    const [lookup, subprocessors, blastRadius] = await Promise.all([
-      getCachedCompanyLookup(cleanDomain).catch((): CachedLookupResponse => ({
+    const { getCachedCompanyLookup } = await import("./cached-reads.server");
+    const lookup = await getCachedCompanyLookup(cleanDomain, false).catch(
+      (): CompanyPageData["lookup"] => ({
         ok: false,
-        code: "not_found",
-        message: "Cached lookup unavailable right now.",
-      })),
-      getCachedSubprocessors(cleanDomain).catch(() => null),
-      readVendorBlastRadius(cleanDomain, 4).catch(() => null),
-    ]);
-
+        code: "service_unavailable",
+        message: "The report is temporarily unavailable. Try again shortly.",
+      }),
+    );
     // Only scored companies can be roasted.
     const readRoasts = async (domain: string): Promise<CompanyRoastData> => {
       const { readCrowd, readFeed } = await import("./roasts.server");
@@ -73,12 +55,31 @@ export const getCompanyPageData = createServerFn({ method: "GET" })
     return {
       domain: lookup.ok ? lookup.result.company.domain : cleanDomain,
       lookup,
-      subprocessors,
-      blastRadius,
-      cohorts: companyCohortBadges(cleanDomain),
+      cohorts: lookup.ok ? companyCohortBadges(lookup.result.company.domain) : [],
       roasts:
         lookup.ok && !lookup.result.incomplete && lookup.result.score !== null
           ? await readRoasts(lookup.result.company.domain).catch(() => null)
           : null,
     };
   });
+
+// Only requested after opening the full evidence disclosure.
+export const getCompanyDependencies = createServerFn({ method: "GET" })
+  .validator((data: { domain: string }) => normalizePublicDomain(data?.domain))
+  .handler(async ({ data }): Promise<SupplyChainBlastRadius | null> => {
+    if (!data) return null;
+    const { readVendorBlastRadius } = await import("./supply-chain.server");
+    return readVendorBlastRadius(data, 4);
+  });
+
+export function companyHeaders(data: CompanyPageData | undefined): Record<string, string> {
+  if (!data) return {};
+  if (data.lookup.ok) return { "Cache-Control": "no-cache, must-revalidate" };
+  const status = data.lookup.code === "service_unavailable" ? 503 : 404;
+  return {
+    "X-Report-Status": String(status),
+    "X-Robots-Tag": "noindex",
+    "Cache-Control": "no-store",
+    ...(status === 503 ? { "Retry-After": "60" } : {}),
+  };
+}

@@ -1,3 +1,4 @@
+import { industryFilterSchema } from "@/lib/industry-filter";
 import { Loader2 } from "lucide-react";
 import {
   Select,
@@ -6,12 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  ALL_INDUSTRIES,
-  industryFilterSchema,
-  type IndustryAverage,
-  type IndustryFilter,
-} from "@/lib/industry-stats";
+import { ALL_INDUSTRIES, type IndustryAverage, type IndustryFilter } from "@/lib/industry-stats";
 import { heat } from "@/lib/levels";
 import { sanitizeText } from "@/lib/safe-text";
 

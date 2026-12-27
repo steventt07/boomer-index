@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -46,10 +47,10 @@ function ShockwaveRings({ radius }: { radius: SupplyChainBlastRadius }) {
   return (
     <div className="relative flex items-center justify-center rounded-xl border border-border/80 bg-background/60 p-3">
       <svg
-        viewBox="0 0 360 260"
-        className="h-56 w-full max-w-[360px]"
+        viewBox="48 0 264 260"
+        className="h-auto w-full max-w-[264px]"
         role="img"
-        aria-label={`Transitive blast radius shockwave rings for ${safeRootName}`}
+        aria-label={`Transitive blast radius shockwave rings for ${safeRootName}, ${radius.directCount} direct and ${radius.transitiveCount} indirect dependents`}
       >
         <circle
           cx="180"
@@ -90,63 +91,41 @@ function ShockwaveRings({ radius }: { radius: SupplyChainBlastRadius }) {
           );
         })}
 
-        {hop2Plus.map((item, idx) => {
-          const pt = outerPts[idx]!;
+        {[...hop1, ...hop2Plus].map((item, idx) => {
+          const pt = idx < hop1.length ? innerPts[idx]! : outerPts[idx - hop1.length]!;
           const fill = typeof item.score === "number" ? heat(item.score) : "currentColor";
+          const via = idx < hop1.length ? "" : ` via ${sanitizeText(item.viaName, 120)}`;
           return (
-            <g key={`o-${item.domain}`}>
-              <circle cx={pt.cx} cy={pt.cy} r="5.5" fill={fill} fillOpacity="0.88" />
-              <title>{`${sanitizeText(item.name, 120)} (${sanitizeText(item.domain, 253)}) via ${sanitizeText(item.viaName, 120)}`}</title>
+            <g key={item.domain}>
+              <title>{`${sanitizeText(item.name, 120)} (${sanitizeText(item.domain, 253)})${via}`}</title>
+              <circle cx={pt.cx} cy={pt.cy} r="12.5" fill={fill} />
+              <foreignObject
+                x={pt.cx - 10}
+                y={pt.cy - 10}
+                width="20"
+                height="20"
+                aria-hidden="true"
+                pointerEvents="none"
+              >
+                <CompanyLogo domain={item.domain} name={item.name} size="xs" shape="circle" />
+              </foreignObject>
             </g>
           );
         })}
-
-        {hop1.map((item, idx) => {
-          const pt = innerPts[idx]!;
-          const fill = typeof item.score === "number" ? heat(item.score) : "currentColor";
-          return (
-            <g key={`i-${item.domain}`}>
-              <circle
-                cx={pt.cx}
-                cy={pt.cy}
-                r="7.5"
-                fill={fill}
-                stroke="var(--color-card, #111)"
-                strokeWidth="1.5"
-              />
-              <title>{`${sanitizeText(item.name, 120)} (${sanitizeText(item.domain, 253)})`}</title>
-            </g>
-          );
-        })}
-
-        <circle
-          cx="180"
-          cy="130"
-          r="22"
-          fill={rootColor}
-          fillOpacity="0.18"
-          stroke={rootColor}
-          strokeWidth="2"
-        />
-        <text x="180" y="128" textAnchor="middle" className="fill-foreground text-[9px] font-bold">
-          {safeRootName.slice(0, 12)}
-        </text>
-        <text
-          x="180"
-          y="140"
-          textAnchor="middle"
-          className="fill-muted-foreground font-mono text-[8px]"
-        >
-          {radius.totalAffected} affected
-        </text>
-        <text
-          x="180"
-          y="18"
-          textAnchor="middle"
-          className="fill-muted-foreground font-mono text-[8px]"
-        >
-          Hop 1 direct ({radius.directCount}) · Hop 2+ transitive ({radius.transitiveCount})
-        </text>
+        <g>
+          <title>{`${safeRootName} · ${radius.totalAffected} affected`}</title>
+          <circle cx="180" cy="130" r="21" fill={rootColor} />
+          <foreignObject
+            x="164"
+            y="114"
+            width="32"
+            height="32"
+            aria-hidden="true"
+            pointerEvents="none"
+          >
+            <CompanyLogo domain={radius.root.domain} name={safeRootName} size="sm" shape="circle" />
+          </foreignObject>
+        </g>
       </svg>
     </div>
   );
@@ -193,7 +172,7 @@ function RadarHeader({ overview }: { overview?: SupplyChainOverview | undefined 
 }
 
 function vendorChipClass(active: boolean): string {
-  return `inline-flex min-h-8 items-center gap-1.5 rounded-xs px-2.5 py-1 text-xs font-medium transition ${
+  return `inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-xs px-2.5 py-1 text-xs font-medium transition ${
     active
       ? "paper-btn border-foreground/60 font-semibold text-foreground"
       : "paper-btn text-foreground"
@@ -247,7 +226,8 @@ function SystemicHubsSelector({
                 onClick={() => onPickVendor(v.domain)}
                 className={vendorChipClass(focusDomain === v.domain)}
               >
-                <span>{sanitizeText(v.name, 120)}</span>
+                <CompanyLogo domain={v.domain} name={v.name} size="xs" />
+                <span className="min-w-0 break-words">{sanitizeText(v.name, 120)}</span>
                 <span className="font-mono text-[10px] opacity-80">{v.dependentCount}</span>
               </button>
             ))
@@ -261,7 +241,8 @@ function SystemicHubsSelector({
                 {hub.breached && (
                   <AlertTriangle className="size-3 text-cooked" aria-hidden="true" />
                 )}
-                <span>{sanitizeText(hub.name, 120)}</span>
+                <CompanyLogo domain={hub.domain} name={hub.name} size="xs" />
+                <span className="min-w-0 break-words">{sanitizeText(hub.name, 120)}</span>
                 <span className="font-mono text-[10px] text-muted-foreground">
                   {hub.directDependents} ({hub.concentrationShare}%)
                 </span>
@@ -285,8 +266,9 @@ function FocusSummaryCard({
     <div className="space-y-3">
       <ShockwaveRings radius={focus} />
       <div className="rounded-xl border border-border bg-background/70 p-3.5 text-xs">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <CompanyLogo domain={focus.root.domain} name={focus.root.name} size="sm" />
+          <div className="min-w-0 flex-1 basis-24 break-words">
             <p className="font-display text-base font-bold text-foreground">
               {sanitizeText(focus.root.name, 120)}
             </p>
@@ -350,7 +332,7 @@ function CascadingExposurePanel({
   onPickVendor: (domain: string) => void;
 }) {
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-border bg-background/60 p-4">
+    <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-background/60 p-3 sm:p-4">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
@@ -379,7 +361,7 @@ function CascadingExposurePanel({
         </div>
 
         {currentHop ? (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {currentHop.companies.slice(0, 12).map((company) => {
               const scoreNum = typeof company.score === "number" ? company.score : null;
               const prefix =
@@ -393,9 +375,10 @@ function CascadingExposurePanel({
                   type="button"
                   disabled={loading}
                   onClick={() => onSelect(company.domain)}
-                  className="group flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-card px-3 py-2 text-left transition hover:border-ember"
+                  className="group flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/80 bg-card px-3 py-2 text-left transition hover:border-ember"
                 >
-                  <div className="min-w-0">
+                  <CompanyLogo domain={company.domain} name={company.name} size="xs" />
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-foreground group-hover:text-ember">
                       {sanitizeText(company.name, 120)}
                     </p>
@@ -440,10 +423,11 @@ function CascadingExposurePanel({
                 key={v.domain}
                 type="button"
                 onClick={() => onPickVendor(v.domain)}
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
+                className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
               >
                 {v.breached && <ShieldAlert className="size-3 text-cooked" aria-hidden="true" />}
-                <span>{sanitizeText(v.name, 120)}</span>
+                <CompanyLogo domain={v.domain} name={v.name} size="xs" />
+                <span className="min-w-0 break-words">{sanitizeText(v.name, 120)}</span>
               </button>
             ))}
           </div>
@@ -478,10 +462,13 @@ function BreachedHubsAlert({
             key={sw.root.domain}
             type="button"
             onClick={() => onPickVendor(sw.root.domain)}
-            className="rounded-md border border-cooked/30 bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-cooked"
+            className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-cooked/30 bg-background px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-cooked"
           >
-            {sw.root.name ? sanitizeText(sw.root.name, 120) : sanitizeText(sw.root.domain, 253)} →{" "}
-            <span className="font-mono text-cooked">{sw.totalAffected}</span> impacted
+            <CompanyLogo domain={sw.root.domain} name={sw.root.name || sw.root.domain} size="xs" />
+            <span className="min-w-0 break-words">
+              {sw.root.name ? sanitizeText(sw.root.name, 120) : sanitizeText(sw.root.domain, 253)} →{" "}
+              <span className="font-mono text-cooked">{sw.totalAffected}</span> impacted
+            </span>
           </button>
         ))}
       </AlertDescription>
@@ -556,7 +543,7 @@ export function SupplyChainRadar({
                 onPickVendor={pickVendor}
               />
               {focus && (
-                <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+                <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
                   <FocusSummaryCard focus={focus} loading={loading} onSelect={onSelect} />
                   <CascadingExposurePanel
                     focus={focus}

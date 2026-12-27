@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { serverCardLogos } from "@/lib/card-logos.server";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { ogImageCacheKey } from "@/lib/company-seo";
 import { LEVEL_ART } from "@/lib/level-art-data";
@@ -34,16 +35,20 @@ async function handleOgPngRequest(
 
   let svg: string;
   let cacheKey: string;
-  let cacheControl = "public, max-age=3600, s-maxage=86400";
+  let status = 200;
+  let cacheControl = "public, no-cache, must-revalidate";
 
   try {
     if (domain) {
       const lookup = await getCachedCompanyLookup(domain);
+      const logos = await serverCardLogos(request, [
+        lookup.ok ? lookup.result.company.domain : domain,
+      ]);
       if (lookup.ok) {
-        svg = buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme] });
+        svg = buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme], logos });
         cacheKey = `og:${domain}:${ogImageCacheKey(lookup.result)}:${theme}`;
       } else {
-        svg = buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme] });
+        svg = buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme], logos });
         cacheKey = `og:unscored:${domain}:${theme}`;
       }
     } else {
@@ -54,6 +59,7 @@ async function handleOgPngRequest(
     svg = buildUnscoredCardSvg(domain ?? "", { theme, art: LEVEL_ART[theme] });
     cacheKey = `og:fallback:${domain ?? "generic"}:${theme}`;
     cacheControl = "no-store";
+    status = 503;
   }
 
   const etag = computeEtag(cacheKey, svg.length);
@@ -72,7 +78,7 @@ async function handleOgPngRequest(
     const png = await renderSvgToPng(svg);
     const body = method === "HEAD" ? null : new Uint8Array(png);
     return new Response(body, {
-      status: 200,
+      status,
       headers: {
         ...PUBLIC_CORS_HEADERS,
         "Content-Type": "image/png",

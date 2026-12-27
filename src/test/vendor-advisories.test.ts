@@ -62,6 +62,7 @@ vi.mock("@/lib/history.server", () => ({
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
+    rpc: async () => ({ data: true, error: null }),
     from: (table: string) => {
       const chain = {
         select: () => chain,
@@ -940,7 +941,9 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
     expect(scrapeBodies[0]?.["url"]).toBe("https://trust.okta.com/security-advisories/");
     const vulns = out.result.metrics.find((m) => m.key === "vulnerabilities");
     expect(
-      vulns?.signals.some((s) => s.text.includes("CVE-2026-7101 fixed 2026-06-11 (vendor advisory)")),
+      vulns?.signals.some((s) =>
+        s.text.includes("CVE-2026-7101 fixed 2026-06-11 (vendor advisory)"),
+      ),
     ).toBe(true);
   });
 
@@ -965,7 +968,12 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
     // Missing date on page => never invented
     expect(
       parsePatchReleasePage(
-        { release_date: null, published_date: null, title: "Undated patch", cve_ids: ["CVE-2023-7028"] },
+        {
+          release_date: null,
+          published_date: null,
+          title: "Undated patch",
+          cve_ids: ["CVE-2023-7028"],
+        },
         "https://docs.gitlab.com/releases/patches/undated/",
         "gitlab.com",
         NOW,
@@ -992,7 +1000,8 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
 
   it("runs GitLab end-to-end patch-release scrape, caches 0-advisory Atlassian skips, and caps scrapes at MAX_VENDOR_PAGE_SCRAPES (2)", async () => {
     vi.stubEnv("CONTEXT_DEV_API_KEY", "test-key");
-    const gitlabPage = "https://docs.gitlab.com/releases/patches/patch-release-gitlab-16-7-2-released/";
+    const gitlabPage =
+      "https://docs.gitlab.com/releases/patches/patch-release-gitlab-16-7-2-released/";
     mock.officialRecords = {
       nvd: null,
       sec: null,
@@ -1017,9 +1026,12 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
       vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
         const target = String(url);
         if (target.endsWith("/brand/retrieve")) {
-          return new Response(JSON.stringify({ brand: { domain: "gitlab.com", title: "GitLab" } }), {
-            status: 200,
-          });
+          return new Response(
+            JSON.stringify({ brand: { domain: "gitlab.com", title: "GitLab" } }),
+            {
+              status: 200,
+            },
+          );
         }
         if (target.includes("/v1/web/urls")) {
           return new Response(JSON.stringify({ urls: [] }), { status: 200 });
@@ -1031,8 +1043,18 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
                 security_program: { trust_page_url: "https://about.gitlab.com/security/" },
                 vulnerabilities: [
                   { id: "CVE-2023-7028", patched: null, days_to_fix: null, source: gitlabPage },
-                  { id: "CVE-2024-1111", patched: null, days_to_fix: null, source: "https://about.gitlab.com/releases/2024/02/01/p1/" },
-                  { id: "CVE-2024-2222", patched: null, days_to_fix: null, source: "https://about.gitlab.com/releases/2024/03/01/p2/" },
+                  {
+                    id: "CVE-2024-1111",
+                    patched: null,
+                    days_to_fix: null,
+                    source: "https://about.gitlab.com/releases/2024/02/01/p1/",
+                  },
+                  {
+                    id: "CVE-2024-2222",
+                    patched: null,
+                    days_to_fix: null,
+                    source: "https://about.gitlab.com/releases/2024/03/01/p2/",
+                  },
                 ],
               },
             }),
@@ -1063,7 +1085,13 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
             );
           }
           return new Response(
-            JSON.stringify({ json: { requested: true, success: true, data: { release_date: null, published_date: null, title: null, cve_ids: [] } } }),
+            JSON.stringify({
+              json: {
+                requested: true,
+                success: true,
+                data: { release_date: null, published_date: null, title: null, cve_ids: [] },
+              },
+            }),
             { status: 200 },
           );
         }
@@ -1086,7 +1114,9 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
     // Atlassian leaf-only URL must never be selected; 0-advisory index page is skipped on retry within cache window
     expect(
       selectAdvisoryCandidates(
-        ["https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets"],
+        [
+          "https://support.atlassian.com/bitbucket-cloud/docs/security-advisory-2016-06-17-password-resets",
+        ],
         "https://www.atlassian.com/trust/security",
         "atlassian.com",
       ),
@@ -1103,8 +1133,18 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
         );
       }),
     );
-    await fetchVendorAdvisories("https://www.atlassian.com/trust/security/advisories", "atlassian.com", "test-key", NOW);
-    await fetchVendorAdvisories("https://www.atlassian.com/trust/security/advisories", "atlassian.com", "test-key", NOW + 60_000);
+    await fetchVendorAdvisories(
+      "https://www.atlassian.com/trust/security/advisories",
+      "atlassian.com",
+      "test-key",
+      NOW,
+    );
+    await fetchVendorAdvisories(
+      "https://www.atlassian.com/trust/security/advisories",
+      "atlassian.com",
+      "test-key",
+      NOW + 60_000,
+    );
     expect(indexScrapes).toBe(1);
 
     // Confirm fetchPatchReleaseAdvisories uses the cache seamlessly too
@@ -1121,13 +1161,21 @@ describe("runLookup end-to-end site-map + vendor advisories integration", () => 
               json: {
                 requested: true,
                 success: true,
-                data: { release_date: "2026-10-01", published_date: null, title: "Patch", cve_ids: ["CVE-2026-9001"] },
+                data: {
+                  release_date: "2026-10-01",
+                  published_date: null,
+                  title: "Patch",
+                  cve_ids: ["CVE-2026-9001"],
+                },
               },
             }),
             { status: 200 },
           );
         }
-        return new Response(JSON.stringify({ cveMetadata: { datePublished: "2026-09-25T00:00:00Z" } }), { status: 200 });
+        return new Response(
+          JSON.stringify({ cveMetadata: { datePublished: "2026-09-25T00:00:00Z" } }),
+          { status: 200 },
+        );
       }),
     );
     const pr = await fetchPatchReleaseAdvisories(gitlabPage, "gitlab.com", "test-key", NOW);
