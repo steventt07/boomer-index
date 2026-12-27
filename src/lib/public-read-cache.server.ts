@@ -64,6 +64,8 @@ type Options<T> = {
   maxEntries: number;
   maxSerializedBytes?: number;
   aheadMs: number;
+  /** Safe database-only loader for a recently repeated public key. */
+  refreshKey?: (key: string) => Promise<T>;
   cacheable: (value: T, key: string) => boolean;
   deadline?: (value: T) => number;
 };
@@ -75,6 +77,8 @@ type Options<T> = {
  */
 export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
   private invalidatedAt = -Infinity;
+  private readonly repeatReads = new Map<string, number>();
+  private nextCheck = 0;
 
   constructor(private readonly options: Options<T>) {
     super({ ...options, staleTtlMs: options.compareMs ?? options.staleTtlMs ?? options.ttlMs });
@@ -83,6 +87,8 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
   override invalidate(key?: string) {
     // A local write must not bring back an older value from another worker.
     this.invalidatedAt = Date.now();
+    if (key === undefined) this.repeatReads.clear();
+    else this.repeatReads.delete(key);
     super.invalidate(key);
   }
 
@@ -133,7 +139,60 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
     }
   }
 
-  async read(key: string, load: (previous?: T) => Promise<T>, allowStale = false): Promise<T> {
+  private remember(key: string, at: number) {
+    if (this.repeatReads.get(key) === at) return;
+    this.repeatReads.delete(key);
+    if (this.repeatReads.size >= 32) this.repeatReads.delete(this.repeatReads.keys().next().value!);
+    // Keep only the key and generation. Never retain request callbacks.
+    this.repeatReads.set(key, at);
+  }
+
+  // Notebooks rotate through a short list. A company may see several reads,
+  // then none during its refresh window. Let a later request to the same
+  // bucket recheck one such value, never an expired or first-time read.
+  private refreshRotatingKey(key: string, hit: Entry<T> | null) {
+    const { refreshKey, aheadMs } = this.options;
+    if (!refreshKey) return;
+    const now = Date.now();
+    if (hit && this.deadline(hit) > now + aheadMs) this.remember(key, hit.at);
+    if (!this.repeatReads.size || now < this.nextCheck) return;
+    this.nextCheck = now + 1000;
+    try {
+      if (typeof (getRequest() as WorkerRequest).waitUntil !== "function") return;
+    } catch {
+      return;
+    }
+    for (const [other, at] of this.repeatReads) {
+      const item = this.peek(other, now);
+      if (!item || item.at !== at || this.deadline(item) <= now) {
+        this.repeatReads.delete(other);
+        continue;
+      }
+      if (this.deadline(item) > now + aheadMs) continue;
+      this.repeatReads.delete(other);
+      if (other === key) continue;
+      // Use the regular freshness, singleflight and invalidation checks.
+      // The background read cannot enqueue other reads or register itself.
+      keepReadAlive(
+        this.resolve(other, () => refreshKey(other), false, true).then(
+          () => {},
+          () => {},
+        ),
+      );
+      break;
+    }
+  }
+
+  read(key: string, load: (previous?: T) => Promise<T>, allowStale = false): Promise<T> {
+    return this.resolve(key, load, allowStale, false);
+  }
+
+  private async resolve(
+    key: string,
+    load: (previous?: T) => Promise<T>,
+    allowStale: boolean,
+    background: boolean,
+  ): Promise<T> {
     const { bucket, aheadMs, cacheable } = this.options;
     const start = Date.now();
     const local = this.peek(key, start);
@@ -172,11 +231,20 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
             this.invalidatedAt = Math.max(this.invalidatedAt, previousAt);
           return valid;
         },
-        onStore: (data) => publish?.(data),
+        onStore: (data) => {
+          publish?.(data);
+          // The last visit may have initiated the same key's early refresh.
+          // Its replacement is eligible once, never for a background-only visit.
+          if (!background && this.options.refreshKey && local && this.deadline(local) > start)
+            this.remember(key, data.at);
+        },
         refresh: { aheadMs, keepAlive: keepReadAlive },
       },
     );
-    recordTiming(bucket, entry === local ? "local" : path, start);
+    if (!background) {
+      this.refreshRotatingKey(key, entry === local ? local : null);
+      recordTiming(bucket, entry === local ? "local" : path, start);
+    }
     return entry.value;
   }
 }
