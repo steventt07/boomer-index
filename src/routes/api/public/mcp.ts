@@ -1,3 +1,4 @@
+import { publicReadHeaders } from "@/lib/public-read-cache.server";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   getCachedCompanyLookup,
@@ -82,7 +83,8 @@ export const Route = createFileRoute("/api/public/mcp")({
                 (await import("@/lib/public-analysis.server")).analyzeCompanies(args),
               getCompanyHistory: async (args) =>
                 (await import("@/lib/public-analysis.server")).getCompanyHistory(args),
-              readCachedLookup: (domain) => getCachedCompanyLookup(domain, false),
+              readCachedLookup: (domain, confirmed) =>
+                getCachedCompanyLookup(domain, false, confirmed),
               readSubprocessors: (domain) => getCachedSubprocessors(domain, false),
               readVendorBlastRadius,
               readVulnerabilityFeed: getCachedVulnerabilityFeed,
@@ -114,7 +116,11 @@ export const Route = createFileRoute("/api/public/mcp")({
                   ? 404
                   : 400
                 : 200,
-            headers: { ...MCP_HEADERS, "Cache-Control": "no-store" },
+            headers: {
+              ...MCP_HEADERS,
+              "Cache-Control": "no-store",
+              ...(analysisOnly ? publicReadHeaders() : {}),
+            },
           });
         } catch {
           return transportError(

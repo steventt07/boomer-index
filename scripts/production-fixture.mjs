@@ -177,10 +177,25 @@ export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
               .split(",")
               .some((item) => item.replaceAll('"', "") === r.domain)),
       );
+      const compact = select.includes("saved_domain:result->company->>domain");
       if (faults.has("analysis_race") && select.includes("revision:xmin")) {
         // A correction after the rank scan can leave score and dates unchanged.
-        const isDetail = select.startsWith("domain,name,logo,score,incomplete,scored_at,");
+        const isDetail = compact;
         rows = rows.map((r) => ({ ...r, revision: isDetail ? "9101" : "9100" }));
+      }
+      if (compact) {
+        rows = rows.map(({ result, ...r }) => ({
+          ...r,
+          saved_domain: result.company.domain,
+          saved_name: result.company.name,
+          saved_score: result.score,
+          saved_raw: result.rawScore,
+          saved_incomplete: result.incomplete,
+          saved_method: result.methodVersion,
+          metrics: result.metrics,
+          researched: result.researchedAt,
+          ledger: result._incidentLedger,
+        }));
       }
       if (failure === "rank" && faults.has("singleton"))
         rows = rows.filter((r) => r.domain === "acme.example");

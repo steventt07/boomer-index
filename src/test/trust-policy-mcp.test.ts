@@ -1,3 +1,4 @@
+import { readScorecard } from "@/lib/public-score";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import { describe, expect, it } from "vitest";
 import { handleMcpJsonRpc, MCP_TOOLS, type McpServerDependencies } from "@/lib/mcp-server";
@@ -55,6 +56,56 @@ const cleanSubs: PublicSubprocessors = {
   ],
 };
 
+describe("scorecard supplier reads", () => {
+  it("overlaps confirmed reads and never fetches suppliers for an unconfirmed input", async () => {
+    const calls: string[] = [];
+    const suppliers = async (key: string) => {
+      calls.push(key);
+      return cleanSubs;
+    };
+    const score = await readScorecard(
+      "alias.test",
+      async (domain, confirm) => {
+        expect(domain).toBe("alias.test");
+        confirm?.("acme.test");
+        expect(calls).toEqual(["acme.test"]);
+        return { ok: true, result: makeSampleResult() };
+      },
+      suppliers,
+    );
+    expect(score).toMatchObject({
+      ok: true,
+      data: { domain: "alias.test", canonicalDomain: "acme.test", subprocessors: cleanSubs },
+    });
+    const missing = await readScorecard(
+      "unknown.test",
+      async () => ({ ok: false, code: "not_found", message: "No match" }),
+      suppliers,
+    );
+    expect(missing.ok).toBe(false);
+    expect(calls).toEqual(["acme.test"]);
+  });
+  it("uses the returned company even across an alias refresh, tolerating an unavailable list", async () => {
+    const calls: string[] = [];
+    const current = await readScorecard(
+      "alias.test",
+      async (_, confirm) => {
+        confirm?.("old.test");
+        return { ok: true, result: makeSampleResult() };
+      },
+      async (key) => {
+        calls.push(key);
+        if (key === "acme.test") throw new Error("unavailable");
+        return cleanSubs;
+      },
+    );
+    expect(calls).toEqual(["old.test", "acme.test"]);
+    expect(current).toMatchObject({
+      ok: true,
+      data: { canonicalDomain: "acme.test", subprocessors: null },
+    });
+  });
+});
 describe("trust policy and badge helpers", () => {
   it("normalizes and validates domains strictly", () => {
     expect(normalizePublicDomain("https://www.Stripe.com/docs")).toBe("stripe.com");
