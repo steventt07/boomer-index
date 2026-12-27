@@ -1,6 +1,8 @@
 import { webcrypto } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
+import { decodeProjection, encodeProjection } from "@/lib/analysis-projection.server";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import type { LeaderboardRow } from "@/lib/leaderboard";
 import type { BoomerResult, Metric } from "@/lib/scoring";
@@ -27,6 +29,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: store }
 vi.mock("@/lib/leaderboard.server", () => ({
   readLeaderboard: mock.board,
   readAnalysisInputs: mock.inputs,
+  readAnalysisRanks: async (check: unknown) => check,
 }));
 vi.mock("@/lib/history.server", () => ({ readAnalysisHistory: mock.history }));
 
@@ -311,6 +314,23 @@ describe("read-only research exports", () => {
 
 describe("shared public rankings", () => {
   const revision = "a".repeat(64);
+  it("stores a smaller private copy and round-trips multibyte data across chunks", async () => {
+    const json = JSON.stringify(Array.from({ length: 5000 }, (_, i) => [i, "日本語 💡 café"]));
+    const encoded = await encodeProjection(json);
+    expect(encoded).toMatch(/^gz1:/);
+    expect(encoded!.length).toBeLessThan(json.length / 2);
+    expect(await decodeProjection(encoded!)).toBe(json);
+    expect(await decodeProjection(json)).toBe(json);
+    expect(await encodeProjection("{}")).toBe("{}");
+    await expect(decodeProjection(encoded!.slice(0, -10))).rejects.toThrow();
+  });
+  it("caps both raw and compressed projections by decoded bytes", async () => {
+    const large = "é".repeat(2 * 1024 * 1024 + 1);
+    expect(await encodeProjection(large)).toBeNull();
+    await expect(decodeProjection(large)).rejects.toThrow("too large");
+    const encoded = "gz1:" + gzipSync(large).toString("base64");
+    await expect(decodeProjection(encoded)).rejects.toThrow("too large");
+  });
   async function prepare() {
     mock.inputs.mockResolvedValue({ revision });
     await maintainAnalysisProjection();
@@ -359,6 +379,7 @@ describe("shared public rankings", () => {
       expect(fresh.rows.find((r) => r.domain === rows[0]!.row.domain)?.name).toBe("New name");
     }
     for (const payload of [
+      "gz1:invalid",
       "{",
       "{}",
       JSON.stringify({ ...saved, revision: "b".repeat(64) }),

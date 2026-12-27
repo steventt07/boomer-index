@@ -153,13 +153,13 @@ try {
   trackReads = true;
   assert.equal(
     await measure("cold export", 1024, 1024, analysis),
-    9,
-    "Expect one rank scan, a news scan, an empty projection and six batches shared by both interfaces",
+    10,
+    "Expect version and rank scans, news, an empty projection and six batches shared by both interfaces",
   );
   assert.equal(worker.peakReads, 6, "A full export must use at most six simultaneous reads");
   await measure("mixed", 12288, 256, mixed);
   const uniqueReads = seen.size;
-  assert.ok(uniqueReads <= 9 + 597 * 5 + 4, "Expect a single set of reads per company");
+  assert.ok(uniqueReads <= 10 + 597 * 5 + 4, "Expect a single set of reads per company");
   await measure("warm burst", 4096, 1024, mixed);
   assert.equal(seen.size, uniqueReads, "Every query in the burst should already be known");
   assert.deepEqual([...premature], [], "A fresh read should never hit the database twice");

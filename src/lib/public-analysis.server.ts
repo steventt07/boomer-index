@@ -1,7 +1,7 @@
 import { publicReadPool } from "./public-read-pool.server";
 import { readAnalysisHistory } from "./history.server";
 import { ALL_INDUSTRIES } from "./industry-stats";
-import { readAnalysisInputs, readLeaderboard } from "./leaderboard.server";
+import { readAnalysisInputs, readAnalysisRanks, readLeaderboard } from "./leaderboard.server";
 import {
   analysisCsv,
   analysisInput,
@@ -46,14 +46,15 @@ export async function readAnalysisSnapshot(
   const asOf = new Date(now).toISOString();
   // A cold worker checks the saved copy in parallel with both live inputs.
   // Never use it to mask a failed rank scan, incomplete feed or changed row.
-  const [inputs, candidate] = await Promise.all([
+  const [check, candidate] = await Promise.all([
     readAnalysisInputs(now),
     previous === undefined ? readProjection().catch(() => null) : previous,
   ]);
-  if (inputs.revision && inputs.revision === candidate?.revision) {
+  if (check.revision && check.revision === candidate?.revision) {
     if (previous === undefined) recordVerifiedProjection(now);
     return { ...candidate, asOf };
   }
+  const inputs = await readAnalysisRanks(check);
   const rows: AnalysisRow[] = [];
   const board = await readLeaderboard(ALL_INDUSTRIES, Number.MAX_SAFE_INTEGER, "most", {
     inputs,
