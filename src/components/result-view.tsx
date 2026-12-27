@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  aiReviewedOn,
   coverageNote,
   metricEvidence,
   metricExplanation,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/metric-evidence";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IncidentWatch } from "@/components/incident-watch";
+import { NeutralReviewSources } from "@/components/neutral-review-sources";
 import { CompanyLogo } from "@/components/company-logo";
 import { LevelArtwork } from "@/components/level-artwork";
 import { ScoreHistory } from "@/components/score-history";
@@ -460,7 +462,7 @@ function ResultOverviewPillars({ metrics }: { metrics: Metric[] }) {
               {SHORT_METRIC_LABELS[m.key]}
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-muted-foreground tabular-nums">
-              {fmtW(m.usedWeight)} weight
+              {m.neutralAiReview ? `${fmtW(m.baseWeight)} base` : `${fmtW(m.usedWeight)} weight`}
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">
@@ -909,7 +911,7 @@ export function ResultView({
           <MetricCard
             key={m.key}
             m={m}
-            checkedAt={m.key === "aiNative" ? m.aiNative?.reviewedOn : r.researchedAt}
+            checkedAt={m.key === "aiNative" ? aiReviewedOn(m) : r.researchedAt}
             companyDomain={r.company.domain}
             wide={
               m.key === "security" ||
@@ -1115,7 +1117,7 @@ function MetricSignalsPanel({
       <ul className="space-y-2">
         {visibleSignals.map((s) => {
           const tag = signalSourceTag(s, companyDomain);
-          const safeSignalText = sanitizeText(s.text, 500);
+          const safeSignalText = sanitizeText(s.text, m.key === "aiNative" ? 1500 : 500);
           const inferredSourceLabel =
             s.sourceLabel ??
             (/\(\s*vendor advisory\s*\)/i.test(s.text) ? "Vendor advisory" : undefined);
@@ -1213,14 +1215,24 @@ export function MetricCard({
             {sanitizeText(m.name, 100)}
           </h3>
           <p className="font-mono text-xs text-muted-foreground">
-            weight {fmtW(m.usedWeight)}
-            {m.usedWeight !== m.baseWeight && ` (base ${fmtW(m.baseWeight)})`}
+            {m.neutralAiReview ? (
+              `${fmtW(m.baseWeight)} of the score held neutral at 50`
+            ) : (
+              <>
+                weight {fmtW(m.usedWeight)}
+                {m.usedWeight !== m.baseWeight && ` (base ${fmtW(m.baseWeight)})`}
+              </>
+            )}
             {checkedAt && (
               <span className="block mt-1 text-[11px]">
                 Checked {displayDate(checkedAt)} ·{" "}
-                {metricEvidence(m) === "none"
-                  ? "No public sources"
-                  : m.signals.length + " cited " + (m.signals.length === 1 ? "signal" : "signals")}
+                {m.neutralAiReview
+                  ? "No qualifying evidence"
+                  : metricEvidence(m) === "none"
+                    ? "No public sources"
+                    : m.signals.length +
+                      " cited " +
+                      (m.signals.length === 1 ? "signal" : "signals")}
               </span>
             )}
           </p>
@@ -1243,6 +1255,7 @@ export function MetricCard({
           <strong className="text-foreground">Limited sample. </strong>
         )}
         {sanitizeText(metricExplanation(m), 500)}
+        {m.neutralAiReview && <NeutralReviewSources metric={m} />}
       </p>
       <MetricBreakdownPanel m={m} />
       <MetricSignalsPanel m={m} companyDomain={companyDomain} />

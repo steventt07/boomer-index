@@ -415,7 +415,7 @@ export function plainFacts(result: Pick<BoomerResult, "metrics">, key: MetricKey
       facts.push({
         metric: key,
         tone: "neutral",
-        before: "The company documents ",
+        before: "Public sources document ",
         proof: `${deploymentChecks} of the 6 practices`,
         after: " we check for internal AI use.",
         url: source,

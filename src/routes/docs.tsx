@@ -770,6 +770,7 @@ function MethodologySpecSection() {
             aria-labelledby="current-method-heading"
             className="paper-clipping mt-5 scroll-mt-24 space-y-2 rounded-xl p-4 text-sm leading-relaxed text-muted-foreground"
           >
+            <span id="v12" className="scroll-mt-24" aria-hidden="true" />
             <span id="v11" className="scroll-mt-24" aria-hidden="true" />
             <span id="v10" className="scroll-mt-24" aria-hidden="true" />
             <h3
@@ -795,9 +796,17 @@ function MethodologySpecSection() {
               reliability and release speed independently.
             </p>
             <p>
-              <strong>AI evidence on 26 December 2026.</strong> We reviewed 68 products and 29
-              internal deployments across 75 domains. For a named developer’s strongest model in the
-              112 accessible releases in our{" "}
+              <strong>AI evidence on 27 December 2026.</strong> We reviewed the remaining 529 ranked
+              domains. Of these, 454 qualified and 75 stayed neutral. That brings coverage to 511
+              qualifying reviews among 586 ranked reports. A team’s documented use can include a
+              pilot on real work. It does not establish adoption across the company. A plan,
+              training session or feature for sale alone earns no internal credit. For neutral
+              reviews, the AI metric includes the reason in <code>explanation</code>
+              and the date and available sources in <code>neutralAiReview</code>.
+            </p>
+            <p>
+              <strong>Model evidence.</strong> For a named developer’s strongest model in the 112
+              accessible releases in our{" "}
               <a className="underline" href="https://epoch.ai/eci">
                 Epoch AI snapshot
               </a>

@@ -102,7 +102,7 @@ function fixture(title?: string) {
 const compare = (reviews: IncidentReview[]) =>
   compareMethods(fixture().current, r, official, reconcileIncidents({ domain, now, reviews }), now);
 describe("paired scoring", () => {
-  it.each(["v10.10-rank-rate-of-change", "v11-ai-native"])(
+  it.each(["v10.10-rank-rate-of-change", "v11-ai-native", "v12-ai-first"])(
     "keeps saved %s scores under their own method during rollout",
     (methodVersion) => {
       const { current } = fixture();

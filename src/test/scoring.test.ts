@@ -3,6 +3,7 @@ import { aiEvidenceFor } from "@/lib/ai-native-evidence.server";
 import epoch from "@/lib/ai-native/epoch.json";
 import products from "@/lib/ai-native/products.json";
 import deployments from "@/lib/ai-native/deployments.json";
+import coverage from "@/lib/ai-native/coverage-2026-12-27.json";
 import {
   AGENTIC_CHECKLIST_POINTS,
   BREACH_AUTO_COOKED_REASON,
@@ -25,7 +26,7 @@ import {
   type CveOfficialRecord,
   type Metric,
 } from "@/lib/scoring";
-import { coverageNote } from "@/lib/metric-evidence";
+import { aiReviewedOn, coverageNote, evidenceCoverage, unscoredLabel } from "@/lib/metric-evidence";
 import { cookedLevel } from "@/lib/levels";
 import {
   isAcceptedVulnSourceUrl,
@@ -1925,7 +1926,7 @@ describe("evidenceSummary", () => {
   });
 });
 
-describe("AI-native work in v12", () => {
+describe("AI-native work in v13", () => {
   const domain = "test.example";
   const source = "https://test.example/about";
   const review = { domain, reviewedOn: "2026-12-26" };
@@ -2056,6 +2057,111 @@ describe("AI-native work in v12", () => {
     expect(operatingSubtotal(metrics)).toBe(29);
     expect(combine(metrics).score).toBe(20.13125);
     expect(partial.usedWeight).toBeCloseTo((5.6 / 3) * 0.4, 10);
+  });
+  it("reviews exactly the 529 remaining domains without replacing a qualifying input", () => {
+    const added = new Set([
+      ...Object.keys(coverage.deployments),
+      ...Object.keys(coverage.products),
+      ...Object.keys(coverage.neutral),
+    ]);
+    const first = new Set([...Object.keys(products), ...Object.keys(deployments)]);
+    const domains = new Set([...first, ...added]);
+    expect(added.size).toBe(529);
+    expect(domains.size).toBe(586);
+    expect(coverage.reviewedOn).toBe("2026-12-27");
+    const counts = [0, 0, 0, 0, 0, 0];
+    const sources = new Set<string>();
+    let newScores = 0;
+    let earlier = 0;
+    for (const domain of domains) {
+      const input = aiEvidenceFor(` ${domain.toUpperCase()} `)!;
+      const ai = scoreAiNative(domain, input);
+      if (!added.has(domain)) {
+        expect(ai.aiNative?.reviewedOn).toBe(epoch.asOf);
+        earlier++;
+        continue;
+      }
+      expect(aiReviewedOn(ai)).toBe(coverage.reviewedOn);
+      expect(input.model).toBeUndefined();
+      if (first.has(domain)) {
+        expect(Object.hasOwn(deployments, domain)).toBe(false);
+        expect(["Portfolio", "Product"]).toContain(input.product?.role);
+        expect(ai.aiNative?.productCredit ?? null).toBeNull();
+      }
+      const evidence = [
+        input.deployment,
+        input.neutral,
+        Object.hasOwn(coverage.products, domain) && input.product,
+      ];
+      for (const item of evidence) {
+        if (!item) continue;
+        if (item !== input.neutral || !["bf.st", "breached.st"].includes(domain))
+          expect(item.sources.length).toBeGreaterThan(0);
+        for (const url of item.sources) {
+          const parsed = new URL(url);
+          expect(parsed.protocol).toBe("https:");
+          expect(parsed.username + parsed.password).toBe("");
+          expect(url).not.toMatch(/[?&](?:utm_|trk=|msockid=)/i);
+          sources.add(url);
+        }
+      }
+      if (input.neutral) {
+        expect(input.deployment).toBeUndefined();
+        expect(ai).toMatchObject({ score: null, noData: true, signals: [], usedWeight: 0 });
+        expect(ai.aiNative).toBeUndefined();
+        expect(ai.explanation).toContain(input.neutral.reason);
+        expect(ai.neutralAiReview?.sources).toEqual(input.neutral.sources);
+        continue;
+      }
+      expect(ai.aiNative!.credit).toBeGreaterThan(0);
+      expect(ai.neutralAiReview).toBeUndefined();
+      if (input.deployment) {
+        expect(input.deployment.check).toHaveLength(6);
+        input.deployment.check.forEach((value, j) => {
+          if (value) counts[j] = (counts[j] ?? 0) + 1;
+        });
+        expect(ai.aiNative?.deploymentChecks).toBe(input.deployment.check.filter(Boolean).length);
+      }
+      newScores++;
+    }
+    expect([earlier, newScores, added.size - newScores]).toEqual([57, 454, 75]);
+    expect(counts).toEqual([452, 61, 124, 66, 17, 0]);
+    expect(sources.size).toBe(644);
+  });
+  it("keeps a neutral review visible without raising coverage or changing the raw score", () => {
+    const neutral = { reason: "Only a proposal.", sources: [source, "javascript:alert(1)"] };
+    const ai = scoreAiNative(domain, { ...review, neutral });
+    const unreviewed = scoreAiNative(domain);
+    expect(ai.neutralAiReview).toEqual({ reviewedOn: review.reviewedOn, sources: [source] });
+    expect(unscoredLabel(ai)).toBe("Reviewed, neutral");
+    expect(unscoredLabel(unreviewed)).toBe("No data");
+    expect(coverageNote([ai])).not.toContain("No data for AI-native work");
+    expect(evidenceCoverage([ai])).toEqual(evidenceCoverage([unreviewed]));
+    expect(scoreAiNative("other.example", { ...review, neutral })).toEqual(unreviewed);
+    const op = buildScore({}, [], NOW, {}, "Test", domain)
+      .metrics.filter((m) => m.key !== "aiNative")
+      .map((m) => ({ ...m, score: 30, noData: false }));
+    expect(combine([...op, ai])).toEqual(combine([...op, unreviewed]));
+    expect(ai.usedWeight).toBe(0);
+    expect(combine([...op, scoreAiNative("3m.com", aiEvidenceFor("3m.com"))]).score).toBe(40.75);
+  });
+  it("scores a core product once and keeps separate operational evidence incremental", () => {
+    const score = (d: string) => scoreAiNative(d, aiEvidenceFor(d));
+    expect(score("checkr.com").aiNative).toMatchObject({
+      productCredit: 67.5,
+      deploymentChecks: 0,
+      credit: 67.5,
+    });
+    expect(score("crunchbase.com").aiNative).toMatchObject({
+      productCredit: 52.5,
+      deploymentChecks: 2,
+      credit: 56.458333,
+    });
+    expect(score("chatgpt.com").noData).toBe(true);
+    expect(score("zimmerbiomet.com").noData).toBe(true);
+    expect(score("exxonmobil.com")).toEqual(score("corporate.exxonmobil.com"));
+    expect(score("internal.exxonmobil.com").neutralAiReview).toBeUndefined();
+    expect(score("internal.exxonmobil.com").noData).toBe(true);
   });
   it("keeps citations, review eligibility and model access reproducible", () => {
     expect(epoch.asOf).toBe("2026-12-26");

@@ -7,7 +7,12 @@ import { COMPARE_PRESETS, compareDeltaHeadline, comparePagePath } from "./compar
 import { displayDate } from "./display-date";
 import { withBoardRanks, type LeaderboardRow } from "./leaderboard";
 import { COOKED_EXPLAINER, COOKED_LEVELS, cookedLevel, cookedPercent } from "./levels";
-import { metricExplanation, unscoredLabel } from "./metric-evidence";
+import {
+  aiReviewedOn,
+  metricExplanation,
+  neutralReviewSources,
+  unscoredLabel,
+} from "./metric-evidence";
 import {
   AGENCY_DATE_NOTE,
   mentionsAgencyDate,
@@ -273,12 +278,15 @@ export function homeMarkdown(ends: Ends | null): string {
 
 // ---------- One company ----------
 
-function sourceLine({ text, sourceUrl }: Signal): string {
-  const url = safePublicUrl(sourceUrl);
+function sourceLine({ text, sourceUrl, aiEvidence, moreSources }: Signal): string {
+  const links = [sourceUrl, ...(aiEvidence ? (moreSources ?? []) : [])].flatMap((raw) => {
+    const url = safePublicUrl(raw);
+    return url ? [link(plain(hostLabel(url), 100), url)] : [];
+  });
   // Headlines and incident notes belong to whoever wrote them, so they stay word for word.
   const quoted = /^(?:News|Disclosed incident|Outage|Report)\b/i.test(text);
-  const words = quoted ? `“${plain(text, 300)}”` : plain(text, 300);
-  return `- ${words}${url ? ` (${link(plain(hostLabel(url), 100), url)})` : ""}`;
+  const words = quoted ? `“${plain(text, 300)}”` : plain(text, aiEvidence ? 1500 : 300);
+  return `- ${words}${links.length ? ` (${links.join(", ")})` : ""}`;
 }
 
 const MAX_SOURCES = 6;
@@ -290,12 +298,27 @@ function metricMarkdown(result: BoomerResult, metric: Metric): string {
     return `${plain(fact.before)} ${proof}${/^[.,]/.test(fact.after) ? "" : " "}${plain(fact.after)}`;
   });
   const more = metric.signals.length - MAX_SOURCES;
+  const reviewedOn = aiReviewedOn(metric);
+  const reviewed = neutralReviewSources(metric);
+  let summary: string;
+  if (!missing) {
+    summary = `${Number(metric.score!.toFixed(1))} out of 100, where 0 is best. It carries ${Math.round(metric.usedWeight)}% of the score`;
+  } else if (metric.neutralAiReview) {
+    summary = `${unscoredLabel(metric)} at 50 for ${metric.baseWeight}% of the score`;
+  } else if (!result.metrics.some((m) => m.key === "aiNative")) {
+    summary = `${unscoredLabel(metric)}, so it is left out of the score`;
+  } else {
+    summary = `${unscoredLabel(metric)}, ${metric.key === "security" ? "so the report is incomplete" : "held neutral at 50"}`;
+  }
   return [
     `### ${METRIC_QUESTIONS[metric.key]}`,
-    `${plain(metric.name, 80)}: ${missing ? `${unscoredLabel(metric)}${result.metrics.some((m) => m.key === "aiNative") ? (metric.key === "security" ? ", so the report is incomplete" : ", held neutral at 50") : ", so it is left out of the score"}` : `${Number(metric.score!.toFixed(1))} out of 100, where 0 is best. It carries ${Math.round(metric.usedWeight)}% of the score`}.`,
-    metric.aiNative ? `AI evidence reviewed ${displayDate(metric.aiNative.reviewedOn)}.` : "",
+    `${plain(metric.name, 80)}: ${summary}.`,
+    reviewedOn ? `AI evidence reviewed ${displayDate(reviewedOn)}.` : "",
     facts.join(" "),
     `Why: ${plain(metricExplanation(metric), 700)}`,
+    reviewed.length
+      ? `Sources reviewed without credit — ${reviewed.map((url) => link(plain(hostLabel(url), 100), url)).join(", ")}`
+      : "",
     metric.signals.length ? "Sources:" : "",
     [
       ...metric.signals.slice(0, MAX_SOURCES).map(sourceLine),
@@ -644,6 +667,8 @@ export function docsMarkdown(): string {
       mcpReference(),
       "## Try it",
       code("sh", `curl "${API}/v1/score?domain=stripe.com"`),
+      "## AI evidence",
+      "On 27 December 2026, 511 of 586 ranked reports had qualifying evidence. AI-native work counts for 60% and operations for 40%. A review without qualifying evidence stays at 50. The AI metric records the reason in `explanation` and the date and available references in `neutralAiReview`. Those references add no scoring signals.",
       HOW_TO_READ,
     ],
   );

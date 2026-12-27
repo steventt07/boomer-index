@@ -277,10 +277,40 @@ describe("ResultView", () => {
     );
     expect(note).toHaveTextContent("no credit");
   });
-  it("labels the live v12 method without a preview", () => {
+  it("labels the live v13 method without a preview", () => {
     render(<ResultView r={baseResult} onSelect={vi.fn()} loading={false} />);
-    expect(screen.getByRole("link", { name: /^v12\s/i }).getAttribute("href")).toBe("/docs#v12");
+    expect(screen.getByRole("link", { name: /^v13\s/i }).getAttribute("href")).toBe("/docs#v13");
     expect(screen.queryByText("v10 preview")).toBeNull();
+  });
+
+  it("shows the review date and safe references on neutral AI cards without counting signals", () => {
+    const r: BoomerResult = {
+      ...baseResult,
+      metrics: [
+        ...baseResult.metrics.filter((m) => m.key !== "aiNative"),
+        {
+          key: "aiNative",
+          name: "AI-native work",
+          score: null,
+          noData: true,
+          usedWeight: 0,
+          baseWeight: 60,
+          explanation: "The announcement is a proposal.",
+          signals: [],
+          neutralAiReview: {
+            reviewedOn: "2026-12-27",
+            sources: ["https://example.org/proposal", "javascript:alert(1)"],
+          },
+        },
+      ],
+    };
+    render(<ResultView r={r} onSelect={vi.fn()} loading={false} />);
+    const card = screen.getByText("The announcement is a proposal.").closest("article")!;
+    expect(card).toHaveTextContent("Checked Dec 27, 2026");
+    expect(card).toHaveTextContent("Reviewed, neutral");
+    expect(card).toHaveTextContent("60% of the score held neutral at 50");
+    expect(card).not.toHaveTextContent("No public sources");
+    expect(within(card).getByRole("link")).toHaveAttribute("href", "https://example.org/proposal");
   });
 
   it("replaces Fresh level with Incident review pending badge and reasons when unreviewed receipts exist", () => {
@@ -719,7 +749,7 @@ describe("ResultView", () => {
     );
     expect(screen.getByRole("link", { name: CURRENT_METHOD_ANNOTATION.title })).toHaveAttribute(
       "href",
-      "/docs#v12",
+      "/docs#v13",
     );
     expect(screen.getByText(CURRENT_METHOD_SHORT)).toBeInTheDocument();
     expect(screen.getByText(CURRENT_METHOD_SHORT)).toHaveAttribute(
@@ -737,7 +767,7 @@ describe("ResultView", () => {
     expect(document.body.textContent).not.toMatch(/v10\.[345]\b/i);
   });
 
-  it("renders Tool tiers as No data with weight 0% (base 24%), lists it in the missing-data note, shows Refresh to v12 for older cached methods, and updates progress copy to 8 metrics", () => {
+  it("renders Tool tiers as No data with weight 0% (base 24%), lists it in the missing-data note, shows Refresh to v13 for older cached methods, and updates progress copy to 8 metrics", () => {
     const withToolTiers: BoomerResult = {
       ...baseResult,
       missingMetrics: ["Reliability", "Tool tiers"],
@@ -774,7 +804,7 @@ describe("ResultView", () => {
     expect(ttCard).toHaveTextContent("No data");
     expect(ttCard).toHaveTextContent(TOOL_TIERS_NO_DATA_NOTE);
     expect(screen.getByText(/No data for .*Tool tiers/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh to v12" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh to v13" }));
     expect(onRefreshStale).toHaveBeenCalledWith("acme.test");
 
     cleanup();
@@ -786,7 +816,7 @@ describe("ResultView", () => {
         onRefreshStale={onRefreshStale}
       />,
     );
-    expect(screen.getByRole("button", { name: "Refresh to v12" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh to v13" })).toBeInTheDocument();
 
     cleanup();
     render(<LookupProgress mode="fresh" label="Acme Cloud" />);
