@@ -1,6 +1,7 @@
 // Run each failure with a fresh compiled Worker and cold in-memory caches.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { workerFixture } from "./production-fixture.mjs";
 import { parseGateConfig, runBoomerGate } from "./boomer-gate.mjs";
@@ -264,6 +265,20 @@ async function healthy() {
     const response = await render("/api/public/" + path);
     assert.equal(response.status, 200);
     assert.match(response.headers.get("cache-control"), /must-revalidate/);
+  }
+  // Exercise the compiled worker's asset binding even for companies without a fixture score.
+  for (const [path, domains] of [
+    ["badge?domain=mistral.ai", ["mistral.ai"]],
+    ["card?domain=openai.com", ["openai.com"]],
+    ["compare-card?a=openai.com&b=deepmind.google", ["openai.com", "deepmind.google"]],
+  ]) {
+    const response = await render("/api/public/" + path);
+    assert.equal(response.status, 200);
+    const svg = await response.text();
+    for (const domain of domains) {
+      const png = readFileSync(".output/public/company-icons/" + domain + ".png");
+      assert.ok(svg.includes("data:image/png;base64," + png.toString("base64")), path);
+    }
   }
   // A second company can be cached late in the shared pool window. It must
   // revalidate with a healthy database even while the company TTL is fresh.

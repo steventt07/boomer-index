@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { FEEDBACK_NOTICE } from "@/lib/visitor-data";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Loader2, ShieldCheck, Sparkles, Zap } from "lucide-react";
@@ -480,6 +481,12 @@ export function DeepResearchSection({
             >
               {previewLoading ? (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : previewTarget ? (
+                <CompanyLogo
+                  domain={previewTarget}
+                  name={activeCompanyName ?? previewTarget}
+                  size="xs"
+                />
               ) : (
                 <Sparkles className="size-3.5 text-ember" aria-hidden="true" />
               )}

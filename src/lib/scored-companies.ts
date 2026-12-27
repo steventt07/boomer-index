@@ -6,6 +6,10 @@ import { sanitizeText } from "./safe-text";
 
 const BRAND_HOST = "https://media.brand.dev/";
 
+export function unpackLogo(logo: string | null): string | null {
+  return logo?.startsWith("~") ? BRAND_HOST + logo.slice(1) : logo;
+}
+
 /** Scored with an older method, so its number was never ranked. */
 export const FLAG_OLDER = 1;
 /** Supported by an issuer's own documented controls. */
@@ -69,7 +73,7 @@ export function unpackCompanies(rows: readonly ScoredCompanyWire[]): ScoredCompa
       rawScore: rawScore ?? null,
       domain,
       name: displayCompanyName(sanitizeText(name, 80)) || domain,
-      logo: logo?.startsWith("~") ? BRAND_HOST + logo.slice(1) : logo,
+      logo: unpackLogo(logo),
       score,
       older: (flags & FLAG_OLDER) !== 0,
       limited: (flags & FLAG_LIMITED) !== 0,

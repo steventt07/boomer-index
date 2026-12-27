@@ -2,6 +2,7 @@ import { useMemo, useState, useRef } from "react";
 import { levelFor } from "@/lib/heat";
 import { scoreWarning } from "@/lib/score-display";
 import type { ReportFlags, ScoredCompany } from "@/lib/scored-companies";
+import { HeatLogo } from "./parts";
 
 const PAGE_SIZE = 25;
 type SortKey = "name" | "score";
@@ -132,7 +133,15 @@ export function CompanyTable({
             >
               {!unranked && <td className="bi-rank">{c.rank === null ? "—" : `#${c.rank}`}</td>}
               <th scope="row">
-                <a href={`/c/${c.domain}`}>{c.name}</a>
+                <a href={`/c/${c.domain}`}>
+                  <HeatLogo
+                    src={c.logo}
+                    domain={c.domain}
+                    name={c.name}
+                    score={unranked ? null : c.score}
+                  />
+                  <span>{c.name}</span>
+                </a>
               </th>
               <td>
                 {unranked ? (

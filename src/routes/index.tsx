@@ -33,6 +33,7 @@ import {
   maintainFeeds,
   refreshSecuritySummary,
 } from "@/lib/boomer.functions";
+import { CompanyLogoDirectory } from "@/components/company-logo";
 import { OptionalPanel, PanelNotice } from "@/components/optional-panel";
 import {
   BRAND_PROMISE,
@@ -698,7 +699,7 @@ function HomeMainContent({
   });
   const line = directory.data ?? { companies: [], flags: null };
   const { data: ends = EMPTY_BOARD } = useQuery({ ...leaderboardQueryOptions(), enabled: extras });
-  return (
+  const content = (
     <main>
       <SiteHeader />
       <HeatHome
@@ -791,6 +792,11 @@ function HomeMainContent({
         <FeedbackForm />
       </div>
     </main>
+  );
+  return (
+    <CompanyLogoDirectory wire={line.companies} candidates={searchIndex}>
+      {content}
+    </CompanyLogoDirectory>
   );
 }
 

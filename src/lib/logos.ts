@@ -1,4 +1,4 @@
-import { LOGO_REPLACEMENTS } from "./logo-replacements";
+import { FALLBACK_ICONS, LOGO_REPLACEMENTS, REVIEWED_ICONS } from "./logo-replacements";
 
 export type BrandLogoCandidate = {
   type?: string | null;
@@ -56,6 +56,7 @@ export const TINY_LOGO_URLS: ReadonlySet<string> = new Set([
  * UI renders these on `--logo-tile-dark` so they stay legible in both light and dark modes.
  */
 export const DARK_TILE_LOGO_URLS: ReadonlySet<string> = new Set([
+  "https://media.brand.dev/3c0fde6c-1a22-4e8a-a3d0-3a6dbc5231cd.svg", // loews.com
   "https://media.brand.dev/1355a307-befd-4065-8d7c-b78e8d61ade5.png", // abm.com
   "https://media.brand.dev/243c6645-5f0c-4da8-b4a4-f6a41dd21671.png", // aecom.com
   "https://media.brand.dev/d3885d37-656d-4f1f-85ab-e8a04588c0be.png", // aig.com
@@ -168,6 +169,22 @@ const PARKED_OR_HOSTING_DOMAINS = new Set([
 /** The URL to render for a stored logo: its audited square-icon replacement, if any. */
 export function displayLogoUrl<T extends string | null | undefined>(url: T): T | string {
   return (url && LOGO_REPLACEMENTS.get(url)) || url;
+}
+
+/** An exact reviewed, same-origin file for offline fallbacks and export canvases. */
+export function localCompanyIcon(domain?: string | null): string | null {
+  const key = domain?.trim().toLowerCase();
+  if (!key) return null;
+  const preferred = REVIEWED_ICONS.get(key);
+  return preferred?.startsWith("/") ? preferred : (FALLBACK_ICONS.get(key) ?? null);
+}
+
+/** Display only. Preserve the saved brand and score data for all other readers. */
+export function companyLogoUrl(stored: string | null | undefined, domain?: string | null) {
+  const key = domain?.trim().toLowerCase();
+  const icon = key && REVIEWED_ICONS.get(key);
+  const url = icon || displayLogoUrl(stored);
+  return url && !isBrokenLogoUrl(url) ? url : localCompanyIcon(key);
 }
 
 export function isBrokenLogoUrl(url: string | null | undefined): boolean {
@@ -376,4 +393,4 @@ export function isWordmarkAspect(width: number, height: number, widest = 3.5): b
 }
 
 /** A circle leaves less room than a square tile, so wordmarks give way to initials sooner. */
-export const CIRCLE_WIDEST = 2.4;
+export const CIRCLE_WIDEST = 2.7;

@@ -796,7 +796,13 @@ export function ResultView({
         )}
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-12 sm:gap-4 sm:pr-0">
-            <CompanyLogo src={r.company.logo} name={safeName} size="xl" eager />
+            <CompanyLogo
+              src={r.company.logo}
+              domain={r.company.domain}
+              name={safeName}
+              size="xl"
+              eager
+            />
             <div className="min-w-0">
               <h2 className="break-words font-display text-2xl font-extrabold tracking-[-0.025em] sm:truncate sm:text-4xl">
                 {safeName}

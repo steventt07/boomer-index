@@ -50,7 +50,8 @@ export function Search({
   const typed = query.trim();
   const byDomain = useMemo(() => new Map(index.map((item) => [item.domain, item])), [index]);
   const domain = normalizePublicDomain(typed);
-  const saved = domain ? byDomain.get(domain)?.hasLookup : false;
+  const candidate = domain ? byDomain.get(domain) : undefined;
+  const saved = candidate?.hasLookup;
   const direct = domain && (saved || directoryUnavailable) ? domain : null;
   const showingRecent = typed === "";
   const matches = useMemo(() => {
@@ -149,8 +150,18 @@ export function Search({
       </div>
       {direct && (
         <a href={"/c/" + direct} className="bi-direct bi-link">
-          {saved ? "Open full report for " : "Check for a saved report for "}
-          {direct}
+          {saved && (
+            <HeatLogo
+              src={candidate.logo}
+              domain={direct}
+              name={candidate.name}
+              score={candidate.score}
+            />
+          )}
+          <span>
+            {saved ? "Open full report for " : "Check for a saved report for "}
+            {direct}
+          </span>
         </a>
       )}
       <div
@@ -184,7 +195,7 @@ export function Search({
               onPointerMove={() => i !== active && setActive(i)}
               onClick={() => pick(item)}
             >
-              <HeatLogo src={item.logo} name={item.name} score={item.score} />
+              <HeatLogo src={item.logo} domain={item.domain} name={item.name} score={item.score} />
               <span>
                 {sanitizeText(item.name, 80)} <small>{item.domain}</small>
               </span>

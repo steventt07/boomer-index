@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -150,8 +151,14 @@ function HeldItem({
         <Link
           to="/c/$domain"
           params={{ domain: roast.company.domain }}
-          className="bi-link bi-rp-tap"
+          className="bi-link bi-rp-tap gap-1.5"
         >
+          <CompanyLogo
+            src={roast.company.logo}
+            domain={roast.company.domain}
+            name={company}
+            size="xs"
+          />
           {company}
         </Link>
         {", "}

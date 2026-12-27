@@ -1,10 +1,16 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ExternalLink, X } from "lucide-react";
 import { displayDate } from "@/lib/display-date";
 import { cookedLevel, heat } from "@/lib/levels";
-import { HACK_SEVERITY_LABELS, isNamedCompany } from "@/lib/subprocessors";
+import {
+  HACK_SEVERITY_LABELS,
+  isNamedCompany,
+  normalizeVendor,
+  VENDOR_DOMAINS,
+} from "@/lib/subprocessors";
 import { getSubprocessors } from "@/lib/subprocessors.functions";
 import type { PublicSubprocessors } from "@/lib/subprocessors.server";
 import { sanitizeOptionalText, sanitizeText } from "@/lib/safe-text";
@@ -68,6 +74,10 @@ function VendorScoreStatus({ vendor }: { vendor: SubprocessorVendorItem }) {
 
 function VendorContent({ vendor }: { vendor: SubprocessorVendorItem }) {
   const safeName = sanitizeText(vendor.name, 120);
+  // An exact supplier can have a known brand before a report exists.
+  const key = safeName.endsWith("…") ? "" : normalizeVendor(safeName);
+  const logoDomain =
+    vendor.linked?.domain ?? (Object.hasOwn(VENDOR_DOMAINS, key) ? VENDOR_DOMAINS[key] : undefined);
   const meta = [
     sanitizeOptionalText(vendor.purpose, 200),
     sanitizeOptionalText(vendor.location, 120),
@@ -76,6 +86,7 @@ function VendorContent({ vendor }: { vendor: SubprocessorVendorItem }) {
     .join(" · ");
   return (
     <>
+      <CompanyLogo src={vendor.linked?.logo} domain={logoDomain} name={safeName} size="sm" />
       <span className="min-w-0 flex-1">
         <span className="block break-words text-sm font-medium leading-tight text-foreground">
           {safeName}
@@ -206,7 +217,7 @@ function SubprocessorsFoundBody({
             if (!linked) {
               return (
                 <li key={vendor.name}>
-                  <div className="flex h-full items-start justify-between gap-3 rounded-lg border border-border bg-background/60 p-3">
+                  <div className="flex h-full items-start justify-between gap-2 rounded-lg border border-border bg-background/60 p-3">
                     <VendorContent vendor={vendor} />
                   </div>
                 </li>
@@ -223,7 +234,7 @@ function SubprocessorsFoundBody({
                   disabled={loading}
                   onClick={() => onSelect(linked.domain)}
                   aria-label={`${safeVendorName}, ${scoreLabel}. Open saved breakdown.`}
-                  className="flex h-full min-h-11 w-full items-start justify-between gap-3 rounded-lg border border-border bg-background p-3 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
+                  className="flex h-full min-h-11 w-full items-start justify-between gap-2 rounded-lg border border-border bg-background p-3 text-left transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <VendorContent vendor={vendor} />
                 </button>

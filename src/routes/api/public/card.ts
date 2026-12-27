@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { serverCardLogos } from "@/lib/card-logos.server";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { LEVEL_ART } from "@/lib/level-art-data";
 import { buildScoreCardSvg, buildUnscoredCardSvg } from "@/lib/share-card";
@@ -27,9 +28,12 @@ export const Route = createFileRoute("/api/public/card")({
 
         try {
           const lookup = await getCachedCompanyLookup(domain);
+          const logos = await serverCardLogos(request, [
+            lookup.ok ? lookup.result.company.domain : domain,
+          ]);
           const svg = lookup.ok
-            ? buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme] })
-            : buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme] });
+            ? buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme], logos })
+            : buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme], logos });
 
           return new Response(svg, {
             status: 200,

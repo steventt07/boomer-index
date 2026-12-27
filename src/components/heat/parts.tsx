@@ -14,12 +14,14 @@ import { AccountButton } from "./roasts/account";
  */
 export function HeatLogo({
   src,
+  domain,
   name,
   score,
   eager = false,
   className = "",
 }: {
   src: string | null;
+  domain?: string;
   name: string;
   score: number | null;
   eager?: boolean;
@@ -29,7 +31,11 @@ export function HeatLogo({
   // Browsers fetch "lazy" images from far away. Logos wait until they are really on screen.
   const [seen, setSeen] = useState(eager);
   useEffect(() => {
-    if (seen || !ref.current || typeof IntersectionObserver === "undefined") return;
+    if (seen || !ref.current) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setSeen(true);
+      return;
+    }
     const watch = new IntersectionObserver(([entry]) => entry?.isIntersecting && setSeen(true));
     watch.observe(ref.current);
     return () => watch.disconnect();
@@ -43,6 +49,7 @@ export function HeatLogo({
     >
       <CompanyLogo
         src={seen ? src : null}
+        domain={seen ? domain : undefined}
         name={name}
         shape="circle"
         eager={eager}
