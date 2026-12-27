@@ -52,7 +52,7 @@ JSON responses can include `Server-Timing` entries for each read. Durations are 
 | `checked`        | The server compared an earlier ranking with fresh inputs or derived the rank pool from a verified ranking.                        |
 | `cold`, `direct` | The server used the original database readers after a miss or without a regional cache.                                           |
 
-The optional `edge` entry records a sample of whether the host retained a recent write. Only `regional` on the read itself counts as a regional hit.
+The optional `edge` entry reports the last sample of whether the host retained a write on this worker. Only `regional` on the read itself counts as a regional hit. If a host operation fails, `edgeop` names the operation (`open`, `read`, `write` or `check`) and a fixed error category. No URLs or exception messages appear in these labels. A worker skips this optional cache for one minute after an error or a missing readback. Local reads and database verification continue during that interval.
 
 The authenticated maintenance job prepares public ranking rows, leaderboard orders, company reports with suppliers and history with method notes. A worker checks the application build, UTC day, source versions and checksum before using a stored block. Copies keep the time of their original check. Queries for aliases still resolve the saved owner. An absent, corrupt or outdated block falls back to the existing database readers. No public read writes a block, starts maintenance or spends research credits. Each MCP response retains the caller’s own request ID.
 
