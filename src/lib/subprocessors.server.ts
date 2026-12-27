@@ -580,10 +580,15 @@ function savedResult(value: unknown): BoomerResult | null {
   return value as BoomerResult;
 }
 
+// Linked scores and vendor flags only use ranking fields and metric signals.
+// Never transfer an entire report or its private archive for each supplier.
+const VENDOR_COLUMNS =
+  "domain,name,logo,incomplete,saved_company:result->company,saved_incomplete:result->incomplete,saved_score:result->score,saved_raw:result->rawScore,saved_method:result->>methodVersion,metrics:result->metrics";
+
 type LookupRow = Pick<
   Database["public"]["Tables"]["lookups"]["Row"],
-  "domain" | "name" | "logo" | "result" | "incomplete"
->;
+  "domain" | "name" | "logo" | "incomplete"
+> & { result: BoomerResult | null };
 type ListSummaryRow = {
   domain: string;
   status: string;
@@ -598,39 +603,30 @@ type FeedHackEntry = {
   product?: string | null;
 };
 
-function countUsedBy(
-  domain: string,
-  names: ReadonlyArray<{ domain: string; name: string | null }>,
-  lists: ReadonlyArray<{ domain: string; vendors: unknown }>,
-): number {
-  const ownKeys = new Set(
-    Object.keys(VENDOR_DOMAINS).filter((key) => VENDOR_DOMAINS[key] === domain),
-  );
-  const ownName = names.find((row) => row.domain === domain)?.name;
-  if (ownName) ownKeys.add(normalizeVendor(ownName));
-  return new Set(
-    lists
-      .filter(
-        (row) =>
-          row.domain !== domain &&
-          storedVendors(row.vendors).some((vendor) => ownKeys.has(vendor.key)),
-      )
-      .map((row) => row.domain),
-  ).size;
+type VendorIndex = Map<string, Set<string>>;
+
+function addDomain(index: VendorIndex, key: string, domain: string) {
+  const domains = index.get(key) ?? new Set<string>();
+  domains.add(domain);
+  index.set(key, domains);
 }
 
-function buildNameDirectory(
-  names: ReadonlyArray<{ domain: string; name: string | null }>,
-): Map<string, Set<string>> {
-  const byName = new Map<string, Set<string>>();
-  for (const row of names) {
-    if (!row.name) continue;
-    const key = normalizeVendor(row.name);
-    const domains = byName.get(key) ?? new Set<string>();
-    domains.add(row.domain);
-    byName.set(key, domains);
+function countUsedBy(domain: string, keys: Map<string, string>, users: VendorIndex): number {
+  const ownKeys = Object.keys(VENDOR_DOMAINS).filter((key) => VENDOR_DOMAINS[key] === domain);
+  const ownName = keys.get(domain);
+  if (ownName !== undefined) ownKeys.push(ownName);
+  const customers = new Set<string>();
+  for (const key of ownKeys) {
+    for (const user of users.get(key) ?? []) {
+      if (user !== domain) customers.add(user);
+    }
   }
-  return byName;
+  return customers.size;
+}
+
+function resolveVendor(key: string, byName: VendorIndex) {
+  const exact = byName.get(key);
+  return VENDOR_DOMAINS[key] ?? (exact?.size === 1 ? ([...exact][0] ?? null) : null);
 }
 
 function assemblePublicSubprocessors(
@@ -654,17 +650,14 @@ function assemblePublicSubprocessors(
     };
   }
   const vendors = storedVendors(listData.vendors);
-  const resolutions = vendors.map((vendor) => {
-    const exact = byName.get(vendor.key);
-    return VENDOR_DOMAINS[vendor.key] ?? (exact?.size === 1 ? ([...exact][0] ?? null) : null);
-  });
+  const resolutions = vendors.map((vendor) => resolveVendor(vendor.key, byName));
   const seenPenaltyDomains = new Set<string>();
   let rawPenaltySum = 0;
   const publicVendors = vendors
     .map((vendor, index) => {
       const resolved = resolutions[index] ?? null;
       const row = resolved ? lookups.get(resolved) : null;
-      const rawResult = row ? savedResult(row.result) : null;
+      const rawResult = row?.result;
       const result = rawResult ? applyRankToResult(rawResult, rankPool) : null;
       const flags = flagVendorFromResult(result, now);
       const breach =
@@ -749,7 +742,7 @@ async function fetchVendorEvidence(db: AdminClient, domains: readonly string[], 
     const [lookups, kev, feedHacks] = await Promise.all([
       db
         .from("lookups")
-        .select("domain, name, logo, result, incomplete")
+        .select(VENDOR_COLUMNS)
         .in("domain", batch)
         .order("domain")
         .limit(batch.length),
@@ -768,7 +761,22 @@ async function fetchVendorEvidence(db: AdminClient, domains: readonly string[], 
       latestIncidents(db, batch, now, 5),
     ]);
     if (lookups.error) throw new Error("Sub-processor vendor data unavailable.");
-    lookupRows.push(...(lookups.data ?? []));
+    for (const row of lookups.data ?? []) {
+      lookupRows.push({
+        domain: row.domain,
+        name: row.name,
+        logo: row.logo,
+        incomplete: row.incomplete,
+        result: savedResult({
+          company: row.saved_company,
+          score: row.saved_score,
+          rawScore: row.saved_raw,
+          incomplete: row.saved_incomplete,
+          methodVersion: row.saved_method,
+          metrics: row.metrics,
+        }),
+      });
+    }
     for (const row of kev) if (row.domain) kevDomains.add(row.domain);
     {
       for (const row of feedHacks) {
@@ -791,77 +799,47 @@ async function fetchVendorEvidence(db: AdminClient, domains: readonly string[], 
   };
 }
 
-async function readDirectory(db: AdminClient) {
-  const [names, lists] = await Promise.all([
-    pages((from, to) => db.from("lookups").select("domain, name").order("domain").range(from, to)),
-    foundLists(db),
-  ]);
-  return { names, lists };
-}
-const directoryCache = new KeyedTtlCache<Awaited<ReturnType<typeof readDirectory>>>({
+// Name resolution and dependency counts use independent data. Share each
+// index for the same 60 seconds and invalidate both on the same writes.
+const directoryOptions = {
   scope: "supplier-directory",
   ttlMs: 60_000,
   staleTtlMs: 60_000,
   maxEntries: 1,
-});
+} as const;
+const namesCache = new KeyedTtlCache<{ keys: Map<string, string>; byName: VendorIndex }>(
+  directoryOptions,
+);
+const usersCache = new KeyedTtlCache<VendorIndex>(directoryOptions);
 
-export async function readSubprocessors(domain: string): Promise<PublicSubprocessors> {
-  const db = await admin();
-  const [list, { names, lists }] = await Promise.all([
-    db
-      .from("subprocessor_lists")
-      .select("status, source_url, vendors, fetched_at")
-      .eq("domain", domain)
-      .maybeSingle(),
-    directoryCache.getOrLoad("all", () => readDirectory(db), { allowStale: false }),
-  ]);
-  if (list.error) throw new Error("Sub-processor data unavailable.");
-  const usedByCount = countUsedBy(domain, names, lists);
-  if (!list.data || list.data.status === "error") return { ...pendingSubprocessors(), usedByCount };
-  if (list.data.status !== "found")
-    return {
-      ...pendingSubprocessors(),
-      status: "not_found",
-      fetchedAt: list.data.fetched_at,
-      usedByCount,
-    };
-  const byName = buildNameDirectory(names);
-  const vendors = storedVendors(list.data.vendors);
-  const resolutions = vendors.map((vendor) => {
-    const exact = byName.get(vendor.key);
-    return VENDOR_DOMAINS[vendor.key] ?? (exact?.size === 1 ? ([...exact][0] ?? null) : null);
-  });
-  const domains = [...new Set(resolutions.filter((value): value is string => value !== null))];
-  const now = Date.now();
-  const [evidence, rankPool] = await Promise.all([
-    fetchVendorEvidence(db, domains, now),
-    safeGetCachedRankPool(),
-  ]);
-  return assemblePublicSubprocessors(
-    domain,
-    { domain, ...list.data },
-    usedByCount,
-    byName,
-    evidence.lookups,
-    evidence.kevDomains,
-    evidence.feedHacksByDomain,
-    now,
-    rankPool,
+async function readNames(db: AdminClient) {
+  const rows = await pages((from, to) =>
+    db.from("lookups").select("domain, name").order("domain").range(from, to),
   );
+  const keys = new Map<string, string>();
+  const byName: VendorIndex = new Map();
+  for (const row of rows) {
+    if (!row.name) continue;
+    const key = normalizeVendor(row.name);
+    keys.set(row.domain, key);
+    addDomain(byName, key, row.domain);
+  }
+  return { keys, byName };
 }
 
-export async function readSubprocessorsBatch(
-  rawDomains: readonly string[],
-): Promise<Map<string, PublicSubprocessors>> {
-  const uniqueDomains = [...new Set(rawDomains.map((d) => d.trim().toLowerCase()).filter(Boolean))];
-  const out = new Map<string, PublicSubprocessors>();
-  if (!uniqueDomains.length) return out;
+async function readUsers(db: AdminClient) {
+  const users: VendorIndex = new Map();
+  for (const row of await foundLists(db)) {
+    for (const vendor of storedVendors(row.vendors)) addDomain(users, vendor.key, row.domain);
+  }
+  return users;
+}
 
-  const db = await admin();
+async function readVendorDetails(db: AdminClient, uniqueDomains: string[]) {
   const batches: string[][] = [];
   for (let i = 0; i < uniqueDomains.length; i += 200) batches.push(uniqueDomains.slice(i, i + 200));
 
-  const [listPages, { names, lists }] = await Promise.all([
+  const [listPages, { keys, byName }] = await Promise.all([
     Promise.all(
       batches.map((batch) =>
         db
@@ -870,7 +848,7 @@ export async function readSubprocessorsBatch(
           .in("domain", batch),
       ),
     ),
-    directoryCache.getOrLoad("all", () => readDirectory(db), { allowStale: false }),
+    namesCache.getOrLoad("all", () => readNames(db), { allowStale: false }),
   ]);
 
   const listByDomain = new Map<string, ListSummaryRow>();
@@ -881,15 +859,12 @@ export async function readSubprocessorsBatch(
     }
   }
 
-  const byName = buildNameDirectory(names);
   const vendorDomainsSet = new Set<string>();
   for (const domain of uniqueDomains) {
     const listRow = listByDomain.get(domain);
     if (!listRow || listRow.status !== "found") continue;
     for (const vendor of storedVendors(listRow.vendors)) {
-      const exact = byName.get(vendor.key);
-      const resolved =
-        VENDOR_DOMAINS[vendor.key] ?? (exact?.size === 1 ? ([...exact][0] ?? null) : null);
+      const resolved = resolveVendor(vendor.key, byName);
       if (resolved) vendorDomainsSet.add(resolved);
     }
   }
@@ -897,10 +872,33 @@ export async function readSubprocessorsBatch(
   const now = Date.now();
   const [evidence, rankPool] = await Promise.all([
     fetchVendorEvidence(db, [...vendorDomainsSet], now),
-    safeGetCachedRankPool(),
+    vendorDomainsSet.size ? safeGetCachedRankPool() : null,
+  ]);
+  return { listByDomain, keys, byName, evidence, rankPool, now };
+}
+
+export async function readSubprocessors(domain: string): Promise<PublicSubprocessors> {
+  const key = domain.trim().toLowerCase();
+  const results = await readSubprocessorsBatch([key]);
+  return results.get(key) ?? pendingSubprocessors();
+}
+
+export async function readSubprocessorsBatch(
+  rawDomains: readonly string[],
+): Promise<Map<string, PublicSubprocessors>> {
+  const uniqueDomains = [...new Set(rawDomains.map((d) => d.trim().toLowerCase()).filter(Boolean))];
+  const out = new Map<string, PublicSubprocessors>();
+  if (!uniqueDomains.length) return out;
+
+  const db = await admin();
+  // Do not let a full scan of customer lists block the vendor evidence reads.
+  // Both branches must succeed before any data can be returned or cached.
+  const [{ listByDomain, keys, byName, evidence, rankPool, now }, users] = await Promise.all([
+    readVendorDetails(db, uniqueDomains),
+    usersCache.getOrLoad("all", () => readUsers(db), { allowStale: false }),
   ]);
   for (const domain of uniqueDomains) {
-    const usedByCount = countUsedBy(domain, names, lists);
+    const usedByCount = countUsedBy(domain, keys, users);
     out.set(
       domain,
       assemblePublicSubprocessors(

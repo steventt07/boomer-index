@@ -3,6 +3,8 @@ import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
 import { decodeProjection } from "@/lib/analysis-projection.server";
 import { readAnalysisInputs, readAnalysisRanks } from "@/lib/leaderboard.server";
 import { readAnalysisSnapshot } from "@/lib/public-analysis.server";
+import { readSubprocessors, readSubprocessorsBatch } from "@/lib/subprocessors.server";
+import { clearAllServerCachesForTest } from "@/lib/server-cache";
 import { readdirSync, readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -308,6 +310,53 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         await sql`delete from public.lookups where domain like 'perf-%.example'`;
       }
     }, 30_000);
+    it("keeps vendor evidence and linked scores identical on single and batched reads", async () => {
+      const sql = connect();
+      const domain = "vendor-check.example";
+      const company = "buyer-check.example";
+      const date = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+      const report = {
+        company: { domain, name: "Narrow Vendor" },
+        score: 0,
+        rawScore: 0,
+        incomplete: false,
+        methodVersion: "legacy",
+        metrics: [
+          {
+            key: "security",
+            signals: [
+              {
+                text: "Disclosed incident (" + date + "): public record",
+                sourceUrl: "https://vendor-check.example/news",
+              },
+            ],
+          },
+        ],
+        _trial: { observations: ["private-test-data"] },
+      };
+      clearAllServerCachesForTest();
+      try {
+        await sql`insert into public.lookups(domain,name,score,incomplete,scored_at,result)
+          values (${domain},'Narrow Vendor',0,false,now(),${sql.json(report)}::jsonb)`;
+        await sql`insert into public.subprocessor_lists(domain,status,vendors)
+          values (${company},'found',${sql.json([{ name: "Narrow Vendor LLC", key: "narrow vendor" }])}::jsonb)`;
+        const single = await readSubprocessors(company);
+        const batch = await readSubprocessorsBatch([domain, company, company]);
+        expect(batch.size).toBe(2);
+        expect(batch.get(company)).toEqual(single);
+        expect(single.vendors[0]).toMatchObject({
+          linked: { domain, name: "Narrow Vendor", score: 0, incomplete: false },
+          recentBreach: true,
+          hackSourceUrl: "https://vendor-check.example/news",
+        });
+        expect(JSON.stringify(single)).not.toContain("private-test-data");
+        expect(batch.get(domain)).toMatchObject({ status: "pending", usedByCount: 1 });
+      } finally {
+        clearAllServerCachesForTest();
+        await sql`delete from public.subprocessor_lists where domain=${company}`;
+        await sql`delete from public.lookups where domain=${domain}`;
+      }
+    });
     it("groups the closed year and limits each refresh and daily snapshot to one day", async () => {
       const sql = connect();
       const today = new Date().toISOString().slice(0, 10);

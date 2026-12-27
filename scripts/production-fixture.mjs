@@ -80,7 +80,7 @@ const mime = {
   ".txt": "text/plain",
 };
 
-export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
+export async function workerFixture({ readDelayMs = 0, onRead, includeVendor = false } = {}) {
   const requests = [],
     dbRequests = [],
     unexpected = [];
@@ -185,6 +185,19 @@ export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
       }
       if (select === "domain,revision:xmin") {
         rows = rows.map(({ domain, revision }) => ({ domain, revision }));
+      } else if (select.includes("saved_company:result->company")) {
+        rows = rows.map(({ domain, name, logo, incomplete, result }) => ({
+          domain,
+          name,
+          logo,
+          incomplete,
+          saved_company: result.company,
+          saved_score: result.score,
+          saved_raw: result.rawScore,
+          saved_incomplete: result.incomplete,
+          saved_method: result.methodVersion,
+          metrics: result.metrics,
+        }));
       } else if (compact) {
         rows = rows.map(({ result, ...r }) => ({
           ...r,
@@ -216,14 +229,18 @@ export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
           restated: i === 4,
         }));
       }
-    } else if (table === "subprocessor_lists" && domain.includes("acme.example")) {
+    } else if (
+      table === "subprocessor_lists" &&
+      (domain.includes("acme.example") ||
+        (includeVendor && !domain && params.get("status") === "eq.found"))
+    ) {
       rows = [
         {
           domain: "acme.example",
           status: "found",
           source_url: "https://acme.example/vendors",
           fetched_at: checked,
-          vendors: [],
+          vendors: includeVendor ? [{ name: "Fixture 33", key: "fixture 33" }] : [],
         },
       ];
     } else if (table === "lookup_aliases" && params.get("input")?.includes("domain:alias.example"))
