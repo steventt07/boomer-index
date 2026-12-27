@@ -1,4 +1,4 @@
-import { readProjection } from "./analysis-projection.server";
+import { encodeProjection, readProjection } from "./analysis-projection.server";
 import { readAnalysisSnapshot } from "./public-analysis.server";
 
 // Called only inside the existing authenticated maintenance lease. No public
@@ -14,8 +14,8 @@ export async function maintainAnalysisProjection() {
     rows.some((row) => row.review === "unknown")
   )
     return;
-  const payload = JSON.stringify({ revision, rows, snapshot });
-  if (new TextEncoder().encode(payload).byteLength > 4 * 1024 * 1024) return;
+  const payload = await encodeProjection(JSON.stringify({ revision, rows, snapshot }));
+  if (!payload) return;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { error } = await supabaseAdmin.from("analysis_snapshot_cache").upsert({
     id: "current",

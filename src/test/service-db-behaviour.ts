@@ -1,5 +1,7 @@
 import { webcrypto } from "node:crypto";
 import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
+import { decodeProjection } from "@/lib/analysis-projection.server";
+import { readAnalysisInputs, readAnalysisRanks } from "@/lib/leaderboard.server";
 import { readAnalysisSnapshot } from "@/lib/public-analysis.server";
 import { readdirSync, readFileSync } from "node:fs";
 import type postgres from "postgres";
@@ -248,13 +250,22 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         const [copy] = await sql`select id,revision,payload from public.analysis_snapshot_cache`;
         expect(copy?.["revision"]).toEqual(first.revision);
         expect(copy?.["id"]).toBe("current");
-        expect(copy?.["payload"]).not.toContain("never-select");
+        expect(copy?.["payload"]).toMatch(/^gz1:/);
+        const decoded = await decodeProjection(copy!["payload"]);
+        expect(copy!["payload"].length).toBeLessThan(decoded.length / 2);
+        expect(decoded).not.toContain("never-select");
         capture.mockClear();
         const cold = await readAnalysisSnapshot();
         expect(cold.rows).toEqual(first.rows);
         expect(cold.totalRanks).toBe(first.totalRanks);
         expect(cold.snapshot).toBe(first.snapshot);
-        expect(capture.mock.calls).toHaveLength(4); // two rank pages, news and one projection
+        expect(capture.mock.calls).toHaveLength(4); // two version pages, news and one projection
+        const selects = () =>
+          capture.mock.calls
+            .map(([input]) => new URL(input instanceof Request ? input.url : String(input)))
+            .filter((url) => url.pathname.endsWith("/lookups"))
+            .map((url) => url.searchParams.get("select"));
+        expect(selects()).toEqual(["domain,revision:xmin", "domain,revision:xmin"]);
         expect(capture.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(
           true,
         );
@@ -262,10 +273,15 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         const verified = await readAnalysisSnapshot(first);
         expect(verified.rows).toBe(first.rows);
         expect(capture.mock.calls).toHaveLength(3);
+        expect(selects()).toEqual(["domain,revision:xmin", "domain,revision:xmin"]);
         expect(capture.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(
           true,
         );
+        const beforeEdit = await readAnalysisInputs(Date.parse(time));
         await sql`update public.lookups set name='Updated company' where domain='perf-1001.example'`;
+        const afterEdit = await readAnalysisRanks(beforeEdit);
+        expect(afterEdit.revision).not.toBe(beforeEdit.revision);
+        expect(afterEdit.revision).toBe((await readAnalysisInputs(Date.parse(time))).revision);
         const changed = await readAnalysisSnapshot(verified);
         expect(changed.snapshot).not.toBe(verified.snapshot);
         expect((await readAnalysisSnapshot()).snapshot).toBe(changed.snapshot);

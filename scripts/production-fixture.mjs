@@ -183,7 +183,9 @@ export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
         const isDetail = compact;
         rows = rows.map((r) => ({ ...r, revision: isDetail ? "9101" : "9100" }));
       }
-      if (compact) {
+      if (select === "domain,revision:xmin") {
+        rows = rows.map(({ domain, revision }) => ({ domain, revision }));
+      } else if (compact) {
         rows = rows.map(({ result, ...r }) => ({
           ...r,
           saved_domain: result.company.domain,

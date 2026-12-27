@@ -149,12 +149,13 @@ const RANK_COLUMNS =
 // correction. Treat it as an opaque, short-lived equality check, never a clock.
 async function rankRows(
   db: AdminClient,
-  analysis: boolean,
-  versions = analysis,
+  view: "board" | "analysis" | "versions",
+  versions = view !== "board",
 ): Promise<ScanRow[]> {
   const rows: ScanRow[] = [];
-  const size = analysis ? 1000 : 500;
-  const columns = versions ? RANK_COLUMNS + ", revision:xmin" : RANK_COLUMNS;
+  const size = view === "board" ? 500 : 1000;
+  const fields = view === "versions" ? "domain" : RANK_COLUMNS;
+  const columns = versions ? fields + ", revision:xmin" : fields;
   for (let offset = 0; ; offset += size) {
     const page = await db
       .from("lookups")
@@ -164,7 +165,7 @@ async function rankRows(
       .not("scored_at", "is", null)
       .order("domain")
       .range(offset, offset + size - 1);
-    if (versions && page.error?.code === "42703") return rankRows(db, analysis, false);
+    if (versions && page.error?.code === "42703") return rankRows(db, view, false);
     if (page.error || !page.data) throw new Error("The board is unavailable right now.");
     const batch = page.data as unknown as ScanRow[];
     rows.push(...batch);
@@ -204,9 +205,11 @@ async function analysisNews(db: AdminClient, now: number) {
 }
 
 declare const __BOOMER_ANALYSIS_BUILD__: string;
-export async function readAnalysisInputs(now: number) {
-  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-  const [rows, feed] = await Promise.all([rankRows(db, true), analysisNews(db, now)]);
+async function analysisRevision(
+  rows: ScanRow[],
+  feed: Awaited<ReturnType<typeof analysisNews>>,
+  now: number,
+) {
   let revision: string | null = null;
   if (
     feed?.available &&
@@ -224,7 +227,26 @@ export async function readAnalysisInputs(now: number) {
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
     revision = Array.from(new Uint8Array(hash), (x) => x.toString(16).padStart(2, "0")).join("");
   }
-  return { rows, feed, revision, now };
+  return revision;
+}
+
+// An unchanged ranking only needs membership and row versions. Avoid
+// opening every large JSON report to extract its method and raw score.
+export async function readAnalysisInputs(now: number) {
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+  const [rows, feed] = await Promise.all([rankRows(db, "versions"), analysisNews(db, now)]);
+  return { feed, revision: await analysisRevision(rows, feed, now), now };
+}
+
+// A write may land between the check and a rebuild. Recompute the revision
+// from the rank scan used to build the rows, never from the earlier check.
+export async function readAnalysisRanks({
+  feed,
+  now,
+}: Awaited<ReturnType<typeof readAnalysisInputs>>) {
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+  const rows = await rankRows(db, "analysis");
+  return { rows, feed, revision: await analysisRevision(rows, feed, now), now };
 }
 
 export async function readLeaderboard(
@@ -234,12 +256,12 @@ export async function readLeaderboard(
   // Collect a narrow projection during the same reads that determine review status.
   // The research export needs every current row, including those awaiting review.
   analysis?: {
-    inputs: Awaited<ReturnType<typeof readAnalysisInputs>>;
+    inputs: Awaited<ReturnType<typeof readAnalysisRanks>>;
     collect: (row: LeaderboardRow, report: BoomerResult) => void;
   },
 ): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const scanRows = analysis?.inputs.rows ?? (await rankRows(supabaseAdmin, false));
+  const scanRows = analysis?.inputs.rows ?? (await rankRows(supabaseAdmin, "board"));
 
   const rankPool = computeRankPool(
     scanRows
