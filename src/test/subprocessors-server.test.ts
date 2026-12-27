@@ -1,4 +1,4 @@
-import { clearAllServerCachesForTest } from "@/lib/server-cache";
+import { clearAllServerCachesForTest, invalidateServerCaches } from "@/lib/server-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   drainSubprocessors,
@@ -7,6 +7,7 @@ import {
   findSubprocessorPage,
   queueMajorVendors,
   readSubprocessors,
+  readSubprocessorsBatch,
   refreshSubprocessors,
 } from "@/lib/subprocessors.server";
 
@@ -18,6 +19,7 @@ const db = vi.hoisted(() => {
     acquired: true,
     writeErrors: [] as string[],
     queries: [] as Query[],
+    beforeRead: null as null | ((q: Query) => Promise<void> | void),
     writes: [] as Array<{ table: string; rows: Row[]; options: Record<string, unknown> }>,
   };
   class Query {
@@ -83,6 +85,7 @@ const db = vi.hoisted(() => {
       return this;
     }
     async execute(single = false) {
+      if (!this.values && state.beforeRead) await state.beforeRead(this);
       let rows = state.tables[this.table] ?? [];
       if (this.values) {
         state.writes.push({ table: this.table, rows: this.values, options: this.options });
@@ -127,6 +130,23 @@ const db = vi.hoisted(() => {
           return 0;
         })
         .slice(this.start, this.end === Infinity ? undefined : this.end + 1);
+      if (this.table === "lookups" && this.columns.includes("saved_company:result->company")) {
+        rows = rows.map(({ domain, name, logo, incomplete, result }) => {
+          const saved = (result ?? {}) as Row;
+          return {
+            domain,
+            name,
+            logo,
+            incomplete,
+            saved_company: saved["company"],
+            saved_method: saved["methodVersion"],
+            saved_incomplete: saved["incomplete"],
+            saved_score: saved["score"],
+            saved_raw: saved["rawScore"],
+            metrics: saved["metrics"],
+          };
+        });
+      }
       return {
         data: this.head || !this.selected ? null : single ? (rows[0] ?? null) : rows,
         error: null,
@@ -205,6 +225,7 @@ const listRow = (domain: string) =>
 
 beforeEach(() => {
   clearAllServerCachesForTest();
+  db.state.beforeRead = null;
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   vi.stubEnv("CONTEXT_DEV_API_KEY", "unit-test-only-never-log");
@@ -911,6 +932,51 @@ describe("public database-only vendor reads", () => {
     });
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("does not block vendor evidence on a slow reverse directory, or publish partial counts", async () => {
+    db.state.tables["lookups"] = [
+      lookup("amazon.com", "Amazon"),
+      lookup("client.example", "My App"),
+    ];
+    db.state.tables["subprocessor_lists"] = [
+      list("client.example", "found", at(0), [{ name: "AWS", key: "aws" }]),
+      list("second.example", "found", at(0), [{ name: "My App", key: "my app" }]),
+    ];
+    let release!: () => void;
+    const blocked = new Promise<void>((done) => {
+      release = done;
+    });
+    let evidence = 0,
+      returned = false;
+    db.state.beforeRead = (q) => {
+      if (q.table === "subprocessor_lists" && q.columns === "domain, vendors") return blocked;
+      if (q.columns.includes("saved_company:result->company")) evidence++;
+      return undefined;
+    };
+    const single = readSubprocessors("client.example").then((value) => {
+      returned = true;
+      return value;
+    });
+    let batch: ReturnType<typeof readSubprocessorsBatch>;
+    try {
+      await vi.waitFor(() => expect(evidence).toBe(1));
+      batch = readSubprocessorsBatch(["client.example", "amazon.com", "client.example"]);
+      await vi.waitFor(() => expect(evidence).toBe(2));
+      expect(returned).toBe(false);
+    } finally {
+      release();
+    }
+    const actual = await single,
+      grouped = await batch;
+    expect(grouped.get("client.example")).toEqual(actual);
+    expect(actual.usedByCount).toBe(1);
+    expect(grouped.get("amazon.com")?.usedByCount).toBe(1);
+    expect(db.state.queries.filter((q) => q.columns === "domain, vendors")).toHaveLength(1);
+    expect(db.state.queries.filter((q) => q.columns === "domain, name")).toHaveLength(1);
+    db.state.tables["subprocessor_lists"].pop();
+    invalidateServerCaches({ scopes: ["supplier-directory"] });
+    expect((await readSubprocessors("client.example")).usedByCount).toBe(0);
+    expect(db.state.queries.filter((q) => q.columns === "domain, vendors")).toHaveLength(2);
+  });
   it("never guesses between two exact normalized-name matches", async () => {
     db.state.tables["lookups"] = [
       lookup("one.example", "Shared Cloud LLC"),
@@ -945,18 +1011,21 @@ describe("public database-only vendor reads", () => {
       score: 22,
       incomplete: false,
     });
+    const projected = db.state.queries.filter(
+      (q) => q.table === "lookups" && q.columns.includes("metrics:result->metrics"),
+    );
+    expect(projected).toHaveLength(1);
+    expect(db.state.queries.some((q) => q.columns.split(/,\s*/).includes("result"))).toBe(false);
     expect(
-      db.state.queries
-        .filter((q) => q.table === "lookups" && q.columns.split(", ").includes("result"))
-        .every((q) =>
-          q.filters.some(
-            (f) =>
-              f.kind === "in" &&
-              Array.isArray(f.value) &&
-              f.value.length === 1 &&
-              f.value[0] === "zlate.example",
-          ),
+      projected.every((q) =>
+        q.filters.some(
+          (f) =>
+            f.kind === "in" &&
+            Array.isArray(f.value) &&
+            f.value.length === 1 &&
+            f.value[0] === "zlate.example",
         ),
+      ),
     ).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });

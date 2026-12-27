@@ -24,7 +24,7 @@ if (!scenario) {
   }
   process.exit(0);
 }
-const worker = await workerFixture();
+const worker = await workerFixture({ includeVendor: scenario === "healthy" });
 const render = worker.render;
 const post = (body) => ({
   method: "POST",
@@ -385,6 +385,9 @@ async function healthy() {
     const { ok, cached, ...score } = await scoreResponse.json();
     assert.ok(ok && cached);
     assert.equal(score.canonicalDomain, "acme.example");
+    assert.equal(score.subprocessors.vendors[0].linked.domain, "fixture33.example");
+    assert.ok(Number.isFinite(score.subprocessors.vendors[0].linked.score));
+    assert.equal(score.subprocessors.vendors[0].linked.incomplete, false);
     assert.deepEqual(score, await toolBody(await call("lookup_company_score", { domain })));
     const single = await (
       await render("/api/public/v1/verify?domain=" + domain + "&blockCriticalSubprocessor=true")
