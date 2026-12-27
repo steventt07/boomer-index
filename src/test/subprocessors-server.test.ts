@@ -759,7 +759,16 @@ describe("public database-only vendor reads", () => {
   it("uses only exact identities, complete saved scores and dated CISA rows, then sorts linked/flagged first", async () => {
     db.state.tables["lookups"] = [
       lookup("client.example", "Client"),
-      lookup("amazon.com", "Amazon", 40, false, "Disclosed incident (2026-11-01): public record"),
+      {
+        ...lookup(
+          "amazon.com",
+          "Amazon",
+          40,
+          false,
+          "Disclosed incident (2026-11-01): public record",
+        ),
+        logo: "https://media.brand.dev/amazon.png",
+      },
       lookup("stripe.com", "Stripe", 80, true),
       lookup("exact.example", "Exact Vendor, Inc.", 20),
       lookup("similar.example", "Unknown Vendor South", 99),
@@ -809,7 +818,12 @@ describe("public database-only vendor reads", () => {
     expect(result.vendors.find((v) => v.name === "AWS")).toMatchObject({
       purpose: "Hosting",
       location: "US",
-      linked: { domain: "amazon.com", score: 40, incomplete: false },
+      linked: {
+        domain: "amazon.com",
+        logo: "https://media.brand.dev/amazon.png",
+        score: 40,
+        incomplete: false,
+      },
       recentBreach: true,
       kev: false,
       hackSeverity: "moderate",

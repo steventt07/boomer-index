@@ -536,7 +536,13 @@ export type PublicSubprocessors = {
     name: string;
     purpose?: string;
     location?: string;
-    linked: null | { domain: string; name: string; score: number | null; incomplete: boolean };
+    linked: null | {
+      domain: string;
+      name: string;
+      logo?: string;
+      score: number | null;
+      incomplete: boolean;
+    };
     recentBreach: boolean;
     kev: boolean;
     hackSeverity?: HackSeverity;
@@ -576,7 +582,7 @@ function savedResult(value: unknown): BoomerResult | null {
 
 type LookupRow = Pick<
   Database["public"]["Tables"]["lookups"]["Row"],
-  "domain" | "name" | "result" | "incomplete"
+  "domain" | "name" | "logo" | "result" | "incomplete"
 >;
 type ListSummaryRow = {
   domain: string;
@@ -687,6 +693,7 @@ function assemblePublicSubprocessors(
           ? {
               domain: row.domain,
               name: row.name ?? vendor.name,
+              ...(row.logo ? { logo: row.logo } : {}),
               score: incomplete ? null : flags.score,
               incomplete,
             }
@@ -742,7 +749,7 @@ async function fetchVendorEvidence(db: AdminClient, domains: readonly string[], 
     const [lookups, kev, feedHacks] = await Promise.all([
       db
         .from("lookups")
-        .select("domain, name, result, incomplete")
+        .select("domain, name, logo, result, incomplete")
         .in("domain", batch)
         .order("domain")
         .limit(batch.length),

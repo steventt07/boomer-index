@@ -94,7 +94,13 @@ function Hero({ result, review }: { result: BoomerResult; review: ReviewPendingA
         }
       >
         <h1 className="bi-hero-name">
-          <HeatLogo src={result.company.logo} name={name} score={score} eager />
+          <HeatLogo
+            src={result.company.logo}
+            domain={result.company.domain}
+            name={name}
+            score={score}
+            eager
+          />
           {name}
         </h1>
         {score !== null && level ? (
@@ -376,6 +382,7 @@ function NotChecked({ fixedWeights }: { fixedWeights: boolean }) {
 
 function Share({ result, review }: { result: BoomerResult; review: ReviewPendingAssessment }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const { domain } = result.company;
   const [said, setSaid] = useState("");
   const score = result.score!;
   const name = nameOf(result);
@@ -386,24 +393,28 @@ function Share({ result, review }: { result: BoomerResult; review: ReviewPending
 
   useEffect(() => {
     const el = canvas.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      void drawShareCard(el, { name, domain, score, label });
+      return;
+    }
     // Drawn only when someone scrolls near it.
     const watch = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;
         watch.disconnect();
-        void drawShareCard(el, { name, score, label });
+        void drawShareCard(el, { name, domain, score, label });
       },
       { rootMargin: "300px" },
     );
     watch.observe(el);
     return () => watch.disconnect();
-  }, [name, score, label]);
+  }, [name, domain, score, label]);
 
   const save = async () => {
     const el = canvas.current;
     if (!el) return;
-    await drawShareCard(el, { name, score, label });
+    await drawShareCard(el, { name, domain, score, label });
     const blob = await new Promise<Blob | null>((done) => el.toBlob(done, "image/png"));
     if (!blob) return setSaid("Sorry, that did not work. Try again.");
     const file = new File([blob], `${result.company.domain}-${score}-cooked.png`, {
@@ -428,7 +439,13 @@ function Share({ result, review }: { result: BoomerResult; review: ReviewPending
   return (
     <section className="bi-share" aria-labelledby="share-title">
       <div>
-        <h2 id="share-title" className="bi-display">
+        <h2 id="share-title" className="bi-display flex items-center gap-3">
+          <HeatLogo
+            src={result.company.logo}
+            domain={result.company.domain}
+            name={name}
+            score={score}
+          />
           Pass it on
         </h2>
         <button type="button" className="bi-solid" onClick={() => void save()}>

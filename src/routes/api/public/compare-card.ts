@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { serverCardLogos } from "@/lib/card-logos.server";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { LEVEL_ART } from "@/lib/level-art-data";
 import { buildCompareCardSvg, buildUnscoredCompareCardSvg } from "@/lib/share-card";
@@ -38,13 +39,24 @@ export const Route = createFileRoute("/api/public/compare-card")({
             getCachedCompanyLookup(domainB),
           ]);
 
+          const logos = await serverCardLogos(
+            request,
+            lookupA.ok && lookupB.ok
+              ? [lookupA.result.company.domain, lookupB.result.company.domain]
+              : [domainA, domainB],
+          );
           const svg =
             lookupA.ok && lookupB.ok
               ? buildCompareCardSvg(lookupA.result, lookupB.result, {
                   theme,
                   art: LEVEL_ART[theme],
+                  logos,
                 })
-              : buildUnscoredCompareCardSvg(domainA, domainB, { theme, art: LEVEL_ART[theme] });
+              : buildUnscoredCompareCardSvg(domainA, domainB, {
+                  theme,
+                  art: LEVEL_ART[theme],
+                  logos,
+                });
 
           return new Response(svg, {
             status: 200,

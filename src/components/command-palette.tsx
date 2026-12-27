@@ -1,4 +1,4 @@
-import { Compass, GitCompareArrows, History, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import { Compass, GitCompareArrows, Monitor, Moon, Sparkles, Sun } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CompanyLogo } from "@/components/company-logo";
 import {
@@ -114,9 +114,11 @@ export function CommandPalette({
                     className="flex cursor-pointer items-center justify-between gap-3"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <History
-                        className="size-4 shrink-0 text-muted-foreground"
-                        aria-hidden="true"
+                      <CompanyLogo
+                        src={searchIndex.find((c) => c.domain === item.domain)?.logo}
+                        domain={item.domain}
+                        name={item.name}
+                        size="sm"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-foreground">
@@ -152,7 +154,12 @@ export function CommandPalette({
                     className="flex cursor-pointer items-center justify-between gap-3"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <CompanyLogo src={item.logo} name={item.name} size="sm" />
+                      <CompanyLogo
+                        src={item.logo}
+                        domain={item.domain}
+                        name={item.name}
+                        size="sm"
+                      />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-foreground">
                           {sanitizeText(item.name, 120)}

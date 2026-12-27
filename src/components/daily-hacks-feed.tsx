@@ -1,6 +1,7 @@
 import { Check, Copy, ExternalLink, Flame, Rss, Search, ShieldAlert, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/company-logo";
+import { feedLogo } from "@/lib/feed-logos";
 import { IndustryFilterControl } from "@/components/industry-controls";
 import { Badge } from "@/components/ui/badge";
 import { displayDate } from "@/lib/display-date";
@@ -535,7 +536,7 @@ function RadarCard({
   const cardBody = (
     <>
       <span className="flex items-start gap-2.5 sm:items-center sm:gap-3">
-        <CompanyLogo src={item.logo} name={safeCompanyName} size="md" />
+        <CompanyLogo src={feedLogo(item)} domain={item.domain} name={safeCompanyName} size="md" />
         <span className="min-w-0 flex-1">
           <span className="block break-words font-semibold leading-tight sm:truncate">
             {displayName}

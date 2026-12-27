@@ -2,9 +2,9 @@
 import { css, heatAt, levelFor } from "@/lib/heat";
 import {
   CIRCLE_WIDEST,
-  displayLogoUrl,
-  isBrokenLogoUrl,
+  companyLogoUrl,
   isWordmarkAspect,
+  localCompanyIcon,
   needsDarkLogoTile,
 } from "@/lib/logos";
 import type { ScoredCompany } from "@/lib/scored-companies";
@@ -133,8 +133,8 @@ export class SwarmView {
   private want(i: number) {
     if (this.state[i] !== "none") return;
     this.initial(i);
-    const url = displayLogoUrl(this.companies[i]!.logo);
-    if (!url || isBrokenLogoUrl(url)) {
+    const url = companyLogoUrl(this.companies[i]!.logo, this.companies[i]!.domain);
+    if (!url) {
       this.state[i] = "done";
       return;
     }
@@ -153,27 +153,34 @@ export class SwarmView {
       }
       this.state[i] = "loading";
       this.loading++;
-      const url = displayLogoUrl(this.companies[i]!.logo)!;
+      const company = this.companies[i]!;
+      let url = companyLogoUrl(company.logo, company.domain)!;
       const image = new Image();
       image.referrerPolicy = "no-referrer";
       image.decoding = "async";
-      const next = () => {
-        this.state[i] = "done";
+      const next = (state: "none" | "done" = "done") => {
+        this.state[i] = state;
         this.loading--;
         if (this.stopped) return;
         this.load();
         this.redrawSoon();
       };
-      image.onerror = next;
+      const retry = () => {
+        const local = localCompanyIcon(company.domain);
+        if (this.stopped || !local || url === local) return next();
+        // If the user zoomed away before a saved image failed, keep the tile retryable.
+        if (!this.sees(i)) return next("none");
+        url = local;
+        image.src = local;
+      };
+      image.onerror = retry;
       image.onload = () => {
         const { naturalWidth: w, naturalHeight: h } = image;
-        // Very wide wordmarks turn into slivers in a circle. The initial reads better.
-        if (w && h && !isWordmarkAspect(w, h, CIRCLE_WIDEST)) {
-          this.cell(i, needsDarkLogoTile(url) ? "#26262b" : "#ffffff", (ctx) => {
-            const scale = (CELL * FILL) / Math.hypot(w, h);
-            ctx.drawImage(image, (-w * scale) / 2, (-h * scale) / 2, w * scale, h * scale);
-          });
-        }
+        if (!w || !h || isWordmarkAspect(w, h, CIRCLE_WIDEST)) return retry();
+        this.cell(i, needsDarkLogoTile(url) ? "#26262b" : "#ffffff", (ctx) => {
+          const scale = (CELL * FILL) / Math.hypot(w, h);
+          ctx.drawImage(image, (-w * scale) / 2, (-h * scale) / 2, w * scale, h * scale);
+        });
         next();
       };
       image.src = url;

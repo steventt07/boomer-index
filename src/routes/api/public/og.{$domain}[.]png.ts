@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { serverCardLogos } from "@/lib/card-logos.server";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { ogImageCacheKey } from "@/lib/company-seo";
 import { LEVEL_ART } from "@/lib/level-art-data";
@@ -40,11 +41,14 @@ async function handleOgPngRequest(
   try {
     if (domain) {
       const lookup = await getCachedCompanyLookup(domain);
+      const logos = await serverCardLogos(request, [
+        lookup.ok ? lookup.result.company.domain : domain,
+      ]);
       if (lookup.ok) {
-        svg = buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme] });
+        svg = buildScoreCardSvg(lookup.result, { theme, art: LEVEL_ART[theme], logos });
         cacheKey = `og:${domain}:${ogImageCacheKey(lookup.result)}:${theme}`;
       } else {
-        svg = buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme] });
+        svg = buildUnscoredCardSvg(domain, { theme, art: LEVEL_ART[theme], logos });
         cacheKey = `og:unscored:${domain}:${theme}`;
       }
     } else {

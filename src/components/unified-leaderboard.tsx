@@ -169,7 +169,7 @@ function LeaderboardListRow({
         <span className="w-6 font-mono text-xs font-bold tabular-nums text-muted-foreground sm:w-7">
           {row.rank !== null && `#${row.rank}`}
         </span>
-        <CompanyLogo src={row.logo} name={row.name} size="md" />
+        <CompanyLogo src={row.logo} domain={row.domain} name={row.name} size="md" />
         <span className="min-w-0">
           <span className="block break-words font-semibold leading-tight sm:truncate">
             {sanitizeText(row.name, 120)}
@@ -249,7 +249,7 @@ function LeaderboardGridCard({
         aria-label={rowAriaLabel(row)}
         className="paper-clipping relative grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl p-4 pb-5 text-left transition hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
       >
-        <CompanyLogo src={row.logo} name={row.name} size="lg" shape="circle" />
+        <CompanyLogo src={row.logo} domain={row.domain} name={row.name} size="lg" shape="circle" />
         <span className="min-w-0">
           <span className="block truncate font-semibold leading-tight">
             {sanitizeText(row.name, 120)}

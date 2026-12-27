@@ -29,7 +29,7 @@ function Five({ title, rows }: { title: string; rows: readonly LeaderboardRow[] 
         {rows.map((row) => (
           <li key={row.domain}>
             <Link to="/c/$domain" params={{ domain: row.domain }}>
-              <HeatLogo src={row.logo} name={row.name} score={row.score} />
+              <HeatLogo src={row.logo} domain={row.domain} name={row.name} score={row.score} />
               <span className="bi-name">
                 {sanitizeText(row.name, 80)}
                 {scoreWarning(row) && <small>{scoreWarning(row)}</small>}
@@ -116,7 +116,7 @@ export function HeatHome({
         tag: c.older ? "Saved · unranked" : (old?.tag ?? ""),
         domain: c.domain,
         name: c.name,
-        logo: c.logo,
+        logo: c.logo ?? old?.logo ?? null,
         score: c.older ? null : c.score,
         incomplete: false,
         hasLookup: true,

@@ -334,7 +334,7 @@ function CohortRowItem({
           <span className="w-8 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
             {displayPos === null ? "—" : `#${displayPos}`}
           </span>
-          <CompanyLogo src={row.logo} name={safeName} size="md" />
+          <CompanyLogo src={row.logo} domain={row.domain} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="break-words font-semibold leading-tight sm:truncate">
@@ -392,7 +392,7 @@ function Fortune500RowItem({
           <span className="w-9 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
             #{row.rank}
           </span>
-          <CompanyLogo src={row.logo} name={safeName} size="md" />
+          <CompanyLogo src={row.logo} domain={row.domain} name={safeName} size="md" />
           <span className="min-w-0 flex-1">
             <span className="block break-words font-semibold leading-tight sm:truncate">
               {safeName}
@@ -604,7 +604,7 @@ function CohortPanel({
                   onClick={() => onLookup(row.domain)}
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
-                  <CompanyLogo src={row.logo} name={row.name} size="sm" />
+                  <CompanyLogo src={row.logo} domain={row.domain} name={row.name} size="sm" />
                   <span>{sanitizeText(row.company, 120)}</span>
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
                     {sanitizeText(row.meta, 80)}
@@ -841,6 +841,7 @@ function Fortune500Panel({
                   className="paper-btn inline-flex min-h-10 items-center gap-2 rounded-xs px-3 py-1.5 text-xs font-medium text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember disabled:cursor-wait disabled:opacity-60"
                 >
                   <span>#{row.rank}</span>
+                  <CompanyLogo src={row.logo} domain={row.domain} name={row.company} size="xs" />
                   <span>{sanitizeText(row.company, 120)}</span>
                   <Search className="size-3 text-muted-foreground" aria-hidden="true" />
                 </button>

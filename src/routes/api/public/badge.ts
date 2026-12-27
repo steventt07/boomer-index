@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { serverCardLogos } from "@/lib/card-logos.server";
 import { getCachedCompanyLookup } from "@/lib/cached-reads.server";
 import { buildScoreBadgeSvg, buildUnscoredBadgeSvg } from "@/lib/share-card";
 import { normalizePublicDomain, PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
@@ -23,7 +24,12 @@ export const Route = createFileRoute("/api/public/badge")({
 
         try {
           const lookup = await getCachedCompanyLookup(domain);
-          const svg = lookup.ok ? buildScoreBadgeSvg(lookup.result) : buildUnscoredBadgeSvg(domain);
+          const logos = await serverCardLogos(request, [
+            lookup.ok ? lookup.result.company.domain : domain,
+          ]);
+          const svg = lookup.ok
+            ? buildScoreBadgeSvg(lookup.result, logos)
+            : buildUnscoredBadgeSvg(domain, logos);
           return new Response(svg, {
             status: 200,
             headers: {

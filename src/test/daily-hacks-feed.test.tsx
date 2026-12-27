@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DailyHacksFeed } from "@/components/daily-hacks-feed";
 import type { PublicFeedRow } from "@/lib/feeds";
+import { feedLogo } from "@/lib/feed-logos";
+import { localCompanyIcon } from "@/lib/logos";
 import { ALL_INDUSTRIES } from "@/lib/industry-stats";
 
 afterEach(() => {
@@ -55,6 +57,55 @@ const items: PublicFeedRow[] = [
 ];
 
 describe("DailyHacksFeed", () => {
+  it("shows a reviewed source-specific mark without assigning an unlinked feed item to a company", () => {
+    const record: PublicFeedRow = {
+      ...items[2]!,
+      companyName: "Vercel",
+      domain: null,
+      score: null,
+      cveId: "CVE-2025-29927",
+      sourceUrl: "https://nvd.nist.gov/vuln/detail/CVE-2025-29927",
+    };
+    const issuer: PublicFeedRow = {
+      ...items[1]!,
+      companyName: "AGCO CORP /DE",
+      domain: null,
+      sourceUrl:
+        "https://www.sec.gov/Archives/edgar/data/880266/000110465926135257/agco-20261206x8k.htm",
+    };
+    expect(feedLogo(issuer)).toBe(localCompanyIcon("agcocorp.com"));
+    expect(feedLogo({ ...issuer, companyName: "Unrelated" })).toBeNull();
+    expect(
+      feedLogo({ ...issuer, sourceUrl: issuer.sourceUrl.replace("880266", "8802660") }),
+    ).toBeNull();
+    expect(feedLogo({ ...record, sourceLabel: "Public news" })).toBeNull();
+    expect(feedLogo({ ...record, companyName: "Vercel competitor" })).toBeNull();
+    expect(feedLogo({ ...record, sourceUrl: record.sourceUrl + ".example" })).toBeNull();
+    expect(feedLogo({ ...record, domain: "different.example" })).toBeNull();
+    const onSelect = vi.fn(),
+      onLookup = vi.fn();
+    const { container } = render(
+      <DailyHacksFeed
+        items={[record, issuer]}
+        onSelect={onSelect}
+        onLookup={onLookup}
+        loading={false}
+        industry={ALL_INDUSTRIES}
+        industries={[ALL_INDUSTRIES]}
+        onIndustryChange={vi.fn()}
+        filterPending={false}
+      />,
+    );
+    expect([...container.querySelectorAll("li img")].map((i) => i.getAttribute("src"))).toEqual([
+      localCompanyIcon("vercel.com"),
+      localCompanyIcon("agcocorp.com"),
+    ]);
+    fireEvent.click(screen.getByText("Vercel"));
+    expect(onLookup).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(record.domain).toBeNull();
+  });
+
   it("renders radar stats, filters tabs with keyboard navigation, and handles scored/unscored triggers", () => {
     const onSelect = vi.fn();
     const onLookup = vi.fn();

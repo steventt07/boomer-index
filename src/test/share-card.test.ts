@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildRowsCsv, csvCell } from "@/lib/export-data";
 import type { BoomerResult } from "@/lib/scoring";
 import {
+  buildCompareCardSvg,
   buildMarkdownSummary,
   buildScoreBadgeSvg,
   buildScoreCardSvg,
@@ -76,6 +77,29 @@ const sampleResult: BoomerResult = {
 };
 
 describe("share card & badge generation", () => {
+  it("embeds the correct raster logo in cards and badges without requesting external images", () => {
+    const primary = "data:image/png;base64,AAAA";
+    const secondary = "data:image/jpeg;base64,BBBB";
+    const logos = new Map([
+      ["acme.test", primary],
+      ["beta.test", secondary],
+    ]);
+    const second = {
+      ...sampleResult,
+      company: { name: "Beta", domain: "beta.test", logo: "https://host.example/logo.svg" },
+    };
+    const card = buildScoreCardSvg(sampleResult, { logos });
+    expect(card).toContain(primary);
+    expect(card).not.toContain(secondary);
+    const badge = buildScoreBadgeSvg(second, logos);
+    expect(badge).toContain(secondary);
+    expect(badge).not.toContain(primary);
+    const comparison = buildCompareCardSvg(sampleResult, second, { logos });
+    expect(comparison.indexOf(primary)).toBeGreaterThan(0);
+    expect(comparison.indexOf(secondary)).toBeGreaterThan(comparison.indexOf(primary));
+    expect(comparison).not.toContain("host.example");
+  });
+
   it("escapes XML special characters safely in SVG score cards (light and dark)", () => {
     expect(escapeXml(`a & b <c> "d" 'e'`)).toBe("a &amp; b &lt;c&gt; &quot;d&quot; &apos;e&apos;");
 
@@ -204,51 +228,55 @@ describe("share card & badge generation", () => {
   });
 
   it("renders a 1200x630 stack audit summary SVG card cleanly", () => {
-    const svg = buildStackScoreCardSvg({
-      requestedCount: 2,
-      scoredCount: 2,
-      unscoredCount: 0,
-      passCount: 1,
-      failCount: 1,
-      breachedCount: 1,
-      overallPass: false,
-      stackScore: 51,
-      worstScore: 88,
-      worstDomain: "okta.com",
-      policy: {
-        maxScore: 60,
-        blockBreached: true,
-        blockCriticalSubprocessor: false,
-        allowIncomplete: false,
-        failOnUnscored: false,
-      },
-      vendors: [
-        {
-          scored: true,
-          scoreBasis: "legacy",
-          rawScore: 14,
-          rankPool: null,
-          unavailable: false,
-          domain: "stripe.com",
-          companyName: "Stripe",
-          pass: true,
-          score: 14,
-          incomplete: false,
-          verdict: "Fresh",
-          breached: false,
-          methodVersion: "v8-hygiene-kev",
-          researchedAt: "2026-12-09T18:00:00Z",
-          reasons: [],
-          subprocessorCount: 4,
-          subprocessorPenaltyPoints: 0,
-          breachedSubprocessors: [],
-          reportUrl: "https://boomerindex.com/c/stripe.com",
+    const svg = buildStackScoreCardSvg(
+      {
+        requestedCount: 2,
+        scoredCount: 2,
+        unscoredCount: 0,
+        passCount: 1,
+        failCount: 1,
+        breachedCount: 1,
+        overallPass: false,
+        stackScore: 51,
+        worstScore: 88,
+        worstDomain: "okta.com",
+        policy: {
+          maxScore: 60,
+          blockBreached: true,
+          blockCriticalSubprocessor: false,
+          allowIncomplete: false,
+          failOnUnscored: false,
         },
-      ],
-      sharedSubprocessors: [],
-      markdownReport: "",
-      generatedAt: "2026-12-09T18:00:00Z",
-    });
+        vendors: [
+          {
+            scored: true,
+            scoreBasis: "legacy",
+            rawScore: 14,
+            rankPool: null,
+            unavailable: false,
+            domain: "stripe.com",
+            companyName: "Stripe",
+            pass: true,
+            score: 14,
+            incomplete: false,
+            verdict: "Fresh",
+            breached: false,
+            methodVersion: "v8-hygiene-kev",
+            researchedAt: "2026-12-09T18:00:00Z",
+            reasons: [],
+            subprocessorCount: 4,
+            subprocessorPenaltyPoints: 0,
+            breachedSubprocessors: [],
+            reportUrl: "https://boomerindex.com/c/stripe.com",
+          },
+        ],
+        sharedSubprocessors: [],
+        markdownReport: "",
+        generatedAt: "2026-12-09T18:00:00Z",
+      },
+      { logos: new Map([["stripe.com", "data:image/png;base64,AAAA"]]) },
+    );
+    expect(svg).toContain("data:image/png;base64,AAAA");
     expect(svg).toContain("<svg");
     expect(svg).toContain("Vendor Stack Risk Audit");
     expect(svg).toContain("POLICY FAIL");

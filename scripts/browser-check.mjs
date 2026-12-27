@@ -175,7 +175,17 @@ async function waterfall(warm) {
   const first = ranked.getByRole("link", { name: "Acme" });
   assert.equal(await first.getAttribute("href"), "/c/acme.example");
   const unranked = page.getByRole("table", { name: /^Unranked reports/ });
-  await unranked.getByRole("link", { name: "Legacy Co" }).waitFor();
+  const legacy = unranked.getByRole("link", { name: "Legacy Co" });
+  await legacy.waitFor();
+  for (const row of [first, legacy]) {
+    // Keep the lower panels outside the viewport during the cold-start check.
+    await row.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    const mark = row.locator(".bi-logo img");
+    await mark.waitFor();
+    await mark.evaluate((img) => img.decode());
+    assert.equal(await mark.getAttribute("src"), "/icon-192.png");
+    assert.equal(await mark.getAttribute("alt"), "");
+  }
   assert.equal(await unranked.getByText(/% cooked/).count(), 0);
   await button(page, "Next").first().click();
   await page.getByRole("table", { name: /^Ranked companies · page 2 / }).waitFor();

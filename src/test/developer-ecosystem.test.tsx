@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MANIFEST_LOGOS } from "@/lib/manifest-logos";
 import { DeveloperEcosystemSection } from "@/components/developer-ecosystem";
 
 const mocks = vi.hoisted(() => ({
@@ -198,6 +199,11 @@ describe("DeveloperEcosystemSection", () => {
       /Domains \(comma or newline separated/i,
     ) as HTMLTextAreaElement;
     expect(textarea.value).toBe("supabase.com, openai.com");
+    for (const domain of ["supabase.com", "openai.com"]) {
+      const mark = screen.getByText(domain).closest("[data-slot=badge]")?.querySelector("img");
+      expect(mark).toHaveAttribute("src", MANIFEST_LOGOS.get(domain));
+      expect(mark?.src).toMatch(/^data:image\/(png|jpeg);base64,/);
+    }
   });
 
   it("switches across Free Hygiene Check, Badges & CI Gate, and AI Agents & MCP tabs with live results", async () => {

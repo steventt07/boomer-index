@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { useSiteOrigin } from "@/hooks/use-site-origin";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -27,8 +28,10 @@ import { Frame, FramePanel } from "@/components/ui/frame";
 import { checkDomainHygiene } from "@/lib/hygiene.functions";
 import { companyPagePath } from "@/lib/company-seo";
 import { heat } from "@/lib/levels";
+import { MANIFEST_LOGOS } from "@/lib/manifest-logos";
 import { PUBLIC_MCP_TOOLS } from "@/lib/mcp-registry";
 import { McpToolReference } from "@/components/mcp-tool-reference";
+import { browserCardLogos } from "@/lib/card-logos";
 import { buildStackScoreCardSvg } from "@/lib/share-card";
 import { inspectStackDomains, MAX_STACK_DOMAINS, STACK_PRESETS } from "@/lib/stack-audit";
 import { sanitizeMultilineText, sanitizeText } from "@/lib/safe-text";
@@ -226,8 +229,13 @@ function StackAuditResultsPanel({
             onClick={() => (v.scored ? onSelect(v.domain) : onLookup(v.domain))}
             className="flex flex-col justify-between rounded-xl border border-border bg-background/70 p-3.5 text-left transition hover:border-ember"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <CompanyLogo
+                domain={v.scored ? (v.canonicalDomain ?? v.domain) : v.domain}
+                name={v.companyName}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-sm text-foreground">
                   {sanitizeText(v.companyName, 120)}
                 </p>
@@ -277,13 +285,14 @@ function StackAuditResultsPanel({
             {auditData.sharedSubprocessors.slice(0, 8).map((sp) => (
               <div
                 key={sp.key}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
                   sp.breached
                     ? "border-cooked/40 bg-cooked/10 text-foreground"
                     : "border-border bg-card text-foreground"
                 }`}
               >
-                <span className="font-semibold">{sanitizeText(sp.name, 120)}</span>{" "}
+                <CompanyLogo domain={sp.domain} name={sp.name} size="xs" />
+                <span className="break-words font-semibold">{sanitizeText(sp.name, 120)}</span>
                 <span className="font-mono text-[11px] text-muted-foreground">
                   · {sp.count}/{auditData.requestedCount} ({sp.sharePct}%)
                 </span>
@@ -374,8 +383,19 @@ function StackAuditorTab({
                 type="button"
                 onClick={() => onDomainsChange(preset.domains.join(", "))}
                 title={preset.description}
-                className="paper-btn rounded-xs px-2.5 py-1 text-xs font-medium text-foreground transition"
+                className="paper-btn inline-flex min-h-9 items-center gap-2 rounded-xs px-2.5 py-1 text-xs font-medium text-foreground transition"
               >
+                <span className="inline-flex -space-x-1" aria-hidden="true">
+                  {preset.domains.slice(0, 3).map((domain) => (
+                    <CompanyLogo
+                      key={domain}
+                      src={MANIFEST_LOGOS.get(domain)}
+                      name={domain}
+                      size="xs"
+                      shape="circle"
+                    />
+                  ))}
+                </span>
                 {preset.label}
               </button>
             ))}
@@ -450,10 +470,17 @@ function StackAuditorTab({
                     key={`${match.domain}-${match.matchedToken}`}
                     variant="outline"
                     size="xs"
-                    className="bg-background font-mono text-muted-foreground"
+                    className="h-auto max-w-full justify-start gap-1.5 bg-background py-1 font-mono whitespace-normal text-muted-foreground"
                   >
-                    <strong className="text-foreground">{sanitizeText(match.domain, 253)}</strong> ←{" "}
-                    {sanitizeText(match.matchedToken, 80)}
+                    <CompanyLogo
+                      src={MANIFEST_LOGOS.get(match.domain)}
+                      name={match.domain}
+                      size="xs"
+                    />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      <strong className="text-foreground">{sanitizeText(match.domain, 253)}</strong>{" "}
+                      ← {sanitizeText(match.matchedToken, 80)}
+                    </span>
                   </Badge>
                 ))}
               </div>
@@ -587,8 +614,9 @@ function HygieneCheckTab({
                   onDomainChange(presetDomain);
                   onRunHygiene(presetDomain);
                 }}
-                className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition hover:border-ember hover:text-foreground"
               >
+                <CompanyLogo domain={presetDomain} name={presetDomain} size="xs" />
                 {presetDomain}
               </button>
             ))}
@@ -640,9 +668,12 @@ function HygieneCheckTab({
         <div className="space-y-4">
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-background/70 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="font-mono text-xs text-muted-foreground">
-                {sanitizeText(hygieneData.domain, 253)} ·{" "}
-                {hygieneData.cached ? "Cached (10m)" : "Live passive"} check
+              <p className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                <CompanyLogo domain={hygieneData.domain} name={hygieneData.domain} size="xs" />
+                <span className="min-w-0 break-words">
+                  {sanitizeText(hygieneData.domain, 253)} ·{" "}
+                  {hygieneData.cached ? "Cached (10m)" : "Live passive"} check
+                </span>
               </p>
               <p className="mt-0.5 text-sm text-foreground">
                 {sanitizeText(hygieneData.metric.explanation, 500)}
@@ -762,12 +793,12 @@ function BadgesAndCiTab({
               className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs text-foreground focus:border-ember focus:outline-none"
             />
           </label>
-          <div className="shrink-0 rounded-lg border border-border bg-card px-3 py-1.5">
+          <div className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5">
             <img
               src={`/api/public/badge?domain=${encodeURIComponent(cleanBadgeDomain)}`}
               alt={`Boomer Index badge for ${cleanBadgeDomain}`}
               height={24}
-              className="h-6 w-auto"
+              className="h-6 min-w-0 w-auto object-contain"
             />
           </div>
         </div>
@@ -974,9 +1005,12 @@ function formatManifestScanLabel(domainCount: number, filename: string): string 
   return `Extracted ${domainCount} vendor${suffix} from ${target}`;
 }
 
-function downloadStackSvgCard(audit: StackAuditData | undefined): void {
+async function downloadStackSvgCard(audit: StackAuditData | undefined): Promise<void> {
   if (!audit) return;
-  const svg = buildStackScoreCardSvg(audit);
+  const logos = await browserCardLogos(
+    audit.vendors.slice(0, 6).map((v) => (v.scored ? (v.canonicalDomain ?? v.domain) : v.domain)),
+  );
+  const svg = buildStackScoreCardSvg(audit, { logos });
   const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -1267,7 +1301,7 @@ export function DeveloperEcosystemSection({
                 if (!inputError) auditMutation.mutate(undefined);
               }}
               onCopySnippet={(id, text) => void copySnippet(id, text)}
-              onDownloadSvg={() => downloadStackSvgCard(auditData ?? undefined)}
+              onDownloadSvg={() => void downloadStackSvgCard(auditData ?? undefined)}
               onSelect={onSelect}
               onLookup={onLookup}
             />

@@ -30,6 +30,7 @@ export function GrillRail() {
         <div className="bi-grill-today">
           <HeatLogo
             src={today.company.logo}
+            domain={today.company.domain}
             name={today.company.name}
             score={today.company.score}
             eager
@@ -50,6 +51,7 @@ export function GrillRail() {
                 <li key={event.id}>
                   <HeatLogo
                     src={event.company.logo}
+                    domain={event.company.domain}
                     name={event.company.name}
                     score={event.company.score}
                   />

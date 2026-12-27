@@ -20,6 +20,7 @@ const makeRow = (i) => {
         : i === 599
           ? "legacy.example"
           : "fixture" + i + ".example";
+  const logo = i === 0 || i === 599 ? "/icon-192.png" : null;
   const name = i === 0 ? "Acme" : i === 1 ? "Beta" : i === 599 ? "Legacy Co" : "Fixture " + i;
   const score = i === 0 ? 0 : i === 1 ? 100 : 1 + ((i * 3) % 97);
   const metrics = ["security", "hygiene", "deployment"].map((key, index) => ({
@@ -36,7 +37,7 @@ const makeRow = (i) => {
   }));
   const version = i === 599 ? "v10.7-verified-vuln-sources" : methodVersion;
   const result = {
-    company: { name, domain, logo: null },
+    company: { name, domain, logo },
     methodVersion: version,
     score,
     rawScore: score,
@@ -57,7 +58,7 @@ const makeRow = (i) => {
     created_at: checked,
     scored_at: checked,
     industry: "Technology",
-    logo: null,
+    logo,
     incomplete: false,
     control_filing: null,
     result,
@@ -205,6 +206,20 @@ export async function workerFixture() {
     );
   };
   const entry = (await import("../.output/server/index.mjs")).default;
+  const ASSETS = {
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (
+        request.method !== "GET" ||
+        url.origin !== "https://boomerindex.com" ||
+        !/^\/(?:company-icons\/[a-z0-9.-]+\.(?:png|jpg)|icon-192\.png)$/.test(url.pathname)
+      ) {
+        unexpected.push(request.url);
+        return new Response(null, { status: 403 });
+      }
+      return new Response(readFileSync(output + url.pathname));
+    },
+  };
   const tasks = new Set();
   async function render(path, init = {}) {
     const ctx = {
@@ -215,7 +230,11 @@ export async function workerFixture() {
       },
       passThroughOnException() {},
     };
-    return entry.fetch(new Request(new URL(path, "https://boomerindex.com"), init), config, ctx);
+    return entry.fetch(
+      new Request(new URL(path, "https://boomerindex.com"), init),
+      { ...config, ASSETS },
+      ctx,
+    );
   }
   async function start() {
     const server = createServer(async (req, res) => {

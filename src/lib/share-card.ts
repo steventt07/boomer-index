@@ -1,3 +1,4 @@
+import { cardLogoSvg, type CardLogos } from "./card-logos";
 import { displayScore, reportWarning, isPercentile } from "./score-display";
 // Pure share-card SVG, shields-style SVG badge, and Markdown generator. No network, no I/O.
 import { metricEvidence, unscoredLabel } from "./metric-evidence";
@@ -48,7 +49,11 @@ export function escapeXml(value: string): string {
 
 /** Embedded level pictures (data URIs). Cards still work without them. */
 export type CardArt = Partial<Record<CookedLevelId, string>>;
-type CardOptions = { theme?: "light" | "dark"; art?: CardArt | undefined };
+type CardOptions = {
+  theme?: "light" | "dark";
+  art?: CardArt | undefined;
+  logos?: CardLogos | undefined;
+};
 
 function artImage(
   art: CardArt | undefined,
@@ -144,7 +149,8 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
   const name = escapeXml(truncateText(r.company.name, 30));
   const domain = escapeXml(truncateText(r.company.domain, 42));
   const industry = escapeXml(truncateText(r.industry ?? "Uncategorized", 28));
-  const initial = escapeXml(r.company.name.trim().slice(0, 1).toUpperCase() || "?");
+  const initial = escapeXml(Array.from(r.company.name.trim())[0]?.toUpperCase() || "?");
+  const mark = cardLogoSvg(opts.logos, r.company.domain, 0, 0, 64);
   const blurb = escapeXml(
     truncateText(
       review.pending
@@ -225,7 +231,7 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
 
   <g transform="translate(88, 86)">
     <rect width="64" height="64" rx="16" fill="${palette.track}" stroke="${palette.border}" stroke-width="1.5" />
-    <text x="32" y="42" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="30" font-weight="700" fill="${palette.fg}">${initial}</text>
+    ${mark || `<text x="32" y="42" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="30" font-weight="700" fill="${palette.fg}">${initial}</text>`}
     <text x="84" y="28" font-family="Inter,system-ui,sans-serif" font-size="34" font-weight="700" fill="${palette.fg}">${name}</text>
     <text x="84" y="56" font-family="Inter,system-ui,sans-serif" font-size="18" fill="${palette.muted}">${domain} · ${industry}</text>
   </g>
@@ -245,7 +251,8 @@ export function buildScoreCardSvg(r: BoomerResult, opts: CardOptions = {}): stri
 </svg>`;
 }
 
-export function buildScoreBadgeSvg(r: BoomerResult): string {
+export function buildScoreBadgeSvg(r: BoomerResult, logos?: CardLogos): string {
+  const mark = cardLogoSvg(logos, r.company.domain, 4, 3, 18);
   const leftText = "boomer index";
   const scored = !r.incomplete && r.score !== null;
   const level = scored ? cookedLevel(r.score!) : null;
@@ -259,7 +266,7 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
         )
       : "Incomplete";
   const rightColor = scored ? (review.pending ? "#b45309" : heatHex(r.score!)) : "#6e6156";
-  const leftWidth = 104;
+  const leftWidth = mark ? 122 : 104;
   const rightWidth = Math.max(96, rightText.length * 7.2 + 20);
   const totalWidth = Math.round(leftWidth + rightWidth);
 
@@ -268,19 +275,21 @@ export function buildScoreBadgeSvg(r: BoomerResult): string {
   <rect x="${leftWidth - 4}" width="4" height="24" fill="#231c16" />
   <rect x="${leftWidth}" width="${Math.round(rightWidth)}" height="24" rx="4" fill="${rightColor}" />
   <rect x="${leftWidth}" width="4" height="24" fill="${rightColor}" />
-  <text x="${leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
+  ${mark}
+  <text x="${mark ? 70 : leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
   <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
 </svg>`;
 }
 
-export function buildUnscoredBadgeSvg(domain: string): string {
+export function buildUnscoredBadgeSvg(domain: string, logos?: CardLogos): string {
+  const mark = cardLogoSvg(logos, domain, 4, 3, 18);
   const leftText = "boomer index";
   const clean = domain
     .trim()
     .toLowerCase()
     .replace(/^www\./, "");
   const rightText = clean ? `${clean} · No score yet` : "No score yet";
-  const leftWidth = 104;
+  const leftWidth = mark ? 122 : 104;
   const rightWidth = Math.max(96, rightText.length * 7.2 + 20);
   const totalWidth = Math.round(leftWidth + rightWidth);
 
@@ -289,7 +298,8 @@ export function buildUnscoredBadgeSvg(domain: string): string {
   <rect x="${leftWidth - 4}" width="4" height="24" fill="#231c16" />
   <rect x="${leftWidth}" width="${Math.round(rightWidth)}" height="24" rx="4" fill="#6e6156" />
   <rect x="${leftWidth}" width="4" height="24" fill="#6e6156" />
-  <text x="${leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
+  ${mark}
+  <text x="${mark ? 70 : leftWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="600" fill="#f8f4ec">${escapeXml(leftText)}</text>
   <text x="${leftWidth + rightWidth / 2}" y="16" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="700" fill="#ffffff">${escapeXml(rightText)}</text>
 </svg>`;
 }
@@ -318,6 +328,7 @@ export function buildUnscoredCardSvg(domain: string, opts: CardOptions = {}): st
     .toLowerCase()
     .replace(/^www\./, "");
   const label = clean ? escapeXml(truncateText(clean, 34)) : "Boomer Index";
+  const mark = cardLogoSvg(opts.logos, clean, 88, 83, 56);
   const headline = clean ? "No score yet" : BRAND_QUESTION;
   const headlineSize = clean ? 68 : 60;
   const subline = clean
@@ -327,7 +338,8 @@ export function buildUnscoredCardSvg(domain: string, opts: CardOptions = {}): st
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${label} Boomer Index score card">
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
-  <text x="88" y="130" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="700" fill="${palette.fg}">${label}</text>
+  ${mark}
+  <text x="${mark ? 156 : 88}" y="130" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="700" fill="${palette.fg}">${label}</text>
   <text x="88" y="168" font-family="Inter,system-ui,sans-serif" font-size="18" fill="${palette.muted}">How well a company&apos;s tech is keeping up, from public facts</text>
   <text x="88" y="262" font-family="Inter,system-ui,sans-serif" font-size="${headlineSize}" font-weight="700" fill="${palette.fg}">${headline}</text>
   <text x="88" y="306" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">${subline}</text>
@@ -410,10 +422,7 @@ export function buildMarkdownSummary(r: BoomerResult, origin = "https://boomerin
   ].join("\n");
 }
 
-export function buildStackScoreCardSvg(
-  audit: StackAuditResult,
-  opts: { theme?: "light" | "dark" } = {},
-): string {
+export function buildStackScoreCardSvg(audit: StackAuditResult, opts: CardOptions = {}): string {
   const dark = opts.theme === "dark";
   const palette = dark
     ? {
@@ -448,7 +457,14 @@ export function buildStackScoreCardSvg(
       const barWidth = 420;
       const fillWidth = v.score !== null ? Math.max(8, Math.round((v.score / 100) * barWidth)) : 0;
       const barColor = v.score !== null ? heatHex(v.score) : palette.muted;
-      const name = escapeXml(truncateText(v.companyName || v.domain, 22));
+      const mark = cardLogoSvg(
+        opts.logos,
+        v.scored ? (v.canonicalDomain ?? v.domain) : v.domain,
+        0,
+        -18,
+        24,
+      );
+      const name = escapeXml(truncateText(v.companyName || v.domain, mark ? 20 : 22));
       const scoreText =
         v.score !== null
           ? v.scored && v.scoreBasis === "percentile"
@@ -459,7 +475,8 @@ export function buildStackScoreCardSvg(
       const badgeColor = v.pass ? "#16a34a" : "#dc2626";
       return `
         <g transform="translate(650, ${y})">
-          <text x="0" y="0" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="600" fill="${palette.fg}">${name}</text>
+          ${mark}
+          <text x="${mark ? 30 : 0}" y="0" font-family="Inter,system-ui,sans-serif" font-size="16" font-weight="600" fill="${palette.fg}">${name}</text>
           <text x="420" y="0" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="${barColor}">${escapeXml(scoreText)} <tspan fill="${badgeColor}">· ${badgeText}</tspan></text>
           <rect x="0" y="12" width="${barWidth}" height="10" rx="5" fill="${palette.track}" />
           ${fillWidth > 0 ? `<rect x="0" y="12" width="${fillWidth}" height="10" rx="5" fill="${barColor}" />` : ""}
@@ -555,8 +572,10 @@ export function buildCompareCardSvg(
   const accentB =
     !secondary.incomplete && secondary.score !== null ? heatHex(secondary.score) : palette.muted;
 
-  const nameA = escapeXml(truncateText(primary.company.name, 20));
-  const nameB = escapeXml(truncateText(secondary.company.name, 20));
+  const markA = cardLogoSvg(opts.logos, primary.company.domain, 0, 2, 32);
+  const markB = cardLogoSvg(opts.logos, secondary.company.domain, -32, 2, 32);
+  const nameA = escapeXml(truncateText(primary.company.name, markA ? 18 : 20));
+  const nameB = escapeXml(truncateText(secondary.company.name, markB ? 18 : 20));
   const scoreA = levelA && primary.score !== null ? displayScore(primary, true) : "—";
   const scoreB = levelB && secondary.score !== null ? displayScore(secondary, true) : "—";
   const verdictA = escapeXml(
@@ -624,7 +643,8 @@ export function buildCompareCardSvg(
   <g transform="translate(88, 56)">
     ${levelA && !reviewA.pending ? artImage(opts.art, levelA, 0, 0, 116) : ""}
     <g transform="translate(${levelA && !reviewA.pending && opts.art?.[levelA.id] ? 132 : 0}, 0)">
-      <text x="0" y="28" font-family="Inter,system-ui,sans-serif" font-size="25" font-weight="700" fill="${palette.fg}">${nameA}</text>
+      ${markA}
+      <text x="${markA ? 40 : 0}" y="28" font-family="Inter,system-ui,sans-serif" font-size="25" font-weight="700" fill="${palette.fg}">${nameA}</text>
       <text x="0" y="84" font-family="Inter,system-ui,sans-serif" font-size="54" font-weight="700" letter-spacing="-1.5" fill="${accentA}">${scoreA}</text>
       <text x="0" y="110" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="${verdictColorA}">${verdictA}</text>
     </g>
@@ -638,7 +658,8 @@ export function buildCompareCardSvg(
   <g transform="translate(1112, 56)">
     ${levelB && !reviewB.pending ? artImage(opts.art, levelB, -116, 0, 116) : ""}
     <g transform="translate(${levelB && !reviewB.pending && opts.art?.[levelB.id] ? -132 : 0}, 0)">
-      <text x="0" y="28" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="25" font-weight="700" fill="${palette.fg}">${nameB}</text>
+      ${markB}
+      <text x="${markB ? -40 : 0}" y="28" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="25" font-weight="700" fill="${palette.fg}">${nameB}</text>
       <text x="0" y="84" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="54" font-weight="700" letter-spacing="-1.5" fill="${accentB}">${scoreB}</text>
       <text x="0" y="110" text-anchor="end" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="700" fill="${verdictColorB}">${verdictB}</text>
     </g>
@@ -690,12 +711,15 @@ export function buildUnscoredCompareCardSvg(
       .trim()
       .toLowerCase()
       .replace(/^www\./, "") || "company-b";
+  const markA = cardLogoSvg(opts.logos, cleanA, 88, 87, 52);
+  const markB = cardLogoSvg(opts.logos, cleanB, markA ? 144 : 88, 87, 52);
   const headline = escapeXml(truncateText(`${cleanA} vs ${cleanB}`, 38));
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${headline} Boomer Index Comparison">
   <rect width="1200" height="630" fill="${palette.bg}" />
   <rect x="40" y="36" width="1120" height="558" rx="28" fill="${palette.card}" stroke="${palette.fg}" stroke-width="2.5" />
-  <text x="88" y="130" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">${headline}</text>
+  ${markA}${markB}
+  <text x="${markA && markB ? 208 : markA || markB ? 152 : 88}" y="130" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" fill="${palette.fg}">${headline}</text>
   <text x="88" y="168" font-family="Inter,system-ui,sans-serif" font-size="18" fill="${palette.muted}">Whose tech is more cooked?</text>
   <text x="88" y="250" font-family="Inter,system-ui,sans-serif" font-size="60" font-weight="700" fill="${palette.muted}">No scores yet</text>
   <text x="88" y="292" font-family="Inter,system-ui,sans-serif" font-size="22" fill="${palette.muted}">Look both up at boomerindex.com/compare.</text>

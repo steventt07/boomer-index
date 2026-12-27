@@ -1,5 +1,6 @@
 // The 1200 x 630 share picture for one roast, as SVG. Pure, no I/O.
 // All text here is untrusted: it is cleaned, limited to letters the font has, and escaped.
+import { cardLogoSvg, type CardLogos } from "./card-logos";
 import { displayCompanyName } from "./company-display";
 import { heatAt, type Oklch } from "./heat";
 import type { Roast } from "./roasts";
@@ -132,7 +133,7 @@ function text(
 const svg = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="${PAPER}"/>${body}</svg>`;
 
-export function buildRoastCardSvg(roast: Roast): string {
+export function buildRoastCardSvg(roast: Roast, logos?: CardLogos): string {
   const name =
     displayCompanyName(drawable(roast.company.name, 80)) || drawable(roast.company.domain, 80);
   const { score } = roast.company;
@@ -164,7 +165,8 @@ export function buildRoastCardSvg(roast: Roast): string {
     [
       `<rect width="1200" height="20" fill="${heat}"/>`,
       `<circle cx="${LEFT + 34}" cy="96" r="31" fill="#ffffff" stroke="${heat}" stroke-width="7"/>`,
-      text(LEFT + 34, 108, 32, Array.from(name)[0]?.toUpperCase() ?? "", { anchor: "middle" }),
+      cardLogoSvg(logos, roast.company.domain, LEFT + 13, 75, 42) ||
+        text(LEFT + 34, 108, 32, Array.from(name)[0]?.toUpperCase() ?? "", { anchor: "middle" }),
       text(LEFT + 88, 110, 40, shownName),
       score === null
         ? text(1200 - LEFT, 108, 32, "No score yet", { fill: QUIET, anchor: "end" })

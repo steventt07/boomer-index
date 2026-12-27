@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { FEEDBACK_NOTICE } from "@/lib/visitor-data";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -522,8 +523,15 @@ export function DeepScanModal({
                 : "Ultra Deep Scans · Early Access"}
             </span>
           </div>
-          <DialogTitle className="font-display text-2xl font-bold">
-            {sanitizeText(result.company.name, 120)} ({sanitizeText(result.company.domain, 253)})
+          <DialogTitle className="flex items-center gap-2.5 font-display text-2xl font-bold">
+            <CompanyLogo
+              src={result.company.logo}
+              domain={result.company.domain}
+              name={result.company.name}
+            />
+            <span className="min-w-0 wrap-anywhere">
+              {sanitizeText(result.company.name, 120)} ({sanitizeText(result.company.domain, 253)})
+            </span>
           </DialogTitle>
           <DialogDescription>{sanitizeText(report.dossier.verdict, 400)}</DialogDescription>
         </DialogHeader>
