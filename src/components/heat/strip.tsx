@@ -33,11 +33,7 @@ export type StripHandle = {
 
 type Peek = { index: number; pinned: boolean };
 
-/**
- * Says what an open dot means. Until we know which dots those are it says so, because a line of
- * solid dots would look as if every company had been checked. All three notes share one spot, so
- * nothing jumps when the answer arrives.
- */
+/** Reserve the same space for each status while the review flags arrive. */
 export function DotKey({ flags, failed }: { flags: ReportFlags | null; failed: boolean }) {
   const now = flags
     ? flags.pending.length
@@ -51,8 +47,8 @@ export function DotKey({ flags, failed }: { flags: ReportFlags | null; failed: b
   return (
     <span className="bi-key">
       <span data-on={now === "known" ? "" : undefined}>
-        <span aria-hidden="true" className="bi-key-dot" />
-        Open dot: still checking some reports, so the score may move.
+        <span aria-hidden="true" className="bi-key-dot" />A dashed ring means the score is still
+        under review.
       </span>
       <span data-on={now === "waiting" ? "" : undefined}>
         Finding the ones we’re still checking…
@@ -81,8 +77,7 @@ export function Strip({
   const pending = useMemo(() => new Set(flags?.pending), [flags]);
   const isPending = (company: Company) =>
     flags && !flags.unknown?.includes(company.domain) ? pending.has(company.domain) : null;
-  // A few recognizable marks make each range visible before zooming, without loading
-  // the full atlas. Only show a level for reports whose status is known and clear.
+  // Only show a level for reports whose status is known and clear.
   const examples = useMemo(() => {
     const hidden = new Set([...pending, ...(flags?.unknown ?? [])]);
     return LEVELS.map((level) =>
@@ -352,6 +347,7 @@ export function Strip({
     <section aria-label="Every company, from freshest to most cooked" className="bi-strip">
       <Overview
         companies={companies}
+        pending={pending}
         onPick={(score) => {
           const swarm = view.current;
           if (!swarm) return;

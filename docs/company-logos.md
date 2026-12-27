@@ -1,8 +1,14 @@
 # Company logos
 
-Use `CompanyLogo` (or `HeatLogo` for a score ring) with the saved company name, canonical domain and logo. The map uses the same display resolver. A known icon for that exact domain takes precedence, then the existing saved image and reviewed URL replacements apply. A separate local image can cover a failed or illegible saved image. If neither works, the initial remains visible. The mark is decorative beside a visible name. The downloadable company picture uses only reviewed same-origin files so a remote image cannot prevent a canvas export.
+Use `CompanyLogo` (or `HeatLogo` for a score ring) with the saved company name, canonical domain and logo. A known icon for that exact domain takes precedence, then the existing saved image and reviewed URL replacements apply. A separate local image can cover a failed or illegible saved image. If neither works, the initial remains visible. The mark is decorative beside a visible name. The downloadable company picture uses only reviewed same-origin files so a remote image cannot prevent a canvas export.
 
 The home page can use the directory it has already loaded for rows that carry only a domain. New logos never trigger a research call. A domain typed by a visitor is never used to construct an image URL. Keep missing and ambiguous vendor identities separate. Changes to this list do not update stored reports or scores.
+
+## Company map
+
+The full map and the small phone navigator share one WebP image of the reviewed local marks. Each company uses the tile for its exact local icon path, so two domains with the same reviewed icon can share a tile. The ring color represents the score. A dashed ring marks a report under review. Clicking or zooming keeps the same logo. New companies outside the sheet can use their saved image. If the sheet fails, the map loads individual icons in small batches and shows initials for missing images.
+
+After changing a local icon or its mapping, run `node scripts/swarm-logos.mjs` with Node 22.18 or newer and Playwright Chromium installed. The packer works offline. Inspect `src/components/heat/swarm-logos.webp` and the map at both zoom levels, then run `npm test -- src/test/swarm-logos.test.ts -u` to record the reviewed layout. The snapshot covers the ordered paths, input files, tile geometry and packed image so a new file cannot silently shift the identities of later tiles.
 
 ## Image review
 

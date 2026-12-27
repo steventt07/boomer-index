@@ -9,15 +9,16 @@ import {
 } from "@/lib/logos";
 import type { ScoredCompany } from "@/lib/scored-companies";
 import { fitRadius, pack } from "@/lib/swarm";
+import { COLUMNS, TILE, tileByPath } from "@/lib/swarm-logos";
+import sheetUrl from "./swarm-logos.webp";
 
 export type Range = readonly [from: number, to: number];
 export const WHOLE: Range = [0, 100];
 
 const GAP = 0.5;
-/** Logos live side by side in one picture, so drawing hundreds of them stays quick. */
+/** Fallback cells for companies added since the last icon sheet. */
 const CELL = 72;
-const COLUMNS = 27;
-/** Real logos can be big files, so only a few load at a time, and only for dots on screen. */
+/** Limit individual loads if the shared sheet is unavailable. */
 const LOADS = 6;
 /** How much of the circle a logo may fill. Its corners stay inside the ring. */
 const FILL = 0.94;
@@ -31,6 +32,27 @@ const spring = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 
 type Spot = { x: number; y: number; r: number };
 
+/** The small phone navigator and the full map share a single decoded image. */
+let sheetRequest: Promise<HTMLImageElement | null> | undefined;
+function loadSheet() {
+  return (sheetRequest ??= new Promise<HTMLImageElement | null>((resolve) => {
+    const image = new Image();
+    image.decoding = "async";
+    image.fetchPriority = "high";
+    image.onload = () => {
+      const valid =
+        image.naturalWidth === COLUMNS * TILE &&
+        image.naturalHeight === Math.ceil(tileByPath.size / COLUMNS) * TILE;
+      resolve(valid ? image : null);
+    };
+    image.onerror = () => {
+      sheetRequest = undefined;
+      resolve(null);
+    };
+    image.src = sheetUrl;
+  }));
+}
+
 export class SwarmView {
   vertical = false;
   range: Range = WHOLE;
@@ -42,9 +64,9 @@ export class SwarmView {
   hidden: number | null = null;
 
   private ctx: CanvasRenderingContext2D | null;
-  /** 0 shows plain heat dots, 1 shows logos. Moves between the two as you zoom. */
-  private open = 0;
-  private atlas = document.createElement("canvas");
+  private tiles: (number | undefined)[];
+  private sheet: HTMLImageElement | null = null;
+  private atlas: HTMLCanvasElement | null = null;
   /** Which circles in the atlas are filled in: with initials first, then with the logo. */
   private state: ("none" | "initial" | "loading" | "done")[];
   private queue: number[] = [];
@@ -72,11 +94,13 @@ export class SwarmView {
   constructor(
     private canvas: HTMLCanvasElement,
     private companies: readonly ScoredCompany[],
+    private compact = false,
   ) {
     this.count = companies.length;
     this.now = new Float64Array(this.count * 3);
     this.next = new Float64Array(this.count * 3);
     this.state = companies.map(() => "none");
+    this.tiles = companies.map((company) => tileByPath.get(localCompanyIcon(company.domain) ?? ""));
     // Seeds are as good as shuffled, so the swarm grows evenly instead of in streaks.
     this.order = companies
       .map((c) => c.index)
@@ -88,8 +112,13 @@ export class SwarmView {
     this.ctx = canvas.getContext("2d");
     this.light = this.makeLight();
     this.readTheme();
-    this.atlas.width = COLUMNS * CELL;
-    this.atlas.height = Math.max(1, Math.ceil(this.count / COLUMNS)) * CELL;
+    if (!this.tiles.some((tile) => tile !== undefined)) return;
+    void loadSheet().then((image) => {
+      if (this.stopped) return;
+      if (image) this.sheet = image;
+      else this.tiles.fill(undefined);
+      if (this.ready) this.draw();
+    });
   }
 
   /** Marks companies with reports still being checked. */
@@ -100,6 +129,11 @@ export class SwarmView {
 
   /** Clips to one circle of the atlas and paints its tile. */
   private cell(i: number, tile: string, paint: (ctx: CanvasRenderingContext2D) => void) {
+    if (!this.atlas) {
+      this.atlas = document.createElement("canvas");
+      this.atlas.width = COLUMNS * CELL;
+      this.atlas.height = Math.max(1, Math.ceil(this.count / COLUMNS)) * CELL;
+    }
     const ctx = this.atlas.getContext("2d");
     if (!ctx) return;
     ctx.save();
@@ -129,7 +163,7 @@ export class SwarmView {
     });
   }
 
-  /** Shows initials at once and asks for the logo. Nothing is ever loaded for a plain dot. */
+  /** Keep an initial if neither the saved logo nor its local fallback loads. */
   private want(i: number) {
     if (this.state[i] !== "none") return;
     this.initial(i);
@@ -146,7 +180,7 @@ export class SwarmView {
   private load() {
     while (!this.stopped && this.loading < LOADS && this.queue.length) {
       const i = this.queue.shift()!;
-      // Scrolled or zoomed away before its turn: ask again next time it is seen.
+      // Zoomed away before its turn. Ask again next time it is seen.
       if (!this.sees(i)) {
         this.state[i] = "none";
         continue;
@@ -154,7 +188,8 @@ export class SwarmView {
       this.state[i] = "loading";
       this.loading++;
       const company = this.companies[i]!;
-      let url = companyLogoUrl(company.logo, company.domain)!;
+      const saved = companyLogoUrl(company.logo, company.domain)!;
+      let url = localCompanyIcon(company.domain) ?? saved;
       const image = new Image();
       image.referrerPolicy = "no-referrer";
       image.decoding = "async";
@@ -166,12 +201,10 @@ export class SwarmView {
         this.redrawSoon();
       };
       const retry = () => {
-        const local = localCompanyIcon(company.domain);
-        if (this.stopped || !local || url === local) return next();
-        // If the user zoomed away before a saved image failed, keep the tile retryable.
+        if (this.stopped || url === saved) return next();
         if (!this.sees(i)) return next("none");
-        url = local;
-        image.src = local;
+        url = saved;
+        image.src = saved;
       };
       image.onerror = retry;
       image.onload = () => {
@@ -196,13 +229,9 @@ export class SwarmView {
     }, 60);
   }
 
-  /** On the canvas, and on the screen too when the line is taller than it. */
+  /** Companies in the current range, including the full vertical strip on phones. */
   private sees(i: number) {
-    if (i === this.lit || i === this.big) return true;
-    if (this.range === WHOLE || !this.shows(i)) return false;
-    if (!this.vertical) return true;
-    const top = this.canvas.getBoundingClientRect().top + this.next[i * 3 + 1]!;
-    return top > -200 && top < window.innerHeight + 200;
+    return i === this.lit || i === this.big || this.shows(i);
   }
 
   readTheme() {
@@ -215,7 +244,7 @@ export class SwarmView {
   }
 
   resize(width: number, height: number, pad: number, vertical: boolean) {
-    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = Math.min(window.devicePixelRatio || 1, this.compact ? 3 : 2);
     this.width = width;
     this.height = height;
     this.pad = pad;
@@ -249,10 +278,14 @@ export class SwarmView {
     const side = this.vertical ? "one" : "both";
     const order = this.order.filter((i) => this.shows(i));
     const at = this.companies.map((c) => this.along(c.place));
-    const room = this.vertical ? this.width * 0.68 : this.height / 2 - 4;
     const zoomed = this.range !== WHOLE;
+    // Keep the whole phone strip clear of the level names and example logos.
+    const room = this.vertical
+      ? Math.min(this.width * 0.68, this.width - (zoomed ? 0 : 150))
+      : this.height / 2 - 4;
     const key = [this.range, this.width, this.height, side].join();
-    const radius = this.radii.get(key) ?? fitRadius({ at, order, side }, room, zoomed ? 26 : 9);
+    const max = this.compact ? 6 : zoomed ? 26 : 13;
+    const radius = this.radii.get(key) ?? fitRadius({ at, order, side }, room, max);
     this.radii.set(key, radius);
     const bigRadius = Math.max(20, radius * 1.5);
     const big =
@@ -270,7 +303,7 @@ export class SwarmView {
       const across = shown ? off[i]! : 0;
       this.next[i * 3] = this.vertical ? this.width - 10 - across : at[i]!;
       this.next[i * 3 + 1] = this.vertical ? at[i]! : this.height / 2 + across;
-      this.next[i * 3 + 2] = (big?.index === i ? bigRadius : radius) - GAP;
+      this.next[i * 3 + 2] = (big?.index === i ? bigRadius : radius) - (this.compact ? 0.2 : GAP);
     }
   }
 
@@ -301,7 +334,6 @@ export class SwarmView {
   private settle() {
     cancelAnimationFrame(this.frame);
     this.now.set(this.next);
-    this.open = this.range === WHOLE ? 0 : 1;
     this.ready = true;
     this.draw();
   }
@@ -312,8 +344,6 @@ export class SwarmView {
     if (ms <= 0) return this.settle();
     cancelAnimationFrame(this.frame);
     const start = this.now.slice();
-    const wasOpen = this.open;
-    const willOpen = this.range === WHOLE ? 0 : 1;
     const { from, springy } = options;
     const wait = new Float64Array(this.count);
     if (from) {
@@ -326,7 +356,6 @@ export class SwarmView {
     const begun = performance.now();
     const step = (time: number) => {
       const t = Math.min(1, Math.max(0, (time - begun) / ms));
-      this.open = wasOpen + (willOpen - wasOpen) * t;
       for (let i = 0; i < this.count; i++) {
         const w = wait[i]!;
         const k = ease(Math.min(1, Math.max(0, (t - w) / (1 - w))));
@@ -408,12 +437,13 @@ export class SwarmView {
     return light;
   }
 
-  /** A heat dot that opens into a logo, keeping its heat as a ring. */
-  private mark(i: number, open = this.open, size = this.now[i * 3 + 2]!, outline = false) {
+  /** The ring shows the score. Gaps mark a pending review without covering the logo. */
+  private mark(i: number, size = this.now[i * 3 + 2]!, outline = false) {
     const ctx = this.ctx!;
     const x = this.now[i * 3]!;
     const y = this.now[i * 3 + 1]!;
-    if (x < -size || y < -size || x > this.width + size || y > this.height + size) return;
+    if (size <= 0 || x < -size || y < -size || x > this.width + size || y > this.height + size)
+      return;
     if (outline) {
       ctx.fillStyle = this.ink;
       ctx.beginPath();
@@ -424,39 +454,43 @@ export class SwarmView {
       ctx.arc(x, y, size + 2, 0, 7);
       ctx.fill();
     }
-    ctx.fillStyle = this.heats[this.theme][i]!;
+    const rim = this.compact ? size * 0.22 : Math.min(size * 0.4, Math.max(1.35, size * 0.16));
+    const inner = size - rim;
+    const pending = this.pending.has(i);
+    const radius = size - rim / 2;
+    ctx.strokeStyle = this.heats[this.theme][i]!;
+    ctx.lineWidth = rim;
+    if (pending) {
+      const segment = (Math.PI * 2 * radius) / 6;
+      ctx.setLineDash([segment * 0.57, segment * 0.43]);
+    }
     ctx.beginPath();
-    ctx.arc(x, y, size, 0, 7);
-    ctx.fill();
-    if (open <= 0) {
-      if (this.pending.has(i)) this.hole(x, y, size * 0.42);
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.stroke();
+    if (pending) ctx.setLineDash([]);
+
+    const tile = this.tiles[i];
+    if (tile === undefined && this.state[i] === "none" && this.sees(i)) this.want(i);
+    const source = tile === undefined ? this.atlas : this.sheet;
+    if (!source) {
+      // Retain the score distribution on a slow first load.
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fill();
       return;
     }
-    const inner = size - Math.max(2, size * 0.15);
-    if (this.state[i] === "none" && this.sees(i)) this.want(i);
-    const from = [(i % COLUMNS) * CELL, Math.floor(i / COLUMNS) * CELL] as const;
-    ctx.globalAlpha = open;
-    ctx.drawImage(this.atlas, ...from, CELL, CELL, x - inner, y - inner, inner * 2, inner * 2);
-    ctx.globalAlpha = 1;
-    // Over a logo the same open dot sits on the rim.
-    if (this.pending.has(i)) {
-      const r = Math.max(3.5, size * 0.27);
-      const away = size * 0.74;
-      this.hole(x + away, y + away, r + 1.5);
-      ctx.fillStyle = this.heats[this.theme][i]!;
-      ctx.beginPath();
-      ctx.arc(x + away, y + away, r, 0, 7);
-      ctx.fill();
-      this.hole(x + away, y + away, r * 0.45);
-    }
-  }
-
-  private hole(x: number, y: number, r: number) {
-    const ctx = this.ctx!;
-    ctx.fillStyle = this.paper;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 7);
-    ctx.fill();
+    const index = tile ?? i;
+    const cell = tile === undefined ? CELL : TILE;
+    ctx.drawImage(
+      source,
+      (index % COLUMNS) * cell,
+      Math.floor(index / COLUMNS) * cell,
+      cell,
+      cell,
+      x - inner,
+      y - inner,
+      inner * 2,
+      inner * 2,
+    );
   }
 
   draw() {
@@ -466,17 +500,19 @@ export class SwarmView {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.fillStyle = this.rule;
-    if (this.vertical) ctx.fillRect(this.width - 10, 0, 1, this.height);
-    else ctx.fillRect(0, this.height / 2, this.width, 1);
-    this.glow();
+    if (!this.compact) {
+      ctx.fillStyle = this.rule;
+      if (this.vertical) ctx.fillRect(this.width - 10, 0, 1, this.height);
+      else ctx.fillRect(0, this.height / 2, this.width, 1);
+      this.glow();
+    }
     for (let i = 0; i < this.count; i++) {
       if (i !== this.hidden && i !== this.big && i !== this.lit) this.mark(i);
     }
     const { big, lit } = this;
-    if (big !== null && big !== this.hidden) this.mark(big, 1, this.now[big * 3 + 2]! - 4, true);
+    if (big !== null && big !== this.hidden) this.mark(big, this.now[big * 3 + 2]! - 4, true);
     if (lit !== null && lit !== big && lit !== this.hidden) {
-      this.mark(lit, 1, Math.max(17, this.now[lit * 3 + 2]!), true);
+      this.mark(lit, Math.max(17, this.now[lit * 3 + 2]!), true);
     }
   }
 

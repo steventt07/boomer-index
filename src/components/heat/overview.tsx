@@ -1,7 +1,6 @@
 import { useEffect, useRef, type MouseEvent } from "react";
-import { css, heatAt } from "@/lib/heat";
 import type { ScoredCompany } from "@/lib/scored-companies";
-import { fitRadius, pack } from "@/lib/swarm";
+import { SwarmView } from "./swarm-view";
 
 /**
  * Phones only: every company, green to red, small enough to see at once. Tap a stretch to jump to
@@ -9,44 +8,42 @@ import { fitRadius, pack } from "@/lib/swarm";
  */
 export function Overview({
   companies,
+  pending,
   onPick,
 }: {
   companies: readonly ScoredCompany[];
+  pending: ReadonlySet<string>;
   onPick: (score: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
+  const view = useRef<SwarmView | null>(null);
+  const current = useRef(pending);
+  useEffect(() => {
+    current.current = pending;
+    view.current?.setPending(pending);
+  }, [pending]);
+
   useEffect(() => {
     const canvas = ref.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    const draw = () => {
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      if (!width) return;
-      const scale = Math.min(window.devicePixelRatio || 1, 3);
-      canvas.width = width * scale;
-      canvas.height = height * scale;
-      ctx.scale(scale, scale);
-      const at = companies.map((c) => 4 + (c.place / 100) * (width - 8));
-      const input = { at, order: companies.map((c) => c.index), side: "both" } as const;
-      const radius = fitRadius(input, height / 2, 4);
-      const { off } = pack({ ...input, radius });
-      const shade = document.documentElement.classList.contains("dark") ? "dark" : "light";
-      for (let i = 0; i < companies.length; i++) {
-        ctx.fillStyle = css(heatAt(companies[i]!.score, shade));
-        ctx.beginPath();
-        ctx.arc(at[i]!, height / 2 + off[i]!, radius * 0.92, 0, 7);
-        ctx.fill();
+    if (!canvas) return;
+    const fit = () => {
+      if (!canvas.clientWidth) return;
+      if (!view.current) {
+        view.current = new SwarmView(canvas, companies, true);
+        view.current.setPending(current.current);
       }
+      view.current.resize(canvas.clientWidth, canvas.clientHeight, 6, false);
     };
-    const size = new ResizeObserver(draw);
+    const size = new ResizeObserver(fit);
     size.observe(canvas);
-    const theme = new MutationObserver(draw);
+    const theme = new MutationObserver(() => view.current?.readTheme());
     theme.observe(document.documentElement, { attributeFilter: ["class"] });
     return () => {
       size.disconnect();
       theme.disconnect();
+      view.current?.stop();
+      view.current = null;
     };
   }, [companies]);
 
