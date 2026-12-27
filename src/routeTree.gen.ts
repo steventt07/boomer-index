@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgentsRouteImport } from './routes/agents'
+import { Route as AiPicksRouteImport } from './routes/ai-picks'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as DocsRouteImport } from './routes/docs'
@@ -60,6 +61,11 @@ const IndexRoute = IndexRouteImport.update({
 const AgentsRoute = AgentsRouteImport.update({
   id: '/agents',
   path: '/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiPicksRoute = AiPicksRouteImport.update({
+  id: '/ai-picks',
+  path: '/ai-picks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompareRoute = CompareRouteImport.update({
@@ -273,6 +279,7 @@ const ApiPublicV1RoastsIdRoute = ApiPublicV1RoastsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
+  '/ai-picks': typeof AiPicksRoute
   '/compare': typeof CompareRoute
   '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
@@ -317,6 +324,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
+  '/ai-picks': typeof AiPicksRoute
   '/compare': typeof CompareRoute
   '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
@@ -362,6 +370,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
+  '/ai-picks': typeof AiPicksRoute
   '/compare': typeof CompareRoute
   '/connect': typeof ConnectRoute
   '/docs': typeof DocsRoute
@@ -408,6 +417,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/agents'
+    | '/ai-picks'
     | '/compare'
     | '/connect'
     | '/docs'
@@ -452,6 +462,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/agents'
+    | '/ai-picks'
     | '/compare'
     | '/connect'
     | '/docs'
@@ -496,6 +507,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/agents'
+    | '/ai-picks'
     | '/compare'
     | '/connect'
     | '/docs'
@@ -541,6 +553,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgentsRoute: typeof AgentsRoute
+  AiPicksRoute: typeof AiPicksRoute
   CompareRoute: typeof CompareRoute
   ConnectRoute: typeof ConnectRoute
   DocsRoute: typeof DocsRoute
@@ -596,6 +609,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/agents'
       preLoaderRoute: typeof AgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-picks': {
+      id: '/ai-picks'
+      path: '/ai-picks'
+      fullPath: '/ai-picks'
+      preLoaderRoute: typeof AiPicksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/compare': {
@@ -895,6 +915,7 @@ const ApiPublicV1RoastsRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgentsRoute: AgentsRoute,
+  AiPicksRoute: AiPicksRoute,
   CompareRoute: CompareRoute,
   ConnectRoute: ConnectRoute,
   DocsRoute: DocsRoute,
