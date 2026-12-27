@@ -10,6 +10,16 @@ export const Route = createFileRoute("/api/public/v1/score")({
       OPTIONS: async () => new Response(null, { status: 204, headers: PUBLIC_CORS_HEADERS }),
       GET: async ({ request }) => {
         const url = new URL(request.url);
+        if (url.searchParams.has("view")) {
+          if (url.searchParams.get("view") !== "history") {
+            return Response.json(
+              { ok: false, code: "invalid_params", message: "Unknown view." },
+              { status: 400, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
+            );
+          }
+          const { historyResponse } = await import("@/lib/public-analysis.server");
+          return historyResponse(url);
+        }
         const domain = normalizePublicDomain(url.searchParams.get("domain"));
         if (!domain) {
           return Response.json(

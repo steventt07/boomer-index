@@ -913,7 +913,11 @@ function McpStudioTab({
               Stateless Streamable HTTP MCP Config
             </h3>
             <p className="text-[11px] text-muted-foreground">
-              Zero API key required. Paste into Claude Desktop, Cursor, or any MCP client.
+              Reading needs no key. For a read-only connection, open{" "}
+              <a href="/docs#analysis" className="underline">
+                API &amp; MCP for analysis
+              </a>
+              .
             </p>
           </div>
           <button
@@ -931,7 +935,7 @@ function McpStudioTab({
         </div>
         <pre
           tabIndex={0}
-          aria-label="Action configuration"
+          aria-label="MCP configuration"
           role="region"
           className="max-w-full overflow-x-auto rounded-lg border border-border bg-card p-3 font-code text-[11px] leading-relaxed text-muted-foreground"
         >
@@ -961,12 +965,19 @@ function McpStudioTab({
             llms.txt <ExternalLink className="size-3" aria-hidden="true" />
           </a>
           <a
-            href="/api/public/v1/leaderboard"
+            href="/api/public/v1/leaderboard?view=analysis"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-muted-foreground hover:border-ember hover:text-foreground"
           >
             Dataset JSON <ExternalLink className="size-3" aria-hidden="true" />
+          </a>
+          <a
+            href="/api/public/v1/leaderboard?view=analysis&format=csv"
+            download
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-foreground hover:border-ember"
+          >
+            Download CSV
           </a>
           <a
             href="/.well-known/security.txt"

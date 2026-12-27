@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { AnalysisGuide } from "@/components/analysis-guide";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Frame, FramePanel } from "@/components/ui/frame";
@@ -66,6 +67,30 @@ const ENDPOINTS: readonly EndpointSpec[] = [
     format: "json",
     summary: `Read the cached ${CURRENT_METHOD_SHORT} score, rawScore, rankPool, incident watch, eight metrics and cited evidence.`,
     buildPath: (d) => `/api/public/v1/score?domain=${encodeURIComponent(d)}`,
+  },
+  {
+    id: "analysis",
+    method: "GET",
+    path: "/api/public/v1/leaderboard?view=analysis",
+    tag: "DB-only",
+    format: "json",
+    summary:
+      "Compare the two test domains with their global ranks, metrics and AI evidence. Omit domains for the entire ranking.",
+    buildPath: (a, b) =>
+      "/api/public/v1/leaderboard?view=analysis&domains=" +
+      encodeURIComponent(a) +
+      "," +
+      encodeURIComponent(b),
+  },
+  {
+    id: "history",
+    method: "GET",
+    path: "/api/public/v1/score?view=history",
+    tag: "DB-only",
+    format: "json",
+    summary: "Get the 30 latest raw scores with methodology changes and restatements.",
+    buildPath: (d) =>
+      "/api/public/v1/score?view=history&domain=" + encodeURIComponent(d) + "&limit=30",
   },
   {
     id: "signals",
@@ -272,10 +297,7 @@ print("Hygiene issues:", [r["title"] for r in hygiene.get("remediations", []) if
     mcp: JSON.stringify(
       {
         mcpServers: {
-          "boomer-index": {
-            type: "http",
-            url: `${origin}/api/public/mcp`,
-          },
+          "boomer-index-analysis": { type: "http", url: origin + "/api/public/mcp?mode=analysis" },
         },
       },
       null,
@@ -548,7 +570,7 @@ const SNIPPET_TABS: ReadonlyArray<[SnippetLang, string]> = [
   ["typescript", "TypeScript"],
   ["python", "Python"],
   ["action", "GitHub Action"],
-  ["mcp", "MCP Config"],
+  ["mcp", "Read-only MCP"],
 ];
 
 function QuickstartSnippetsSection({
@@ -642,8 +664,9 @@ function McpToolsSection({ origin }: { origin: string }) {
                 Streamable HTTP MCP Tools ({PUBLIC_MCP_TOOLS.length})
               </h2>
               <p className="text-xs text-muted-foreground">
-                Endpoint: <code className="font-mono text-foreground">{origin}/api/public/mcp</code>{" "}
-                · JSON-RPC 2.0
+                Full tool catalog at{" "}
+                <code className="font-mono text-foreground">{origin}/api/public/mcp</code> ·
+                JSON-RPC 2.0
               </p>
             </div>
             <Code2 className="size-5 text-ember" aria-hidden="true" />
@@ -951,7 +974,7 @@ function DocsPage() {
 
   const copyText = async (id: string, value: string) => {
     try {
-      await navigator.clipboard?.writeText(value);
+      await navigator.clipboard.writeText(value);
       setCopiedId(id);
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopiedId(null), 2000);
@@ -1032,6 +1055,11 @@ function DocsPage() {
           rawCompareDomain={rawCompareDomain}
           onDomainChange={setRawDomain}
           onCompareChange={setRawCompareDomain}
+        />
+        <AnalysisGuide
+          origin={origin}
+          copiedId={copiedId}
+          onCopy={(id, val) => void copyText(id, val)}
         />
         <EndpointExplorerSection
           origin={origin}

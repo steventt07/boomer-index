@@ -288,8 +288,35 @@ async function docs(width, theme) {
   const title = "Docs " + width + " " + theme;
   assert.ok((await page.locator("article").count()) >= 10);
   await noOverflow(page, "main,article,[data-tool],article pre,article code,article button", title);
-  const count = await page.locator("[data-tool]").count();
-  assert.equal(count, 10);
+  const catalog = await (await app.render("/api/public/mcp")).json();
+  const tools = await page
+    .locator("[data-tool]")
+    .evaluateAll((items) => items.map((item) => item.dataset.tool));
+  assert.deepEqual(
+    tools,
+    catalog.tools.map((tool) => tool.name),
+  );
+  const analysis = page.locator("#analysis");
+  const readOnly = await (await app.render("/api/public/mcp?mode=analysis")).json();
+  assert.ok(readOnly.readOnly);
+  assert.deepEqual(
+    readOnly.tools.map((tool) => tool.name),
+    ["lookup_company_score", "analyze_companies", "get_company_history"],
+  );
+  assert.ok((await analysis.innerText()).includes(http.origin + "/api/public/mcp?mode=analysis"));
+  await button(page, "Preview results").click();
+  const preview = analysis.getByRole("table", { name: "Ranked company preview" });
+  await preview.waitFor();
+  assert.equal(await preview.locator("tbody tr").count(), 5);
+  await analysis.getByRole("combobox", { name: "Sort by", exact: true }).selectOption("aiCredit");
+  await preview.waitFor();
+  const csv = await analysis.getByRole("link", { name: "Download CSV" }).getAttribute("href");
+  assert.equal(csv, "/api/public/v1/leaderboard?view=analysis&sort=aiCredit&format=csv");
+  await noOverflow(
+    page,
+    "#analysis, #analysis code, #analysis button, #analysis table",
+    title + " analysis",
+  );
   check(
     (await page.locator("main").innerText()).includes(http.origin + "/api/public/mcp"),
     title + " preview origin",
@@ -308,7 +335,7 @@ async function docs(width, theme) {
   const enlarged = await page.addStyleTag({ content: ":root{font-size:200% !important}" });
   await noOverflow(
     page,
-    "main,article,[data-tool],article pre,article code,article button",
+    "main,article,[data-tool],article pre,article code,article button,#analysis,#analysis code,#analysis button,#analysis table",
     title + " 200% text",
   );
   await enlarged.evaluate((el) => el.remove());

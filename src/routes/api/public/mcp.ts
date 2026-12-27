@@ -14,54 +14,74 @@ import {
 import { crowdCall, listRoasts, showRoast, submitRoast } from "@/lib/roast-agents.server";
 import { runStackAudit } from "@/lib/stack-audit.server";
 import { readVendorBlastRadius } from "@/lib/supply-chain.server";
-import { PUBLIC_CORS_HEADERS } from "@/lib/trust-policy";
+import { ANALYSIS_MCP_TOOLS } from "@/lib/mcp-registry";
+import {
+  checkMcpProtocol,
+  checkMcpRequest,
+  mcpBody,
+  MCP_HEADERS,
+  transportError,
+} from "@/lib/mcp-transport";
 
 export const Route = createFileRoute("/api/public/mcp")({
   staticData: { sitemap: false },
   server: {
     handlers: {
-      OPTIONS: async () => new Response(null, { status: 204, headers: PUBLIC_CORS_HEADERS }),
+      OPTIONS: async ({ request }) =>
+        checkMcpRequest(request) ?? new Response(null, { status: 204, headers: MCP_HEADERS }),
       GET: async ({ request }) => {
-        const origin = new URL(request.url).origin;
+        const error = checkMcpRequest(request);
+        if (error) return error;
+        const url = new URL(request.url);
+        const origin = url.origin;
+        const analysisOnly = url.searchParams.get("mode") === "analysis";
+        if (request.headers.get("accept")?.includes("text/event-stream")) {
+          return new Response(null, {
+            status: 405,
+            headers: { ...MCP_HEADERS, Allow: "POST, OPTIONS", Vary: "Accept, Origin" },
+          });
+        }
+        const tools = analysisOnly ? ANALYSIS_MCP_TOOLS : PUBLIC_MCP_TOOLS;
         return Response.json(
           {
             name: "boomer-index-mcp",
             protocol: "mcp-jsonrpc-2.0",
             protocolVersion: MCP_PROTOCOL_VERSION,
-            endpoint: `${origin}/api/public/mcp`,
+            endpoint: origin + "/api/public/mcp" + (analysisOnly ? "?mode=analysis" : ""),
             // post_roast writes. Each roast tool says in its annotations whether it does.
-            readOnly: PUBLIC_MCP_TOOLS.every((tool) => tool.annotations.readOnlyHint),
-            tools: PUBLIC_MCP_TOOLS,
+            readOnly: tools.every((tool) => tool.annotations.readOnlyHint),
+            tools,
           },
           {
             status: 200,
             headers: {
-              ...PUBLIC_CORS_HEADERS,
+              ...MCP_HEADERS,
               "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
+              Vary: "Accept, Origin",
             },
           },
         );
       },
       POST: async ({ request }) => {
-        const origin = new URL(request.url).origin;
-        let body: unknown;
-        try {
-          body = await request.json();
-        } catch {
-          return Response.json(
-            {
-              jsonrpc: "2.0",
-              id: null,
-              error: { code: -32700, message: "Parse error: invalid JSON payload." },
-            },
-            { status: 400, headers: PUBLIC_CORS_HEADERS },
-          );
-        }
-
+        const error = checkMcpRequest(request);
+        if (error) return error;
+        const url = new URL(request.url);
+        const origin = url.origin;
+        const analysisOnly = url.searchParams.get("mode") === "analysis";
+        const input = await mcpBody(request);
+        if (input instanceof Response) return input;
+        const { body } = input;
+        const mismatch = checkMcpProtocol(request.headers, body);
+        if (mismatch) return mismatch;
         try {
           const response = await handleMcpJsonRpc(
             body,
             {
+              analysisOnly,
+              analyzeCompanies: async (args) =>
+                (await import("@/lib/public-analysis.server")).analyzeCompanies(args),
+              getCompanyHistory: async (args) =>
+                (await import("@/lib/public-analysis.server")).getCompanyHistory(args),
               readCachedLookup: (domain) => getCachedCompanyLookup(domain, false),
               readSubprocessors: (domain) => getCachedSubprocessors(domain, false),
               readVendorBlastRadius,
@@ -79,25 +99,29 @@ export const Route = createFileRoute("/api/public/mcp")({
           );
 
           if (!response) {
-            return new Response(null, { status: 202, headers: PUBLIC_CORS_HEADERS });
+            return new Response(null, { status: 202, headers: MCP_HEADERS });
           }
 
+          const modern = request.headers.get("MCP-Protocol-Version") === MCP_PROTOCOL_VERSION;
+          if (modern && response.result && typeof response.result === "object") {
+            response.result = { resultType: "complete", ...response.result };
+          }
           return Response.json(response, {
-            status: unavailableTool(response) ? 503 : 200,
-            headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" },
+            status: unavailableTool(response)
+              ? 503
+              : modern && response.error
+                ? response.error.code === -32601
+                  ? 404
+                  : 400
+                : 200,
+            headers: { ...MCP_HEADERS, "Cache-Control": "no-store" },
           });
         } catch {
-          const id =
-            body && typeof body === "object" && !Array.isArray(body) && "id" in body
-              ? ((body as Record<string, unknown>)["id"] as string | number | null)
-              : null;
-          return Response.json(
-            {
-              jsonrpc: "2.0",
-              id: typeof id === "string" || typeof id === "number" || id === null ? id : null,
-              error: { code: -32603, message: "Internal server error while executing MCP tool." },
-            },
-            { status: 500, headers: { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" } },
+          return transportError(
+            500,
+            -32603,
+            "Internal server error while executing MCP tool.",
+            body,
           );
         }
       },

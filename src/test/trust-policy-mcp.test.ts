@@ -121,6 +121,12 @@ describe("trust policy and badge helpers", () => {
 
 describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
   const deps: McpServerDependencies = {
+    analyzeCompanies: async () => {
+      throw new Error("Unexpected analysis call");
+    },
+    getCompanyHistory: async () => {
+      throw new Error("Unexpected history call");
+    },
     readCachedLookup: async (domain) =>
       domain === "acme.test"
         ? { ok: true, result: makeSampleResult() }
@@ -248,10 +254,12 @@ describe("stateless Streamable HTTP MCP JSON-RPC handler", () => {
       "list_daily_hacks",
       "audit_vendor_stack",
       "check_domain_hygiene",
+      "analyze_companies",
+      "get_company_history",
     ]);
   });
 
-  it("executes all 6 tools and handles invalid inputs / unknown methods", async () => {
+  it("executes the score and audit tools and handles invalid inputs / unknown methods", async () => {
     const scoreRes = await handleMcpJsonRpc(
       {
         jsonrpc: "2.0",

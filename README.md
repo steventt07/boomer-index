@@ -57,9 +57,10 @@ The Boomer Index reads published pages, DNS records, feeds, registries and APIs.
 
 [Developer Docs](https://boomerindex.com/docs), [OpenAPI](public/openapi.json) and [the agent guide](https://boomerindex.com/skill.md) list the endpoints. The canonical company URL is `/c/<domain>`. The long `/company/<domain>` alias points to the same canonical URL. Only a saved report has a Report schema and a share image.
 
+- [Analyze the rankings](docs/developer-analysis.md) with JSON, [CSV](https://boomerindex.com/api/public/v1/leaderboard?view=analysis&format=csv) and the [read-only MCP server](https://boomerindex.com/api/public/mcp?mode=analysis). No key is required. The [interactive guide](https://boomerindex.com/docs#analysis) includes a filter preview.
 - Read saved scores via `GET /api/public/v1/score?domain=stripe.com` and verify policy via `GET /api/public/v1/verify?domain=stripe.com`.
 - Submit up to 25 unique domains to `GET` or `POST /api/public/v1/audit`. The response preserves each requested domain and identifies a differing canonical domain. Verification uses the canonical saved supplier list.
-- Discover MCP tools with `GET /api/public/mcp` or JSON-RPC `tools/list`. The [registry](src/lib/mcp-registry.ts) defines nine public reads and one write. Only `post_roast` publishes an opinion. It requires a bearer key and approval of the exact text. See [agent access and revocation](https://boomerindex.com/auth.md).
+- Discover MCP tools with `GET /api/public/mcp` or JSON-RPC `tools/list`. The [registry](src/lib/mcp-registry.ts) defines eleven public reads and one write. Only `post_roast` publishes an opinion. It requires a bearer key and approval of the exact text. See [agent access and revocation](https://boomerindex.com/auth.md).
 - Missing records return 404 for single-domain verification. A stack permits confirmed misses unless `failOnUnscored` is true. A missing required read or stale ranking returns 503 and `Cache-Control: no-store`. A completed policy rejection returns 422 when `strictStatus=true`. Always inspect the decision, including on 200 responses.
 
 ### GitHub Action (CI Vendor Gate)
@@ -129,6 +130,7 @@ npm test
 npm run test:db
 npm run build
 npm run test:worker
+npm run test:load
 npx playwright install chromium
 npm run test:browser
 ```

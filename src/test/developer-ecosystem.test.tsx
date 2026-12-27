@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_MCP_TOOLS } from "@/lib/mcp-registry";
 import { MANIFEST_LOGOS } from "@/lib/manifest-logos";
 import { DeveloperEcosystemSection } from "@/components/developer-ecosystem";
 
@@ -221,7 +222,15 @@ describe("DeveloperEcosystemSection", () => {
     expect(screen.getByAltText("Boomer Index badge for anthropic.com")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "AI Agents & MCP" }));
-    expect(screen.getByText("Available MCP Tools (10)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Available MCP Tools (" + PUBLIC_MCP_TOOLS.length + ")"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("analyze_companies")).toBeInTheDocument();
+    expect(screen.getByText("get_company_history")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute(
+      "href",
+      "/api/public/v1/leaderboard?view=analysis&format=csv",
+    );
     expect(screen.getByText("audit_vendor_stack")).toBeInTheDocument();
     expect(screen.getByText("check_domain_hygiene")).toBeInTheDocument();
     expect(screen.getByText(/\/api\/public\/mcp/)).toBeInTheDocument();

@@ -71,7 +71,7 @@ const MENU = [
   ["/compare", "Compare two companies"],
   ["/#supply-chain", "Who gets hurt if one is hacked"],
   ["/#developers", "Tools for developers"],
-  ["/docs", "API docs"],
+  ["/docs#analysis", "API & MCP"],
   ["/#methodology", "How we score"],
   ["/#feedback-title", "Send feedback"],
 ] as const;
@@ -93,6 +93,9 @@ export function SiteHeader({ children }: { children?: ReactNode }) {
         Boomer Index
       </Link>
       <nav aria-label="Site">
+        <a href="/docs#analysis" className="bi-textbutton bi-wide-only">
+          API &amp; MCP
+        </a>
         <AccountButton />
         {roasts && (
           <a href="/roasts" className="bi-textbutton bi-wide-only">

@@ -79,12 +79,14 @@ const mime = {
   ".txt": "text/plain",
 };
 
-export async function workerFixture() {
+export async function workerFixture({ readDelayMs = 0 } = {}) {
   const requests = [],
     dbRequests = [],
     unexpected = [];
   // Each test can simulate an outage before the worker cache is warmed.
   const faults = new Set();
+  let activeReads = 0;
+  let peakReads = 0;
   let allowSeeding = false;
   const config = {
     SUPABASE_URL: "https://db.fixture.invalid",
@@ -139,6 +141,11 @@ export async function workerFixture() {
       unexpected.push(request.method + " " + table);
       return Response.json({ message: "No database writes in browser fixtures" }, { status: 403 });
     }
+    if (readDelayMs) {
+      peakReads = Math.max(peakReads, ++activeReads);
+      await new Promise((done) => setTimeout(done, readDelayMs));
+      activeReads--;
+    }
     const domain = params.get("domain") ?? "";
     const select = params.get("select") ?? "";
     const failure =
@@ -168,10 +175,29 @@ export async function workerFixture() {
               .split(",")
               .some((item) => item.replaceAll('"', "") === r.domain)),
       );
+      if (
+        faults.has("analysis_race") &&
+        select.startsWith("domain,name,logo,score,incomplete,scored_at,")
+      ) {
+        rows = rows.map((r) => ({ ...r, scored_at: "2026-12-20T00:00:00Z" }));
+      }
       if (failure === "rank" && faults.has("singleton"))
         rows = rows.filter((r) => r.domain === "acme.example");
       if (faults.has("bad_payload") && (select === "result" || select === "domain,result"))
         rows = rows.map((r) => ({ ...r, result: null }));
+    } else if (table === "score_history" && domain.startsWith("eq.")) {
+      const saved = companies.find((r) => domain === "eq." + r.domain);
+      if (saved) {
+        rows = Array.from({ length: 10 }, (_, i) => ({
+          domain: saved.domain,
+          snapshot_date: new Date(Date.parse(checked) - (9 - i) * 86_400_000)
+            .toISOString()
+            .slice(0, 10),
+          score: i === 2 ? null : saved.score,
+          method_version: i < 4 ? "earlier-test-method" : saved.method_version,
+          restated: i === 4,
+        }));
+      }
     } else if (table === "subprocessor_lists" && domain.includes("acme.example")) {
       rows = [
         {
@@ -283,6 +309,9 @@ export async function workerFixture() {
     start,
     requests,
     dbRequests,
+    get peakReads() {
+      return peakReads;
+    },
     unexpected,
     faults,
     allowQueueSeeding() {

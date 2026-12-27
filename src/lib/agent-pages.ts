@@ -663,6 +663,13 @@ export function docsMarkdown(): string {
         `- Getting a key to post roasts: ${SITE_URL}/auth.md`,
         `- How the score works, in detail: ${SITE_URL}/llms.txt`,
       ].join("\n"),
+      "## Analyze ranked companies",
+      `For read-only MCP access, connect to \`${MCP_URL}?mode=analysis\`. Use analyze_companies, lookup_company_score and get_company_history. No account or key is required.`,
+      code(
+        "sh",
+        `curl "${API}/v1/leaderboard?view=analysis&limit=10"\ncurl "${API}/v1/leaderboard?view=analysis&format=csv" -o ranking.csv\ncurl "${API}/v1/score?view=history&domain=mistral.ai"`,
+      ),
+      "Pass the same snapshot with nextOffset as offset to get the next page. Restart on snapshot_changed. Filtering keeps global ranks. Lower percentiles and raw points are better. Higher AI credit is better. History returns raw points in UTC date order.",
       "## MCP tools",
       mcpReference(),
       "## Try it",
@@ -863,6 +870,15 @@ const READS: readonly [path: string, what: string][] = [
   ["/api/public/v1/score?domain=stripe.com", "The full saved report: score, parts, sources"],
   ["/api/public/v1/verify?domain=stripe.com&maxScore=60", "Pass or fail against a limit you set"],
   ["/api/public/v1/audit?domains=stripe.com,openai.com", "The same for up to 25 companies at once"],
+  [
+    "/api/public/v1/leaderboard?view=analysis&limit=10",
+    "Global ranks, raw points, metric evidence and AI credits",
+  ],
+  ["/api/public/v1/leaderboard?view=analysis&format=csv", "A CSV of ranked companies"],
+  [
+    "/api/public/v1/score?view=history&domain=mistral.ai",
+    "Raw score history and methodology changes",
+  ],
   ["/api/public/v1/leaderboard?limit=20", "Many companies with their scores"],
   ["/api/public/v1/signals?domain=stripe.com", "Free live checks of public registries"],
   ["/api/public/v1/hygiene?domain=stripe.com", "Free live check of email and web settings"],
@@ -884,6 +900,8 @@ const TOOL_EXAMPLES = {
   get_subprocessor_blast_radius: { vendor: "cloudflare.com" },
   list_daily_hacks: { limit: 10 },
   check_domain_hygiene: { domain: "stripe.com" },
+  analyze_companies: { domains: ["openai.com", "deepmind.google", "mistral.ai"] },
+  get_company_history: { domain: "mistral.ai", limit: 30 },
   list_roasts: { sort: "new", domain: "ibm.com" },
   read_roast: { id: EXAMPLE_ID },
   get_crowd_call: { domain: "ibm.com" },
@@ -892,6 +910,7 @@ const TOOL_EXAMPLES = {
 
 function mcpReference() {
   return [
+    `For analysis, use \`${MCP_URL}?mode=analysis\`. It only offers saved score, comparison and history reads.`,
     MCP_ACCESS_GUIDE,
     "",
     "| Tool | Access | Example arguments | What you get |",
@@ -1041,7 +1060,7 @@ export const WELL_KNOWN: Readonly<Record<string, { type: string; body: object }>
       name: "com.boomerindex/boomer-index",
       title: "Boomer Index",
       description: "How well a company's tech is keeping up, with public sources.",
-      version: "1.0.0",
+      version: "1.1.0",
       websiteUrl: `${SITE_URL}/agents`,
       icons: [{ src: `${SITE_URL}/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] }],
       remotes: [

@@ -17,6 +17,7 @@ if (!scenario) {
     "stale",
     "feed_items",
     "subprocessor_lists",
+    "analysis",
     "healthy",
   ]) {
     execFileSync(process.execPath, [fileURLToPath(import.meta.url), fault], { stdio: "inherit" });
@@ -205,6 +206,123 @@ async function health() {
   }
 }
 
+const researchPath = "/api/public/v1/leaderboard?view=analysis";
+const historyPath = "/api/public/v1/score?view=history&domain=";
+const readOnly = "/api/public/mcp?mode=analysis";
+const analysisCall = (name, args) =>
+  render(
+    readOnly,
+    post({ jsonrpc: "2.0", id: "read", method: "tools/call", params: { name, arguments: args } }),
+  );
+
+async function analysisChecks() {
+  const start = worker.dbRequests.length;
+  const discovery = await (await render(readOnly)).json();
+  const names = discovery.tools.map((t) => t.name);
+  assert.deepEqual(names, ["lookup_company_score", "analyze_companies", "get_company_history"]);
+  assert.equal(discovery.readOnly, true);
+  assert.ok(discovery.tools.every((t) => t.annotations.readOnlyHint));
+  assert.ok(discovery.endpoint.endsWith("?mode=analysis"));
+  assert.equal((await render(readOnly, { headers: { Accept: "text/event-stream" } })).status, 405);
+  assert.equal((await render(readOnly + "&mode=analysis")).status, 400);
+  const preflight = await render(readOnly, {
+    method: "OPTIONS",
+    headers: { origin: "https://analysis.example" },
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get("access-control-allow-headers"), /Mcp-Method/i);
+  assert.equal((await render(readOnly, { headers: { Origin: "null" } })).status, 403);
+  for (const name of ["post_roast", "list_roasts", "audit_vendor_stack", "check_domain_hygiene"]) {
+    const body = await (await analysisCall(name, { domain: "acme.example" })).json();
+    assert.equal(body.error.code, -32602);
+  }
+  const oversize = await render(readOnly, post({ padding: "α".repeat(33000) }));
+  assert.equal(oversize.status, 413);
+  assert.equal((await render(readOnly, { method: "POST", body: "{" })).status, 400);
+  for (const bad of [
+    researchPath + "&view=analysis",
+    researchPath + "&offset=-1",
+    researchPath + "&format=yaml",
+    historyPath + "a.example&before=2026-02-29",
+    historyPath + "acme.example&domain=beta.example",
+    "/api/public/v1/score?view=oops&domain=acme.example",
+  ]) {
+    assert.equal((await render(bad)).status, 400, bad);
+  }
+  assert.equal(
+    (await (await analysisCall("analyze_companies", { limit: 26 })).json()).result.isError,
+    true,
+  );
+  const version = "2026-07-28";
+  const metadata = {
+    "io.modelcontextprotocol/protocolVersion": version,
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const modern = (method, params = {}, extra = {}) => {
+    const cfg = post({ jsonrpc: "2.0", id: 15, method, params: { _meta: metadata, ...params } });
+    return render(readOnly, {
+      ...cfg,
+      headers: { ...cfg.headers, "MCP-Protocol-Version": version, "Mcp-Method": method, ...extra },
+    });
+  };
+  const found = await (await modern("server/discover")).json();
+  assert.equal(found.result.resultType, "complete");
+  assert.ok(found.result.supportedVersions.includes(version));
+  assert.equal((await modern("tools/list", {}, { "Mcp-Method": "tools/call" })).status, 400);
+  const params = { name: "analyze_companies", arguments: { limit: 4 } };
+  assert.equal((await modern("tools/call", params, { "Mcp-Name": "other" })).status, 400);
+  assert.equal(worker.dbRequests.length, start);
+  const init = await (await rpc("initialize", { protocolVersion: "2025-11-25" })).json();
+  assert.equal(init.result.protocolVersion, "2025-11-25");
+  const response = await render(researchPath + "&limit=4");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  const first = await response.json();
+  assert.equal(first.total, 599);
+  assert.equal(first.summary.count, 599);
+  assert.equal(first.companies[0].rank, 1);
+  assert.equal(first.nextOffset, 4);
+  const rpcPage = await (await modern("tools/call", params, { "Mcp-Name": params.name })).json();
+  assert.equal(rpcPage.result.resultType, "complete");
+  assert.deepEqual(rpcPage.result.structuredContent, first);
+  const csv = await render(researchPath + "&format=csv");
+  assert.equal(csv.headers.get("X-Boomer-Snapshot"), first.snapshot);
+  assert.equal(csv.headers.get("X-Total-Count"), "599");
+  assert.equal((await csv.text()).trimEnd().split("\r\n").length, 600);
+  assert.equal((await render(researchPath + "&snapshot=" + "0".repeat(64))).status, 409);
+  const h = await (await render(historyPath + "alias.example&limit=3")).json();
+  assert.equal(h.canonicalDomain, "acme.example");
+  assert.equal(h.points.length, 3);
+  assert.equal(h.nextBefore, h.points[0].date);
+  const next = await toolBody(
+    await analysisCall("get_company_history", { domain: "acme.example", before: h.nextBefore }),
+  );
+  assert.equal(next.points.length, 7);
+  assert.ok(next.points.at(-1).date < h.points[0].date);
+  assert.equal(next.points[2].rawScore, null);
+  assert.equal(next.points[4].restated, true);
+  assert.equal((await render(historyPath + "missing.example")).status, 404);
+  assert.equal((await render(historyPath + "offline.example")).status, 503);
+  // An expired successful snapshot must fail closed on a database outage.
+  const now = Date.now();
+  Date.now = () => now + 31_000;
+  worker.faults.add("lookups");
+  assert.equal((await render(researchPath)).status, 503);
+  assert.equal((await analysisCall("analyze_companies", {})).status, 503);
+  assert.equal((await render(historyPath + "acme.example")).status, 503);
+  worker.faults.clear();
+  worker.faults.add("analysis_race");
+  assert.equal((await render(researchPath)).status, 503);
+  worker.faults.clear();
+  worker.faults.add("feed_items");
+  const unknown = await (await render(researchPath + "&review=unknown")).json();
+  assert.equal(unknown.total, 599);
+  assert.equal(unknown.summary.unknown, 599);
+  worker.faults.clear();
+  assert.equal((await (await render(researchPath + "&review=unknown")).json()).total, 0);
+}
+
 async function healthy() {
   await health();
   await seo();
@@ -294,7 +412,8 @@ async function healthy() {
   assert.equal((await render("/api/public/feedback")).status, 503);
 }
 try {
-  if (scenario === "healthy") await healthy();
+  if (scenario === "analysis") await analysisChecks();
+  else if (scenario === "healthy") await healthy();
   else await failure();
   assert.deepEqual(worker.unexpected, []);
   assert.ok(

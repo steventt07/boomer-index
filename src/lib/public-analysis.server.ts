@@ -1,0 +1,234 @@
+import { publicReadPool } from "./public-read-pool.server";
+import { CURRENT_METHOD_VERSION } from "./history";
+import { readAnalysisHistory } from "./history.server";
+import { ALL_INDUSTRIES } from "./industry-stats";
+import { readLeaderboard } from "./leaderboard.server";
+import {
+  analysisCsv,
+  analysisInput,
+  analysisPage,
+  analysisRow,
+  compareAnalysis,
+  historyInput,
+  selectAnalysis,
+  type AnalysisQuery,
+  type AnalysisRow,
+  type AnalysisSnapshot,
+} from "./public-analysis";
+import { MAX_CSV_ROWS, MAX_JSON_ROWS, MAX_MCP_ROWS } from "./analysis-options";
+import { WEIGHTS } from "./scoring";
+import { KeyedTtlCache } from "./server-cache";
+import { PUBLIC_CORS_HEADERS } from "./trust-policy";
+
+function cache<T>(maxEntries: number) {
+  // Feed and lookup writes already invalidate this scope. Analysis must never
+  // silently fall back to an expired snapshot after a failed read.
+  return new KeyedTtlCache<T>({
+    scope: "leaderboard",
+    ttlMs: 30_000,
+    staleTtlMs: 30_000,
+    maxEntries,
+  });
+}
+
+const snapshots = cache<AnalysisSnapshot>(1);
+
+export async function readAnalysisSnapshot(): Promise<AnalysisSnapshot> {
+  const rows: AnalysisRow[] = [];
+  const asOf = new Date().toISOString();
+  const board = await readLeaderboard(ALL_INDUSTRIES, Number.MAX_SAFE_INTEGER, "most", {
+    collect(row, result) {
+      rows.push(analysisRow(row, result));
+    },
+  });
+  // The same content must have the same token on different workers. Exclude
+  // the wall clock from the fingerprint, include the method, flags and sources.
+  rows.sort(compareAnalysis);
+  const data = new TextEncoder().encode(JSON.stringify([CURRENT_METHOD_VERSION, WEIGHTS, rows]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  const snapshot = Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("");
+  return { snapshot, asOf, rows, totalRanks: board.mostCooked[0]?.rankPool?.totalRanks ?? 0 };
+}
+
+const selections = new WeakMap<AnalysisSnapshot, Map<string, ReturnType<typeof selectAnalysis>>>();
+function select(dataset: AnalysisSnapshot, query: AnalysisQuery) {
+  if (query.domains) return selectAnalysis(dataset, query);
+  const byFilter = selections.get(dataset) ?? new Map<string, ReturnType<typeof selectAnalysis>>();
+  const { industry, cohort, review, sort } = query;
+  const key = JSON.stringify([industry, cohort, review, sort]);
+  const hit = byFilter.get(key);
+  if (hit) return hit;
+  const selection = selectAnalysis(dataset, query);
+  if (byFilter.size >= 64) byFilter.delete(byFilter.keys().next().value!);
+  byFilter.set(key, selection);
+  selections.set(dataset, byFilter);
+  return selection;
+}
+
+const invalid = (message: string) => ({ ok: false, code: "invalid_params", message }) as const;
+const unavailable = () =>
+  ({
+    ok: false,
+    code: "service_unavailable",
+    message: "Saved analysis is temporarily unavailable. Retry shortly.",
+  }) as const;
+
+const inputs = {
+  json: analysisInput(MAX_JSON_ROWS, 50),
+  csv: analysisInput(MAX_CSV_ROWS, MAX_CSV_ROWS),
+  mcp: analysisInput(MAX_MCP_ROWS, 10),
+};
+
+export async function analyzeCompanies(args: unknown, format: keyof typeof inputs = "mcp") {
+  const parsed = inputs[format].safeParse(args);
+  if (!parsed.success)
+    return invalid(
+      "Check domains, filters, limit, offset and snapshot against the analysis reference.",
+    );
+  try {
+    const dataset = await snapshots.getOrLoad(
+      "current",
+      () => publicReadPool.run(readAnalysisSnapshot),
+      {
+        allowStale: false,
+        shouldCache: (value) => !value.rows.some((r) => r.review === "unknown"),
+      },
+    );
+    const query = parsed.data;
+    if (query.snapshot && query.snapshot !== dataset.snapshot) {
+      return {
+        ok: false,
+        code: "snapshot_changed",
+        message: "The ranking changed. Restart at offset 0 without a snapshot.",
+      } as const;
+    }
+    return analysisPage(dataset, query, select(dataset, query));
+  } catch {
+    return unavailable();
+  }
+}
+
+export async function getCompanyHistory(args: unknown) {
+  const parsed = historyInput.safeParse(args);
+  if (!parsed.success)
+    return invalid(
+      "Supply a domain, an optional limit from 1 to 365 and an optional UTC date before (YYYY-MM-DD).",
+    );
+  const { domain, limit, before } = parsed.data;
+  try {
+    const history = await readAnalysisHistory(domain);
+    if (!history)
+      return {
+        ok: false,
+        code: "not_found",
+        message: "No saved report for this domain.",
+        domain,
+      } as const;
+    const { canonicalDomain, points, annotations } = history;
+    const filtered = before ? points.filter((p) => p.date < before) : points;
+    const page = filtered.slice(-limit);
+    const methods = new Set(page.map((p) => p.methodVersion));
+    return {
+      ok: true as const,
+      domain,
+      canonicalDomain,
+      paidCreditsUsed: 0,
+      scoreBasis: "raw",
+      count: page.length,
+      total: points.length,
+      nextBefore: filtered.length > limit ? page[0]!.date : null,
+      points: page.map(({ date, score, methodVersion, restated }) => ({
+        date,
+        rawScore: score,
+        methodVersion,
+        restated,
+      })),
+      annotations: annotations
+        .filter((a) => methods.has(a.key))
+        .map(({ key, effectiveAt, title, description }) => ({
+          key,
+          effectiveAt,
+          title,
+          description,
+        })),
+    };
+  } catch {
+    return unavailable();
+  }
+}
+
+const headers = { ...PUBLIC_CORS_HEADERS, "Cache-Control": "no-store" };
+function json(data: Awaited<ReturnType<typeof analyzeCompanies | typeof getCompanyHistory>>) {
+  const status = data.ok
+    ? 200
+    : data.code === "invalid_params"
+      ? 400
+      : data.code === "not_found"
+        ? 404
+        : data.code === "snapshot_changed"
+          ? 409
+          : 503;
+  return Response.json(data, { status, headers });
+}
+
+/** REST query parameters are strings. Only the HTTP layer converts them. */
+function parseParams(params: URLSearchParams) {
+  if (params.size > 10) return null;
+  const args: Record<string, unknown> = Object.create(null);
+  for (const [key, value] of params) {
+    if (params.getAll(key).length !== 1) return null;
+    if (key === "view") continue;
+    if (key === "limit" || key === "offset") {
+      if (!/^(0|[1-9]\d*)$/.test(value)) return null;
+      args[key] = Number(value);
+    } else if (key === "domains") args[key] = value.split(",");
+    else args[key] = value;
+  }
+  return args;
+}
+
+// Cache only the single complete, unfiltered file for the current snapshot.
+let completeCsv: { snapshot: string; csv: string } | undefined;
+function csvFor(page: ReturnType<typeof analysisPage>) {
+  if (
+    page.filters.domains ||
+    page.filters.industry !== "all" ||
+    page.filters.cohort ||
+    page.filters.review !== "all" ||
+    page.sort !== "rank" ||
+    page.offset ||
+    page.nextOffset !== null
+  )
+    return analysisCsv(page);
+  if (completeCsv?.snapshot !== page.snapshot) {
+    completeCsv = { snapshot: page.snapshot, csv: analysisCsv(page) };
+  }
+  return completeCsv.csv;
+}
+
+export async function analysisResponse(url: URL) {
+  const args = parseParams(url.searchParams);
+  if (!args)
+    return json(invalid("Use each parameter once and supply whole numbers for limit and offset."));
+  const format = args["format"] ?? "json";
+  delete args["format"];
+  if (format !== "csv" && format !== "json") return json(invalid("Choose json or csv."));
+  const response = await analyzeCompanies(args, format);
+  if (!response.ok || format === "json") return json(response);
+  return new Response(csvFor(response), {
+    headers: {
+      ...headers,
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition":
+        'attachment; filename="boomer-index-' + response.methodVersion + '.csv"',
+      "Access-Control-Expose-Headers": "X-Boomer-Snapshot, X-Total-Count, X-Next-Offset",
+      "X-Boomer-Snapshot": response.snapshot,
+      "X-Total-Count": String(response.total),
+      ...(response.nextOffset === null ? {} : { "X-Next-Offset": String(response.nextOffset) }),
+    },
+  });
+}
+
+export async function historyResponse(url: URL) {
+  return json(await getCompanyHistory(parseParams(url.searchParams)));
+}
