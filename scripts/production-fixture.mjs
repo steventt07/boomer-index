@@ -53,6 +53,7 @@ const makeRow = (i) => {
     domain,
     name,
     score,
+    revision: String(1000 + i),
     raw_score: String(score),
     method_version: version,
     created_at: checked,
@@ -176,11 +177,10 @@ export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
               .split(",")
               .some((item) => item.replaceAll('"', "") === r.domain)),
       );
-      if (
-        faults.has("analysis_race") &&
-        select.startsWith("domain,name,logo,score,incomplete,scored_at,")
-      ) {
-        rows = rows.map((r) => ({ ...r, scored_at: "2026-12-20T00:00:00Z" }));
+      if (faults.has("analysis_race") && select.includes("revision:xmin")) {
+        // A correction after the rank scan can leave score and dates unchanged.
+        const isDetail = select.startsWith("domain,name,logo,score,incomplete,scored_at,");
+        rows = rows.map((r) => ({ ...r, revision: isDetail ? "9101" : "9100" }));
       }
       if (failure === "rank" && faults.has("singleton"))
         rows = rows.filter((r) => r.domain === "acme.example");
@@ -317,6 +317,9 @@ export async function workerFixture({ readDelayMs = 0, onRead } = {}) {
     faults,
     allowQueueSeeding() {
       allowSeeding = true;
+    },
+    async finishBackground() {
+      while (tasks.size) await Promise.allSettled([...tasks]);
     },
     async dispose() {
       await Promise.allSettled([...tasks]);

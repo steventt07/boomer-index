@@ -37,7 +37,9 @@ The CSV includes the snapshot and scoring version in each row. Multiple sources 
 
 ## Read a consistent snapshot with Python
 
-The snapshot identifies the current export content. It checks consistency between pages. Save the rows and token together to reproduce an analysis later. The `asOf` field records when a worker assembled its copy. Individual evidence dates are in `researchedAt`, `rescoredAt` and `ai.reviewedOn`.
+The snapshot identifies the current export content. It checks consistency between pages. Save the rows and token together to reproduce an analysis later. The `asOf` field records when the server last built the ranking or verified its inputs. It can advance while the content token stays the same. Individual evidence dates are in `researchedAt`, `rescoredAt` and `ai.reviewedOn`.
+
+The API and MCP share a ranking for up to 30 seconds. While requests are coming in, the server starts checking for changes before that deadline. It compares the complete set of report revisions, incident evidence and UTC day. An expired ranking is eligible for reuse only after a successful comparison. A failed source check cannot renew a previous review clearance.
 
 ```python
 import json

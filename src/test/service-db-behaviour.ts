@@ -1,3 +1,5 @@
+import { webcrypto } from "node:crypto";
+import { readAnalysisSnapshot } from "@/lib/public-analysis.server";
 import { readdirSync, readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +16,7 @@ import {
 import { stopAutoScoreForDay, canStartPaidBatch } from "@/lib/provider-pause.server";
 import { ADDRESS_DAYS } from "@/lib/visitor-data";
 import { readClosedHistory } from "@/lib/history-aggregate.server";
-import { finishCompositeSeries, biggestMovers } from "@/lib/history";
+import { CURRENT_METHOD_VERSION, finishCompositeSeries, biggestMovers } from "@/lib/history";
 
 // Only called inside the disposable Docker suite, after the managed migrations.
 export function describeOperations(connect: () => ReturnType<typeof postgres>) {
@@ -178,6 +180,56 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         values ('a.example','2026-01-13',55,'old','{}','seed')`;
       expect(await readClosedHistory(db, "2026-01-14")).toBeNull();
     });
+    it("reuses a verified export only while every row and the active incident feed match", async () => {
+      const sql = connect();
+      const day = new Date().toISOString().slice(0, 10);
+      const time = day + "T00:00:00Z";
+      // Include a second PostgREST page and correct a row on that page without a rescore.
+      await sql`insert into public.lookups(domain,name,score,incomplete,scored_at,result)
+         select domain,domain,i%101,false,${time},jsonb_build_object(
+          'company',jsonb_build_object('domain',domain,'name',domain),
+          'score',i%101,'rawScore',i%101,'methodVersion',${CURRENT_METHOD_VERSION}::text,
+          'researchedAt',${time}::text,'incomplete',false,'metrics','[]'::jsonb)
+         from (select i,'perf-'||lpad(i::text,4,'0')||'.example' as domain
+              from generate_series(1,1001) as i) r`;
+      vi.stubGlobal("crypto", webcrypto);
+      const original = globalThis.fetch;
+      const capture = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation((input, init) => original(input, init));
+      try {
+        const first = await readAnalysisSnapshot();
+        expect(first.rows).toHaveLength(1001);
+        expect(first.revision).toMatch(/^[0-9a-f]{64}$/);
+        capture.mockClear();
+        const verified = await readAnalysisSnapshot(first);
+        expect(verified.rows).toBe(first.rows);
+        expect(capture.mock.calls).toHaveLength(3);
+        expect(capture.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(
+          true,
+        );
+        await sql`update public.lookups set name='Updated company' where domain='perf-1001.example'`;
+        const changed = await readAnalysisSnapshot(verified);
+        expect(changed.snapshot).not.toBe(verified.snapshot);
+        expect(changed.rows.find((row) => row.domain === "perf-1001.example")?.name).toBe(
+          "Updated company",
+        );
+        await sql`insert into public.feed_items(source,company_name,domain,headline,published_on,source_url)
+          values ('news','Updated company','perf-1001.example','Updated company discloses data breach',
+           ${day},'https://news.example/report')`;
+        const affected = await readAnalysisSnapshot(changed);
+        expect(affected.revision).not.toBe(changed.revision);
+        expect(affected.rows).not.toBe(changed.rows);
+        await sql`delete from public.feed_items where source_url='https://news.example/report'`;
+        const removed = await readAnalysisSnapshot(affected);
+        expect(removed.snapshot).toEqual(changed.snapshot);
+        expect(removed.revision).toEqual(changed.revision);
+      } finally {
+        capture.mockRestore();
+        vi.unstubAllGlobals();
+        await sql`delete from public.lookups where domain like 'perf-%.example'`;
+      }
+    }, 30_000);
     it("groups the closed year and limits each refresh and daily snapshot to one day", async () => {
       const sql = connect();
       const today = new Date().toISOString().slice(0, 10);

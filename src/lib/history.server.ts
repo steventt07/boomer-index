@@ -1,3 +1,4 @@
+import { PublicReadCache } from "./public-read-cache.server";
 import { publicReadPool } from "./public-read-pool.server";
 import { readClosedHistory, type HistoryRollup as Rollup } from "./history-aggregate.server";
 import { getRequest } from "@tanstack/react-start/server";
@@ -518,50 +519,54 @@ async function readCurrentLookupScore(domain: string): Promise<CurrentScoreSnaps
 type PublicHistory = { canonicalDomain: string; points: HistoryPoint[]; annotations: Annotation[] };
 const publicCacheOptions = { scope: "leaderboard", ttlMs: 30_000, staleTtlMs: 30_000 } as const;
 const publicNotes = new KeyedTtlCache<Annotation[]>({ ...publicCacheOptions, maxEntries: 1 });
-const publicHistory = new KeyedTtlCache<PublicHistory | null>({
+const publicHistory = new PublicReadCache<PublicHistory | null>({
+  bucket: "history",
+  aheadMs: 6_000,
+  cacheable: (value) =>
+    !!value &&
+    Array.isArray(value.points) &&
+    value.points.length <= 366 &&
+    Array.isArray(value.annotations),
   ...publicCacheOptions,
   maxEntries: 768,
   maxSerializedBytes: 8 * 1024 * 1024,
 });
 
 export function readAnalysisHistory(domain: string) {
-  return publicHistory.getOrLoad(
-    domain,
-    () =>
-      publicReadPool.run(async () => {
-        let canonicalDomain = domain;
-        let row = await lookupScoreRow(domain);
-        if (!row) {
-          const db = await admin();
-          const alias = await db
-            .from("lookup_aliases")
-            .select("domain")
-            .eq("input", "domain:" + domain)
-            .maybeSingle();
-          if (alias.error) throw new Error("Company directory unavailable.");
-          if (!alias.data?.domain || alias.data.domain === domain) return null;
-          canonicalDomain = alias.data.domain;
-          row = await lookupScoreRow(canonicalDomain);
-          if (!row) return null;
-        }
-        const [rows, annotations] = await Promise.all([
-          readPoints(canonicalDomain),
-          publicNotes.getOrLoad("notes", () => readAnnotations(false), { allowStale: false }),
-        ]);
-        return {
-          canonicalDomain,
-          points: reconcileLatestPoint(
-            deriveRestatedPoints(rows.map(toPoint)),
-            currentSnapshot(row),
-          ),
-          annotations,
-        };
-      }),
-    {
-      allowStale: false,
-      // Keep the cache small even if years of daily scores become available.
-      shouldCache: (value) => value !== null && value.points.length <= 366,
-    },
+  return publicHistory.read(domain, () =>
+    publicReadPool.run(async () => {
+      let canonicalDomain = domain;
+      // Overlap the directory and time-series reads on the direct path.
+      // If this is an alias, discard those points and use its verified owner.
+      const [direct, directPoints] = await Promise.all([
+        lookupScoreRow(domain),
+        readPoints(domain).catch(() => null),
+      ]);
+      let row = direct;
+      if (!row) {
+        const db = await admin();
+        const alias = await db
+          .from("lookup_aliases")
+          .select("domain")
+          .eq("input", "domain:" + domain)
+          .maybeSingle();
+        if (alias.error) throw new Error("Company directory unavailable.");
+        if (!alias.data?.domain || alias.data.domain === domain) return null;
+        canonicalDomain = alias.data.domain;
+        row = await lookupScoreRow(canonicalDomain);
+        if (!row) return null;
+      }
+      const [rows, annotations] = await Promise.all([
+        direct ? directPoints : readPoints(canonicalDomain),
+        publicNotes.getOrLoad("notes", () => readAnnotations(false), { allowStale: false }),
+      ]);
+      if (!rows) throw new Error("Score history is unavailable.");
+      return {
+        canonicalDomain,
+        points: reconcileLatestPoint(deriveRestatedPoints(rows.map(toPoint)), currentSnapshot(row)),
+        annotations,
+      };
+    }),
   );
 }
 
