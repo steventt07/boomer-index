@@ -98,7 +98,7 @@ describe("which companies are still being checked", () => {
   it.each([
     ["while it waits", null, false, /Finding the ones/],
     ["when it can’t tell", null, true, /We can’t show which ones/],
-    ["once it knows", { pending: ["a.com"], thin: [] }, false, /Open dot: still checking/],
+    ["once it knows", { pending: ["a.com"], thin: [] }, false, /dashed ring.*under review/],
   ])("says so %s", (_, flags, failed, words) => {
     const { container } = render(<DotKey flags={flags} failed={failed} />);
     const shown = container.querySelectorAll("[data-on]");

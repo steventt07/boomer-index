@@ -249,10 +249,10 @@ body:has(.bi) {
 }
 .bi-key-dot {
   display: inline-block;
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   margin: 0 7px 0 0;
-  border: 4px solid var(--quiet);
+  border: 2px dashed var(--quiet);
   border-radius: 50%;
   vertical-align: -1px;
 }
@@ -394,7 +394,7 @@ body:has(.bi) {
 }
 .bi-stage {
   position: relative;
-  height: clamp(240px, 37vh, 460px);
+  height: clamp(320px, 44vh, 540px);
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
@@ -1150,7 +1150,7 @@ body:has(.bi) {
   .bi-overview canvas {
     display: block;
     width: 100%;
-    height: clamp(96px, 17svh, 150px);
+    height: clamp(156px, 24svh, 216px);
   }
   .bi-overview p {
     display: flex;
@@ -1190,7 +1190,8 @@ body:has(.bi) {
   }
   .bi-stage,
   .bi-stage:focus-visible {
-    height: 1400px;
+    /* Narrow phones need more vertical room beside the level names. */
+    height: clamp(1400px, 3000px - 400vw, 1720px);
   }
   .bi-stage-embers {
     inset: auto 0 0 auto;
