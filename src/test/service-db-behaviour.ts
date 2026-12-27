@@ -1,4 +1,5 @@
 import { webcrypto } from "node:crypto";
+import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
 import { readAnalysisSnapshot } from "@/lib/public-analysis.server";
 import { readdirSync, readFileSync } from "node:fs";
 import type postgres from "postgres";
@@ -243,6 +244,20 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         expect(first.rows.find((r) => r.domain === "perf-0002.example")?.review).toBe("clear");
         expect(JSON.stringify(first)).not.toContain("never-select");
         expect(first.revision).toMatch(/^[0-9a-f]{64}$/);
+        await maintainAnalysisProjection();
+        const [copy] = await sql`select id,revision,payload from public.analysis_snapshot_cache`;
+        expect(copy?.["revision"]).toEqual(first.revision);
+        expect(copy?.["id"]).toBe("current");
+        expect(copy?.["payload"]).not.toContain("never-select");
+        capture.mockClear();
+        const cold = await readAnalysisSnapshot();
+        expect(cold.rows).toEqual(first.rows);
+        expect(cold.totalRanks).toBe(first.totalRanks);
+        expect(cold.snapshot).toBe(first.snapshot);
+        expect(capture.mock.calls).toHaveLength(4); // two rank pages, news and one projection
+        expect(capture.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(
+          true,
+        );
         capture.mockClear();
         const verified = await readAnalysisSnapshot(first);
         expect(verified.rows).toBe(first.rows);
@@ -253,6 +268,10 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         await sql`update public.lookups set name='Updated company' where domain='perf-1001.example'`;
         const changed = await readAnalysisSnapshot(verified);
         expect(changed.snapshot).not.toBe(verified.snapshot);
+        expect((await readAnalysisSnapshot()).snapshot).toBe(changed.snapshot);
+        await maintainAnalysisProjection();
+        const [updated] = await sql`select revision from public.analysis_snapshot_cache`;
+        expect(updated?.["revision"]).toEqual(changed.revision);
         expect(changed.rows.find((row) => row.domain === "perf-1001.example")?.name).toBe(
           "Updated company",
         );
@@ -261,6 +280,7 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
            ${day},'https://news.example/report')`;
         const affected = await readAnalysisSnapshot(changed);
         expect(affected.revision).not.toBe(changed.revision);
+        expect((await readAnalysisSnapshot()).snapshot).toBe(affected.snapshot);
         expect(affected.rows).not.toBe(changed.rows);
         await sql`delete from public.feed_items where source_url='https://news.example/report'`;
         const removed = await readAnalysisSnapshot(affected);

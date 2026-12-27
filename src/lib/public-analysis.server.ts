@@ -1,5 +1,4 @@
 import { publicReadPool } from "./public-read-pool.server";
-import { CURRENT_METHOD_VERSION } from "./history";
 import { readAnalysisHistory } from "./history.server";
 import { ALL_INDUSTRIES } from "./industry-stats";
 import { readAnalysisInputs, readLeaderboard } from "./leaderboard.server";
@@ -16,11 +15,17 @@ import {
   type AnalysisSnapshot,
 } from "./public-analysis";
 import { MAX_CSV_ROWS, MAX_JSON_ROWS, MAX_MCP_ROWS } from "./analysis-options";
-import { WEIGHTS } from "./scoring";
-import { PublicReadCache, publicReadHeaders } from "./public-read-cache.server";
+import {
+  analysisDigest,
+  readProjection,
+  type VerifiedSnapshot,
+} from "./analysis-projection.server";
+import {
+  PublicReadCache,
+  publicReadHeaders,
+  recordVerifiedProjection,
+} from "./public-read-cache.server";
 import { PUBLIC_CORS_HEADERS } from "./trust-policy";
-
-type VerifiedSnapshot = AnalysisSnapshot & { revision: string | null };
 
 const snapshots = new PublicReadCache<VerifiedSnapshot>({
   bucket: "analysis",
@@ -34,12 +39,20 @@ const snapshots = new PublicReadCache<VerifiedSnapshot>({
   cacheable: (data) => Array.isArray(data.rows) && !data.rows.some((r) => r.review === "unknown"),
 });
 
-export async function readAnalysisSnapshot(previous?: VerifiedSnapshot): Promise<VerifiedSnapshot> {
+export async function readAnalysisSnapshot(
+  previous?: VerifiedSnapshot | null,
+): Promise<VerifiedSnapshot> {
   const now = Date.now();
   const asOf = new Date(now).toISOString();
-  const inputs = await readAnalysisInputs(now);
-  if (inputs.revision && inputs.revision === previous?.revision) {
-    return { ...previous, asOf };
+  // A cold worker checks the saved copy in parallel with both live inputs.
+  // Never use it to mask a failed rank scan, incomplete feed or changed row.
+  const [inputs, candidate] = await Promise.all([
+    readAnalysisInputs(now),
+    previous === undefined ? readProjection().catch(() => null) : previous,
+  ]);
+  if (inputs.revision && inputs.revision === candidate?.revision) {
+    if (previous === undefined) recordVerifiedProjection(now);
+    return { ...candidate, asOf };
   }
   const rows: AnalysisRow[] = [];
   const board = await readLeaderboard(ALL_INDUSTRIES, Number.MAX_SAFE_INTEGER, "most", {
@@ -51,9 +64,7 @@ export async function readAnalysisSnapshot(previous?: VerifiedSnapshot): Promise
   // The same content must have the same token on different workers. Exclude
   // the wall clock from the fingerprint, include the method, flags and sources.
   rows.sort(compareAnalysis);
-  const data = new TextEncoder().encode(JSON.stringify([CURRENT_METHOD_VERSION, WEIGHTS, rows]));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
-  const snapshot = Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("");
+  const snapshot = await analysisDigest(rows);
   return {
     snapshot,
     asOf,

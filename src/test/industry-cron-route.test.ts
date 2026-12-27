@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/api/public/jobs/drain-score-queue";
 
 const jobs = vi.hoisted(() => ({
+  projection: vi.fn(async () => {}),
   diagnostics: vi.fn(async () => ({ ok: true, queue: { stuckRunning: 3 } })),
   cleanup: vi.fn(async () => "cleared"),
   auth: vi.fn(async (_request: Request): Promise<Response | null> => null),
@@ -23,6 +24,9 @@ const jobs = vi.hoisted(() => ({
   syncMonitors: vi.fn(async () => ({ ok: true, reason: "synced" })),
   snapshot: vi.fn(async () => ({ inserted: 0, skipped: 0, ran: false })),
   repairRestated: vi.fn(async () => ({ updated: 0, ran: false })),
+}));
+vi.mock("@/lib/analysis-maintenance.server", () => ({
+  maintainAnalysisProjection: jobs.projection,
 }));
 vi.mock("@/lib/job-status.server", () => ({ readJobStatus: jobs.diagnostics }));
 vi.mock("@/lib/address-retention.server", () => ({ forgetOldAddresses: jobs.cleanup }));
@@ -73,6 +77,7 @@ describe("industry backfill scheduled callback", () => {
       afterDrain: expect.any(Function),
     });
     expect(jobs.cleanup).toHaveBeenCalledOnce();
+    expect(jobs.projection).toHaveBeenCalledOnce();
     expect(jobs.backfill).toHaveBeenCalledWith(25, expect.any(Number));
     expect(jobs.syncMonitors).toHaveBeenCalledOnce();
     expect(jobs.snapshot).toHaveBeenCalledOnce();
@@ -146,8 +151,26 @@ describe("industry backfill scheduled callback", () => {
     expect(jobs.backfill).not.toHaveBeenCalled();
     expect(jobs.logos).not.toHaveBeenCalled();
     expect(jobs.syncMonitors).not.toHaveBeenCalled();
+    expect(jobs.projection).not.toHaveBeenCalled();
     expect(jobs.snapshot).toHaveBeenCalledOnce();
     expect(jobs.repairRestated).toHaveBeenCalledOnce();
+  });
+  it("does not fail the drain or expose private errors if the projection cannot be saved", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      jobs.projection.mockRejectedValueOnce(new Error("private input"));
+      const response = await handler({
+        request: new Request("http://localhost/api/public/jobs/drain-score-queue", {
+          method: "POST",
+        }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ ok: true });
+      expect(jobs.projection).toHaveBeenCalledOnce();
+      expect(JSON.stringify(log.mock.calls)).not.toContain("private input");
+    } finally {
+      log.mockRestore();
+    }
   });
   it("rejects untrusted callers before any paid work", async () => {
     jobs.auth.mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
@@ -160,6 +183,7 @@ describe("industry backfill scheduled callback", () => {
     expect(jobs.drain).not.toHaveBeenCalled();
     expect(jobs.backfill).not.toHaveBeenCalled();
     expect(jobs.syncMonitors).not.toHaveBeenCalled();
+    expect(jobs.projection).not.toHaveBeenCalled();
     expect(jobs.snapshot).not.toHaveBeenCalled();
   });
   it("keeps auto-scoring successful when history snapshot fails and never logs the raw error", async () => {
@@ -229,5 +253,6 @@ describe("private operational checks", () => {
     expect(jobs.backfill).not.toHaveBeenCalled();
     expect(jobs.logos).not.toHaveBeenCalled();
     expect(jobs.syncMonitors).not.toHaveBeenCalled();
+    expect(jobs.projection).not.toHaveBeenCalled();
   });
 });

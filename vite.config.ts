@@ -9,6 +9,26 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import type { Plugin } from "vite";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// A shared ranking must also match the code that interprets the saved data.
+// A correction to a review list or cohort can change the public rows without
+// a scoring change. Only the digest is embedded, never the source itself.
+function analysisBuild() {
+  const root = join(import.meta.dirname, "src/lib");
+  const digest = createHash("sha256");
+  for (const path of readdirSync(root, { recursive: true, encoding: "utf8" }).sort()) {
+    if (/\.(?:ts|mjs|json)$/.test(path))
+      digest
+        .update(path)
+        .update("\0")
+        .update(readFileSync(join(root, path)))
+        .update("\0");
+  }
+  return digest.digest("hex");
+}
 
 const RESVG_WASM_ID = "@resvg/resvg-wasm/index_bg.wasm?module";
 const RESVG_WASM_DEV_VIRTUAL = "\0resvg-wasm-dev";
@@ -103,6 +123,7 @@ export default defineConfig({
   // The router and lazy panels share many tiny modules. Group only common
   // dependencies on the client so unopened panels stay out of the initial JS.
   vite: {
+    define: { __BOOMER_ANALYSIS_BUILD__: JSON.stringify(analysisBuild()) },
     environments: {
       client: {
         build: {
