@@ -86,7 +86,8 @@ const cohortsCache = new KeyedTtlCache<PanelData<{ aiLabs: CohortData; yc: Cohor
 // Large reports and vendor lists are also limited by serialized payload size.
 const lookupCache = new PublicReadCache<CachedLookupResponse>({
   bucket: "score",
-  aheadMs: 7_000,
+  aheadMs: 10_000,
+  refreshKey: (key) => publicReadPool.run(() => readCachedLookup(key)),
   cacheable: (res) =>
     res.ok &&
     !res.result.feedUnavailable &&
@@ -105,7 +106,8 @@ const lookupCache = new PublicReadCache<CachedLookupResponse>({
 
 const subprocessorsCache = new PublicReadCache<PublicSubprocessors>({
   bucket: "suppliers",
-  aheadMs: 10_000,
+  aheadMs: 12_000,
+  refreshKey: (key) => publicReadPool.run(() => readSubprocessors(key)),
   cacheable: (value) => Array.isArray(value.vendors),
   scope: "subprocessors",
   ttlMs: 60_000,

@@ -71,6 +71,69 @@ describe("public worker reads", () => {
     ).rejects.toThrow("offline");
   });
 
+  it("refreshes at most one other repeated key each second, never a one-off, invalidated or expired key", async () => {
+    const refreshKey = vi.fn(async (key: string) => (key === "a" ? 11 : 12));
+    const pool = new PublicReadCache<number>({
+      bucket: "history",
+      scope: "leaderboard",
+      ttlMs: 30_000,
+      aheadMs: 10_000,
+      maxEntries: 6,
+      cacheable: (n) => n > 0,
+      refreshKey,
+    });
+    for (const key of ["one", "deleted", "a", "b", "expired"]) await pool.read(key, async () => 1);
+    at(1000);
+    for (const key of ["deleted", "a", "b", "expired"]) await pool.read(key, async () => 2);
+    pool.invalidate("deleted");
+    at(20_001);
+    await Promise.all(Array.from({ length: 1000 }, () => pool.read("other", async () => 4)));
+    await drain();
+    expect(refreshKey.mock.calls).toEqual([["a"]]);
+    at(21_002);
+    await pool.read("other", async () => 4);
+    await drain();
+    expect(refreshKey.mock.calls).toEqual([["a"], ["b"]]);
+    at(30_005);
+    expect(await pool.read("a", async () => 5)).toBe(11);
+    expect(await pool.read("b", async () => 5)).toBe(12);
+    expect(await pool.read("expired", async () => 7)).toBe(7);
+    await drain();
+    expect(refreshKey).toHaveBeenCalledTimes(2);
+  });
+  it("neither requeues a background read nor lets a late refresh undo an invalidation", async () => {
+    let resume!: (n: number) => void;
+    const refreshKey = vi.fn(
+      () =>
+        new Promise<number>((resolve) => {
+          resume = resolve;
+        }),
+    );
+    const pool = new PublicReadCache<number>({
+      bucket: "score",
+      scope: "lookup",
+      ttlMs: 30_000,
+      aheadMs: 10_000,
+      maxEntries: 4,
+      cacheable: (n) => n > 0,
+      refreshKey,
+    });
+    await pool.read("a", async () => 1);
+    at(900);
+    await pool.read("a", async () => 2);
+    at(20_001);
+    await pool.read("b", async () => 3);
+    await vi.waitFor(() => expect(refreshKey).toHaveBeenCalledTimes(1));
+    pool.invalidate();
+    resume(7);
+    await drain();
+    expect(pool.peek("a")).toBeNull();
+    at(41_002);
+    await pool.read("c", async () => 3);
+    await drain();
+    expect(refreshKey).toHaveBeenCalledTimes(1);
+    expect(await pool.read("a", async () => 9)).toBe(9);
+  });
   it("keeps a hot read fast, shares just one refresh, then makes expired calls wait for it", async () => {
     const local = cache();
     await local.read("a", async () => 1);
