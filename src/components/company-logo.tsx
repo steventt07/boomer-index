@@ -86,6 +86,11 @@ export function CompanyLogo({
 
   if (src && !rejected.includes(src)) {
     const reject = () => setRejected((prev) => (prev.includes(src) ? prev : [...prev, src]));
+    const check = (image: HTMLImageElement) => {
+      const { naturalWidth, naturalHeight } = image;
+      if (!naturalWidth || !naturalHeight || isWordmarkAspect(naturalWidth, naturalHeight, widest))
+        reject();
+    };
     const tileClass = needsDarkLogoTile(src) ? "bg-logo-tile-dark" : "bg-logo-tile";
     return (
       <img
@@ -95,11 +100,12 @@ export function CompanyLogo({
         loading={eager ? "eager" : "lazy"}
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={reject}
-        onLoad={(event) => {
-          const { naturalWidth, naturalHeight } = event.currentTarget;
-          if (isWordmarkAspect(naturalWidth, naturalHeight, widest)) reject();
+        ref={(image) => {
+          // Server-rendered images may finish before React attaches the event listeners.
+          if (image?.complete) check(image);
         }}
+        onError={reject}
+        onLoad={(event) => check(event.currentTarget)}
         className={`${sizeClass} shrink-0 ${shapeClass} ${tileClass} object-contain ${IMAGE_PADDING[size]}`}
       />
     );

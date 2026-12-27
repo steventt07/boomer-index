@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompanyLogo, CompanyLogoDirectory } from "@/components/company-logo";
@@ -276,6 +277,29 @@ describe("company marks across views", () => {
     fireEvent.error(image()!);
     expect(image()).toBeNull();
     expect(screen.getByText("A")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it.each([
+    [0, 0],
+    [500, 40],
+  ])("recovers when a %i × %i image finished before hydration", (width, height) => {
+    const logo = (
+      <CompanyLogo
+        src="https://media.brand.dev/saved.svg"
+        domain="amazon.com"
+        name="Amazon"
+        eager
+      />
+    );
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(logo);
+    Object.defineProperties(container.querySelector("img")!, {
+      complete: { value: true },
+      naturalWidth: { value: width },
+      naturalHeight: { value: height },
+    });
+    render(logo, { container, hydrate: true });
+    expect(container.querySelector("img")).toHaveAttribute("src", localCompanyIcon("amazon.com"));
   });
 
   it("waits for visibility before using even a domain-only replacement", () => {
