@@ -1,9 +1,24 @@
 // Exercise the compiled Worker directly. No configurable endpoint or live credentials.
 // A delayed synthetic database makes duplicate cold reads visible under contention.
 import assert from "node:assert/strict";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { workerFixture } from "./production-fixture.mjs";
 
-const worker = await workerFixture({ readDelayMs: 5 });
+// A slow machine may legitimately cross one or more 30-second cache windows.
+// Check each synthetic query separately so a refresh cannot hide duplicate reads.
+const seen = new Map();
+const premature = new Set();
+let trackReads = false;
+const worker = await workerFixture({
+  readDelayMs: 5,
+  onRead(url) {
+    if (!trackReads) return;
+    const now = Date.now();
+    const previous = seen.get(url.href);
+    if (previous !== undefined && now - previous < 30_000) premature.add(url.pathname);
+    seen.set(url.href, now);
+  },
+});
 const exportPath = "/api/public/v1/leaderboard?view=analysis";
 const board = "/api/public/v1/leaderboard?limit=25";
 const history = "/api/public/v1/score?view=history&domain=";
@@ -47,6 +62,9 @@ async function measure(label, n, concurrency, fn) {
         const start = performance.now();
         await fn(index);
         elapsed.push(performance.now() - start);
+        // Real HTTP clients yield to I/O between responses. A loop of warm
+        // cache hits must not starve the simulated database timers.
+        if (next < n) await nextTurn();
       }
     }),
   );
@@ -132,21 +150,23 @@ try {
     assert.equal(data.companies[0].domain, "acme.example");
   });
   assert.equal(boardReads, 4, "Repeated requests should share a single board read");
+  trackReads = true;
   assert.equal(
     await measure("cold export", 1024, 1024, analysis),
-    14,
+    13,
     "REST and MCP should share one snapshot",
   );
-  const mixedReads = await measure("mixed", 12288, 256, mixed);
-  assert.ok(
-    mixedReads <= 597 * 5 + 4,
-    "Each distinct company should need at most one set of reads",
-  );
   assert.equal(
-    await measure("warm burst", 4096, 1024, mixed),
-    0,
-    "All of the repeated reads should be cached",
+    worker.peakReads,
+    6,
+    "A full export must use at most three independent pairs of reads",
   );
+  await measure("mixed", 12288, 256, mixed);
+  const uniqueReads = seen.size;
+  assert.ok(uniqueReads <= 13 + 597 * 5 + 4, "Expect a single set of reads per company");
+  await measure("warm burst", 4096, 1024, mixed);
+  assert.equal(seen.size, uniqueReads, "Every query in the burst should already be known");
+  assert.deepEqual([...premature], [], "A fresh read should never hit the database twice");
   assert.ok(worker.peakReads <= 104, "Distinct cold misses must share the worker read budget");
   assert.ok(worker.dbRequests.every((q) => ["GET", "HEAD"].includes(q.method)));
   assert.deepEqual(worker.unexpected, []);

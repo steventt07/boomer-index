@@ -77,7 +77,10 @@ export async function readLeaderboard(
   // Scan every complete lookup once so global industry averages and current percentile ranks
   // never truncate at 1,000 rows or sort by raw DB score instead of displayed rank score.
   const scanRows: CompleteScanRow[] = [];
-  for (let offset = 0; ; offset += 500) {
+  // A full analysis needs every rank, so use the same 1,000-row page
+  // as readRankPool. The smaller existing board reads retain their page size.
+  const scanSize = analysis ? 1000 : 500;
+  for (let offset = 0; ; offset += scanSize) {
     const page = await supabaseAdmin
       .from("lookups")
       .select(
@@ -87,11 +90,11 @@ export async function readLeaderboard(
       .not("score", "is", null)
       .not("scored_at", "is", null)
       .order("domain")
-      .range(offset, offset + 499);
+      .range(offset, offset + scanSize - 1);
     if (page.error || !page.data) throw new Error("The board is unavailable right now.");
     const batch = (page.data ?? []) as unknown as CompleteScanRow[];
     scanRows.push(...batch);
-    if (batch.length < 500) break;
+    if (batch.length < scanSize) break;
   }
 
   const rankPool = computeRankPool(
@@ -162,9 +165,10 @@ export async function readLeaderboard(
       selected.filter((e) => !details.has(e.domain)).map((e) => [e.domain, e]),
     );
     const domains = [...wanted.keys()];
-    for (let start = 0; start < domains.length; start += 100) {
-      const batch = domains.slice(start, start + 100);
-      const now = Date.now();
+    const batchSize = 100;
+    const now = Date.now();
+    const loadBatch = async (start: number) => {
+      const batch = domains.slice(start, start + batchSize);
       const [res, feed] = await Promise.all([
         supabaseAdmin.from("lookups").select(COLUMNS).in("domain", batch),
         readFeedHacksByDomains(supabaseAdmin, batch, now),
@@ -233,6 +237,17 @@ export async function readLeaderboard(
         }
         details.set(row.domain, detail);
       }
+    };
+    // Export batches are independent and the final snapshot is sorted by rank.
+    // Keep at most three report/incident pairs in flight. Ordinary board reads
+    // still fetch one batch at a time and stop when the list is full.
+    const width = analysis ? 3 : 1;
+    for (let start = 0; start < domains.length; start += batchSize * width) {
+      const pending: Promise<void>[] = [];
+      for (let slot = 0; slot < width && start + slot * batchSize < domains.length; slot++) {
+        pending.push(loadBatch(start + slot * batchSize));
+      }
+      await Promise.all(pending);
     }
   };
   const selectRows = (list: typeof entries) =>
