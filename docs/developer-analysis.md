@@ -41,7 +41,9 @@ The snapshot identifies the current export content. It checks consistency betwee
 
 The API and MCP share a ranking for up to 30 seconds. While requests are coming in, the server starts checking for changes before that deadline. It compares the complete set of report revisions, incident evidence and UTC day. An expired ranking is eligible for reuse only after a successful comparison. A failed source check cannot renew a previous review clearance.
 
-JSON responses can include a `Server-Timing` header for each public read. The duration is in milliseconds. `local` and `regional` indicate hits on the worker and in the regional cache. `shared` means another request was already loading the data. `checked` includes comparing an existing export with fresh source data and rebuilding it if anything changed. `cold` and `direct` mean a database read after a cache miss or without a regional cache. Timings may overlap. The first request on a new worker can take longer than repeated reads.
+JSON responses can include a `Server-Timing` header for each public read. The duration is in milliseconds. `local` and `regional` indicate hits on the worker and in the regional cache. `shared` means another request was already loading the data. `checked` includes comparing an existing export with fresh source data and rebuilding it if anything changed. `cold` and `direct` mean a database read after a cache miss or without a regional cache. When a cold worker can reuse saved public rows, it also reports `projection` with the description `checked`. Timings may overlap. The first request on a new worker can take longer than repeated reads.
+
+The existing authenticated maintenance job saves one complete public ranking when its inputs change. On a cold read, the server checks that copy against current company row versions, incident reports, the UTC date and the build that interprets them. It also checks the public snapshot token. A missing, damaged or outdated copy triggers a fresh build from the saved reports. An unavailable source cannot clear a pending review. Public queries never write to the table.
 
 ```python
 import json

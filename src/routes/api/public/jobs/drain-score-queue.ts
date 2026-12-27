@@ -1,3 +1,4 @@
+import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
 import { readJobStatus } from "@/lib/job-status.server";
 import { forgetOldAddresses } from "@/lib/address-retention.server";
 import { createFileRoute } from "@tanstack/react-router";
@@ -88,6 +89,13 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
                   await syncPageMonitors({ deadline });
                 } catch {
                   console.error("Page monitor sync failed; auto-scoring is unaffected.");
+                }
+              }
+              if (hasMaintenanceTime(15_000)) {
+                try {
+                  await maintainAnalysisProjection();
+                } catch {
+                  console.error("Ranking cache refresh failed. Public reads can still rebuild it.");
                 }
               }
             },

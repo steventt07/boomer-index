@@ -282,6 +282,9 @@ async function analysisChecks() {
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("access-control-allow-origin"), "*");
   assert.match(response.headers.get("Server-Timing"), /^analysis;desc="direct";dur=\d+$/);
+  const projections = worker.dbRequests.filter((q) => q.table === "analysis_snapshot_cache");
+  assert.equal(projections.length, 1);
+  assert.equal(projections[0].method, "GET");
   const details = worker.dbRequests.filter((q) => q.select?.includes("saved_domain:"));
   assert.equal(details.length, 6);
   assert.ok(

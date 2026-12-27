@@ -203,6 +203,7 @@ async function analysisNews(db: AdminClient, now: number) {
   }
 }
 
+declare const __BOOMER_ANALYSIS_BUILD__: string;
 export async function readAnalysisInputs(now: number) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const [rows, feed] = await Promise.all([rankRows(db, true), analysisNews(db, now)]);
@@ -214,6 +215,8 @@ export async function readAnalysisInputs(now: number) {
     // Include membership, active news and the UTC day for time-based reviews.
     // Only this internal digest is retained. No source records go into the public cache.
     const input = JSON.stringify([
+      typeof __BOOMER_ANALYSIS_BUILD__ === "string" ? __BOOMER_ANALYSIS_BUILD__ : "standalone",
+      CURRENT_METHOD_VERSION,
       new Date(now).toISOString().slice(0, 10),
       rows.map((r) => [r.domain, r.revision]),
       [...feed.hacksByDomain],

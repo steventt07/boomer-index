@@ -22,7 +22,11 @@ export function keepReadAlive(task: Promise<void>) {
 // elapsed times outside the cached values, never domains, tokens or error text.
 const timings = new WeakMap<Request, string[]>();
 type Source = "local" | "shared" | "regional" | "checked" | "cold" | "direct";
-function recordTiming(bucket: Options<unknown>["bucket"], path: Source, start: number) {
+function recordTiming(
+  bucket: Options<unknown>["bucket"] | "projection",
+  path: Source,
+  start: number,
+) {
   try {
     const request = getRequest();
     const values = timings.get(request) ?? [];
@@ -32,6 +36,10 @@ function recordTiming(bucket: Options<unknown>["bucket"], path: Source, start: n
   } catch {
     // No HTTP context in standalone readers.
   }
+}
+
+export function recordVerifiedProjection(start: number) {
+  recordTiming("projection", "checked", start);
 }
 
 export function publicReadHeaders(): Record<string, string> {

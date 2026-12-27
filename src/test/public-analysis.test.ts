@@ -1,5 +1,6 @@
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, it, expect, vi } from "vitest";
+import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
 import { CURRENT_METHOD_VERSION } from "@/lib/history";
 import type { LeaderboardRow } from "@/lib/leaderboard";
 import type { BoomerResult, Metric } from "@/lib/scoring";
@@ -14,6 +15,15 @@ import {
 import { clearAllServerCachesForTest, invalidateServerCaches } from "@/lib/server-cache";
 
 const mock = vi.hoisted(() => ({ board: vi.fn(), inputs: vi.fn(), history: vi.fn() }));
+const store = vi.hoisted(() => ({
+  from: vi.fn(),
+  select: vi.fn(),
+  eq: vi.fn(),
+  abortSignal: vi.fn(),
+  maybeSingle: vi.fn(),
+  upsert: vi.fn(),
+}));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: store }));
 vi.mock("@/lib/leaderboard.server", () => ({
   readLeaderboard: mock.board,
   readAnalysisInputs: mock.inputs,
@@ -125,6 +135,10 @@ beforeEach(() => {
   clearAllServerCachesForTest();
   vi.resetAllMocks();
   rows = dataset();
+  for (const fn of [store.from, store.select, store.eq, store.abortSignal])
+    fn.mockReturnValue(store);
+  store.maybeSingle.mockResolvedValue({ data: null, error: null });
+  store.upsert.mockResolvedValue({ error: null });
   mock.inputs.mockResolvedValue({ revision: null });
   mock.board.mockImplementation(async (_industry, _limit, _order, collector) => {
     for (const { row, report } of rows) collector.collect(row, report);
@@ -292,6 +306,83 @@ describe("read-only research exports", () => {
     const { row, report } = rows[0]!;
     expect(() => analysisRow({ ...row, incomplete: true }, report)).toThrow();
     expect(() => analysisRow({ ...row, domain: "other.example" }, report)).toThrow();
+  });
+});
+
+describe("shared public rankings", () => {
+  const revision = "a".repeat(64);
+  async function prepare() {
+    mock.inputs.mockResolvedValue({ revision });
+    await maintainAnalysisProjection();
+    expect(store.from).toHaveBeenCalledWith("analysis_snapshot_cache");
+    expect(store.eq).toHaveBeenCalledWith("id", "current");
+    expect(store.upsert).toHaveBeenCalledOnce();
+    const data = store.upsert.mock.calls[0]![0];
+    expect(data).toMatchObject({ id: "current", revision });
+    expect(data.payload).not.toMatch(/internal description|secret|javascript/);
+    store.maybeSingle.mockResolvedValue({ data, error: null });
+    store.upsert.mockClear();
+    mock.board.mockClear();
+    return data;
+  }
+
+  it("rechecks inputs, keeps pagination stable and never writes from public reads", async () => {
+    const data = await prepare();
+    const saved = JSON.parse(data.payload);
+    const page = await analyzeCompanies({ limit: 2 });
+    expect(page).toMatchObject({
+      total: 4,
+      totalRanks: 3,
+      snapshot: saved.snapshot,
+      companies: saved.rows.slice(0, 2),
+    });
+    expect(page).not.toHaveProperty("revision");
+    expect(mock.inputs).toHaveBeenCalledTimes(2);
+    const refreshed = await readAnalysisSnapshot();
+    expect(refreshed.rows).toEqual(saved.rows);
+    expect(refreshed.snapshot).toBe(saved.snapshot);
+    store.maybeSingle.mockClear();
+    expect((await readAnalysisSnapshot(refreshed)).rows).toBe(refreshed.rows);
+    expect(store.maybeSingle).not.toHaveBeenCalled();
+    await maintainAnalysisProjection();
+    expect(mock.board).not.toHaveBeenCalled();
+    expect(store.upsert).not.toHaveBeenCalled();
+  });
+  it("rejects changed, uncheckable, malformed and tampered copies", async () => {
+    const data = await prepare();
+    const saved = JSON.parse(data.payload);
+    rows[0]!.row.name = "New name";
+    for (const current of ["b".repeat(64), null]) {
+      mock.inputs.mockResolvedValueOnce({ revision: current });
+      const fresh = await readAnalysisSnapshot();
+      expect(fresh.snapshot).not.toBe(saved.snapshot);
+      expect(fresh.rows.find((r) => r.domain === rows[0]!.row.domain)?.name).toBe("New name");
+    }
+    for (const payload of [
+      "{",
+      "{}",
+      JSON.stringify({ ...saved, revision: "b".repeat(64) }),
+      JSON.stringify({ ...saved, rows: saved.rows.slice(1) }),
+      JSON.stringify({ ...saved, rows: [null] }),
+    ]) {
+      store.maybeSingle.mockResolvedValueOnce({ data: { ...data, payload } });
+      expect((await readAnalysisSnapshot()).snapshot).not.toBe(saved.snapshot);
+    }
+    store.maybeSingle.mockRejectedValueOnce(new Error("unreachable"));
+    expect((await readAnalysisSnapshot()).snapshot).not.toBe(saved.snapshot);
+    mock.inputs.mockRejectedValueOnce(new Error("database unavailable"));
+    expect((await rest()).status).toBe(503);
+    expect(store.upsert).not.toHaveBeenCalled();
+  });
+  it("never publishes an unknown review or a projection without a verifiable revision", async () => {
+    await maintainAnalysisProjection();
+    mock.inputs.mockResolvedValue({ revision });
+    rows[0]!.row.reviewUnknown = true;
+    await maintainAnalysisProjection();
+    expect(store.upsert).not.toHaveBeenCalled();
+    store.maybeSingle.mockResolvedValueOnce({ error: { message: "no cache table" } });
+    await expect(maintainAnalysisProjection()).rejects.toThrow("Saved ranking unavailable");
+    expect(store.upsert).not.toHaveBeenCalled();
   });
 });
 
