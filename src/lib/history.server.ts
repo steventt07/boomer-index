@@ -1,3 +1,4 @@
+import { verifiedHistory } from "./worker-read-cache.server";
 import { PublicReadCache } from "./public-read-cache.server";
 import { publicReadPool } from "./public-read-pool.server";
 import { readClosedHistory, type HistoryRollup as Rollup } from "./history-aggregate.server";
@@ -480,13 +481,14 @@ type CurrentLookupRow = {
   rescored_at?: string | null;
 };
 
+const CURRENT_COLUMNS =
+  "score, incomplete, scored_at, created_at, method_version:result->>methodVersion, researched_at:result->>researchedAt, rescored_at:result->>rescoredAt";
+
 async function lookupScoreRow(domain: string): Promise<CurrentLookupRow | null> {
   const db = await admin();
   const { data, error } = await db
     .from("lookups")
-    .select(
-      "score, incomplete, scored_at, created_at, method_version:result->>methodVersion, researched_at:result->>researchedAt, rescored_at:result->>rescoredAt",
-    )
+    .select(CURRENT_COLUMNS)
     .eq("domain", domain)
     .maybeSingle();
   if (error) throw new Error("Saved score unavailable.");
@@ -516,11 +518,16 @@ async function readCurrentLookupScore(domain: string): Promise<CurrentScoreSnaps
 
 // Notebook requests for different companies can share the same short-lived notes.
 // The public time series never needs a full lookup, a rank scan, or impact arrays.
-type PublicHistory = { canonicalDomain: string; points: HistoryPoint[]; annotations: Annotation[] };
+export type PublicHistory = {
+  canonicalDomain: string;
+  points: HistoryPoint[];
+  annotations: Annotation[];
+};
 const publicCacheOptions = { scope: "leaderboard", ttlMs: 30_000, staleTtlMs: 30_000 } as const;
 const publicNotes = new KeyedTtlCache<Annotation[]>({ ...publicCacheOptions, maxEntries: 1 });
 const publicHistory = new PublicReadCache<PublicHistory | null>({
   bucket: "history",
+  verified: verifiedHistory,
   aheadMs: 10_000,
   refreshKey: loadPublicHistory,
   cacheable: (value) =>
@@ -572,6 +579,47 @@ function loadPublicHistory(domain: string): Promise<PublicHistory | null> {
       annotations: notes,
     };
   });
+}
+
+// Only the maintenance job materializes multiple histories. Keep one set of
+// public notes per block, no annotation impacts, and reconcile exactly as for
+// a single request. Falling back for long histories preserves their full range.
+export async function readHistoryForCache(deadline: number) {
+  const db = await admin();
+  const notes = await readAnnotations(false);
+  const rows = new Map<string, CurrentLookupRow>();
+  for (let from = 0; ; from += PAGE_SIZE) {
+    if (Date.now() >= deadline || from >= 5000) throw new Error("History cache budget exceeded.");
+    const page = await db
+      .from("lookups")
+      .select("domain, " + CURRENT_COLUMNS)
+      .order("domain")
+      .range(from, from + PAGE_SIZE - 1);
+    if (page.error || !page.data) throw new Error("History directory unavailable.");
+    for (const row of page.data as unknown as (CurrentLookupRow & { domain: string })[])
+      rows.set(row.domain, row);
+    if (page.data.length < PAGE_SIZE) break;
+  }
+  const points = new Map<string, HistoryPoint[]>();
+  let total = 0;
+  for await (const page of pointPages()) {
+    total += page.length;
+    if (Date.now() >= deadline || total > 100_000)
+      throw new Error("History cache budget exceeded.");
+    for (const row of page) {
+      if (!rows.has(row.domain)) continue;
+      const list = points.get(row.domain) ?? [];
+      if (list.length <= 366) list.push(toPoint(row));
+      points.set(row.domain, list);
+    }
+  }
+  for (const [domain, row] of rows) {
+    const values = points.get(domain) ?? [];
+    const result = reconcileLatestPoint(deriveRestatedPoints(values), currentSnapshot(row));
+    if (result.length > 366) points.delete(domain);
+    else points.set(domain, result);
+  }
+  return { points, notes };
 }
 
 export async function readCompanyHistory(

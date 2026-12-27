@@ -1,3 +1,4 @@
+import { publicReadHeaders } from "@/lib/public-read-cache.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { getPublicLeaderboard } from "@/lib/cached-reads.server";
 import { withBoardRanks, type BoardPosition } from "@/lib/leaderboard";
@@ -76,6 +77,7 @@ export const Route = createFileRoute("/api/public/v1/leaderboard")({
             {
               status: 200,
               headers: {
+                ...publicReadHeaders(),
                 ...PUBLIC_CORS_HEADERS,
                 "Cache-Control": "no-store",
               },

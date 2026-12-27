@@ -1,3 +1,4 @@
+import { workerBuild } from "./public-read-cache.server";
 import { latestIncidents } from "./domain-pages.server";
 import type { Episode, Report } from "./incident-watch";
 import { presentLookup } from "./scoring-trial.server";
@@ -22,6 +23,7 @@ import { CURRENT_METHOD_VERSION } from "./history";
 import { UNCATEGORIZED_LABEL } from "./industry";
 import {
   applyRankToResult,
+  type RankPool,
   compareRankedScores,
   computeRankPool,
   resolveDisplayedScore,
@@ -204,7 +206,6 @@ async function analysisNews(db: AdminClient, now: number) {
   }
 }
 
-declare const __BOOMER_ANALYSIS_BUILD__: string;
 async function analysisRevision(
   rows: ScanRow[],
   feed: Awaited<ReturnType<typeof analysisNews>>,
@@ -218,7 +219,7 @@ async function analysisRevision(
     // Include membership, active news and the UTC day for time-based reviews.
     // Only this internal digest is retained. No source records go into the public cache.
     const input = JSON.stringify([
-      typeof __BOOMER_ANALYSIS_BUILD__ === "string" ? __BOOMER_ANALYSIS_BUILD__ : "standalone",
+      workerBuild() || "standalone",
       CURRENT_METHOD_VERSION,
       new Date(now).toISOString().slice(0, 10),
       rows.map((r) => [r.domain, r.revision]),
@@ -259,6 +260,7 @@ export async function readLeaderboard(
     inputs: Awaited<ReturnType<typeof readAnalysisRanks>>;
     collect: (row: LeaderboardRow, report: BoomerResult) => void;
   },
+  strictLogos = false,
 ): Promise<LeaderboardData> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const scanRows = analysis?.inputs.rows ?? (await rankRows(supabaseAdmin, "board"));
@@ -356,7 +358,9 @@ export async function readLeaderboard(
         : rows.filter((r) => isBrokenLogoUrl(r.logo)).map((r) => r.domain);
       const logos =
         !analysis && broken.length
-          ? await readBrandLogos(broken).catch(() => new Map<string, string>())
+          ? strictLogos
+            ? await readBrandLogos(broken, { strict: true })
+            : await readBrandLogos(broken).catch(() => new Map<string, string>())
           : new Map<string, string>();
       for (const row of rows) {
         const input = wanted.get(row.domain);
@@ -539,7 +543,7 @@ export async function readCachedLookup(
 
 export async function readCachedLookupsBatch(
   rawDomains: readonly string[],
-  options: { resolveAliases?: boolean; reviewOnly?: boolean } = {},
+  options: { resolveAliases?: boolean; reviewOnly?: boolean; maintenancePool?: RankPool } = {},
 ): Promise<Map<string, BoomerResult>> {
   const uniqueDomains = [
     ...new Set(
@@ -617,10 +621,12 @@ export async function readCachedLookupsBatch(
   }
   const [brandLogos, { hacksByDomain, available }, rankPool] = await Promise.all([
     brokenLogoDomains.length
-      ? readBrandLogos(brokenLogoDomains).catch(() => new Map<string, string>())
+      ? options.maintenancePool
+        ? readBrandLogos(brokenLogoDomains, { strict: true })
+        : readBrandLogos(brokenLogoDomains).catch(() => new Map<string, string>())
       : Promise.resolve(new Map<string, string>()),
     readFeedHacksByDomains(supabaseAdmin, foundDomains),
-    safeGetCachedRankPool(),
+    options.maintenancePool ?? safeGetCachedRankPool(),
   ]);
 
   for (const [domain, saved] of savedByDomain) {

@@ -154,17 +154,22 @@ try {
     assert.equal(data.count, 25);
     assert.equal(data.companies[0].domain, "acme.example");
   });
-  assert.equal(boardReads, 4, "Repeated requests should share a single board read");
+  assert.equal(boardReads, 5, "Repeated requests should share a cache check and one board read");
   trackReads = true;
   assert.equal(
     await measure("cold export", 1024, 1024, analysis),
-    10,
-    "Expect version and rank scans, news, an empty projection and six batches shared by both interfaces",
+    11,
+    "Expect an empty worker cache, version and rank scans, news, an empty projection and six batches shared by both interfaces",
   );
   assert.equal(worker.peakReads, 6, "A full export must use at most six simultaneous reads");
   await measure("mixed", 12288, 256, mixed);
   const uniqueReads = seen.size;
-  assert.ok(uniqueReads <= 10 + 597 * 5 + 4, "Expect a single set of reads per company");
+  const checks = worker.dbRequests.filter((q) => q.table === "verified_worker_read_cache");
+  assert.ok(checks.length <= 1 + 129 + 32, "At most one read per shared cache block");
+  assert.ok(
+    uniqueReads - (checks.length - 1) <= 9 + 597 * 5 + 4,
+    "Expect a single set of fallback reads per company",
+  );
   await measure("warm burst", 4096, 1024, mixed);
   assert.equal(seen.size, uniqueReads, "Every query in the burst should already be known");
   assert.deepEqual([...premature], [], "A fresh read should never hit the database twice");

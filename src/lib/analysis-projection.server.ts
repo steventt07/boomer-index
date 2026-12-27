@@ -8,10 +8,13 @@ export type VerifiedSnapshot = AnalysisSnapshot & { revision: string | null };
 // older JSON readable during a rollout and cap both stored and decoded data.
 const MAX_BYTES = 4 * 1024 * 1024;
 const PREFIX = "gz1:";
-export async function encodeProjection(json: string): Promise<string | null> {
+export async function encodeProjection(
+  json: string,
+  threshold = 32 * 1024,
+): Promise<string | null> {
   const raw = new TextEncoder().encode(json);
   if (raw.length > MAX_BYTES) return null;
-  if (raw.length < 32 * 1024 || typeof CompressionStream === "undefined") return json;
+  if (raw.length < threshold || typeof CompressionStream === "undefined") return json;
   const stream = new Response(raw).body!.pipeThrough(new CompressionStream("gzip"));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   if (PREFIX.length + Math.ceil(bytes.length / 3) * 4 >= raw.length) return json;
@@ -51,6 +54,10 @@ export async function decodeProjection(payload: string) {
 // private input revision nor a verification timestamp belongs in it.
 export async function analysisDigest(rows: readonly AnalysisRow[]) {
   const data = new TextEncoder().encode(JSON.stringify([CURRENT_METHOD_VERSION, WEIGHTS, rows]));
+  return digestBytes(data);
+}
+
+export async function digestBytes(data: Uint8Array<ArrayBuffer>) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
   return Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("");
 }
@@ -66,11 +73,37 @@ export async function readProjection(): Promise<VerifiedSnapshot | null> {
     .abortSignal(AbortSignal.timeout(2000))
     .maybeSingle();
   if (error) throw new Error("Saved ranking unavailable.");
-  if (!data || !/^[0-9a-f]{64}$/.test(data.revision)) return null;
+  return data ? parseProjection(data) : null;
+}
+
+export async function parseProjection(data: {
+  revision: string;
+  payload: string;
+  refreshed_at: string;
+}): Promise<VerifiedSnapshot | null> {
+  if (!/^[0-9a-f]{64}$/.test(data.revision)) return null;
   try {
-    const { rows, snapshot, revision } = JSON.parse(await decodeProjection(data.payload));
+    return validateProjection(
+      JSON.parse(await decodeProjection(data.payload)),
+      data.refreshed_at,
+      data.revision,
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function validateProjection(
+  input: Partial<VerifiedSnapshot>,
+  asOf: string,
+  expected?: string,
+): Promise<VerifiedSnapshot | null> {
+  try {
+    const { rows, snapshot, revision } = input;
     if (
-      revision !== data.revision ||
+      !revision ||
+      !/^[0-9a-f]{64}$/.test(revision) ||
+      (expected !== undefined && revision !== expected) ||
       !Array.isArray(rows) ||
       !rows.length ||
       rows.some(
@@ -84,7 +117,7 @@ export async function readProjection(): Promise<VerifiedSnapshot | null> {
     )
       return null;
     const totalRanks = rows.reduce((max, row) => Math.max(max, row.rank), 0);
-    return { revision, rows, snapshot, totalRanks, asOf: data.refreshed_at };
+    return { revision, rows, snapshot, totalRanks, asOf };
   } catch {
     return null;
   }

@@ -6,7 +6,10 @@ import { SITE_URL } from "./site";
 // No cookies, response headers, query pages, RPC envelopes, private reports or
 // user-supplied origins enter this cache. Only server-built public values do.
 // Change the namespace when the projection or its eligibility rules change.
-const namespace = "boomer-public-1-" + CURRENT_METHOD_VERSION;
+declare const __BOOMER_ANALYSIS_BUILD__: string;
+export const workerBuild = () =>
+  typeof __BOOMER_ANALYSIS_BUILD__ === "string" ? __BOOMER_ANALYSIS_BUILD__ : "";
+const namespace = "bi-v2-" + CURRENT_METHOD_VERSION + "-" + workerBuild().slice(0, 16);
 const MAX_BYTES = 4 * 1024 * 1024;
 type WorkerRequest = Request & { waitUntil?: (p: Promise<unknown>) => void };
 
@@ -21,7 +24,11 @@ export function keepReadAlive(task: Promise<void>) {
 // A request can use more than one public read. Keep only fixed labels and
 // elapsed times outside the cached values, never domains, tokens or error text.
 const timings = new WeakMap<Request, string[]>();
-type Source = "local" | "shared" | "regional" | "checked" | "cold" | "direct";
+// Verify that the host actually retained a named cache write. Sample once per
+// minute per isolate, in the background. No cache keys or identifiers leave it.
+let nextProbe = 0;
+let retention: "present" | "absent" | "error" | undefined;
+type Source = "local" | "shared" | "regional" | "verified" | "checked" | "cold" | "direct";
 function recordTiming(
   bucket: Options<unknown>["bucket"] | "projection" | "rankpool",
   path: Source,
@@ -49,7 +56,10 @@ export function recordAnalysisPool(start: number) {
 export function publicReadHeaders(): Record<string, string> {
   try {
     const values = timings.get(getRequest());
-    if (values?.length) return { "Server-Timing": values.join(", ") };
+    if (values?.length) {
+      const headers = retention ? [...values, 'edge;desc="' + retention + '";dur=0'] : values;
+      return { "Server-Timing": headers.join(", ") };
+    }
   } catch {
     // No HTTP context in standalone readers.
   }
@@ -76,6 +86,8 @@ type Options<T> = {
   maxEntries: number;
   maxSerializedBytes?: number;
   aheadMs: number;
+  /** A revision-checked database projection. The time is the start of its live check. */
+  verified?: (key: string) => Promise<Entry<T> | null>;
   /** Safe database-only loader for a recently repeated public key. */
   refreshKey?: (key: string) => Promise<T>;
   cacheable: (value: T, key: string) => boolean;
@@ -105,7 +117,11 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
   }
 
   private deadline = (entry: Entry<T>) =>
-    Math.min(entry.at + this.options.ttlMs, this.options.deadline?.(entry.value) ?? Infinity);
+    Math.min(
+      entry.at + this.options.ttlMs,
+      (Math.floor(entry.at / 86_400_000) + 1) * 86_400_000,
+      this.options.deadline?.(entry.value) ?? Infinity,
+    );
 
   private retainUntil(entry: Entry<T>) {
     return this.options.compareMs ? entry.at + this.options.compareMs : this.deadline(entry);
@@ -132,21 +148,34 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
   }
 
   private async publish(cache: Cache, url: string, entry: Entry<T>) {
+    let probe = false;
     try {
       const seconds = Math.floor((this.retainUntil(entry) - Date.now()) / 1000);
       if (seconds < 1 || entry.at <= this.invalidatedAt) return;
       const bytes = new TextEncoder().encode(JSON.stringify(entry));
       if (bytes.byteLength > MAX_BYTES) return;
+      if (Date.now() >= nextProbe) {
+        nextProbe = Date.now() + 60_000;
+        probe = true;
+      }
       await cache.put(
         url,
         new Response(bytes, {
           headers: {
             "Content-Type": "application/json",
             "Cache-Control": "public, max-age=" + seconds,
+            "X-Boomer-Stored": String(entry.at),
           },
         }),
       );
+      if (probe) {
+        const saved = await cache.match(url);
+        retention =
+          saved?.headers.get("X-Boomer-Stored") === String(entry.at) ? "present" : "absent";
+        await saved?.body?.cancel().catch(() => {});
+      }
     } catch {
+      if (probe) retention = "error";
       // Publishing is opportunistic. Do not couple live reads to cache availability.
     }
   }
@@ -218,7 +247,7 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
         previousAt = previous?.at;
         const cache = await regionalCache();
         if (cache) {
-          const url = SITE_URL + "/_boomer/" + bucket + "?key=" + encodeURIComponent(key);
+          const url = SITE_URL + "/_boomer/" + bucket + "/" + encodeURIComponent(key) + ".json";
           const hit = await this.shared(cache, url, key, previous?.at ?? -Infinity);
           if (hit && this.deadline(hit) > Date.now()) {
             path = "regional";
@@ -226,6 +255,24 @@ export class PublicReadCache<T> extends KeyedTtlCache<Entry<T>> {
           }
           if (hit && this.options.compareMs) previous = hit;
           publish = (data) => keepReadAlive(this.publish(cache, url, data));
+        }
+        if (this.options.verified && workerBuild()) {
+          try {
+            const hit = await this.options.verified(key);
+            const now = Date.now();
+            if (
+              hit &&
+              hit.at > Math.max(previous?.at ?? -Infinity, this.invalidatedAt) &&
+              hit.at <= now &&
+              this.deadline(hit) > now &&
+              cacheable(hit.value, key)
+            ) {
+              path = "verified";
+              return hit;
+            }
+          } catch {
+            // The shared store is optional, including during a rolling migration.
+          }
         }
         path = previous && this.options.compareMs ? "checked" : cache ? "cold" : "direct";
         const at = Date.now();

@@ -1,4 +1,4 @@
-import { maintainAnalysisProjection } from "@/lib/analysis-maintenance.server";
+import { maintainWorkerReadCache } from "@/lib/worker-cache-maintenance.server";
 import { readJobStatus } from "@/lib/job-status.server";
 import { forgetOldAddresses } from "@/lib/address-retention.server";
 import { createFileRoute } from "@tanstack/react-router";
@@ -93,7 +93,7 @@ export const Route = createFileRoute("/api/public/jobs/drain-score-queue")({
               }
               if (hasMaintenanceTime(15_000)) {
                 try {
-                  await maintainAnalysisProjection();
+                  await maintainWorkerReadCache(deadline);
                 } catch {
                   console.error("Ranking cache refresh failed. Public reads can still rebuild it.");
                 }

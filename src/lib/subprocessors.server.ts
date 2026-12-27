@@ -835,7 +835,11 @@ async function readUsers(db: AdminClient) {
   return users;
 }
 
-async function readVendorDetails(db: AdminClient, uniqueDomains: string[]) {
+async function readVendorDetails(
+  db: AdminClient,
+  uniqueDomains: string[],
+  maintenancePool?: RankPool,
+) {
   const batches: string[][] = [];
   for (let i = 0; i < uniqueDomains.length; i += 200) batches.push(uniqueDomains.slice(i, i + 200));
 
@@ -848,7 +852,9 @@ async function readVendorDetails(db: AdminClient, uniqueDomains: string[]) {
           .in("domain", batch),
       ),
     ),
-    namesCache.getOrLoad("all", () => readNames(db), { allowStale: false }),
+    maintenancePool
+      ? readNames(db)
+      : namesCache.getOrLoad("all", () => readNames(db), { allowStale: false }),
   ]);
 
   const listByDomain = new Map<string, ListSummaryRow>();
@@ -872,7 +878,7 @@ async function readVendorDetails(db: AdminClient, uniqueDomains: string[]) {
   const now = Date.now();
   const [evidence, rankPool] = await Promise.all([
     fetchVendorEvidence(db, [...vendorDomainsSet], now),
-    vendorDomainsSet.size ? safeGetCachedRankPool() : null,
+    maintenancePool ?? (vendorDomainsSet.size ? safeGetCachedRankPool() : null),
   ]);
   return { listByDomain, keys, byName, evidence, rankPool, now };
 }
@@ -885,6 +891,7 @@ export async function readSubprocessors(domain: string): Promise<PublicSubproces
 
 export async function readSubprocessorsBatch(
   rawDomains: readonly string[],
+  maintenancePool?: RankPool,
 ): Promise<Map<string, PublicSubprocessors>> {
   const uniqueDomains = [...new Set(rawDomains.map((d) => d.trim().toLowerCase()).filter(Boolean))];
   const out = new Map<string, PublicSubprocessors>();
@@ -894,8 +901,10 @@ export async function readSubprocessorsBatch(
   // Do not let a full scan of customer lists block the vendor evidence reads.
   // Both branches must succeed before any data can be returned or cached.
   const [{ listByDomain, keys, byName, evidence, rankPool, now }, users] = await Promise.all([
-    readVendorDetails(db, uniqueDomains),
-    usersCache.getOrLoad("all", () => readUsers(db), { allowStale: false }),
+    readVendorDetails(db, uniqueDomains, maintenancePool),
+    maintenancePool
+      ? readUsers(db)
+      : usersCache.getOrLoad("all", () => readUsers(db), { allowStale: false }),
   ]);
   for (const domain of uniqueDomains) {
     const usedByCount = countUsedBy(domain, keys, users);
