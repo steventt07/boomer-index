@@ -125,7 +125,13 @@ function HouseRules() {
             Some roasts wait for a moderator before anyone else can see them. A moderator can put a
             roast up, take it down, or ban the account that wrote it.
           </p>
-          <p>You can delete your own roasts.</p>
+          <p>
+            You can delete your own roasts, or{" "}
+            <a href="/account" className="bi-link">
+              your whole account
+            </a>
+            .
+          </p>
         </div>
       </section>
 

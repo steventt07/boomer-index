@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MIN_AGE } from "@/lib/legal-age";
 import { AccountButton, RoasterProvider } from "@/components/heat/roasts/account";
 import {
   mayBeSignedIn,
@@ -309,6 +310,15 @@ describe("sign-in dialog", () => {
     expect(await screen.findByText("Check your email")).toBeInTheDocument();
     expect(mocks.otp.mock.calls[0]![0].email).toBe("me@example.com");
     expect(screen.queryByText(/me@example.com/)).toBeNull();
+  });
+
+  it("says what signing in means, with everything to read a click away", async () => {
+    await open();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(`you’re ${MIN_AGE} or older, you agree to the terms`);
+    expect([...dialog.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(
+      expect.arrayContaining(["/terms", "/house-rules", "/privacy"]),
+    );
   });
 
   it("starts fresh when it is opened again", async () => {

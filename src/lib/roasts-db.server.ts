@@ -600,6 +600,13 @@ export function createDbStore(): RoastStore {
       check(error);
       return data === true;
     },
+
+    async deleteAccount(userId) {
+      // Every roast table points at auth.users with "on delete cascade", so this one call is all of
+      // it or none of it.
+      const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
+      if (error && error.status !== 404) check({ code: error.code ?? "auth" });
+    },
   };
 }
 

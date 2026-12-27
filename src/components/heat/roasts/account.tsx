@@ -306,6 +306,9 @@ export function AccountButton() {
         <li>
           <a href={`/u/${me.handle}`}>Your page</a>
         </li>
+        <li>
+          <a href="/account">Your account</a>
+        </li>
         {me.moderator && (
           <li>
             <a href="/mod">Moderator page</a>

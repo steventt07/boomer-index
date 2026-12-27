@@ -293,6 +293,43 @@ export function describeRoastStore(name: string, open: () => Promise<Harness>) {
       return seen;
     }
 
+    it("takes everything of a deleted account along, and leaves everyone else's", async () => {
+      const [gone, stays] = [await person(), await person()];
+      const on = domain();
+      const theirs = await post(gone.id, on);
+      const other = await post(stays.id, on, { body: "Still here." });
+      const under = await post(stays.id, on, { parentId: theirs.id, body: "Reply to them." });
+      const reply = await post(gone.id, on, { parentId: other.id, body: "Reply by them." });
+      await store.react(stays.id, theirs.id, "burn", true);
+      await store.react(gone.id, other.id, "burn", true);
+      await store.report(gone.id, other.id, "spam");
+      await store.vote(gone.id, on, "cooked");
+      await store.vote(stays.id, on, "cooking");
+      const agent = await letIn(agents, gone.id);
+      await x.queue({ roastId: theirs.id, dayKey: null, text: "On X", moderatorId: stays.id });
+      await x.finish((await x.takeNext(0))!.id, { xId: "77" });
+
+      await store.deleteAccount(gone.id);
+
+      expect(await store.roaster(gone.handle)).toBeNull();
+      expect(await store.me(gone.id)).toMatchObject({ handle: null, burns: 0 });
+      for (const { id } of [theirs, under, reply]) expect(await store.get(id, true)).toBeNull();
+      expect(await store.get(other.id)).toMatchObject({
+        reactions: { burn: 0, fax: 0, cap: 0 },
+        replyCount: 0,
+      });
+      expect((await store.me(stays.id)).burns).toBe(0);
+      expect(await store.crowd(on)).toMatchObject({ cooked: 0, cooking: 1 });
+      expect(await agents.callerFor(agent.keyHash)).toBeNull();
+      // The words are gone at once, and we still know what to take down from X.
+      expect((await x.posts(10)).map((p) => p.text)).toEqual([""]);
+      expect(await x.toTakeDown(10)).toMatchObject([{ xId: "77" }]);
+
+      // A second press changes nothing, and the name is free again.
+      await store.deleteAccount(gone.id);
+      expect(await store.claimHandle(await h.user(), gone.handle)).toBe("ok");
+    });
+
     it("pages new roasts without gaps or repeats", async () => {
       const a = await person();
       const on = domain();

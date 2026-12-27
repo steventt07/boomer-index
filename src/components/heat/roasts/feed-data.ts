@@ -18,6 +18,18 @@ type FeedData = { pages: Gated<RoastPage>[]; pageParams: (string | undefined)[] 
 
 const FEED = ["roasts", "feed"] as const;
 
+/** Unsent roasts wait in the browser under this. */
+export const DRAFT_KEY = "boomer-roast-draft:";
+export function forgetDrafts() {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(DRAFT_KEY)) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage is blocked, so there is nothing in it.
+  }
+}
+
 export const feedOptions = ({ sort, domain, handle }: FeedScope) =>
   infiniteQueryOptions({
     queryKey: [...FEED, { sort, domain: domain ?? null, handle: handle ?? null }] as const,

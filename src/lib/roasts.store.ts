@@ -73,4 +73,9 @@ export interface RoastStore {
   held(limit: number): Promise<Array<Omit<HeldRoast, "company"> & { domain: string }>>;
   decide(moderatorId: string, id: string, status: "live" | "removed"): Promise<boolean>;
   ban(moderatorId: string, handle: string): Promise<boolean>;
+  /**
+   * For good: the sign-in, the name, and every post, reply, reaction, call, report and agent of
+   * theirs. Replies under their roasts go too. Fine to ask twice.
+   */
+  deleteAccount(userId: string): Promise<void>;
 }

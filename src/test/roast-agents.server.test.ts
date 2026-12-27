@@ -165,6 +165,7 @@ function makeRoasts() {
     held: vi.fn(),
     decide: vi.fn(),
     ban: vi.fn(),
+    deleteAccount: vi.fn(),
   } satisfies RoastStore;
 }
 

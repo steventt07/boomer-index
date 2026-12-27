@@ -96,6 +96,7 @@ function makeStore() {
     held: vi.fn<RoastStore["held"]>().mockResolvedValue([]),
     decide: vi.fn<RoastStore["decide"]>().mockResolvedValue(true),
     ban: vi.fn<RoastStore["ban"]>().mockResolvedValue(true),
+    deleteAccount: vi.fn<RoastStore["deleteAccount"]>().mockResolvedValue(undefined),
   } satisfies RoastStore;
 }
 let store: ReturnType<typeof makeStore>;
@@ -401,6 +402,34 @@ describe("other actions", () => {
     expect(await roasts.deleteRoast(user, id(1))).toEqual({ ok: true });
     store.removeOwn.mockResolvedValue(false);
     expect(await roasts.deleteRoast(user, id(1))).toMatchObject({ ok: false });
+  });
+  it("deletes an account once they typed its name, and forgets what it had saved", async () => {
+    await roasts.readFeed({ sort: "hot" });
+    await roasts.readCrowd("ibm.com");
+    for (const wrong of [null, "", "printer"]) {
+      expect(await roasts.deleteAccount(user, wrong)).toMatchObject({ ok: false });
+    }
+    expect(store.deleteAccount).not.toHaveBeenCalled();
+    expect(await roasts.deleteAccount(user, " Printer_Jam ")).toEqual({ ok: true });
+    expect(store.deleteAccount).toHaveBeenCalledExactlyOnceWith(user);
+    await roasts.readFeed({ sort: "hot" });
+    await roasts.readCrowd("ibm.com");
+    expect(store.list).toHaveBeenCalledTimes(2);
+    expect(store.crowd).toHaveBeenCalledTimes(2);
+  });
+  it("deletes an account that never picked a name", async () => {
+    store.me.mockResolvedValue({ ...person, handle: null });
+    expect(await roasts.deleteAccount(user, null)).toEqual({ ok: true });
+  });
+  it("does not let a banned person start again by deleting their account", async () => {
+    store.me.mockResolvedValue({ ...person, banned: true });
+    expect(await roasts.deleteAccount(user, person.handle)).toMatchObject({ code: "banned" });
+    expect(store.deleteAccount).not.toHaveBeenCalled();
+  });
+  it("says so when deleting an account fails", async () => {
+    quiet();
+    store.deleteAccount.mockRejectedValue(new Error("no"));
+    expect(await roasts.deleteAccount(user, person.handle)).toMatchObject({ code: "server_error" });
   });
   it("reacts, votes and reports, and shows the change at once", async () => {
     await roasts.readFeed({ sort: "hot" });

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { loadAuth, withoutAuthReturn } from "@/hooks/use-roaster";
+import { MIN_AGE } from "@/lib/legal-age";
 
 const BROKEN = "Sign-in isn’t working right now. Please try again in a bit.";
 
@@ -102,9 +103,17 @@ export function SignIn({ problem }: { problem: string | null }) {
         </div>
       </form>
       <p className="bi-dialog-small">
-        Signing in means you’ll follow the{" "}
+        Signing in means you’re {MIN_AGE} or older, you agree to the{" "}
+        <a href="/terms" target="_blank" rel="noopener" className="bi-link">
+          terms
+        </a>{" "}
+        and you’ll follow the{" "}
         <a href="/house-rules" target="_blank" rel="noopener" className="bi-link">
           house rules
+        </a>
+        . What we keep about you is on the{" "}
+        <a href="/privacy" target="_blank" rel="noopener" className="bi-link">
+          privacy page
         </a>
         .
       </p>

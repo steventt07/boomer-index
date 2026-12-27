@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { X_HANDLE } from "@/lib/site";
 import type { XDesk as Desk, XPost } from "@/lib/roast-x";
 import { SAMPLE_ROASTS } from "@/lib/roasts-fixtures";
 
@@ -109,7 +110,7 @@ describe("Going out on X", () => {
     const out = await part("Already out");
     expect(out.getByRole("link", { name: /See it on X/ })).toHaveAttribute(
       "href",
-      "https://x.com/i/status/42",
+      `https://x.com/${X_HANDLE}/status/42`,
     );
     expect(out.getByText(/On its way/)).toBeInTheDocument();
     expect(out.getByText(/Taken down from X/)).toBeInTheDocument();

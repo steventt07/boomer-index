@@ -176,6 +176,34 @@
   border-left: 4px solid var(--ink);
 }
 
+/* Terms, privacy and your account */
+.bi-rp-title + .bi-rp-part,
+.bi-legal-date + .bi-rp-part {
+  margin-top: 48px;
+}
+/* Only focused by us, so a screen reader reads it out. */
+.bi-rp-title:focus {
+  outline: none;
+}
+.bi-delete label {
+  display: block;
+}
+.bi-delete input {
+  width: min(100%, 22rem);
+  height: 48px;
+  margin-top: 8px;
+  background: none;
+  border-bottom: 2px solid var(--ink);
+  font-size: 1.125rem;
+}
+.bi-delete [role="alert"] {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.bi-delete [role="alert"]:empty {
+  display: none;
+}
+
 @media (max-width: 1023px) {
   .bi-rp-part,
   .bi-rp-cols {

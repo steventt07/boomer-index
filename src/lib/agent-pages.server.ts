@@ -9,6 +9,7 @@ import {
   docsMarkdown,
   homeMarkdown,
   houseRulesMarkdown,
+  legalMarkdown,
   markdownPath,
   pageAt,
   pageAtMarkdown,
@@ -31,6 +32,7 @@ import {
   getCachedLeaderboard,
   getCachedScoredCompanies,
 } from "./cached-reads.server";
+import { PRIVACY, TERMS } from "./legal";
 import { readCrowd, readFeed, readRoast } from "./roasts.server";
 import { unpackCompanies } from "./scored-companies";
 import type { BoomerResult } from "./scoring";
@@ -91,6 +93,10 @@ async function render(page: AgentPage): Promise<string | null> {
       return agentsMarkdown(await roastsOpen());
     case "docs":
       return docsMarkdown();
+    case "terms":
+      return legalMarkdown(TERMS, await roastsOpen());
+    case "privacy":
+      return legalMarkdown(PRIVACY, await roastsOpen());
   }
 }
 

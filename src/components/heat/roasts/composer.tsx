@@ -28,7 +28,7 @@ import { sanitizeText } from "@/lib/safe-text";
 import { unpackCompanies } from "@/lib/scored-companies";
 import { filterSearchSuggestions, type SearchCandidate } from "@/lib/search-suggestions";
 import { HeatLogo } from "../parts";
-import { insertRoast, onCompose, safeLink } from "./feed-data";
+import { DRAFT_KEY, insertRoast, onCompose, safeLink } from "./feed-data";
 
 const LINES = [
   "To whom it may concern, and it should",
@@ -67,7 +67,7 @@ const BLANK: Draft = { company: null, body: "", stance: null, flair: "hot-take",
 
 // Signing in can leave the page or open a new tab, so the draft waits in the browser.
 const draftKey = (parentId?: string, domain?: string) =>
-  `boomer-roast-draft:${parentId ?? domain ?? "any"}`;
+  `${DRAFT_KEY}${parentId ?? domain ?? "any"}`;
 function readDraft(key: string): (Draft & { waiting: boolean }) | null {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");

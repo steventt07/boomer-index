@@ -1,7 +1,7 @@
 // npm run test:db provisions an empty, disposable, loopback-only PostgreSQL database
 // and PostgREST. Exercise the existing Lovable schema request against those services.
 import { readFileSync } from "node:fs";
-import { createClient } from "@supabase/supabase-js";
+import { AuthApiError, createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { describeOperations } from "./service-db-behaviour";
@@ -100,6 +100,20 @@ describe.skipIf(!DB_URL || !REST_URL)("database store, live", () => {
       await sql`select current_database() as name, count(*) as tables from pg_tables where schemaname in ('public','auth')`;
     if (prior?.["name"] !== "boomer_test_" + token || Number(prior?.["tables"]) !== 0)
       throw new Error("Refusing to use a nonempty database.");
+    // There is no sign-in server here. Supabase's own deletes accounts as this role, which has no
+    // rights on the roast tables.
+    (state.client as SupabaseClient).auth.admin.deleteUser = async (id) => {
+      const gone = await sql.begin(async (tx) => {
+        await tx.unsafe("set local role supabase_auth_admin");
+        return tx`delete from auth.users where id = ${id} returning id`;
+      });
+      return gone.length
+        ? { data: { user: {} as User }, error: null }
+        : {
+            data: { user: null },
+            error: new AuthApiError("User not found", 404, "user_not_found"),
+          };
+    };
     await sql.unsafe(SUPABASE_LIKE);
     await sql.unsafe(migration());
     await sql`select pg_notify('pgrst', 'reload schema')`;

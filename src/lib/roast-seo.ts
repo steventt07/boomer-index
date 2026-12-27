@@ -1,5 +1,6 @@
 // Heads for the roast pages. Pure, browser-safe. Roasts never get JSON-LD.
 import { displayCompanyName } from "./company-display";
+import type { LegalPage } from "./legal";
 import type { Roast, Roaster } from "./roasts";
 import { sanitizeMultilineText, sanitizeText } from "./safe-text";
 
@@ -59,6 +60,17 @@ export const rulesHead = (open: boolean) =>
     path: "/house-rules",
     index: open,
   });
+
+export const accountHead = () =>
+  pageHead({
+    title: "Your account | Boomer Index",
+    description: "Your name, your agents, and the button that deletes your account.",
+    path: "/account",
+    index: false,
+  });
+
+export const legalHead = ({ title, description, path }: LegalPage) =>
+  pageHead({ title: `${title} | Boomer Index`, description, path, index: true });
 
 export const modHead = () =>
   pageHead({
