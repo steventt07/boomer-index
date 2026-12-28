@@ -394,6 +394,55 @@ export function describeOperations(connect: () => ReturnType<typeof postgres>) {
         (await sql`select public.worker_cache_revision('unsupported') as value`)[0]?.["value"],
       ).toBeNull();
     });
+    it("tracks the exact keys and dates in a shared-cache revision even within one transaction", async () => {
+      const sql = connect();
+      await sql.begin(async (tx) => {
+        const revisions = async () => {
+          const [row] = await tx`select
+            public.worker_cache_revision('analysis') as analysis,
+            public.worker_cache_revision('company') as company,
+            public.worker_cache_revision('history') as history`;
+          return row!;
+        };
+        const start = await revisions();
+        for (const value of Object.values(start)) expect(value).toMatch(/^[a-f0-9]{64}$/);
+
+        // The transaction ID is identical for all these changes. Text keys can
+        // include the framing characters, and the date is part of a history key.
+        const domain = "revision-check.example";
+        const note = "Δ:1;2:3";
+        await tx`insert into public.methodology_annotations(key,effective_at,title,description,impacts)
+          values(${note}, now(),'Cache check','Only used by this test','[]'::jsonb)`;
+        const annotated = await revisions();
+        expect(annotated["history"]).not.toEqual(start["history"]);
+        expect(annotated["analysis"]).toBe(start["analysis"]);
+        expect(annotated["company"]).toBe(start["company"]);
+        await tx`update public.methodology_annotations set key=${note + ";"} where key=${note}`;
+        const renamed = await revisions();
+        expect(renamed["history"]).not.toEqual(annotated["history"]);
+        await tx`delete from public.methodology_annotations where key=${note + ";"}`;
+        expect(await revisions()).toEqual(start);
+
+        await tx`insert into public.score_history(domain,snapshot_date,score,method_version,weights,source)
+          values(${domain}, date '2026-01-01', 10, 'first', '{}'::jsonb, 'seed')`;
+        const dated = await revisions();
+        expect(dated["history"]).not.toEqual(start["history"]);
+        await tx`update public.score_history set snapshot_date=date '2026-01-02' where domain=${domain}`;
+        const moved = await revisions();
+        expect(moved["history"]).not.toEqual(dated["history"]);
+        expect(moved["analysis"]).toBe(start["analysis"]);
+        expect(moved["company"]).toBe(start["company"]);
+        await tx`delete from public.score_history where domain=${domain}`;
+
+        await tx`insert into public.brand_logos(domain) values(${domain})`;
+        const logo = await revisions();
+        expect(logo["company"]).not.toEqual(start["company"]);
+        expect(logo["analysis"]).toBe(start["analysis"]);
+        expect(logo["history"]).toBe(start["history"]);
+        await tx`delete from public.brand_logos where domain=${domain}`;
+        expect(await revisions()).toEqual(start);
+      });
+    });
     it("serves independent cold readers from one verified block per family, and rejects changes even with equal scores", async () => {
       const sql = connect();
       const domain = "cache-1.example";
